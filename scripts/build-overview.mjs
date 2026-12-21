@@ -11,6 +11,7 @@ await Promise.all([simplify.ready,encoder.ready])
 const [input,folder,output,mode]=process.argv.slice(2)
 const stream=mode==='--stream'
 let sid=0
+const finishes=[]
 assert(input&&folder&&output&&input!==output)
 const src=readFileSync(input)
 const n=src.readUInt32LE(12)
@@ -215,7 +216,13 @@ function merge(rows,material,chunk){
   const [remap,total]=exact?[null,n]:encoder.reorderMesh(idx,true,false)
   const indices=total<=65535?Uint16Array.from(idx):idx
   const primitive={material,attributes:{},indices:accessor(indices,'SCALAR',count,{}, {target:34963})}
-  if(stream)primitive.extras={sid:sid++,chunk,sources:rows.map(r=>r.source)}
+  if(stream){
+    // Append finish IDs last so adding a wall painting keeps previously cached
+    // structural parts valid, including all the upper storeys.
+    const finish=rows.every(r=>r.finish)
+    primitive.extras={sid:finish?null:sid++,chunk,sources:rows.map(r=>r.source)}
+    if(finish)finishes.push(primitive.extras)
+  }
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
     const packed=!exact&&(key==='NORMAL'||key==='TANGENT')
@@ -275,6 +282,7 @@ for(const parent of g.scenes[0].nodes){
 
       const mat=g.materials[p.material].extras.geometryMaterial
       const row=reduce(name,p,forced[mat],rot.length)
+      row.finish=g.meshes[mesh].extras?.interiorFinish===true||p.extras?.interiorFinish===true
       const chunk=stream&&row.changed?component(name):''
       const groupKey=p.material+'#'+chunk
       if(!groups.has(groupKey))groups.set(groupKey,{material:p.material,rows:[],chunk})
@@ -294,6 +302,7 @@ for(const parent of g.scenes[0].nodes){
     level.children.push(out.nodes.push(node)-1)
   }
 }
+for(const entry of finishes)entry.sid=sid++
 out.buffers=[{byteLength:length}]
 const head=Buffer.from(JSON.stringify(out))
 const padded=(head.length+3)&~3

@@ -61,7 +61,7 @@ async function unpack(path,signal){
   return buffer
 }
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=murals19').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=inside22').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve
 function options(camera,distance,nearest){
@@ -264,10 +264,29 @@ const groups={
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
   near:{near:'柱头',infill:'补间',corner:'转角',soffit:'檐下仰视'},
-  section:{section:'南北对分',coffer:'首层藻井',interior:'内槽梁架'},
+  section:{section:'南北对分',coffer:'首层藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
 const inscription=key=>Object.hasOwn(inscriptions,key)?inscriptions[key]:null
+// Bearings locate the bay from the tower centre. The camera looks outwards
+// from inside the chamber, opposite to the usual exterior viewpoint.
+function chamberView(bearing){
+  const a=rad(bearing)
+  return [5.36*Math.sin(a),7.4,5.36*Math.cos(a),bearing-180,-8,11.9,5.95,70,1]
+}
+const wallViews={
+  'wall-sw':[chamberView(315),'内槽 · 西南壁'],
+  'wall-w':[chamberView(270),'内槽 · 西壁'],
+  'wall-nw':[chamberView(225),'内槽 · 西北壁'],
+  'wall-ne':[chamberView(135),'内槽 · 东北壁'],
+  'wall-e':[chamberView(90),'内槽 · 东壁'],
+  'wall-se':[chamberView(45),'内槽 · 东南壁'],
+  'gate-s':[[0,8.31,7.24,0,8.6,13,9.28,129,1],'内槽 · 南门天王'],
+  'gate-n':[[0,8.31,-7.24,180,8.6,13,9.28,129,1],'内槽 · 北门天王'],
+  'passage-w':[[-1.91,5.59,11.17,90,0,4.37,2.72,69,1],'南门洞 · 西壁'],
+  'passage-e':[[1.91,5.59,11.17,-90,0,4.37,2.72,69,1],'南门洞 · 东壁']
+}
+const wallView=key=>Object.hasOwn(wallViews,key)
 const paintViews={
   mural:['栱眼壁','三层 · 西南面朱龙'],
   'mural-se':['赭黄龙','三层 · 东南面黄龙'],
@@ -307,12 +326,12 @@ const stoneDetail=key=>stoneView(key)&&key!=='stone'
 const roofView=key=>Object.hasOwn(roofViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
-const category=name=>materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+const category=name=>wallView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
 const framedDetail=key=>steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>materialView(key)||frameView(key)
+const studyView=key=>materialView(key)||frameView(key)||wallView(key)
 const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
@@ -363,12 +382,13 @@ const details={
   interior:[-.4,12.9,0,-12,-57,12,12,78,1]
 }
 for(const [key,item] of Object.entries(inscriptions))details[key]=item.view
+for(const [key,[view]] of Object.entries(wallViews))details[key]=view
 const choices=$('choices'),choiceItems=$('choiceItems'),choiceSides=$('choiceSides')
-const choiceGroups={paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
+const choiceGroups={wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
 const sides=['南面','东南面','东面','北面','西面','西南面']
 const storeyOrder=['副阶','门内','一层','二层','二层平座下','三层','四层','五层']
 function viewpoints(key){
-  const views={paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
+  const views={wall:wallViews,paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
   const options=views?Object.entries(views).map(([k,[,title]])=>[k,title]):
     Object.entries(inscriptions).filter(([,o])=>o.kind===key).map(([k,o])=>[k,o.title])
   if(key==='stele')options.unshift(['stele','南廊 · 东侧两碑'],['tablet','南廊 · 西侧两碑'])
@@ -478,7 +498,7 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
+  const caption=wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
@@ -869,7 +889,7 @@ function panel(which=''){
 function selectPreset(key,animate=true){
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
-  if(key==='aisle'||preset==='aisle')animate=false
+  if(key==='aisle'||preset==='aisle'||wallView(key)||wallView(preset))animate=false
   preset=key
   if(details[key]){
     entries.forEach(e=>e.shown=true);spread=0
@@ -905,10 +925,35 @@ function display(kind,camera='porch',spot){
   panel();spin(false)
   const dialog=$('modal')
   dialog.classList.toggle('info',kind==='about')
-  dialog.classList.toggle('window-study',kind==='windows')
+  dialog.classList.toggle('window-study',kind==='windows'||kind==='interior-art')
   $('modalBody').replaceChildren()
   if(!dialog.open)dialog.showModal()
-  if(kind==='windows'){
+  if(kind==='interior-art'){
+    closeAlbum()
+    $('heading').textContent='首层壁画图录'
+    const sheet=document.createElement('iframe')
+    sheet.title='首层内壁与摄影资料'
+    sheet.src='interior.html?embed=1'
+    sheet.onload=()=>{
+      const doc=sheet.contentDocument
+      if(!doc)return
+      doc.querySelector('nav')?.remove()
+      doc.querySelector('h1')?.remove()
+      doc.body.classList.add('embedded')
+      for(const link of doc.querySelectorAll('a[href^="./#"]')){
+        const key=link.hash.slice(1)
+        if(!wallView(key))continue
+        if(key===camera)link.setAttribute('aria-current','location')
+        link.onclick=event=>{
+          if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+          event.preventDefault()
+          dialog.close()
+          selectPreset(key,false)
+        }
+      }
+    }
+    $('modalBody').append(sheet)
+  }else if(kind==='windows'){
     closeAlbum()
     const subject=muralView(camera)?'栱眼壁':'窗棂'
     $('heading').textContent=subject+'实景对照'
@@ -933,7 +978,7 @@ function display(kind,camera='porch',spot){
 function route(keepOpen=false){
   const hash=location.hash.slice(1)
   const overlay=overlayRoute()
-  const key=overlay?.kind||({front:'south',brackets:'near',side:'east',daylight:'day',layers:'layers',section:'section'})[hash]||hash
+  const key=overlay?.kind||({front:'south',brackets:'near',side:'east',daylight:'day',layers:'layers',section:'section',wall:'wall-se'})[hash]||hash
   if(!keepOpen&&$('modal').open)$('modal').close()
   entries.forEach(e=>e.shown=true);spread=0;clay=key==='clay'
   togglePins(false);matStates()
@@ -950,6 +995,7 @@ function openComparison(id){
 function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
+    if(kind==='alignment'&&wallView(preset))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
     if(kind==='alignment')return openComparison(studyPhotos[preset])
     display(kind)
@@ -1019,7 +1065,7 @@ async function start(){
   setup()
   const loader=new GLTFLoader()
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=stream21')
+  const bytes=await unpack('assets/overview.glb.gz?v=inside22')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)
