@@ -1,0 +1,72 @@
+// Five receding ink washes, rendered only on resize.
+export function scenery(){
+  const w=innerWidth,h=innerHeight,land=document.getElementById('land'),paper=document.getElementById('grain')
+  if(!w||!h)return
+  const ratio=Math.min(2,3840/w,3840/h)
+  land.width=w*ratio;land.height=h*ratio
+  const c=land.getContext('2d')
+  c.scale(ratio,ratio)
+  const glow=c.createRadialGradient(w*.54,h*.30,0,w*.54,h*.31,Math.max(w*.8,h*.58))
+  glow.addColorStop(0,'#fffdf4');glow.addColorStop(.56,'#f5f3e866');glow.addColorStop(1,'#dcddd200')
+  c.fillStyle=glow;c.fillRect(0,0,w,h)
+  let seed=1056
+  function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
+  const noise=Array.from({length:8192},()=>rand()-.5)
+  const sample=x=>{const j=Math.floor(x);return noise[j]+(noise[j+1]-noise[j])*(x-j)}
+  const inks=['#919e9a','#969e98','#7e928b','#889187','#92896f']
+  for(let i=0;i<inks.length;i++){
+    const y=.30+.068*i,base=.655+.027*i
+    const ink=c.createLinearGradient(0,y*h,0,h*base)
+    ink.addColorStop(0,inks[i]);ink.addColorStop(1,'#edefe200')
+    c.fillStyle=ink;c.globalAlpha=.29+i*.018;c.beginPath();c.moveTo(-1,h*base)
+    for(let x=-1;x<=w+1;x+=.7){
+      const u=x/w,t=u*5.5+21+i*8.3
+      const ripple=.127*sample(t)+.074*sample(t*2.6)+.043*sample(t*6.4)+.019*sample(t*17)+.009*sample(t*58)+.007*sample(t*119)
+      let line=y+ripple+(.19-.037*i)*Math.sin(Math.PI*u)
+      if(w<620)line=.48+(line-.55)*.61
+      c.lineTo(x,h*line+rand()*1.7)
+    }
+    c.lineTo(w+1,h*base);c.closePath();c.fill()
+  }
+  if(w>720){
+    c.strokeStyle='#737a6b';c.globalAlpha=.46;c.lineWidth=1.2;c.lineCap='round'
+    for(const [u,v,s] of [[.804,.22,6.4],[.826,.20,5],[.852,.209,4],[.863,.186,3.1]]){
+      c.save();c.translate(w*u,h*v);c.beginPath();c.moveTo(-s,-.27*s)
+      c.quadraticCurveTo(-s*.24,-s*.2,0,s*.32);c.quadraticCurveTo(.28*s,-.41*s,s,-.65*s);c.stroke();c.restore()
+    }
+  }
+  paper.width=w;paper.height=h
+  const paint=paper.getContext('2d'),sheet=paint.createImageData(w,h)
+  const bytes=new Uint32Array(sheet.data.buffer)
+  for(let i=0;i<bytes.length;i++){const tone=20+Math.floor(rand()*217);bytes[i]=0xce000000|(tone*0x010101)}
+  paint.putImageData(sheet,0,0)
+}
+const glyphs={
+ alignment:'M4 4h16v16H4z M12 2v20 M6 10l2 2-2 2m12-4-2 2 2 2',
+ draw:'M3 4h18v16H3z M6 9h12v7H6z M9 6v12M15 6v12 M6 12h12',
+ photos:'M3 6h15v15H3z M6 3h15v15 M3 17l5-5 4 4 2-2 4 4 M14 10a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
+ day:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M12 4V1m0 19v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+ wide:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+ small:'M8 3v5H3m13-5v5h5M3 16h5v5m8 0v-5h5',
+ layers:'M2 8l10-5 10 5-10 5z M2 12l10 5 10-5M2 16l10 5 10-5',
+ pins:'M16 9a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M12 13v5M6 18H3v3h18v-3h-3',
+ rotate:'M4 10v4.5h4.5 M4 14Q1 7 12 7Q21 7 21 12Q21 18 9 17 M12 3v4m0 10v4',
+ home:'M3 4v6h6M3.5 10A8.5 8.5 0 1 1 5 17',
+ about:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 7h.01M11 11h1v6h1',
+ main:'M12 2 3 7v10l9 5 9-5V7Z M3 7l9 5 9-5 M12 12v10',
+ south:'M2 9q4 0 7-5h6q3 5 7 5L22 10H2Z M6 10v8m12-8v8M10 18v-5h4v5M3 18h18M2 21h20M12 2v2',
+ east:'M2 9q5-1 10-6 5 5 10 6H2ZM5 9v10h14V9M3 19h18M8 12v4M12 12v4M16 12v4',
+ top:'M2 17q8-5 10-13 3 8 10 13H2ZM12 2v3M9 17l3-12 3 12 M3 20h18',
+ frame:'M2 4h20v3H2z M3 8l3 4h12l3-4 M5 12v9h3v-9 M16 12v9h3v-9 M8 10h8',
+ near:'M1 4h22M3 4v3q0 3 4 3h10q4 0 4-3V4 M7 4v4m10-4v4M5 10q0 5 5 5h4q5 0 5-5M9 15v6m6-6v6M12 4v8',
+ section:'M2 12l10-9 10 9M5 10v11m14-11v11M5 12h14M8 9h8M9 12v9m6-9v9M2 21h20'
+}
+export const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[name]+'"/></svg>'
+export function toolbar(){
+  const button=([id,caption],label=true)=>'<button type="button" id="'+id+'" title="'+caption+'" aria-label="'+caption+'">'+icon(id)+(label?'<span>'+caption+'</span>':'')+'</button>'
+  document.getElementById('tools').innerHTML=[['alignment','实景叠合'],['draw','图纸对照'],['photos','图册'],['day','日照'],['wide','全屏']].map(pair=>button(pair,pair[0]!=='wide')).join('')
+  document.getElementById('stack').innerHTML=[['layers','构件分层'],['pins','构件标注'],['rotate','自动旋转'],['home','恢复全景']].map(pair=>button(pair,false)).join('')
+  document.querySelector('nav').innerHTML=[['main','全景'],['south','正面'],['east','侧面'],['top','屋顶'],['frame','梁柱'],['near','斗栱'],['section','塔内']].map(([name,title])=>'<button data-preset="'+name+'">'+icon(name)+title+'</button>').join('')
+  document.getElementById('about').innerHTML=icon('about')+'<span>图录说明</span>'
+  if(matchMedia('(pointer:coarse)').matches)document.getElementById('help').innerHTML='单指旋转<i></i>双指缩放与平移'
+}

@@ -1,0 +1,1037 @@
+import inscriptions from './inscription-views.json'
+import * as T from 'three'
+import {createStream} from './stream.js'
+import {createDissolve} from './dissolve.js'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { gunzipSync } from 'fflate'
+
+import {toolbar,icon,scenery} from './scenery.js'
+import {palette} from './finishes.js'
+import {openAlbum,closeAlbum} from './album.js'
+toolbar()
+document.querySelector('nav').insertAdjacentHTML('beforeend',`
+  <button type="button" data-preset="wood" title="近观木构、彩饰、窗棂、瓦面、台基、匾额与碑刻">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM3 9c6-1 5-4 9-6M3 14c6-1 8-7 13-7 2 0 3 1 5 1M3 18c6-1 9-8 14-7s1 5-2 5-6 3-7 5m6 0c2-2 5-1 7-3"/></svg>材质
+  </button>`)
+scenery()
+const $=id=>document.getElementById(id)
+const ui={main:$('frame'),canvas:$('view'),ruler:$('ruler'),elevations:$('elevations')}
+const tabs=[...document.querySelectorAll('[data-preset]')]
+const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
+const axis=vec(0,1,0)
+const levels=['台基','第一层','第二层','第三层','第四层','第五层','塔刹']
+const world=new T.Scene(), crop=new T.Plane(vec(0,0,-1),0)
+const persp=new T.PerspectiveCamera(18,1,.1,1500)
+const ortho=new T.OrthographicCamera(-25,25,35,-35,.01,1400)
+let renderer,controls,cam,root,baseShadow,castPlane
+let preset='main',clay=false,section=false,pending=0,changing=false,lookSouth=false
+let width=1,height=1,fullHeight=65.77,ground=0,unitScale=1,autoView=true
+const entries=[],looks=[],boxes=[],marks=[],labels=[]
+// Shi et al., 2024. Eave elevations accumulated in metres from the model ground
+// datum. The last value only positions the leader outside the eave outline.
+const roofData=[
+  [1,'副阶',9.035,17.785],[1,'一层',13.824,15.475],[2,'二层',22.570,14.59],
+  [3,'三层',31.321,13.775],[4,'四层',39.603,12.995],[5,'五层',47.205,12.34]
+]
+let loading=null,rotating=false,spread=0,flight=null,prevTime=0,ready=false
+let sun,sky,fill
+const finish=palette()
+const rad=T.MathUtils.degToRad
+const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
+const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
+
+// The original archive remains available for explicit downloads only.
+// The server may already have decoded .gz via Content-Encoding.
+async function unpack(path,signal){
+  const response=await fetch(path,{signal})
+  if(!response.ok)throw Error('无法读取模型 '+response.status)
+  let buffer=await response.arrayBuffer()
+  const bytes=new Uint8Array(buffer)
+  if(bytes[0]===31&&bytes[1]===139){
+    if(typeof DecompressionStream==='function'){
+      const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))
+      buffer=await new Response(stream).arrayBuffer()
+    }else{
+      const raw=gunzipSync(bytes)
+      buffer=raw.byteLength===raw.buffer.byteLength?raw.buffer:raw.slice().buffer
+    }
+  }
+  if(buffer.byteLength<8)throw Error('模型数据不完整')
+  return buffer
+}
+function modelBuffer(){
+  return loading??=unpack('assets/yingxian.glb.gz?v=murals19').catch(e=>{loading=null;throw e})
+}
+let stream,dissolve
+function options(camera,distance,nearest){
+  const heightAtUnit=2/camera.projectionMatrix.elements[5]
+  const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
+  return {section,rotating,offset:crop.constant,clay,distance,span,pixels:renderer.domElement.height,flight,
+    level:autoView?details[preset]?.[8]:undefined,
+    nearest:camera.isPerspectiveCamera?Math.max(.01,nearest)*heightAtUnit:span,
+    overview:autoView&&!details[preset]&&entries.every(e=>e.shown)}
+}
+async function download(){
+  try{
+    const blob=new Blob([await modelBuffer()],{type:'model/gltf-binary'})
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(blob)
+    a.download='Yingxian.glb';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }catch{$('download').textContent='下载失败，请刷新重试'}
+}
+function setup(){
+  const coarse=matchMedia('(pointer:coarse)').matches
+  renderer=new T.WebGLRenderer({canvas:ui.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+  renderer.setClearColor(0,0)
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1))
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.shadowMap.autoUpdate=false
+  renderer.localClippingEnabled=true
+  sky=new T.HemisphereLight()
+  fill=new T.DirectionalLight(0xf0f6ff,.61)
+  fill.position.set(2,-2,10)
+  sun=new T.DirectionalLight()
+  sun.target.position.set(0,31,0)
+  sun.castShadow=true
+  sun.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,coarse?1536:innerWidth<1440?2048:3072))
+  Object.assign(sun.shadow.camera,{left:-40,right:40,bottom:-48,top:53,near:20,far:200})
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias=.042;sun.shadow.bias=-.000094
+  world.add(sky,fill,sun,sun.target)
+  ui.canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();fail('显卡资源已释放，刷新可重试。')})
+}
+function matStates(){
+  let dirty=false
+  const planes=section?[crop]:null
+  const set=new Set()
+  for(const {mesh,original,plaster} of looks){
+    mesh.material=clay?plaster:original
+    if(Array.isArray(mesh.material))mesh.material.forEach(m=>set.add(m))
+    else set.add(mesh.material)
+  }
+  for(const m of set){
+    if(Boolean(m.clippingPlanes)!==section){
+      dirty=true
+      m.side=section?T.DoubleSide:T.FrontSide
+      m.clippingPlanes=planes
+      m.needsUpdate=true
+    }
+  }
+  requestDraw(dirty)
+}
+function prepareMaterials(root){
+  const plain=new Map()
+  root.traverse(node=>{
+    if(!node.isMesh)return
+    node.castShadow=node.receiveShadow=true
+    if(node.material.userData.surface==='mural')node.material=node.material.clone()
+    const src=node.material
+    const neutral=m=>{
+      finish(m);m.clipShadows=true
+      if(!plain.has(m)){
+        const copy=new T.MeshStandardMaterial({color:0xdad3c6,roughness:.91,metalness:0,vertexColors:m.vertexColors,side:m.side,clipShadows:true})
+        plain.set(m,copy)
+      }
+      return plain.get(m)
+    }
+    looks.push({mesh:node,original:src,plaster:Array.isArray(src)?src.map(neutral):neutral(src)})
+  })
+}
+function indexModel(){
+  const cached=root.userData.framing
+  root.updateMatrixWorld(true)
+  const byLevel=levels.map((name,i)=>({i,name,nodes:[],bounds:new T.Box3(),shown:true}))
+  function walk(obj){
+    const match=obj.name.match(/^L([0-6])(?:[^0-9]|$)/i)
+    if(match){
+      const entry=byLevel[Number(match[1])]
+      entry.nodes.push(obj)
+      if(cached){
+        const {lo,hi}=cached[entry.i]
+        entry.bounds.set(vec(...lo),vec(...hi))
+      }else entry.bounds.expandByObject(obj)
+    }else obj.children.forEach(walk)
+  }
+  walk(root)
+  for(const level of byLevel)if(!level.bounds.isEmpty())entries.push(level)
+  const allBox=new T.Box3()
+  for(const e of entries)allBox.union(e.bounds)
+  fullHeight=allBox.max.y-allBox.min.y;ground=allBox.min.y;unitScale=fullHeight/65.77
+  if(!entries.length||!Number.isFinite(fullHeight))throw Error('无法识别 L0—L6 模型图层')
+  // Retain the projected extrema of each elevation band for accurate camera fitting.
+  // One giant box would waste most of the screen space in the oblique view.
+  for(const entry of entries){
+    if(cached){
+      const samples=cached[entry.i].points
+      for(let i=0;i<samples.length;i+=3)boxes.push({point:vec().fromArray(samples,i),entry})
+      continue
+    }
+    const {bounds:b}=entry
+    const count=24, bands=16, ring=Array.from({length:count},(_,i)=>vec(Math.cos(i*2*Math.PI/count),0,Math.sin(i*2*Math.PI/count)))
+    const best=new Float32Array(count*bands).fill(-Infinity),samples=[]
+    const p=vec(),top=vec(0,-Infinity,0),bottom=vec(0,Infinity,0)
+    for(const parent of entry.nodes)parent.traverse(node=>{
+      if(!node.isMesh)return
+      const attr=node.geometry.attributes.position
+      if(node.isInstancedMesh){
+        const z=new T.Box3().setFromObject(node)
+        for(const x of [z.min.x,z.max.x])for(const y of [z.min.y,z.max.y])for(const d of [z.min.z,z.max.z])boxes.push({point:vec(x,y,d),entry})
+        return
+      }
+      for(let i=0;i<attr.count;i++){
+        p.fromBufferAttribute(attr,i).applyMatrix4(node.matrixWorld)
+        if(p.y>top.y)top.copy(p)
+        if(p.y<bottom.y)bottom.copy(p)
+        const offset=Math.max(0,Math.min(bands-1,Math.floor((p.y-b.min.y)*bands/Math.max(.001,b.max.y-b.min.y))))*count
+        for(let j=0;j<count;j++){
+          const d=p.x*ring[j].x+p.z*ring[j].z,k=offset+j
+          if(d>best[k]){
+            best[k]=d
+            if(!samples[k])samples[k]=p.clone()
+            else samples[k].copy(p)
+          }
+        }
+      }
+    })
+    if(Number.isFinite(top.y))samples.push(top,bottom)
+    samples.forEach(point=>boxes.push({point,entry}))
+  }
+
+  for(const p of boxes)p.baseY=p.point.y
+  for(const e of entries)e.initial=e.bounds.clone()
+  const env=document.createElement('canvas');env.width=env.height=256
+  const c=env.getContext('2d'),g=c.createRadialGradient(128,128,0,128,128,128)
+  g.addColorStop(0,'rgba(36,23,10,.38)');g.addColorStop(.59,'rgba(36,23,10,.22)');g.addColorStop(.76,'rgba(36,23,10,.075)');g.addColorStop(1,'rgba(36,23,10,0)')
+  c.fillStyle=g;c.fillRect(0,0,256,256)
+  const scale=new T.Vector3()
+  entries[0].bounds.getSize(scale)
+  baseShadow=new T.Mesh(new T.PlaneGeometry(scale.x*1.48,scale.z*1.42),new T.MeshBasicMaterial({map:new T.CanvasTexture(env),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:2}))
+  baseShadow.rotation.x=-Math.PI/2;baseShadow.position.set(0,ground-.015,0)
+  castPlane=new T.Mesh(new T.PlaneGeometry(195,195),new T.ShadowMaterial({color:0x312114,transparent:true,opacity:.075,depthWrite:false}))
+  castPlane.rotation.x=-Math.PI/2;castPlane.position.y=ground-.02;castPlane.receiveShadow=true
+  castPlane.material.onBeforeCompile=s=>{
+    s.vertexShader='varying vec2 place;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n place=position.xy;')
+    s.fragmentShader='varying vec2 place;\n'+s.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.a *= 1. - smoothstep(22.,62.,length(place));\n#include <tonemapping_fragment>')
+  }
+  world.add(baseShadow,castPlane)
+}
+function updateRuler(){
+  const use=!spread&&entries.every(e=>e.shown)&&!section&&cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
+  ui.ruler.hidden=ui.elevations.hidden=!use
+  if(!use)return
+  const origin=vec(0,ground,0).project(cam)
+  const scale=height*cam.zoom/(cam.top-cam.bottom)
+  const x0=(origin.x+1)*width/2
+  const y0=(1-origin.y)*height/2
+  const left=x0-25.15*unitScale*scale-14
+  const leftGuard=70
+  ui.ruler.style.left=Math.max(leftGuard,Math.min(left,width-20))+'px'
+  for(const {el,y,id,r} of labels){
+    const top=y0-y*scale, start=x0+(r+1)*scale+6, end=x0+22.5*scale+8
+    el.hidden=!entries.some(e=>e.i===id&&e.shown)||scale<5||width<875||end>width-225||start<x0||start<20||top<18||top>height-16||top<88||top>height-100
+    if(!el.hidden){
+      el.style.top=top+'px';el.style.left=start+'px'
+      el.style.setProperty('--run',Math.max(10,end-start)+'px')
+    }
+  }
+  for(const {el,y,major,minor} of marks){
+    const top=y0-y*scale
+    el.hidden=width<780||top<9||top>height-9||(left<355&&(top<100||top>height-115))||(!major&&minor&&scale<6.5)||(!major&&!minor&&scale<4.3&&y%10!==0)||(left<leftGuard-12)
+    if(!el.hidden)el.style.top=top+'px'
+  }
+}
+function makeRuler(){
+  const add=(y,major=false,minor=false)=>{
+    const el=document.createElement('div');el.className='tick'+(major?' major':minor?' minor':'')
+    el.textContent=major?y.toFixed(2)+' m':minor?'':String(y)
+    ui.ruler.appendChild(el);marks.push({el,y,major,minor})
+  }
+  if(Math.abs(fullHeight-65.77)<.01&&Math.abs(ground)<.01) for(const [id,name,y,r] of roofData){
+    const el=document.createElement('div');el.className='datum'
+    el.innerHTML=name+'檐口 <b>'+y.toFixed(3)+' m</b>'
+    ui.elevations.appendChild(el);labels.push({el,y,id,r})
+  }
+  add(0,true);add(fullHeight,true)
+  for(let y=1;y<fullHeight-1.5;y++)add(y,false,y%10!==0)
+}
+const groups={
+  main:{main:'全景'},
+  south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座'},
+  east:{east:'东立面',west:'西立面'},
+  top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹'},
+  frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
+  near:{near:'柱头',infill:'补间',corner:'转角',soffit:'檐下仰视'},
+  section:{section:'南北对分',coffer:'首层藻井',interior:'内槽梁架'},
+  wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
+}
+const inscription=key=>Object.hasOwn(inscriptions,key)?inscriptions[key]:null
+const paintViews={
+  mural:['栱眼壁','三层 · 西南面朱龙'],
+  'mural-se':['赭黄龙','三层 · 东南面黄龙'],
+  'mural-low':['一层','一层 · 东面白龙'],
+  'mural-high':['五层','五层 · 东面残彩'],
+  paint:['旧漆','二层 · 木构旧漆']
+}
+const windowViews={
+  window:['窗棂','二层 · 南面次间'],
+  'window-north':['北门','二层 · 北面半开'],
+  'window-door':['明间','三层 · 西面明间'],
+  'window-side':['斜面','四层 · 东南四扇'],
+  'window-top':['五层','五层 · 东面次间']
+}
+const roofViews={
+  tile:['瓦面','五层 · 瓦面'],
+  mouth:['瓦口','五层 · 瓦当与滴水'],
+  'hip-ridge':['垂脊','四层 · 垂脊'],
+  'hip-beast':['角兽','二层 · 脊兽与套兽'],
+  'hip-head':['脊兽','二层 · 脊兽特写'],
+  'hip-mask':['套兽','二层 · 角梁套兽特写']
+}
+const stoneViews={
+  stone:['台基','上台 · 踏道与条石'],
+  plinth:['柱础','副阶 · 东南檐柱础'],
+  'plinth-corner':['角柱','副阶 · 角柱础'],
+  'plinth-gate':['门柱','南门 · 柱础与门槛'],
+  lion:['角石','上台 · 狮头角石'],
+  'lion-head':['狮头','上台 · 狮头特写'],
+  'lion-side':['斜看','上台 · 角石斜看'],
+  'lion-worn':['东北','上台 · 东北角伏狮'],
+  'lion-terrace':['南台','南月台 · 狮头角石'],
+  'lion-west':['西台','西月台 · 下沉角石']
+}
+const stoneView=key=>Object.hasOwn(stoneViews,key)
+const stoneDetail=key=>stoneView(key)&&key!=='stone'
+const roofView=key=>Object.hasOwn(roofViews,key)
+const roofDetail=key=>roofView(key)&&key!=='tile'
+const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
+const category=name=>materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
+const framedDetail=key=>steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const frameView=key=>Object.hasOwn(groups.frame,key)
+const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
+const studyView=key=>materialView(key)||frameView(key)
+const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner'}
+const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
+const details={
+  // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
+  gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
+  balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
+  roof:[0,51.8,0,-27,26,23,33,30,5],
+  finial:[0,59.2,0,-26,3,16.8,11.5,25,6],
+  near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
+  infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
+  corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
+  soffit:[3.5,21.65,12.8,27,-16,8.9,8,32,2],
+  frame:[15.24,8.10,2.23,74,-11,4.6,4,25,1],
+  aisle:[15.05,7.62,2.23,199,-24,4.35,3.25,53,1],
+  beam:[9.88,46.18,1.82,78,-16,3.7,3.5,21,5],
+  joint:[11.6,21.52,4.84,66,-19,4.8,3.95,25,2],
+  wood:[-5.95,8.33,15.42,-34,-11,3.65,3,18,1],
+  paint:[4.48,20.24,11.57,34,-12,4.7,3.5,24.35,2],
+  mural:[-9.695,30.296,5.254,-44,-6,1.27,2.58,42,3],
+  'mural-se':[5.254,30.296,9.695,45,-5,1.28,2.58,42,3],
+  'mural-high':[9.55,46.855,-2.899,90,-7,1.53,2.3,44,5],
+  'mural-low':[11.4495,12.798,-3.43,90,-6,1.34,2.76,43,1],
+  window:[3.341,19.754,11.145,13,6,3.06,2.49,27,2],
+  'window-door':[-10.66,28.48,0,-81,7,3.42,4.28,29,3],
+  'window-side':[7.24,37.26,7.24,38,6,3.41,4.18,27,4],
+  'window-north':[0,19.74,-11.09,168,4,3.57,4.32,30,2],
+  'window-top':[9.675,45.1,-2.93,81,6,2.9,2.23,25,5],
+  tile:[-3.35,47.87,11.27,-34,24,4.95,3.95,23,5],
+  mouth:[0,47.446,12.45,-9,8,.88,1.32,24,5],
+  'hip-ridge':[-4.81,40.89,11.62,-78,20,4.32,4.78,29,4],
+  'hip-beast':[-6.07,23.54,14.67,-69,9,2.28,1.91,25,2],
+  'hip-head':[-5.892,24.198,14.224,-72,4,.54,.43,22,2],
+  'hip-mask':[-6.329,22.95,15.280,-52,1,.50,.405,23,2],
+  stone:[-6.77,2.58,18.25,-29,10,4.3,3.6,21,0],
+  plinth:[9.069,3.69,12.239,71,23,1.04,1.38,25,1],
+  'plinth-corner':[6.241,3.69,15.067,-11,19,1.10,1.41,25,1],
+  'plinth-gate':[2.241,3.70,15.12,15,24,1.04,1.27,25,1],
+  lion:[7.36,3.73,17.77,22.5,35,1.26,1.36,23,0],
+  'lion-head':[7.36,3.77,17.77,9,24,.62,.67,22,0],
+  'lion-side':[7.36,3.73,17.77,72,26,1.27,1.50,24,0],
+  'lion-worn':[17.59,3.69,-7.27,134,44,1.17,1.31,23,0],
+  'lion-terrace':[4.64,3.74,23.99,45,32,1.22,1.38,23,0],
+  'lion-west':[-23.06,3.47,3.58,-50,32,1.48,1.55,24,0],
+  plaque:[0,21.35,12.88,0,-4,2.86,4.39,22,2],
+  stele:[3.96,4.9475,13.53,4,1.5,3.95,2.32,34,0],
+  tablet:[-4.535,4.708,13.53,-4,1.5,3.32,2.4,31,0],
+  coffer:[0,15.8,0,0,-89.8,14.5,14.5,72,1],
+  interior:[-.4,12.9,0,-12,-57,12,12,78,1]
+}
+for(const [key,item] of Object.entries(inscriptions))details[key]=item.view
+const choices=$('choices'),choiceItems=$('choiceItems'),choiceSides=$('choiceSides')
+const choiceGroups={paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
+const sides=['南面','东南面','东面','北面','西面','西南面']
+const storeyOrder=['副阶','门内','一层','二层','二层平座下','三层','四层','五层']
+function viewpoints(key){
+  const views={paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
+  const options=views?Object.entries(views).map(([k,[,title]])=>[k,title]):
+    Object.entries(inscriptions).filter(([,o])=>o.kind===key).map(([k,o])=>[k,o.title])
+  if(key==='stele')options.unshift(['stele','南廊 · 东侧两碑'],['tablet','南廊 · 西侧两碑'])
+  return options.map(([value,title])=>{
+    const label=value==='plaque-ni'?'北面门内 · 横匾':value==='plaque-n3'?'北面三层 · 横匾':title
+    const side=key==='plaque'?sides.find(s=>label.startsWith(s)):''
+    const [where,name]=label.slice(side.length).split(' · ')
+    return {value,title,side,where,name}
+  })
+}
+const choiceLists=Object.fromEntries(Object.keys(choiceGroups).map(k=>[k,viewpoints(k)]))
+choiceLists.plaque.sort((a,b)=>storeyOrder.indexOf(a.where)-storeyOrder.indexOf(b.where))
+let choiceAnchor=null
+function closeChoices(restore=false){
+  if(!choiceAnchor)return
+  const anchor=choiceAnchor
+  choiceAnchor=null
+  choices.hidden=true
+  anchor.setAttribute('aria-expanded','false')
+  if(restore)anchor.focus({preventScroll:true})
+}
+function placeChoices(){
+  if(!choiceAnchor)return
+  const rect=choiceAnchor.getBoundingClientRect(),centre=rect.left+rect.width/2
+  const x=Math.max(10,Math.min(centre-choices.offsetWidth/2,innerWidth-choices.offsetWidth-10))
+  choices.style.left=x+'px'
+  choices.style.setProperty('--tip',centre-x+'px')
+  choices.style.bottom=(innerHeight-rect.top+11)+'px'
+  const upperEdge=Math.min($('tools').getBoundingClientRect().bottom+10,Math.max(10,rect.top-160))
+  choices.style.maxHeight=Math.max(0,rect.top-upperEdge-11)+'px'
+}
+function openChoices(anchor){
+  if(choiceAnchor===anchor){closeChoices(true);return}
+  closeChoices();panel();spin(false)
+  choiceAnchor=anchor
+  const key=anchor.dataset.key,options=choiceLists[key]
+  anchor.setAttribute('aria-expanded','true')
+  choices.setAttribute('aria-label','选择'+choiceGroups[key])
+  choices.dataset.kind=key
+  choiceSides.hidden=key!=='plaque'
+  choiceSides.replaceChildren()
+  $('choiceTitle').textContent=choiceGroups[key]
+  $('choiceTitle').hidden=key==='plaque'
+  function show(side){
+    for(const el of choiceSides.children)setPressed(el,el.textContent===side)
+    choiceItems.replaceChildren()
+    for(const {value,title,where,name} of options.filter(o=>o.side===side)){
+      const option=document.createElement('button')
+      option.dataset.value=value
+      option.setAttribute('aria-label',title)
+      option.setAttribute('aria-pressed',String(value===preset))
+      const label=document.createElement('small')
+      label.textContent=where
+      option.append(label,name)
+      option.onclick=()=>{
+        closeChoices()
+        selectPreset(value,false)
+        $('angles').querySelector('[data-key="'+key+'"]').focus({preventScroll:true})
+      }
+      choiceItems.append(option)
+    }
+    choiceItems.scrollTop=0
+    choiceItems.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+  }
+  if(key==='plaque')for(const side of sides){
+    const tab=document.createElement('button')
+    tab.textContent=side
+    tab.onclick=()=>show(side)
+    choiceSides.append(tab)
+  }
+  choices.hidden=false
+  placeChoices()
+  show(options.find(o=>o.value===preset)?.side??(key==='plaque'?sides[0]:''))
+  const selected=choiceItems.querySelector('[aria-pressed=true]')||choiceItems.firstChild
+  selected.focus({preventScroll:true})
+}
+function bindChoices(){
+  $('choiceClose').onclick=()=>closeChoices(true)
+  const outside=e=>{
+    if(choiceAnchor&&!choices.contains(e.target)&&!choiceAnchor.contains(e.target))closeChoices()
+  }
+  document.addEventListener('pointerdown',outside,true)
+  document.addEventListener('focusin',outside)
+  window.addEventListener('resize',placeChoices)
+  choices.onkeydown=e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();e.stopPropagation();closeChoices(true);return
+    }
+    const items=[...choiceItems.children],tabs=[...choiceSides.children]
+    const i=items.indexOf(e.target),t=tabs.indexOf(e.target)
+    const cols=getComputedStyle(choiceItems).gridTemplateColumns.split(' ').length
+    const step={ArrowLeft:-1,ArrowRight:1,ArrowDown:cols,ArrowUp:-cols}
+    let next
+    if(e.key==='Home')next=(t<0?items:tabs).at(0)
+    if(e.key==='End')next=(t<0?items:tabs).at(-1)
+    if(i>=0&&Object.hasOwn(step,e.key)){
+      next=items[i+step[e.key]]
+      if(e.key==='ArrowUp'&&i<cols)next=choiceSides.querySelector('[aria-pressed=true]')||$('choiceClose')
+    }
+    if(e.target===$('choiceClose')&&e.key==='ArrowDown')next=items[0]
+    if(t>=0){
+      if(e.key==='ArrowDown')next=choiceItems.querySelector('[aria-pressed=true]')||items[0]
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft')next=tabs[(t+step[e.key]+tabs.length)%tabs.length]
+    }
+    if(next){e.preventDefault();next.focus()}
+  }
+}
+function renderNav(){
+  closeChoices()
+  const caption=(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
+  const alignment=$('alignment')
+  alignment.title=caption
+  alignment.setAttribute('aria-label',caption)
+  alignment.querySelector('span').textContent=caption
+  const group=category(preset),opts=groups[group],menu=$('angles')
+  if(studyView(preset)||studyView(location.hash.slice(1))){
+    const hash=preset==='main'?'':'#'+preset
+    if(hash!==location.hash)history.replaceState(history.state,'',location.pathname+location.search+hash)
+  }
+  tabs.forEach(b=>active(b,b.dataset.preset===group))
+  menu.hidden=group==='main'
+  menu.replaceChildren()
+  if(!menu.hidden)for(const [key,title] of Object.entries(opts)){
+    const b=document.createElement('button')
+    b.dataset.key=key
+    b.textContent=title
+    if(Object.hasOwn(choiceGroups,key)){
+      const current=choiceLists[key].find(o=>o.value===preset)
+      b.className='photo-choice'
+      b.setAttribute('aria-haspopup','dialog')
+      b.setAttribute('aria-controls','choices')
+      b.setAttribute('aria-expanded','false')
+      b.title=choiceGroups[key]+(current?' · '+current.title:'')
+      b.setAttribute('aria-label',b.title)
+      active(b,!!current)
+      b.onclick=()=>openChoices(b)
+      b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openChoices(b)}}
+    }else{
+      active(b,preset===key)
+      b.onclick=()=>{
+        selectPreset(key)
+        menu.querySelector('[data-key="'+key+'"]').focus({preventScroll:true})
+      }
+    }
+    menu.append(b)
+  }
+}
+function layout(){
+  const w=innerWidth,h=innerHeight,narrow=w<=595&&h>w,short=h<=580&&w>h
+  let top=narrow?$('stack').getBoundingClientRect().bottom+10:short?12:w<885?$('brand').getBoundingClientRect().bottom+14:Math.max(22,h*.051)
+  let bot=h-$('dock').getBoundingClientRect().top+(short?9:narrow?18:Math.max(17,h*.028))
+  if(framedDetail(preset)){
+    // Leave the full silhouette clear of the header and the lower controls.
+    top=Math.max(top,$('brand').getBoundingClientRect().bottom+10,$('tools').getBoundingClientRect().bottom+10)
+    if(narrow&&h>w*1.8)bot=Math.max(bot,h-$('orientation').getBoundingClientRect().top+6)
+  }
+  const side=short?48:narrow?13:w<=880?56:Math.max(76,w*.07)
+  document.body.style.setProperty('--pt',top+'px');document.body.style.setProperty('--pb',bot+'px')
+  const frame={top,bot,w:Math.max(w*.5,w-2*side),h:Math.max(h*.35,h-bot-top)}
+  // Place the transparent WebGL cover using the opaque bounds of the original frame.
+  const ratio=Math.min(frame.w/1045,frame.h/1388)
+  Object.assign($('poster').style,{left:(w*.5-699*ratio)+'px',top:(top+(frame.h-1388*ratio)/2)+'px',width:1407*ratio+'px',height:1461*ratio+'px'})
+  return frame
+}
+function viewOffset(fit){
+  return details[preset]&&!framedDetail(preset)?0:(fit.bot-fit.top)*.5
+}
+function choose(camera){
+  if(cam===camera)return
+  controls?.dispose()
+  cam=camera
+  controls=new OrbitControls(cam,ui.canvas)
+  controls.zoomToCursor=true;controls.screenSpacePanning=true
+  controls.minDistance=.55;controls.maxDistance=650;controls.maxZoom=50;controls.minZoom=.27
+  controls.rotateSpeed=.73;controls.panSpeed=.9
+  controls.addEventListener('start',()=>{flight=null;spin(false);autoView=false})
+  controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion()}requestDraw()})
+}
+function focusCamera(animate=false){
+  flight=null;changing=true
+  const old=cam,oldPos=cam?.position.clone(),oldFov=persp.fov,oldAim=controls?.target.clone()
+  const detail=details[preset],visible=entries.filter(e=>e.shown)
+  const fit=layout(),elevation=['south','north','east','west','section'].includes(preset)
+  choose(elevation?ortho:persp)
+  controls.minDistance=stoneDetail(preset) ? .19 : roofDetail(preset) ? .24 : .55
+  const bounds=new T.Box3()
+  for(const e of visible)bounds.union(e.bounds)
+  let center=bounds.getCenter(vec())
+  center.x=center.z=0
+  const [yaw,pitch]=(angles[preset]||detail.slice(3,5)).map(rad)
+  const forward=vec(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+  const side=axis.clone().cross(forward).normalize(),up=forward.clone().cross(side)
+  cam.zoom=1
+  let dist
+  if(detail){
+    center=vec(...detail.slice(0,3))
+    cam.fov=detail[7]
+    let sceneSpan=Math.max(detail[5],detail[6]*height/width)
+    if(inscription(preset)?.kind==='plaque'&&width>595){
+      // Leave both ends of the inscription clear of the right-hand toolbar.
+      const freeWidth=Math.max(.5*width,2*$('stack').getBoundingClientRect().left-width-32)
+      sceneSpan=Math.max(sceneSpan,detail[6]*.89*height/freeWidth)
+    }
+    if(inscription(preset)?.kind==='plaque')sceneSpan=Math.max(sceneSpan,detail[5]*.71*height/fit.h)
+    if(roofDetail(preset)||stoneDetail(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.77*height/fit.h)
+    if(steleView(preset)){
+      const fullHeight=inscription(preset)?detail[5]*.74:preset==='stele'?2.92:2.44
+      sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
+    }
+    dist=sceneSpan/(2*Math.tan(rad(cam.fov/2)))
+    if(studyView(preset)){
+      // Preserve the viewing direction and distance when a phone rotates.
+      dist=detail[5]/(2*Math.tan(rad(cam.fov/2)))
+      cam.fov=T.MathUtils.radToDeg(2*Math.atan(sceneSpan/(2*dist)))
+    }
+    if(preset==='interior'||preset==='coffer')dist=Math.min(dist,10.25)
+  }else{
+    const points=boxes.filter(p=>p.entry.shown).map(({point})=>point)
+    if(elevation){
+      const half=Math.max(...points.map(p=>Math.max(Math.abs(p.dot(side))*height/fit.w,Math.abs(p.y-center.y)*height/fit.h)))
+      Object.assign(cam,{left:-half*width/height,right:half*width/height,bottom:-half,top:half})
+      dist=160
+    }else{
+      cam.fov=preset==='top'?25:18
+      const tan=Math.tan(rad(cam.fov*.5))
+      for(let step=0;step<5;step++){
+        const projected=points.map(p=>p.clone().sub(center))
+        dist=Math.max(...projected.map(p=>p.dot(forward)+height/tan*Math.max(Math.abs(p.dot(up))/fit.h,Math.abs(p.dot(side))/fit.w)))
+        const ys=projected.map(p=>p.dot(up)/(dist-p.dot(forward)))
+        center.addScaledVector(up,(Math.max(...ys)+Math.min(...ys))*.5*dist)
+      }
+    }
+  }
+  cam.setViewOffset(width,height,0,viewOffset(fit),width,height)
+  const offset=forward.multiplyScalar(dist)
+  if(animate&&old===cam&&cam===persp&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    const a=new T.Spherical().setFromVector3(oldPos.sub(oldAim)),b=new T.Spherical().setFromVector3(offset)
+    b.theta=a.theta+Math.atan2(Math.sin(b.theta-a.theta),Math.cos(b.theta-a.theta))
+    const fov=cam.fov,start=performance.now()
+    if(detail){
+      const end=cam.clone()
+      end.position.copy(center).add(offset)
+      end.near=.03;end.far=500;end.lookAt(center);end.updateProjectionMatrix()
+      stream.preload(end,{...options(end,dist,dist),level:detail[8]})
+    }
+    flight=time=>{
+      const x=T.MathUtils.clamp((time-start)/740,0,1),t=(1-Math.cos(x*Math.PI))/2
+      controls.target.lerpVectors(oldAim,center,t)
+      cam.position.setFromSphericalCoords(T.MathUtils.lerp(a.radius,b.radius,t),T.MathUtils.lerp(a.phi,b.phi,t),T.MathUtils.lerp(a.theta,b.theta,t)).add(controls.target)
+      cam.fov=T.MathUtils.lerp(oldFov,fov,t)
+      if(x>=1)flight=null
+    }
+    flight(start)
+  }else{
+    cam.position.copy(center).add(offset);controls.target.copy(center)
+  }
+  cam.updateProjectionMatrix();controls.update()
+  changing=false;autoView=true;requestDraw()
+}
+// Use the same sun and depth texture for a small patch around the carved
+// stone. The full-building bias would move a contact shadow by centimetres.
+const localSunCenter=new T.Vector3()
+let stoneShadow=false
+function stoneShadows(){
+  const close=stoneDetail(preset)&&!flight&&cam===persp&&
+    controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect)<1.72
+  if(!close&&!stoneShadow)return
+  if(close&&stoneShadow&&!renderer.shadowMap.needsUpdate&&localSunCenter.distanceToSquared(controls.target)<.16)return
+  const lens=sun.shadow.camera
+  if(close){
+    localSunCenter.copy(controls.target)
+    // Express the point of interest in light-camera space. Keep the sun's
+    // direction/target unchanged, including in the exploded view.
+    const axis=sun.position.clone().sub(sun.target.position).normalize()
+    const right=new T.Vector3().crossVectors(lens.up,axis).normalize()
+    const up=new T.Vector3().crossVectors(axis,right)
+    const delta=localSunCenter.clone().sub(sun.position)
+    const x=delta.dot(right),y=delta.dot(up),r=3.85
+    Object.assign(lens,{left:x-r,right:x+r,bottom:y-r,top:y+r})
+    sun.shadow.normalBias=.0026
+    sun.shadow.bias=-.000009
+  }else{
+    Object.assign(lens,{left:-40,right:40,bottom:-48,top:53})
+    sun.shadow.normalBias=.042
+    sun.shadow.bias=-.000094
+  }
+  stoneShadow=close
+  lens.updateProjectionMatrix()
+  renderer.shadowMap.needsUpdate=true
+}
+function requestDraw(shadow=false,refine=false){
+  if(!renderer)return
+  if(!refine)dissolve?.cancel()
+  if(shadow)renderer.shadowMap.needsUpdate=true
+  if(!pending)pending=requestAnimationFrame(draw)
+}
+function draw(time){
+  pending=0
+  if(!cam||!ready)return
+  // A comparison link can open before the model loads. Keep the poster
+  // behind it until the user actually needs the first WebGL frame.
+  if($('modal').open&&(document.body.dataset.ready==='true'||$('modal').querySelector('.folio-alignment')))return
+  const elapsed=Math.max(0,Math.min(100,time-prevTime))
+  prevTime=time
+  if(flight||rotating){
+    changing=true
+    if(flight)flight(time)
+    else cam.position.sub(controls.target).applyAxisAngle(axis,-elapsed*.000115).add(controls.target)
+    controls.update()
+    changing=false
+    requestDraw()
+  }
+  lookSouth=cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
+  baseShadow.visible=castPlane.visible=entries[0].shown&&!section&&cam.position.y>ground+.01&&cam!==ortho
+  let nearest=1
+  if(cam===persp){
+    const direction=cam.getWorldDirection(vec()),d=cam.position.dot(direction)
+    let near=Infinity
+    for(const sample of boxes)if(sample.entry.shown)near=Math.min(near,sample.point.dot(direction)-d)
+    nearest=near
+    cam.near=Math.max(.03,near*.37);cam.far=Math.max(250,cam.position.length()+170)
+    cam.updateProjectionMatrix()
+  }
+  stoneShadows()
+  const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
+  renderer.render(world,cam)
+  stream.drawn(status)
+  if(!flight&&!rotating&&stream.quiet())dissolve.present(status)
+  if(document.body.dataset.detail!==status)document.body.dataset.detail=status
+  if(!$('poster').hidden)requestAnimationFrame(()=>{if(ready)$('poster').hidden=true})
+  const bearing=controls.getAzimuthalAngle()
+  $('needle').setAttribute('transform','rotate('+T.MathUtils.radToDeg(bearing)+' 34 34)')
+  const span=cam===persp?2*controls.getDistance()*Math.tan(rad(cam.fov/2)):(cam.top-cam.bottom)/cam.zoom
+  const meters=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100].filter(x=>x*height/span<=97).pop()||.01
+  $('ticks').style.width=meters*height/span+'px';$('length').textContent=meters+' m'
+  document.body.classList.toggle('focus',!!details[preset]||span<Math.min(52,1.07*(entries.at(-1).bounds.max.y-entries[0].bounds.min.y))&&!autoView)
+  updateRuler()
+  if(!$('points').hidden)placePins()
+}
+function resize(){
+  scenery()
+  const old=width/height
+  width=ui.main.clientWidth;height=ui.main.clientHeight
+  if(width<=0||height<=0||!ready){layout();return}
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(width,height,false)
+  if(autoView)focusCamera()
+  else{
+    if(cam===ortho){cam.left*=width/height/old;cam.right*=width/height/old}
+    const fit=layout()
+    cam.setViewOffset(width,height,0,viewOffset(fit),width,height)
+    requestDraw()
+  }
+}
+function spin(on){
+  rotating=on;active($('rotate'),on)
+  if(on){flight=null;prevTime=performance.now();requestDraw()}
+}
+const lights={默认:[-47,37,100],清晨:[77,12,86],正午:[0,72,108],黄昏:[-76,9,95]}
+const skies={晴朗:0,薄云:42,阴天:92}
+const inputIds=['bearing','altitude','power','cloud']
+function setSun([bearing=-47,altitude=37,power=100,cloud=0]=[]){
+  const a=rad(bearing),b=rad(altitude),grey=cloud/100,glow=1-T.MathUtils.smoothstep(altitude,6,35)
+  sun.position.set(118*Math.sin(a)*Math.cos(b),31+118*Math.sin(b),118*Math.cos(a)*Math.cos(b))
+  sun.color.setHex(0xfff0dc).lerp(new T.Color(0xffb16a),glow).lerp(new T.Color(0xfff9ef),grey)
+  sun.intensity=(2.97-.47*glow)*power*.01*(1-.95*grey);sun.shadow.radius=1.2+grey
+  sky.color.setHex(0xdfefff).lerp(new T.Color(0xf2f6ff),grey)
+  sky.groundColor.setHex(0xffe9d4).lerp(new T.Color(0xdde4ee),grey*.68)
+  sky.intensity=(2.02-.39*glow)*(1+.51*grey)
+  fill.color.setHex(0xf0f5ff).lerp(new T.Color(0xffe1c2),glow)
+  fill.intensity=(.61-.18*grey)*(1-.24*glow)
+  castPlane.material.opacity=.00155*power*(1-.89*grey)
+  document.body.dataset.sky=grey>.8?'cloudy':grey>.1?'veil':glow>.5?'warm':'clear'
+  $('sunDisc').style.cssText='left:'+(50+bearing*.24)+'%;bottom:'+(23+altitude*.73)+'%;opacity:'+((1-.6*grey)*Math.min(power/85,1))
+  const values=[bearing,altitude,power,cloud]
+  inputIds.forEach((name,i)=>{$(name).value=values[i];$(name).nextElementSibling.value=values[i]+(i<2?'°':'%')})
+  for(const b of $('lighting').children)active(b,lights[b.textContent].every((v,i)=>values[i]===v))
+  for(const b of $('weather').children)active(b,skies[b.textContent]===cloud)
+  requestDraw(true)
+}
+function bindSun(){
+  const settings=()=>inputIds.map(id=>+$(id).value)
+  for(const id of inputIds)$(id).oninput=()=>setSun(settings())
+  for(const [id,list] of [['lighting',lights],['weather',skies]])for(const [name,v] of Object.entries(list)){
+    const b=document.createElement('button');b.textContent=name
+    b.onclick=()=>setSun(id==='lighting'?[...v,+$('cloud').value]:[...settings().slice(0,3),v])
+    $(id).append(b)
+  }
+  $('sunReset').onclick=()=>setSun()
+  setSun()
+}
+let shadowLayout=''
+function syncLayers(){
+  const count=entries.filter(e=>e.shown).length
+  const extent=spread*3.15
+  for(const e of entries){
+    const delta=extent*e.i
+    for(const n of e.nodes){n.visible=e.shown;n.position.y=delta}
+    e.bounds.copy(e.initial).translate(vec(0,delta,0))
+    e.check.checked=e.shown;e.check.disabled=count===1&&e.shown
+    e.solo.textContent=count===1&&e.shown?'还原':'独显'
+    e.solo.setAttribute('aria-label',count===1&&e.shown?'显示全部':'独显'+e.name)
+    active(e.solo,count===1&&e.shown)
+  }
+  for(const p of boxes)p.point.y=p.baseY+extent*p.entry.i
+  sun.target.position.y=31+extent*3
+  sun.position.y=31+extent*3+118*Math.sin(rad(+$('altitude').value))
+  $('spread').value=Math.round(spread*100);$('spread').nextElementSibling.value=$('spread').value+'%'
+  active($('clay'),clay);active($('cut'),section);$('offsetBox').hidden=!section
+  $('offset').value=crop.constant;$('offset').nextElementSibling.value=crop.constant.toFixed(1)+' m'
+  $('layers').classList.toggle('on',count<entries.length||spread>0||section||clay||!$('layerPanel').hidden&&!$('float').hidden)
+  const next=[spread,section,crop.constant,...entries.map(e=>e.shown)].join('/')
+  requestDraw(shadowLayout!==next)
+  shadowLayout=next
+}
+function bindLayers(){
+  for(const e of entries.slice().reverse()){
+    const row=document.createElement('div')
+    row.className='row'
+    row.innerHTML='<label><input type="checkbox" checked>'+['台基与踏道','一层与副阶','二层与平座','三层与平座','四层与平座','五层与攒尖顶','塔刹与铁链'][e.i]+'</label><button>独显</button>'
+    e.check=row.querySelector('input');e.solo=row.querySelector('button')
+    e.check.onchange=()=>{e.shown=e.check.checked;syncLayers();if(autoView&&!details[preset])focusCamera()}
+    e.solo.onclick=()=>{
+      const all=e.shown&&entries.filter(i=>i.shown).length===1
+      entries.forEach(item=>item.shown=all||item===e)
+      if(details[preset]){preset='main';renderNav()}
+      syncLayers();focusCamera()
+      if(innerWidth<900)panel()
+    }
+    $('rows').appendChild(row)
+  }
+  $('all').onclick=()=>{entries.forEach(e=>e.shown=true);spread=0;syncLayers();focusCamera()}
+  $('clay').onclick=()=>{clay=!clay;syncLayers();matStates()}
+  $('cut').onclick=()=>{
+    section=!section;crop.constant=0
+    if(section){preset='section';entries.forEach(e=>e.shown=true);spread=0}
+    else if(preset==='section')preset='south'
+    renderNav();matStates();syncLayers();focusCamera()
+  }
+  $('offset').oninput=()=>{shadowLayout='';crop.constant=+$('offset').value;$('offset').nextElementSibling.value=crop.constant.toFixed(1)+' m';requestDraw(true)}
+  $('spread').oninput=()=>{
+    spread=+$('spread').value/100
+    if(details[preset]){preset='main';renderNav()}
+    syncLayers();focusCamera()
+  }
+}
+const pinData=[
+  [6,'塔刹',60.4,1,'finial','刹座上皮标高 56.250 米，至刹尖还有 9.520 米。覆钵和五重相轮之上收以仰月、宝珠。'],
+  [5,'攒尖顶',51,6,'roof','八条屋脊向中心汇聚。顶层各道槫的水平间距和举高决定坡面曲线。'],
+  [5,'五层',45.1,9.9,'top','最高明层的外槽柱头对边距为 19.276 米。五层檐口在地坪以上 47.205 米。'],
+  [4,'平座',35.9,11.9,'balcony','四道平座由暗层铺作承托。每面栏杆分为四段，三根短柱分别与板下的出头木对齐。'],
+  [3,'暗层',26.3,11.2,'section','相邻的明层之间藏有暗层。斜撑与水平梁枋相交，平座由此向外出挑。'],
+  [2,'斗栱',21.7,12.4,'near','柱头、补间和转角的铺作分别位于柱顶、两柱之间和角柱上。它们向外出挑，承托屋檐。'],
+  [1,'首层重檐',13.8,15.6,'south','第一明层檐口标高 13.824 米，外围再加副阶一檐，全塔共六道檐。'],
+  [1,'副阶',8.8,17,'frame','首层外圈绕以一周廊庑。副阶与首层共用标高 3.635 米的台基，副阶普拍枋上皮标高为 8.012 米。'],
+  [0,'台基',1.9,19,'south','方形下台承托八角形上台。正南月台向外伸出，由踏道接至地面。']
+]
+function bindPins(){
+  pinData.forEach(item=>{
+    const [,title,,,destination,desc]=item,b=document.createElement('button')
+    b.textContent=title;item.el=b
+    b.onclick=()=>{
+      panel()
+      $('note').querySelector('h3').textContent=title;$('note').querySelector('p').textContent=desc;$('note').hidden=false
+      $('detail').onclick=()=>{togglePins(false);selectPreset(destination)}
+    }
+    $('points').append(b)
+  })
+  $('pins').onclick=()=>{panel();togglePins($('points').hidden)}
+  $('unpin').onclick=()=>$('note').hidden=true
+}
+function togglePins(on){
+  $('points').hidden=!on;active($('pins'),on);$('note').hidden=true
+  requestDraw()
+}
+function placePins(){
+  const yaw=controls.getAzimuthalAngle(),seen=[]
+  const limit=$('dock').getBoundingClientRect().top-13
+  const head=$('brand').getBoundingClientRect().bottom+12
+  pinData.forEach(([i,name,y,r],j)=>{
+    const b=pinData[j].el,e=entries[i],side=j%2?1:-1
+    const a=yaw+side*.65,d=section?0:r
+    const p=vec(Math.sin(a)*d,y+spread*3.15*i,Math.cos(a)*d).project(cam)
+    const x=(p.x+1)*width/2+side*Math.min(width*.11,64),v=(1-p.y)*height/2
+    b.hidden=!e.shown||p.z>1||p.z< -1||x<40||x>width-40||v<head||v>limit||seen.some(([u,w])=>Math.abs(u-x)<84&&Math.abs(w-v)<34)
+    if(!b.hidden){seen.push([x,v]);b.style.left=x+'px';b.style.top=v+'px'}
+  })
+}
+function panel(which=''){
+  const solar=which==='day',layer=which==='layers'
+  $('float').hidden=!which;$('float').classList.toggle('solar',solar)
+  $('panelTitle').textContent=solar?'日照':'构件分层'
+  $('sunPanel').hidden=!solar;$('layerPanel').hidden=!layer
+  $('layers').setAttribute('aria-expanded',String(layer));$('day').setAttribute('aria-expanded',String(solar))
+  $('day').classList.toggle('on',solar)
+  $('layers').classList.toggle('on',layer||clay||section||spread>0||entries.some(e=>!e.shown))
+  if(which){$('float').scrollTop=0;$('note').hidden=true}
+}
+function selectPreset(key,animate=true){
+  panel();spin(false);$('note').hidden=true
+  // Jump through the wall instead of animating through opaque geometry.
+  if(key==='aisle'||preset==='aisle')animate=false
+  preset=key
+  if(details[key]){
+    entries.forEach(e=>e.shown=true);spread=0
+  }
+  const cut=key==='section'
+  if(studyView(key))togglePins(false)
+  if(section!==cut||clay&&studyView(key)){
+    section=cut
+    if(studyView(key))clay=false
+    matStates()
+  }
+  crop.constant=0
+  renderNav();syncLayers();focusCamera(animate)
+}
+function reset(){
+  togglePins(false)
+  entries.forEach(e=>e.shown=true);spread=0;clay=false;section=false
+  setSun();matStates();selectPreset('main',false)
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search)
+}
+function overlayRoute(){
+  const hash=location.hash.slice(1)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips))?\/?$/.exec(hash)
+  if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
+  if(hash==='gallery'||hash==='photos')return {kind:'photos'}
+  if(hash==='about'||hash==='draw')return {kind:hash}
+  return null
+}
+function cameraHash(id,spot){
+  history.replaceState(history.state,'',location.pathname+location.search+'#compare/'+id+(spot?'/'+spot:''))
+}
+function display(kind,camera='porch',spot){
+  panel();spin(false)
+  const dialog=$('modal')
+  dialog.classList.toggle('info',kind==='about')
+  dialog.classList.toggle('window-study',kind==='windows')
+  $('modalBody').replaceChildren()
+  if(!dialog.open)dialog.showModal()
+  if(kind==='windows'){
+    closeAlbum()
+    const subject=muralView(camera)?'栱眼壁':'窗棂'
+    $('heading').textContent=subject+'实景对照'
+    const sheet=document.createElement('iframe')
+    sheet.title=subject+'实拍与三维模型'
+    sheet.src=(muralView(camera)?'murals':'windows')+'.html?embed=1#'+camera
+    $('modalBody').append(sheet)
+  }else if(kind==='about'){
+    closeAlbum()
+    $('heading').textContent='图录说明'
+    $('modalBody').append($('description').content.cloneNode(true))
+    for(const link of $('modalBody').querySelectorAll('a[href^="#"]')){
+      link.onclick=event=>{
+        if(!ready||!studyView(link.hash.slice(1))||link.hash!==location.hash)return
+        event.preventDefault();dialog.close();selectPreset(link.hash.slice(1))
+      }
+    }
+    $('download').onclick=download
+  }else openAlbum(kind,camera,cameraHash,{spot})
+  $('modalBody').scrollTop=0
+}
+function route(keepOpen=false){
+  const hash=location.hash.slice(1)
+  const overlay=overlayRoute()
+  const key=overlay?.kind||({front:'south',brackets:'near',side:'east',daylight:'day',layers:'layers',section:'section'})[hash]||hash
+  if(!keepOpen&&$('modal').open)$('modal').close()
+  entries.forEach(e=>e.shown=true);spread=0;clay=key==='clay'
+  togglePins(false);matStates()
+  selectPreset(category(key)?key:'main',false)
+  if(!keepOpen&&overlay)display(overlay.kind,overlay.camera,overlay.spot)
+  if(['day','layers'].includes(key))panel(key)
+}
+let returnHash=''
+function openComparison(id){
+  returnHash=overlayRoute()?'':location.hash
+  history.replaceState(history.state,'',location.pathname+location.search+'#compare'+(id?'/'+id:''))
+  display('alignment',id)
+}
+function bindShared(){
+  const modal=$('modal')
+  for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
+    if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment')return openComparison(studyPhotos[preset])
+    display(kind)
+  }
+  $('exit').onclick=()=>modal.close()
+  modal.addEventListener('click',e=>{
+    if(e.target!==modal)return
+    const rect=modal.getBoundingClientRect()
+    if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)modal.close()
+  })
+  modal.onclose=()=>{
+    if(!modal.open){
+      $('modalBody').replaceChildren()
+      if(overlayRoute()?.kind==='alignment')history.replaceState(history.state,'',location.pathname+location.search+returnHash)
+      returnHash=''
+    }
+    requestDraw()
+  }
+  // Allow the photographic views to work before the 3D model has arrived
+  // and on devices without WebGL. Angle buttons only update the address.
+  window.addEventListener('hashchange',()=>{
+    if(ready){route(false);return}
+    const overlay=overlayRoute()
+    if(overlay)display(overlay.kind,overlay.camera,overlay.spot)
+    else if(modal.open)modal.close()
+  })
+  const fullscreen=()=>{
+    const open=!!document.fullscreenElement
+    $('wide').innerHTML=icon(open?'small':'wide')
+    $('wide').title=open?'退出全屏':'全屏';$('wide').setAttribute('aria-label',$('wide').title)
+  }
+  if(!document.fullscreenEnabled)$('wide').hidden=true
+  $('wide').onclick=async()=>{
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+    catch{$('wide').hidden=true}
+  }
+  document.addEventListener('fullscreenchange',fullscreen)
+  new ResizeObserver(resize).observe(ui.main)
+}
+function bind(){
+  bindSun();bindLayers();bindPins();bindChoices()
+  tabs.forEach(el=>el.onclick=()=>selectPreset(el.dataset.preset))
+  for(const id of ['layers','day'])$(id).onclick=()=>panel($(id).getAttribute('aria-expanded')==='true'?'':id)
+  $('rotate').onclick=()=>{panel();spin(!rotating)}
+  $('home').onclick=reset
+  $('dismiss').onclick=()=>panel()
+  ui.canvas.addEventListener('pointerdown',()=>{panel();$('note').hidden=true})
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!$('modal').open){panel();$('note').hidden=true;spin(false)}
+  })
+}
+function fail(message){
+  ready=false;document.body.dataset.ready='false'
+  $('loading').hidden=false;$('loading').textContent=message+' 当前为静态图。'
+  $('poster').hidden=false;$('points').hidden=true;ui.ruler.hidden=ui.elevations.hidden=true
+  panel()
+  const overlay=overlayRoute()
+  if(!$('modal').open&&overlay)display(overlay.kind,overlay.camera,overlay.spot)
+}
+async function start(){
+  layout();bindShared()
+  const early=overlayRoute()
+  if(early)display(early.kind,early.camera,early.spot)
+  if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
+    fail('请启用 WebGL 2 以旋转模型。');return
+  }
+  setup()
+  const loader=new GLTFLoader()
+  // Even a direct close-up starts with a complete, usable tower.
+  const bytes=await unpack('assets/overview.glb.gz?v=stream21')
+  root=(await loader.parseAsync(bytes,'')).scene
+  prepareMaterials(root)
+  world.add(root)
+  dissolve=createDissolve(ui.canvas,renderer.getContext())
+  stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
+  indexModel();makeRuler();bind()
+  width=innerWidth;height=innerHeight
+  renderer.setSize(width,height,false)
+  ready=true;route($('modal').open)
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(!ready)return
+    document.body.dataset.ready='true';$('loading').hidden=true
+  }))
+}
+start().catch(err=>{console.error(err);fail('模型加载失败，请刷新重试。')})

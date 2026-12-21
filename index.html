@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>佛宫寺释迦塔 · 应县古建筑三维图录</title>
+<meta name="theme-color" content="#e7e7df">
+<link rel="icon" href="data:,">
+<link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/overview.glb.gz?v=stream21" as="fetch" crossorigin="anonymous">
+<link rel="license" href="THIRD_PARTY_NOTICES.txt">
+<link rel="stylesheet" href="catalog.css?v=41a6c44a02ee">
+</head>
+<body>
+<canvas id="land" aria-hidden="true"></canvas>
+<canvas id="grain" aria-hidden="true"></canvas>
+<main id="frame">
+  <canvas id="view" aria-label="佛宫寺释迦塔三维模型，拖动旋转，滚轮缩放，右键平移"></canvas>
+  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=murals19">
+  <div id="ruler" hidden></div><div id="elevations" hidden></div>
+  <div id="points" hidden></div>
+</main>
+<div id="loading" role="status" hidden></div>
+<header>
+  <div id="brand">
+    <svg id="stamp" viewBox="0 0 42 56" role="img" aria-label="佛宫">
+      <path fill="currentColor" d="M2 2Q4 .5 12 1L36 .8Q41 1 41 6L40.6 46.5Q42 55 37 54.6L6 55.3Q1 55 1 51L1.4 6Z"/>
+      <g stroke="#fff8dd" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 5.6 36.2 5.1 36.7 50.4 5.1 50.8Z" stroke-width="1.1"/>
+        <path d="M14 9Q13 14 8 17M11.5 15V27M16 11H32V15H17L16 19H33V23Q33 25 29.5 25M21 8.5V19Q21 25 16 27M27 8.5V27M19 30H23M9 36V32.5H33V36M14 35.5H28V39H14ZM21 39L19 42M12 42H30V47H12Z" stroke-width="1.64"/>
+      </g>
+    </svg>
+    <div><h1>佛宫寺释迦塔</h1><p><span>山西 · </span>应县<span>　｜</span>　辽 · 清宁二年（1056）</p></div>
+  </div>
+  <div id="tools" role="group" aria-label="图录工具"></div>
+</header>
+<div id="stack" class="glass interactive" role="group" aria-label="模型工具"></div>
+<div id="orientation" aria-hidden="true" class="interactive">
+  <svg viewBox="0 0 68 68" id="compass" fill="none">
+    <circle cx="34" cy="34" r="22" stroke="#716e6180" stroke-width=".8"/>
+    <circle cx="34" cy="34" r="19" stroke="#716e6199" stroke-width="2" stroke-dasharray=".73 4.244"/>
+    <path d="M8 34h8m36 0h8M34 51v10" stroke="#716e61"/>
+    <g id="needle"><path d="M34 13 29 36 34 33 39 36Z" fill="#a03825"/><path d="M34 54 29 36 34 33 39 36Z" fill="#585b54"/><text text-anchor="middle" x="34" y="9" font-size="12" fill="#55574d">N</text></g>
+  </svg>
+  <div id="scale"><span id="length"></span><i id="ticks"></i></div>
+</div>
+<footer id="dock" class="interactive">
+  <div id="angles" class="glass" hidden></div>
+  <nav class="glass" aria-label="预设视角"></nav>
+  <div id="help">拖动旋转<i></i>滚轮缩放<i></i>右键平移</div>
+</footer>
+<section id="choices" class="glass" role="dialog" hidden>
+  <div class="choice-head">
+    <h3 id="choiceTitle"></h3>
+    <div id="choiceSides" role="group" aria-label="匾额方位"></div>
+    <button id="choiceClose" aria-label="关闭选择"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+  </div>
+  <div id="choiceItems" role="group" aria-label="近观机位"></div>
+</section>
+<button id="about" aria-label="图录说明" title="图录说明"></button>
+<section id="float" class="glass" hidden>
+  <div class="row"><h3 id="panelTitle">构件分层</h3><button class="close" id="dismiss" aria-label="关闭面板">×</button></div>
+  <div id="layerPanel">
+    <div id="rows"></div>
+    <div class="row adjust"><button id="all">显示全部</button><button id="clay" aria-pressed="false">素模</button><button id="cut" aria-pressed="false">半剖</button></div>
+    <div id="offsetBox" hidden><label>剖切位置<input type="range" id="offset" min="-16" max="16" value="0" step=".1"><output></output></label></div>
+    <label>层间展开<input type="range" id="spread" min="0" max="100" value="0"><output>0%</output></label>
+  </div>
+  <div id="sunPanel" hidden>
+    <div id="sunMount">
+      <span id="sunDisc"></span>
+      <svg viewBox="0 0 250 72" preserveAspectRatio="none"><path fill="#a4957a78" d="M0 26 18 34 27 32 38 37 49 33 68 42 80 41 98 46 116 38 132 36 143 30 169 43 181 39 192 41 215 34 229 23 250 28V72H0Z"/><path fill="#62574699" d="M0 41 27 49 48 44 58 47 72 46 86 55 103 51 117 56 129 52 147 53 164 47 183 45 196 53 208 47 231 42 250 39V72H0Z"/></svg>
+    </div>
+    <div class="switch" id="lighting"></div><div class="switch" id="weather"></div>
+    <label>方位角<input type="range" id="bearing" min="-180" max="180"><output></output></label>
+    <label>高度角<input type="range" id="altitude" min="5" max="90"><output></output></label>
+    <label>直射光<input type="range" id="power" min="0" max="150"><output></output></label>
+    <label>云量<input type="range" id="cloud" min="0" max="100"><output></output></label>
+    <button id="sunReset">恢复默认日照</button>
+  </div>
+</section>
+<section id="note" class="glass" hidden>
+  <div class="row"><h3></h3><button class="close" id="unpin" aria-label="关闭标注">×</button></div>
+  <p></p><button id="detail">查看构造 →</button>
+</section>
+<dialog id="modal" aria-labelledby="heading">
+  <div class="row" id="modalHead"><h2 id="heading"></h2><button aria-label="关闭" class="close" id="exit">×</button></div>
+  <div id="modalBody"></div>
+</dialog>
+<template id="description">
+  <article>
+    <h3>佛宫寺释迦塔</h3>
+    <p>山西应县佛宫寺，辽清宁二年（1056）建。塔身八角，外观五层六檐，明层之间另有四个暗层。沿南面由下往上看，最下方一道屋檐属于首层外圈的副阶。</p>
+    <h3>柱、枋与斗栱</h3>
+    <p>从<a href="#frame">副阶</a>看横枋如何跨过两根柱子，转到<a href="#aisle">廊内</a>看柱背与椽底。横铺在柱顶、承托斗栱的木枋叫普拍枋。模型采用<a href="https://doi.org/10.12326/j.2096-9694.2023124" target="_blank" rel="noopener">黄磊等记载的常用截面</a>，宽 370 毫米、高 170 毫米。</p>
+    <p>斗栱向檐外挑出一段，称为一跳。可在<a href="#beam">五层外檐</a>对比柱顶和两柱之间的斗栱。柱头铺作向外出一跳，补间铺作分两跳。在<a href="#compare/e1/column">一层东檐</a>，柱头右侧的补间由短柱垫高。再转到<a href="#joint">二层转角</a>，可沿两侧斜栱找到向檐外挑出的昂嘴。</p>
+    <p>在「梁柱」中选定机位后，点顶部「实景叠合」可查看对应实拍。图录收有<a href="#compare/porch">梁柱</a>、<a href="#compare/e0">六道檐口</a>、<a href="#compare/air">航拍</a>与<a href="#compare/south">南正射</a>。拖动分界线，或调节模型透明度，观察照片与模型的对应位置。相机按实拍拟合，镜头畸变和构件歪闪会造成局部偏差。</p>
+    <p>二、三层各有三个檐下机位。二层从<a href="#compare/e2">东檐南端</a>转到<a href="#compare/b2/side-ang">南檐西端</a>和<a href="#compare/c2">南檐东端</a>，可比较昂嘴的伸出方向。三层先<a href="#compare/e3">近看南檐西端</a>，再看<a href="#compare/b3/bracket">东端转角</a>，最后从东南侧<a href="#compare/c3/plaques">斜看西端</a>，观察竖匾与檐椽之间的距离。</p>
+    <h3>屋檐与垂脊</h3>
+    <p>从「材质」进入<a href="#tile">瓦面</a>，选择近看位置。沿<a href="#mouth">檐口</a>看，筒瓦尽头是圆形瓦当，两垄之间的板瓦在檐边收成弧形滴水。两坡相接处砌有<a href="#hip-ridge">垂脊</a>。转到<a href="#hip-beast">二层西南角</a>，可分别近看脊上的<a href="#hip-head">脊兽</a>和角梁端部的<a href="#hip-mask">套兽</a>。兽面纹饰按实景可见轮廓推拟。</p>
+    <h3>匾额、碑刻与材质</h3>
+    <p>从「材质」进入<a href="#plaque">匾额</a>，可按方位和楼层选匾。点「南面」下的「天宮高聳」，可正看二层正中的匾额。<a href="#plaque-s4">四层南面横匾</a>的上缘向檐外伸出，下方可见一对短木出头。可从<a href="#compare/b4/plaques">东南近看</a>或<a href="#compare/c4/bracket">西南仰看</a>，核对匾框和铺作的前后关系。选择「碑刻」后，先看南廊<a href="#stele">东侧两碑</a>，其中一通有雕龙碑首，再切换到<a href="#tablet">西侧两碑</a>。匾面和碑面均从实拍照片中取样，按构件形状校正透视后贴到模型上。题字保留照片中的笔画与风化痕迹，局部清晰度受原片限制。</p>
+    <p>打开<a target="_blank" rel="noopener" href="plaques.html?v=murals19">匾额叠合图录</a>，可将二十六方匾的轮廓与不同方向的实拍逐一对照。图录单独加载。</p>
+    <p>南面五层<a href="#plaque-s5">「峻極神工」</a>的顶框起伏较浅，四层<a href="#plaque-s4">「天下奇觀」</a>的下裙两端可见铁扣。转到侧面，可看见字板与外框的高差。打开<a target="_blank" rel="noopener" href="plaques.html?v=murals19#s5/3/edge">五层斜照</a>或<a target="_blank" rel="noopener" href="plaques.html?v=murals19#s4/6/edge">四层仰照</a>，沿实拍轮廓核对卷头和下裙。</p>
+    <p><a href="#plaque-e5">东面五层「覺海」</a>两端卷耳横展，侧框垂过浅波形下裙。看<a href="#plaque-s3">南面三层「釋迦塔」</a>时，可转到侧面，沿蓝灰色框面看卷钩如何折向字板。<a target="_blank" rel="noopener" href="plaques.html?v=murals19#e5/3/edge">东五斜照</a>与<a target="_blank" rel="noopener" href="plaques.html?v=murals19#s3/4/edge">南三仰照</a>可对照实景。</p>
+    <p><a href="#plaque-n5">北面五层「拱辰」</a>的卷头两端向下回收，中央微隆。侧框腰部外鼓，两脚伸出底板。<a href="#plaque-s5">五层南面的「峻極神工」</a>下沿有浅蓝色花牙，最深的一处略偏左。<a href="#plaque-w5">西面的「釋迦垂迹」</a>四边是金色回纹。各匾的倾角与框形按多张实拍推算。转到<a href="#plaque-s3">三层「釋迦塔」</a>侧面，可见匾板上沿向外挑出。再看<a href="#plaque-e5">五层「覺海」</a>，两侧弧形框头突出，板身更接近直立。背面的吊挂和承托取自照片可辨位置，遮挡部分为推拟。</p>
+    <p>在「材质」中展开「彩饰」，可近看两朵斗栱之间的栱眼壁。<a href="#mural">三层西南面</a>的青灰底上可见朱褐色的龙纹和云气，<a href="#mural-se">三层东南面</a>可见赭黄龙。<a href="#mural-low">一层东面</a>两侧绘白龙，中间两处呈褐金色。<a href="#mural-high">五层东面</a>的底色因粉化而变浅。外檐各明层和副阶的栱眼壁彩画取样自实拍。遮挡区域参照相近栱眼补绘，剥落的位置和程度为推拟。<a href="murals.html" target="_blank" rel="noopener">查看四组实拍与模型</a>。</p>
+    <p>在「材质」中展开<a href="#window">窗棂</a>，可近看二至五层的窗扇。<a href="#window-north">二层北面</a>的两扇门稍向内折，<a href="#window-side">四层东南面</a>的四扇窗分成两对，中间隔着红色立木。<a href="windows.html" target="_blank" rel="noopener">查看五组实拍和模型</a>。</p>
+    <p><a href="#wood">木构</a>、<a href="#paint">旧漆</a>、<a href="#window">窗棂</a>、<a href="#tile">瓦面</a>与<a href="#stone">台基</a>的表面依据实拍颜色和纹理生成，裂缝与残漆的具体位置为推拟。切换日照可观察不同光线下的表面质感。</p>
+    <h3>测绘与造型</h3>
+    <p>以主门为南，南侧地坪为零点。按 2017—2018 年测绘分段建模，刹尖标高为 65.770 米。测绘表中只有副阶的柱额段计入普拍枋高度。副阶柱顶标高为 7.842 米，加上枋高，才是剖面中标出的普拍枋上皮标高 8.012 米。其余五个明层的柱额段量至柱顶。</p>
+    <p>按测绘表约束五个明层的柱头对边距，从一层 23.075 米收至五层 19.276 米。门窗框随实测柱脚与柱头轴线收进。五层槫距和举高采用肖旻表 17。其余屋面的坡度、翼角曲线与平座栏杆按剖面、正射图和多角度实景推拟。模型按规则八角形归整。各层铺作采用代表性形制，个别构件变形、佛像、壁画与隐蔽榫卯暂未复原。</p>
+    <p><a href="#draw">首层柱网与南北剖面</a>标示主要柱位和竖向尺度。南正射可逐檐查看模型尺寸。出挑从柱头中心线量至面中瓦当，起翘量取瓦口从面中到翼角的高差。</p>
+    <p>「正面」标出六道檐口的标高。指北针指向模型北，比例尺按相机观察中心处的尺度标示。「构件分层」可独显各层、切换素模、展开楼层或调节剖切位置。平座及其下方的暗层归入上方明层。日照用于观察形体和阴影，未按历法定位。</p>
+    <h3>资料与署名</h3>
+  <p>栱眼壁摄影原片　© Zhangzhugang（<a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-49-41.jpg" target="_blank" rel="noopener noreferrer">61</a>、<a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-39.jpg" target="_blank" rel="noopener noreferrer">72</a>、<a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg" target="_blank" rel="noopener noreferrer">89</a>、<a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-17.jpg" target="_blank" rel="noopener noreferrer">97</a>）、© Tomatofox（<a href="https://commons.wikimedia.org/wiki/File:%E5%BA%94%E5%8E%BF%E6%9C%A8%E5%A1%94(3).JPG" target="_blank" rel="noopener noreferrer">210</a>） 采用 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>，© Yumeto（<a href="https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg" target="_blank" rel="noopener noreferrer">13</a>）、© ScareCriterion12（<a href="https://commons.wikimedia.org/wiki/File:%E5%BA%94%E5%8E%BF%E6%9C%A8%E5%A1%942020_(4).jpg" target="_blank" rel="noopener noreferrer">215</a>） 采用 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>。截取栱眼壁局部，校正透视并与栱眼轮廓配准，调整色阶，补绘遮挡处，组合为纹理图集。图集按 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> 共享。</p>
+    <p><a href="photoglyphs.html" target="_blank" rel="noopener">匾额与碑刻的照片来源、摄影署名及许可</a></p>
+    <p>各层铺作的出跳尺寸参照<a href="https://doi.org/10.12329/20969368.2025.04005" target="_blank" rel="noopener">肖旻《应县木塔的尺度设计逻辑（上）》表 9</a>所列陈明达实测数据。五层柱头与补间的区别参照<a href="https://doi.org/10.12329/20969368.2022.01004" target="_blank" rel="noopener">李泽辉等的五层木构测绘</a>。</p>
+    <p><a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener">Shi 等，2024，图 5、7–9 与表 1、2</a> · <a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener">李泽辉等，2021，柱网</a> · <a href="https://doi.org/10.12329/20969368.2026.01006" target="_blank" rel="noopener">肖旻，2026，顶层举折</a>。铺作分叉、瓦作和栏杆参照 <a href="https://doi.org/10.3390/buildings14082464" target="_blank" rel="noopener">Daoru Wang 等，2024</a> 的图 20、21 和研究模型校核。</p>
+    <p>梁柱和檐下近照的摄影署名、原图和许可见各对照图下方。屋面实拍来自 Wikimedia Commons 实景，图像经裁边或等比缩放，与同机位模型叠合。各组图沿用原照许可。</p>
+    <p><a href="https://commons.wikimedia.org/wiki/File:Pagoda_of_Fogong_Temple_at_Dust.jpg" target="_blank" rel="noopener">Charlie fong · Pagoda of Fogong Temple at Dust</a> 和 <a href="https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg" target="_blank" rel="noopener">Yumeto · 20250604 Ying Xian Muta (081622)</a> 均为 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>。<a href="https://commons.wikimedia.org/wiki/File:DSC08457_(48292912946).jpg" target="_blank" rel="noopener">Felix Filnkoessl · DSC08457</a> 采用 <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>。<a href="https://commons.wikimedia.org/wiki/File:DSF9361-18_(24674014287).jpg" target="_blank" rel="noopener">marroyo12 · _DSF9361-18.jpg</a> 采用 <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>。</p>
+    <p>图录版式与交互参照 <a href="https://github.com/yoobright/hualin" target="_blank" rel="noopener">华林寺大殿 · 福州古建筑三维图录</a>。<a href="THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">字体与软件许可</a></p>
+    <p>全塔视角保留建筑轮廓。放大或剖切时，所在楼层的构件与贴图会随视角逐步细化。下载的完整模型包含所有构件与贴图。</p>
+    <button id="download">下载完整精度模型（GLB）</button>
+  </article>
+</template>
+<script defer src="catalog.js?v=41a6c44a02ee"></script>
+</body>
+</html>

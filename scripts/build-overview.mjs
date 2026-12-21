@@ -1,0 +1,306 @@
+// node scripts/build-overview.mjs Yingxian.glb <mip directory> Yingxian-Overview.glb
+// Builds a separate screen-distance representation. Never simplify an already
+// cropped drawing: caps and seams refer to the complete construction model.
+import {readFileSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {MeshoptSimplifier as simplify,MeshoptEncoder as encoder} from 'meshoptimizer'
+import assert from 'node:assert/strict'
+import {restoreCharts} from './overview-uv.mjs'
+import {farIndices} from './roof-lod.mjs'
+await Promise.all([simplify.ready,encoder.ready])
+const [input,folder,output,mode]=process.argv.slice(2)
+const stream=mode==='--stream'
+let sid=0
+assert(input&&folder&&output&&input!==output)
+const src=readFileSync(input)
+const n=src.readUInt32LE(12)
+const g=JSON.parse(src.toString('utf8',20,n+20))
+const stride={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}
+function data(i){
+  const a=g.accessors[i],b=g.bufferViews[a.bufferView]
+  assert(!b.byteStride)
+  const Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array,5121:Uint8Array}[a.componentType]
+  return new Type(src.buffer,src.byteOffset+28+n+(a.byteOffset||0)+(b.byteOffset||0),a.count*stride[a.type])
+}
+const out={asset:structuredClone(g.asset),materials:g.materials,textures:g.textures,
+  samplers:g.samplers,images:[],accessors:[],bufferViews:[],meshes:[],nodes:[],
+  scenes:[{name:g.scenes[0].name,nodes:[],extras:{framing:[]}}],scene:0,
+  extensionsUsed:['EXT_mesh_gpu_instancing','KHR_mesh_quantization']}
+out.extensionsRequired=out.extensionsUsed
+out.asset.generator='佛宫寺释迦塔 · 全塔视图 20'
+out.asset.extras.scope='Overview, in metres. For details and measured geometry use the full model.'
+const chunks=[]
+let length=0
+function push(arr,meta={}){
+  const bytes=Buffer.from(arr.buffer,arr.byteOffset,arr.byteLength)
+  const id=out.bufferViews.push({buffer:0,byteOffset:length,byteLength:bytes.length,...meta})-1
+  const padding=(-bytes.length)&3
+  chunks.push(bytes,Buffer.alloc(padding))
+  length+=bytes.length+padding
+  return id
+}
+function accessor(arr,type,count,fields={},view={}){
+  const componentType=arr instanceof Float32Array?5126:arr instanceof Uint32Array?5125:
+      arr instanceof Uint16Array?5123:arr instanceof Int16Array?5122:5121
+  return out.accessors.push({bufferView:push(arr,view),type,count,componentType,...fields})-1
+}
+// Reuse the exact mips shipped with the offline overview for online builds.
+const mipSource=folder.endsWith('.glb')?readFileSync(folder):null
+const mipLength=mipSource?.readUInt32LE(12)
+const mipDoc=mipSource&&JSON.parse(mipSource.toString('utf8',20,20+mipLength))
+function readMip(name){
+  if(!mipSource)return readFileSync(join(folder,name+'.jpg'))
+  const raw=mipDoc.images.find(x=>x.name===name)
+  const v=mipDoc.bufferViews[raw.bufferView],start=28+mipLength+(v.byteOffset||0)
+  return mipSource.subarray(start,start+v.byteLength)
+}
+for(const map of g.images){
+  const bytes=readMip(map.name)
+  out.images.push({...map,bufferView:push(bytes),extras:{...map.extras,overview:'Reduced to display size. See the full model for original texture resolution.'}})
+}
+
+// Reuse the exact full model's 24 radial supports at each of 16 heights.
+// The browser no longer needs to scan millions of rotated vertices on load.
+function framing(nodes){
+  const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v)
+  const parts=[]
+  const ring=Array.from({length:24},(_,i)=>[Math.cos(i*2*Math.PI/24),Math.sin(i*2*Math.PI/24)])
+  for(const {rotation:[,y,,w],mesh} of nodes){
+    const c=1-2*y*y,s=2*y*w
+    for(const {attributes} of g.meshes[mesh].primitives){
+      const a=g.accessors[attributes.POSITION]
+      parts.push([data(attributes.POSITION),c,s])
+      // THREE.Box3 expands the 8 corners of each primitive's bounds.
+      for(const x of [a.min[0],a.max[0]])for(const z of [a.min[2],a.max[2]]){
+        const tx=x*c+z*s,tz=z*c-x*s
+        lo[0]=Math.min(lo[0],tx);hi[0]=Math.max(hi[0],tx)
+        lo[2]=Math.min(lo[2],tz);hi[2]=Math.max(hi[2],tz)
+      }
+      lo[1]=Math.min(lo[1],a.min[1]);hi[1]=Math.max(hi[1],a.max[1])
+    }
+  }
+  const support=new Float32Array(16*24).fill(-Infinity),points=[]
+  let top=[0,-Infinity],bottom=[0,Infinity]
+  for(const [pos,c,s] of parts)for(let j=0;j<pos.length;j+=3){
+    const x=c*pos[j]+s*pos[j+2],y=pos[j+1],z=c*pos[j+2]-s*pos[j]
+    if(y>top[1])top=[x,y,z]
+    if(y<bottom[1])bottom=[x,y,z]
+    const offset=Math.min(15,Math.floor(16*(y-lo[1])/(hi[1]-lo[1])))*24
+    for(let l=0;l<24;l++){
+      const score=ring[l][0]*x+ring[l][1]*z,k=offset+l
+      if(score>support[k]){support[k]=score;points[k]=[x,y,z]}
+    }
+  }
+  return {lo,hi,points:[...points.filter(Boolean),top,bottom].flat().map(x=>+x.toFixed(6))}
+}
+
+// Millimetre-scale protected zones and different absolute simplification
+// tolerances. The tolerance is a quadric error budget, not a survey bound.
+function tolerance(name,mat){
+  if(mat.startsWith('photo_')||/栱眼壁|格扇|门簪|门框|匾额|立碑|嵌石|踏道/.test(name))return 0
+  if(/铁链/.test(name))return .010
+  if(/柱础|角石|外柱|内柱|叉柱/.test(name))return .012
+  if(/瓦面与望板|角梁与檐边|垂脊|枋檩|楼板与寻杖/.test(name))return .013
+  if(/内槽.*铺作/.test(name))return .039
+  if(/铺作/.test(name))return .033
+  if(/脊兽|檐铎/.test(name))return .019
+  if(/椽列|筒瓦|瓦当/.test(name))return .019
+  return .014
+}
+
+// The tile end, skirt, and back meet across material boundaries. Take every
+// other station on all three rings together. Each front centre is retained.
+function disks(props){
+  const {trim,cap,cap2}=props
+  const count=trim.t.length/48
+  assert(Number.isInteger(count))
+  const annulus=[],face=[],rear=[]
+  for(let j=0;j<count;j++){
+    const a=j*96,b=j*48,c=j*42
+    for(let k=0;k<16;k+=2){
+      const i=a+k*6
+      const s=cap2.t
+      annulus.push(s[i],s[i+7],s[i+8],s[i],s[i+8],s[i+5])
+      face.push(trim.t[b+k*3],trim.t[b+k*3+1],trim.t[b+k*3+5])
+    }
+    // Backwards rear fan starts at vertex 15. Side quads start with 15,0.
+    const rim=k=>cap.t[c+(k===0?0:k*3-4)]
+    for(let k=2;k<14;k+=2)rear.push(rim(0),rim(k),rim(k+2))
+  }
+  return {trim:face,cap:rear.concat(Array.from(cap.t.subarray(count*42))),
+    cap2:annulus.concat(Array.from(cap2.t.subarray(count*96)))}
+}
+
+const audits={}
+function reduce(name,prim,forced,refs){
+  const at={}
+  for(const [key,id] of Object.entries(prim.attributes))at[key]=data(id)
+  const {POSITION:pos,NORMAL:norm,TEXCOORD_0:uv}=at
+  const mat=g.materials[prim.material].extras.geometryMaterial
+  const raw=data(prim.indices)
+  const ix=Uint32Array.from(forced||raw)
+  const {surface,nominalRepeatMetres}=g.materials[prim.material].extras
+  const e=['lion','beast'].includes(surface)?0:tolerance(name,mat)
+  let result=ix,err=0
+  if(e&&ix.length>=24&&mat!=='trim'){
+    const attrs=new Float32Array(pos.length/3*5)
+    for(let i=0;i<pos.length/3;i++){
+      for(let j=0;j<3;j++)attrs[5*i+j]=norm[3*i+j]
+      attrs[5*i+3]=uv[2*i];attrs[5*i+4]=uv[2*i+1]
+    }
+    // Prevent independent moves on seams, including disjoint material groups.
+    const [r,d]=simplify.simplifyWithAttributes(ix,pos,3,attrs,5,[.003,.003,.003,.001,.001],
+      null,Math.ceil(ix.length*.025)*3,e,['Permissive','ErrorAbsolute','LockBorder'])
+    if(r.length>0){result=r;err=d}
+  }
+  const label=name.split('·').at(-1)
+  const counts=audits[label]??={source:0,placed:0,error:0}
+  counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
+  counts.error=Math.max(counts.error,err)
+  if(result.length!==raw.length){
+    const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres)
+    counts.charts=(counts.charts||0)+fixes
+  }
+  if(stream&&result.length===raw.length)result=raw
+  return {at,ix:result,source:prim.indices,changed:result.length!==raw.length}
+}
+// Limit rounding to subtexel precision. Leave tiny charts unmodified
+// whenever it would alter the orientation or materially change the area.
+function roundUV(result,idx,material){
+  if(['photo','mural','seal','lion','beast'].includes(g.materials[material].extras.surface))return
+  const rounded=result.map(v=>Math.round(v*4096)/4096)
+  function area(uv,k){
+    const i=idx[k]*2,j=idx[k+1]*2,l=idx[k+2]*2
+    return (uv[j]-uv[i])*(uv[l+1]-uv[i+1])-(uv[l]-uv[i])*(uv[j+1]-uv[i+1])
+  }
+  let dirty
+  do{
+    dirty=false
+    for(let i=0;i<idx.length;i+=3){
+      const ratio=area(rounded,i)/area(result,i)
+      if(ratio>.91&&ratio<1.09)continue
+      assert(area(result,i)<0)
+      for(let j=i;j<i+3;j++){
+        const a=2*idx[j]
+        rounded[a]=result[a];rounded[a+1]=result[a+1]
+      }
+      dirty=true
+    }
+  }while(dirty)
+  result.set(rounded)
+}
+// Keep unmodified surfaces resident at full precision. A batch never crosses
+// a level, a material, a rotation pattern or a streamed component boundary.
+function component(name){
+  const level=name.slice(0,2)
+  const deck=/副阶/.test(name)?'-porch':/平座|暗层/.test(name)?'-balcony':''
+  const part=/角石/.test(name)?'lion':/柱础/.test(name)?'bases':
+    /八道铁链/.test(name)?'chains':level==='L6'?(/刹座/.test(name)?'foot':'spire'):
+    /内柱|内槽|墙内附柱|横梁与草乳栿|屋架/.test(name)?'interior':
+    /角梁|椽列|檐边/.test(name)?'rafters':/瓦当与滴水/.test(name)?'ends':
+    /脊|檐铎|套兽/.test(name)?'ridges':/筒瓦|瓦面/.test(name)?'tiles':
+    /转角铺作/.test(name)?'corners':/铺作|枋檩/.test(name)?'brackets':'frame'
+  return level+deck+'-'+part
+}
+function merge(rows,material,chunk){
+  // One call per combination of material, storey and rotation set.
+  const count=rows.reduce((s,r)=>s+r.ix.length,0)
+  const idx=new Uint32Array(count)
+  let n=0,ofs=0
+  for(const row of rows){
+    for(let i=0;i<row.ix.length;i++)idx[ofs++]=row.ix[i]+n
+    n+=row.at.POSITION.length/3
+  }
+  const exact=stream&&!chunk
+  const [remap,total]=exact?[null,n]:encoder.reorderMesh(idx,true,false)
+  const indices=total<=65535?Uint16Array.from(idx):idx
+  const primitive={material,attributes:{},indices:accessor(indices,'SCALAR',count,{}, {target:34963})}
+  if(stream)primitive.extras={sid:sid++,chunk,sources:rows.map(r=>r.source)}
+  for(const key of Object.keys(rows[0].at)){
+    const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
+    const packed=!exact&&(key==='NORMAL'||key==='TANGENT')
+    const cols=packed?4:size
+    const Type=packed?Int16Array:key==='COLOR_0'?Uint8Array:Float32Array
+    const result=new Type(total*cols)
+    const min=[Infinity,Infinity,Infinity],max=min.map(v=>-v)
+    let base=0
+    for(const row of rows){
+      const src=row.at[key]
+      assert.equal(src.length/size,row.at.POSITION.length/3)
+      for(let i=0;i<src.length/size;i++){
+        const id=exact?base+i:remap[base+i]
+        if(id===undefined||id>=total)continue
+        for(let c=0;c<size;c++){
+          const v=src[i*size+c]
+          result[id*cols+c]=packed?Math.max(-32767,Math.min(32767,Math.round(v*2048)*16)):v
+          if(key==='POSITION'){
+            min[c]=Math.min(min[c],v);max[c]=Math.max(max[c],v)
+          }
+        }
+      }
+      base+=src.length/size
+    }
+    if(!exact&&key==='TEXCOORD_0')roundUV(result,idx,material)
+    const fields=key==='POSITION'?{min,max}:(packed||key==='COLOR_0'?{normalized:true}:{})
+    primitive.attributes[key]=accessor(result,'VEC'+size,total,fields,
+      {target:34962,...(cols!==size?{byteStride:cols*2}:{})})
+  }
+  return primitive
+}
+const rotations=new Map()
+for(const parent of g.scenes[0].nodes){
+  const layer=g.nodes[parent],children=layer.children.map(i=>g.nodes[i])
+  const bucket=new Map(),level={name:layer.name,children:[]}
+  out.scenes[0].nodes.push(out.nodes.push(level)-1)
+  out.scenes[0].extras.framing.push(framing(children))
+  const parts=new Map()
+  for(const node of children){
+    assert(!node.scale&&!node.translation)
+    if(!parts.has(node.mesh))parts.set(node.mesh,[])
+    parts.get(node.mesh).push(node.rotation)
+  }
+  for(const [mesh,rot] of parts){
+    const {name,primitives}=g.meshes[mesh]
+    const props={}
+    for(const p of primitives){
+      const m=g.materials[p.material].extras.geometryMaterial
+      props[m]={t:data(p.indices),pos:data(p.attributes.POSITION),uv:data(p.attributes.TEXCOORD_0)}
+    }
+    const part=name.split('·').at(-1)
+    const forced=part==='瓦当与滴水'?disks(props):part==='筒瓦'?farIndices(part,props):{}
+    const key=JSON.stringify(rot)
+    if(!bucket.has(key))bucket.set(key,new Map())
+    const groups=bucket.get(key)
+    for(const p of primitives){
+
+      const mat=g.materials[p.material].extras.geometryMaterial
+      const row=reduce(name,p,forced[mat],rot.length)
+      const chunk=stream&&row.changed?component(name):''
+      const groupKey=p.material+'#'+chunk
+      if(!groups.has(groupKey))groups.set(groupKey,{material:p.material,rows:[],chunk})
+      groups.get(groupKey).rows.push(row)
+    }
+  }
+  for(const [key,groups] of bucket){
+    const rot=JSON.parse(key)
+    const name=layer.name+'·'+level.children.length
+    const primitives=Array.from(groups.values(),({material,rows,chunk})=>merge(rows,material,chunk))
+    const node={name,mesh:out.meshes.push({name,primitives})-1}
+    if(rot.length===1)node.rotation=rot[0]
+    else{
+      if(!rotations.has(key))rotations.set(key,accessor(Float32Array.from(rot.flat()),'VEC4',rot.length))
+      node.extensions={EXT_mesh_gpu_instancing:{attributes:{ROTATION:rotations.get(key)}}}
+    }
+    level.children.push(out.nodes.push(node)-1)
+  }
+}
+out.buffers=[{byteLength:length}]
+const head=Buffer.from(JSON.stringify(out))
+const padded=(head.length+3)&~3
+const prefix=Buffer.alloc(20+padded+8,32)
+prefix.write('glTF')
+for(const [i,b] of [[4,2],[8,prefix.length+length],[12,padded],[20+padded,length]])prefix.writeUInt32LE(b,i)
+prefix.write('JSON',16);head.copy(prefix,20);prefix.write('BIN\0',24+padded)
+writeFileSync(output,Buffer.concat([prefix,...chunks]))
+console.log(JSON.stringify({placed:Object.values(audits).reduce((s,p)=>s+p.placed,0),
+  calls:out.meshes.reduce((s,m)=>s+m.primitives.length,0),bytes:length+prefix.length,audits},null,2))

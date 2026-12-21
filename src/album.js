@@ -1,0 +1,403 @@
+import {angles} from './angles.js'
+import {eaves, eaveViews} from './eaves.js'
+import {frames} from './frames.js'
+const plateURL = file => 'assets/plates/' + file + '?v=murals19'
+const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
+const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
+const collection = {
+  draw: ['图纸对照', [
+    ['control.png', '首层柱网与南北剖面', '三个八角形分别标出副阶、外槽与内槽。右图自南侧地坪起算，刹尖标高为 65.770 米。',
+      '据 ' + li + ' 的柱脚面阔及 ' + shi.replace('图 7', '表 2') + ' 的分段高度绘制。']
+  ]],
+  photos: ['图册', [
+    ['hero.webp', '南偏东全景', '首层副阶多出一道檐。沿塔身向上看，五层明层之间还藏着四层暗层。'],
+    ['aerial.webp', '西北鸟瞰', '顶层八条脊在刹座下交会。其余五道檐沿八角形柱网逐层向外展开。'],
+    ['eave.webp', '二层转角铺作', '观察转角处的斜栱、出挑的角梁，以及上下两层之间承托平座的铺作。'],
+    ['finial.webp', '塔刹与八道铁链', '覆钵之上叠置五重相轮。八条铁链从刹身向各条屋脊垂落，链节与垂度为造型推拟。']
+  ]]
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
+const padded = n => String(n).padStart(2, '0')
+let dispose
+
+export function closeAlbum() {
+  dispose?.()
+}
+
+export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
+  closeAlbum()
+  const modal = document.querySelector('#modal')
+  const body = modal.querySelector('#modalBody')
+  const compare = kind === 'alignment'
+  const floor = compare && eaveViews.find(a => a.id === cameraId)
+  const frame = compare && frames.find(a => a.id === cameraId)
+  const group = frame ? frames : floor ? eaves : null
+  const current = frame || (floor?.floor ? eaves.find(a => a.id === floor.floor) : floor)
+  const directions = current?.direction ? eaveViews.filter(a => (a.floor || a.id) === current.id) : []
+  const angle = compare ? (frame || floor || angles.find(a => a.id === cameraId) || angles[0]) : null
+  const lastFloor = floor?.id || state.lastFloor || eaves[0].id
+  const lastFrame = frame?.id || state.lastFrame || frames[0].id
+  const south = angle?.id === 'south'
+  const fileFor = part => (angle.prefix || angle.id) + '-' + part + '.webp'
+  const views = compare ? [[angle.full || '全图'], ...angle.spots] : []
+  const [title, pages] = compare ? ['实景叠合', [[fileFor('real'), angle.title, angle.caption, angle.credit]]] : collection[kind]
+  const photos = kind === 'photos'
+  const signal = new AbortController()
+  const on = (el, name, fn, options = {}) => el.addEventListener(name, fn, { ...options, signal: signal.signal })
+  const root = document.createElement('div')
+  root.className = 'folio folio-' + kind
+  const heading = modal.querySelector('#heading')
+  heading.textContent = title
+  let cameras
+  function switchCamera(id, selector) {
+    if (id === angle.id) return
+    positions[Number(blend)] = slider.valueAsNumber
+    onCamera?.(id)
+    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame})
+    modal.querySelector(selector + ' [aria-pressed=true]')?.focus({preventScroll:true})
+  }
+  if (compare) {
+    root.dataset.camera = angle.id
+    if (group) root.classList.add('fo-eaves')
+    if (frame) root.classList.add('fo-frame')
+    if (directions.length) root.classList.add('fo-multi')
+    cameras = document.createElement('div')
+    cameras.className = 'fo-cameras'
+    cameras.setAttribute('role', 'group')
+    cameras.setAttribute('aria-label', '实景机位')
+    const camerasByGroup = [
+      {id:'frames', label:'梁柱', title:'梁柱与斗栱'},
+      {id:'eaves', label:'檐下', title:'檐下近照，按楼层切换'},
+      ...angles
+    ]
+    for (const item of camerasByGroup) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.textContent = item.label
+      btn.dataset.camera = item.id
+      btn.title = item.title
+      btn.setAttribute('aria-pressed', item.id === 'frames' ? !!frame : item.id === 'eaves' ? !!floor : item === angle)
+      cameras.append(btn)
+      on(btn, 'click', () => {
+        const matchingFloor = south && activeView > 0 ? eaves[activeView - 1]?.id : null
+        const target = item.id === 'frames' ? lastFrame : item.id === 'eaves' ? matchingFloor || lastFloor : item.id
+        switchCamera(target, '.fo-cameras')
+      })
+    }
+    heading.after(cameras)
+  }
+  root.innerHTML = `
+    <div class="fo-stage">
+      <div class="fo-field" tabindex="0" role="group" aria-label="图像区，可滚轮或双指缩放，放大后拖动查看">
+        <div class="fo-bitmap">
+          <img class="fo-photo" draggable="false" alt="">
+          ${compare ? '<img class="fo-model" draggable="false" alt="同机位模型">' : ''}
+        </div>
+        ${compare ? `<div class="fo-rule"><span>‹ ›</span></div>
+          <span class="fo-tag">实景</span><span class="fo-tag fo-right">模型</span>
+          <div class="fo-guide" hidden></div>` : ''}
+      </div>
+      <span class="fo-status" role="status"></span>
+      ${photos ? '<button type="button" class="fo-turn fo-prev" aria-label="上一张">‹</button><button type="button" class="fo-turn fo-next" aria-label="下一张">›</button>' : ''}
+    </div>
+    <div class="fo-side">
+      <div class="fo-heading" aria-live="polite">
+        <span class="fo-count"></span><h3></h3>
+      </div>
+      ${compare ? `<div class="fo-controls">
+        ${group ? `<div class="fo-floors" role="group" aria-label="${frame ? '梁柱机位' : '檐下楼层'}">
+          ${group.map(a => `<button type="button" data-camera="${a.id}" aria-pressed="${a === current}">${a.label}</button>`).join('')}
+        </div>` : ''}
+        ${directions.length ? `<div class="fo-directions" role="group" aria-label="${current.label}檐下机位">
+          ${directions.map(a => `<button type="button" data-camera="${a.id}" aria-pressed="${a === angle}" title="${a.title}">${a.direction}</button>`).join('')}
+        </div>` : ''}
+        <div class="fo-views" role="group" aria-label="${south ? '檐口' : '局部'}快速定位" ${views.length < 2 ? 'hidden' : ''}>
+          ${views.map(([name], i) => `<button type="button" aria-pressed="${!i}" title="${i ? '定位到' + name + (south ? '檐口' : '') : '适应窗口'}">${name}</button>`).join('')}
+        </div>
+        <div class="fo-switch fo-modes" role="group" aria-label="对照方式">
+          <button type="button" aria-pressed="true" title="拖动分界线进行卷帘对照">左右对照</button>
+          <button type="button" aria-pressed="false">透明叠合</button>
+        </div>
+        <label class="fo-range">
+          <span>分界位置</span><output>50%</output>
+          <input type="range" min="0" max="100" step="1" value="50" aria-label="分界位置">
+        </label></div>` :
+        `<div role="group" class="fo-pages" aria-label="${title}选页" ${pages.length < 2 ? 'hidden' : ''}>
+          ${pages.map(([file, name], i) => `<button type="button" aria-label="${name}" title="${name}">${photos ?
+            `<img src="${plateURL(file)}" alt="" draggable="false">` : `<span>${padded(i + 1)}</span>${name}`}</button>`).join('')}
+        </div>`}
+      <div class="fo-zoom" role="group" aria-label="缩放">
+        <button type="button" aria-label="缩小">−</button>
+        <button type="button" aria-label="适应窗口" title="恢复到适应窗口">适屏</button>
+        <button type="button" aria-label="放大">＋</button>
+      </div>
+      <p class="fo-caption"></p>
+      <p class="fo-credit"></p>
+    </div>`
+  body.replaceChildren(root)
+  body.scrollTop = 0
+
+  const $ = sel => root.querySelector(sel)
+  const field = $('.fo-field')
+  const bitmap = $('.fo-bitmap')
+  const main = $('.fo-photo')
+  const layer = $('.fo-model')
+  const status = $('.fo-status')
+  const tags = root.querySelectorAll('.fo-tag')
+  const slider = $('.fo-range input')
+  const rule = $('.fo-rule')
+  const [minus, fit, plus] = root.querySelectorAll('.fo-zoom button')
+  const choices = [...root.querySelectorAll('.fo-pages button')]
+  const modes = [...root.querySelectorAll('.fo-modes button')]
+  const presets = [...root.querySelectorAll('.fo-views button')]
+  const guide = $('.fo-guide')
+  const pointers = new Map()
+  let activeView = 0
+  const positions = state.positions || [50, 50]
+  let page = 0, blend = state.blend ?? false, scale = 1, dx = 0, dy = 0
+  let left = 0, span = 1, action = '', start = null
+  const maxScale = 7
+
+  // Both images share one transform. The dividing line follows the visible
+  // portion of the plate so it remains reachable after panning and zooming.
+  function render() {
+    const w = field.clientWidth, h = field.clientHeight
+    if (!w || !h) return
+    const aspect = main.naturalWidth / main.naturalHeight || .75
+    const fitted = Math.min(w, h * aspect)
+    if (activeView > 0) {
+      const [, cx, cy, sw, sh] = views[activeView]
+      const [iw, ih] = angle.size
+      const byWidth = w * iw / (fitted * sw)
+      const byHeight = sh ? h * ih / (fitted / aspect * sh) : Infinity
+      scale = clamp(Math.min(byWidth, byHeight), 1, maxScale)
+      dx = (.5 - cx / iw) * fitted * scale
+      dy = (.5 - cy / ih) * fitted * scale / aspect
+    }
+    const width = fitted * scale, height = width / aspect
+    const xLimit = Math.max(0, (width - w) / 2)
+    const yLimit = Math.max(0, (height - h) / 2)
+    dx = clamp(dx, -xLimit, xLimit)
+    dy = clamp(dy, -yLimit, yLimit)
+    const x = (w - width) / 2 + dx, y = (h - height) / 2 + dy
+    bitmap.style.width = width + 'px'
+    bitmap.style.height = height + 'px'
+    bitmap.style.transform = 'translate(' + x + 'px,' + y + 'px)'
+    field.classList.toggle('fo-magnified', scale > 1)
+    minus.disabled = scale <= 1
+    plus.disabled = scale >= maxScale
+    fit.textContent = scale === 1 ? '适屏' : Math.round(scale * 100) + '%'
+    if (!compare) return
+    guide.hidden = !south || activeView <= 0
+    field.classList.toggle('fo-local', activeView > 0)
+    if (!guide.hidden) guide.style.top = (y + views[activeView][2] / angle.size[1] * height) + 'px'
+    left = Math.max(x, 0)
+    span = Math.min(w, width)
+    const pos = left + span * slider.valueAsNumber / 100
+    tags[0].hidden = !blend && pos < 65
+    tags[1].hidden = !blend && w - pos < 65
+    layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
+    layer.style.opacity = blend ? slider.valueAsNumber / 100 : 1
+    rule.style.left = pos + 'px'
+    rule.style.top = Math.max(0, y) + 'px'
+    rule.style.height = Math.min(h, height) + 'px'
+    $('.fo-range output').textContent = slider.value + '%'
+  }
+
+  function updateReady() {
+    const imgs = layer ? [main, layer] : [main]
+    const loaded = imgs.every(image => image.complete)
+    const failed = imgs.some(image => image.complete && !image.naturalWidth)
+    // Don't silently stretch a mismatched export onto the reference photo.
+    const mismatch = layer && loaded && !failed && Math.abs(
+      layer.naturalWidth / layer.naturalHeight / (main.naturalWidth / main.naturalHeight) - 1
+    ) > .002
+    status.textContent = failed ? '图像未能载入' : mismatch ? '两图比例不同，暂不叠合' : loaded ? '' : '正在载入…'
+    field.style.visibility = main.naturalWidth ? 'visible' : 'hidden'
+    if (layer) {
+      field.parentElement.classList.toggle('fo-wide', main.naturalWidth > main.naturalHeight * 1.2)
+      layer.style.visibility = loaded && !failed && !mismatch ? 'visible' : 'hidden'
+      rule.hidden = !loaded || failed || mismatch
+    }
+    render()
+  }
+  function show(i) {
+    page = (i + pages.length) % pages.length
+    const [file, title, caption, credit] = pages[page]
+    main.alt = compare ? '佛宫寺释迦塔' + angle.title + (south ? '正射影像' : '实景') : title
+    main.src = plateURL(file)
+    $('.fo-count').textContent = compare ? (frame ? '梁柱' : floor ? '檐下' : '塔身') : pages.length === 1 ? '测绘图' : padded(page + 1) + ' / ' + padded(pages.length)
+    $('h3').textContent = title
+    $('.fo-caption').textContent = caption
+    $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
+    if (frame) $('.fo-credit').insertAdjacentHTML('beforeend',` <a class="fo-to-view" href="#${frame.view}">三维近观 →</a>`)
+    choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
+    scale = 1
+    dx = dy = 0
+    updateReady()
+  }
+
+  function markView(i) {
+    if (floor && (views[activeView]?.[6] || views[i]?.[6])) onCamera?.(floor.id,views[i]?.[6])
+    activeView = i
+    presets.forEach((btn, n) => btn.setAttribute('aria-pressed', n === i))
+    if (south) cameras.querySelector('[data-camera=eaves]').title = i > 0
+      ? '查看' + views[i][0] + '檐下近照' : '檐下近照，按楼层切换'
+    describe()
+  }
+  function describe() {
+    const spot = views[activeView]
+    const values = angle.measures?.[activeView - 1]
+    $('h3').textContent = activeView > 0 ? spot[0] + (south ? '檐口' : '') : angle.title
+    const metres = n => (Math.round(n * 100) / 100).toFixed(2)
+    $('.fo-caption').textContent = values
+      ? '模型出挑 ' + metres(values[0]) + ' 米，翼角起翘 ' + metres(values[1]) + ' 米。两项均按影像推拟。'
+      : spot?.[5] || angle.caption
+  }
+  function zoom(value, point = {x: 0, y: 0}, move = point) {
+    const k = clamp(value, 1, maxScale)
+    if (compare && activeView !== (k === 1 ? 0 : -1)) markView(k === 1 ? 0 : -1)
+    dx = move.x + (dx - point.x) * k / scale
+    dy = move.y + (dy - point.y) * k / scale
+    scale = k
+    render()
+  }
+  const local = e => {
+    const box = field.getBoundingClientRect()
+    return {x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2}
+  }
+  function divider(point) {
+    slider.value = Math.round(100 * (point.x + field.clientWidth / 2 - left) / Math.max(1, span))
+    render()
+  }
+  function gesture() {
+    const [a,b] = pointers.values()
+    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.max(1, Math.hypot(a.x-b.x, a.y-b.y))}
+  }
+  on(field, 'pointerdown', e => {
+    if (e.button !== 0 || pointers.size >= 2 || e.target.closest('button')) return
+    field.setPointerCapture(e.pointerId)
+    const p = local(e)
+    pointers.set(e.pointerId, p)
+    start = p
+    if (pointers.size === 2) {
+      action = 'pinch'
+    } else if (compare && !blend && (scale === 1 || Math.abs(p.x + field.clientWidth / 2 - parseFloat(rule.style.left)) < 24)) {
+      action = 'divide'
+      divider(p)
+    } else {
+      action = 'pan'
+    }
+  })
+  on(field, 'pointermove', e => {
+    if (!pointers.has(e.pointerId)) return
+    const p = local(e)
+    const before = pointers.size === 2 ? gesture() : pointers.get(e.pointerId)
+    pointers.set(e.pointerId, p)
+    if (pointers.size === 2) {
+      const after = gesture()
+      zoom(scale * after.distance / before.distance, before, after)
+    } else if (action === 'divide') divider(p)
+    else if (scale > 1) zoom(scale, before, p)
+  })
+  const end = e => {
+    if (!pointers.delete(e.pointerId)) return
+    if (action === 'pan' && start && e.type === 'pointerup' && scale === 1 && !compare) {
+      const p = local(e)
+      const distance = p.x - start.x
+      if (Math.abs(distance) > Math.max(50, 1.5 * Math.abs(p.y - start.y))) show(page - Math.sign(distance))
+      else if (Math.hypot(distance, p.y - start.y) < 5) zoom(2, p)
+    }
+    start = null
+    action = 'pan'
+  }
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) on(field, event, end)
+  on(field, 'wheel', e => {
+    if (e.ctrlKey || e.deltaY) {
+      e.preventDefault()
+      zoom(scale * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 16 : 1), -200, 200) / 520), local(e))
+    }
+  }, {passive:false})
+  on(minus, 'click', () => zoom(scale / 1.5))
+  on(plus, 'click', () => zoom(scale * 1.5))
+  on(fit, 'click', () => zoom(1))
+  on(modal, 'keydown', e => {
+    if (e.key === 'Escape' || e.ctrlKey || e.altKey || e.metaKey) return
+    e.stopPropagation()
+    if (e.target === slider) return
+    if (e.key === '+' || e.key === '=') zoom(scale * 1.5)
+    else if (e.key === '-') zoom(scale / 1.5)
+    else if (e.key === '0') zoom(1)
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const dir = e.key === 'ArrowRight' ? 1 : -1
+      if (group && e.target.closest('.fo-floors')) {
+        const next = (group.indexOf(current) + dir + group.length) % group.length
+        switchCamera(group[next].id, '.fo-floors')
+      } else if (directions.length && e.target.closest('.fo-directions')) {
+        const next = (directions.indexOf(angle) + dir + directions.length) % directions.length
+        switchCamera(directions[next].id, '.fo-directions')
+      } else if (compare) { slider.value = slider.valueAsNumber + 2 * dir; render() }
+      else show(page + dir)
+    } else return
+    e.preventDefault()
+  })
+  if (compare) {
+    if (!south) $('.fo-views').style.setProperty('--spot-count', views.length > 4 && !directions.length ? Math.ceil(views.length / 2) : views.length)
+    for (const btn of root.querySelectorAll('.fo-floors button')) {
+      on(btn,'click', () => {
+        if (btn.dataset.camera !== current.id) switchCamera(btn.dataset.camera, '.fo-floors')
+      })
+    }
+    for (const btn of root.querySelectorAll('.fo-directions button')) {
+      on(btn,'click', () => switchCamera(btn.dataset.camera, '.fo-directions'))
+    }
+    presets.forEach((btn,i) => on(btn,'click', () => {
+      markView(i)
+      scale = 1
+      dx = dy = 0
+      render()
+    }))
+    on(slider, 'input', render)
+    function setMode(i) {
+      blend = i === 1
+      slider.value = positions[i]
+      field.classList.toggle('fo-blend', blend)
+      const label = blend ? '模型不透明度' : '分界位置'
+      $('.fo-range span').textContent = label
+      slider.setAttribute('aria-label',label)
+      modes.forEach((b,n) => b.setAttribute('aria-pressed', n === i))
+      render()
+    }
+    modes.forEach((btn,i) => on(btn,'click', () => {
+      positions[Number(blend)] = slider.valueAsNumber
+      setMode(i)
+    }))
+    layer.src = plateURL(fileFor('model'))
+    setMode(Number(blend))
+  }
+  if (photos) {
+    on($('.fo-prev'),'click', () => show(page - 1))
+    on($('.fo-next'),'click', () => show(page + 1))
+  }
+  choices.forEach((btn,n) => on(btn,'click', () => show(n)))
+  for (const img of bitmap.children) {
+    on(img,'load',updateReady)
+    on(img,'error',updateReady)
+  }
+  const observer = new ResizeObserver(render)
+  observer.observe(field)
+  dispose = () => {
+    observer.disconnect()
+    signal.abort()
+    pointers.clear()
+    cameras?.remove()
+    root.remove()
+    dispose = null
+  }
+  on(modal,'close', () => { if (!modal.open) dispose?.() })
+  show(0)
+  if (floor && state.spot) {
+    const n = views.findIndex(view => view[6] === state.spot)
+    if (n > 0) { markView(n); render() }
+  }
+}

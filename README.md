@@ -1,0 +1,37 @@
+# 佛宫寺释迦塔 · 应县木塔三维图录
+
+![应县木塔三维模型](assets/poster.webp)
+
+在浏览器中环看全塔，逐层查看斗栱、匾额、窗棂和栱眼壁彩画。可切换南立面、半剖和素模，或将模型与同机位实景叠合。页面的资料说明列出主要测绘依据和照片来源。
+
+## 本地查看
+
+仓库根目录包含可以直接部署的静态站点。克隆后在根目录运行以下命令，无需安装前端依赖。
+
+```sh
+python3 -m http.server 3000 --bind 127.0.0.1
+```
+
+用支持 WebGL 2 的浏览器打开 [全塔](http://127.0.0.1:3000/)、[三层彩画](http://127.0.0.1:3000/#mural-se) 或 [二层转角](http://127.0.0.1:3000/#joint)。直接双击 HTML 文件会受浏览器本地资源访问限制。
+
+部署时保留根目录的 HTML、`catalog.js`、`catalog.css`、`THIRD_PARTY_NOTICES.txt` 和整个 `assets/` 目录。文件通过相对路径加载，可部署在子目录下。使用 GitHub Pages 时可选 `main` 分支的根目录。
+
+## 修改与验证
+
+编辑 `src/` 中的 HTML 模板、样式和 JavaScript 模块。使用 Node.js 20 或更新版本构建前端。
+
+```sh
+npm ci
+npm run build
+npm run check:parts
+```
+
+- `build` 生成根目录的入口、脚本、样式及 `assets/cover-worker.js`。独立的实景图录是静态 HTML，可直接编辑。
+- `check:parts` 在临时目录中用现有完整模型、首屏缩略贴图和彩画切片重建分块，逐项比对清单和文件。校验不改动发布目录。
+- 首屏加载 `assets/overview.glb.gz`。近景按当前楼层和可见构件选择 68 个几何分块中的一部分，按需读取 `details/` 和 `murals/` 贴图。完整模型 `assets/yingxian.glb.gz` 供用户主动下载。
+
+## 资料与署名
+
+本图录为测绘数据和实景照片支持的数字重建。具体取舍见网页内的资料说明。图录版式与交互参考[华林寺大殿](https://github.com/yoobright/hualin)。
+
+匾额与碑刻的照片来源及许可见[摄影署名](photoglyphs.html)。其余照片和衍生图的作者、原图链接及许可见各图版和网页资料说明。使用相关素材时请遵守各项许可。软件和字体许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。

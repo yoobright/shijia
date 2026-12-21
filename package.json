@@ -1,0 +1,15 @@
+{
+  "name": "shijia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:parts": "node scripts/check-parts.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.25.11",
+    "fflate": "0.8.2",
+    "meshoptimizer": "1.0.1",
+    "three": "0.180.0"
+  }
+}
