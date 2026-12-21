@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
@@ -22,3 +22,14 @@ writeFileSync('catalog.js', js)
 writeFileSync('catalog.css', css)
 writeFileSync('assets/cover-worker.js', worker)
 writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', version))
+
+// Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
+const pages = [
+  'index.html', 'corners.html', 'interior.html', 'murals.html',
+  'photoglyphs.html', 'plaques.html', 'windows.html'
+]
+mkdirSync('public', { recursive: true })
+for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt']) {
+  cpSync(file, `public/${file}`)
+}
+cpSync('assets', 'public/assets', { recursive: true })

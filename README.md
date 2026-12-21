@@ -18,6 +18,10 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 部署时保留根目录的 HTML、`catalog.js`、`catalog.css`、`THIRD_PARTY_NOTICES.txt` 和整个 `assets/` 目录。文件通过相对路径加载，可部署在子目录下。使用 GitHub Pages 时可选 `main` 分支的根目录。
 
+## Vercel 部署
+
+以仓库根目录作为 Vercel 项目根目录。`vercel.json` 指定构建命令 `npm run build` 和输出目录 `public`。构建会把入口、各图录、脚本、样式、许可和完整的 `assets/` 复制到 `public/`，这个目录由构建生成，无需提交。新增独立图录时，在 `scripts/build.mjs` 的 `pages` 中登记文件名。
+
 ## 修改与验证
 
 编辑 `src/` 中的 HTML 模板、样式和 JavaScript 模块。使用 Node.js 20 或更新版本构建前端。
