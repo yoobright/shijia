@@ -242,3 +242,6 @@ body:has(#angles [data-key=plaque]) #about{bottom:calc(155px + var(--safe))}
 @media(max-width:740px){
   #modal.window-study iframe[src^="murals"]{height:min(91dvh - 68px,288px + 13vw)}
 }
+
+/* Interior plates and captions form one scrolling page, also in portrait. */
+#modal.window-study iframe[src^="interior"]{height:min(780px,91dvh - 80px)}

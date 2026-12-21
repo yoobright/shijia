@@ -344,7 +344,12 @@ export function createStream(root,renderer,unpack,redraw){
         }
         const priority=(focus?Math.abs(row.index-level)*15:0)+depth/Math.max(1,distance)
         if(part&&(section||focus||depth*pixels/scale<44))include(part,priority+1)
-        if(clay||!files.length||scale/depth<(painted?45:26))continue
+        // The edges of the upward view barely graze the six wall paintings.
+        // Keep their embedded mips until the user orbits to look at the wall.
+        const finish=row.mesh.material.userData.geometryMaterial||''
+        if(opt.ceiling&&finish.startsWith('photo_inside_'))continue
+        const threshold=opt.ceiling&&finish.startsWith('photo_coffer_')?0:painted?45:26
+        if(clay||!files.length||scale/depth<threshold)continue
         if(painted&&!faceVisible(row,v,camera))continue
         for(const file of files){
           const color=file.bindings[0].slot==='map'

@@ -16,6 +16,8 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 在「塔内」展开「内壁」，可查看六面坐佛、南北门额和南门洞两壁。也可以直接打开[东南壁](http://127.0.0.1:3000/#wall-se)、[内槽南门](http://127.0.0.1:3000/#gate-s)与[南门洞西壁](http://127.0.0.1:3000/#passage-w)。
 
+在「塔内」展开「藻井」，可从[仰视全井](http://127.0.0.1:3000/#coffer)切到[井心](http://127.0.0.1:3000/#coffer-heart)、[正面花格](http://127.0.0.1:3000/#coffer-grid)或[转角方格](http://127.0.0.1:3000/#coffer-corner)。[图录](interior.html#ceiling)附实景、测绘出处及估绘范围。
+
 部署时保留根目录的 HTML、`catalog.js`、`catalog.css`、`THIRD_PARTY_NOTICES.txt` 和整个 `assets/` 目录。文件通过相对路径加载，可部署在子目录下。使用 GitHub Pages 时可选 `main` 分支的根目录。
 
 ## Vercel 部署

@@ -61,7 +61,7 @@ async function unpack(path,signal){
   return buffer
 }
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=inside22').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=coffer23').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve
 function options(camera,distance,nearest){
@@ -69,6 +69,7 @@ function options(camera,distance,nearest){
   const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
   return {section,rotating,offset:crop.constant,clay,distance,span,pixels:renderer.domElement.height,flight,
     level:autoView?details[preset]?.[8]:undefined,
+    ceiling:autoView&&cofferView(preset),
     nearest:camera.isPerspectiveCamera?Math.max(.01,nearest)*heightAtUnit:span,
     overview:autoView&&!details[preset]&&entries.every(e=>e.shown)}
 }
@@ -264,7 +265,7 @@ const groups={
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
   near:{near:'柱头',infill:'补间',corner:'转角',soffit:'檐下仰视'},
-  section:{section:'南北对分',coffer:'首层藻井',interior:'内槽梁架',wall:'内壁'},
+  section:{section:'南北对分',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
 const inscription=key=>Object.hasOwn(inscriptions,key)?inscriptions[key]:null
@@ -274,6 +275,13 @@ function chamberView(bearing){
   const a=rad(bearing)
   return [5.36*Math.sin(a),7.4,5.36*Math.cos(a),bearing-180,-8,11.9,5.95,70,1]
 }
+const cofferViews={
+  coffer:[[0,14.36,0,0,-89.97,14.65,10.72,78,1],'仰视 · 斗八藻井'],
+  'coffer-heart':[[0,16.46,0,0,-89.97,1.12,.86,43,1],'井心 · 黑白圆纹'],
+  'coffer-grid':[[.52,15.13,2.98,-9,-65,2.88,2.56,52,1],'正面 · 花格与套菱'],
+  'coffer-corner':[[2.09,14.98,2.83,-38,-62,3.28,3.67,55,1],'转角 · 方格与卷云']
+}
+const cofferView=key=>Object.hasOwn(cofferViews,key)
 const wallViews={
   'wall-sw':[chamberView(315),'内槽 · 西南壁'],
   'wall-w':[chamberView(270),'内槽 · 西壁'],
@@ -326,12 +334,12 @@ const stoneDetail=key=>stoneView(key)&&key!=='stone'
 const roofView=key=>Object.hasOwn(roofViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
-const category=name=>wallView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+const category=name=>wallView(name)||cofferView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>cofferView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>materialView(key)||frameView(key)||wallView(key)
+const studyView=key=>materialView(key)||frameView(key)||wallView(key)||cofferView(key)
 const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
@@ -378,17 +386,16 @@ const details={
   plaque:[0,21.35,12.88,0,-4,2.86,4.39,22,2],
   stele:[3.96,4.9475,13.53,4,1.5,3.95,2.32,34,0],
   tablet:[-4.535,4.708,13.53,-4,1.5,3.32,2.4,31,0],
-  coffer:[0,15.8,0,0,-89.8,14.5,14.5,72,1],
   interior:[-.4,12.9,0,-12,-57,12,12,78,1]
 }
 for(const [key,item] of Object.entries(inscriptions))details[key]=item.view
-for(const [key,[view]] of Object.entries(wallViews))details[key]=view
+for(const [key,[view]] of Object.entries({...wallViews,...cofferViews}))details[key]=view
 const choices=$('choices'),choiceItems=$('choiceItems'),choiceSides=$('choiceSides')
-const choiceGroups={wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
+const choiceGroups={coffer:'首层藻井',wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
 const sides=['南面','东南面','东面','北面','西面','西南面']
 const storeyOrder=['副阶','门内','一层','二层','二层平座下','三层','四层','五层']
 function viewpoints(key){
-  const views={wall:wallViews,paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
+  const views={coffer:cofferViews,wall:wallViews,paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
   const options=views?Object.entries(views).map(([k,[,title]])=>[k,title]):
     Object.entries(inscriptions).filter(([,o])=>o.kind===key).map(([k,o])=>[k,o.title])
   if(key==='stele')options.unshift(['stele','南廊 · 东侧两碑'],['tablet','南廊 · 西侧两碑'])
@@ -498,7 +505,7 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
+  const caption=cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
@@ -598,13 +605,14 @@ function focusCamera(animate=false){
       const fullHeight=inscription(preset)?detail[5]*.74:preset==='stele'?2.92:2.44
       sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
     }
+    if(preset==='coffer')sceneSpan=Math.max(sceneSpan,10.1*height/fit.h)
     dist=sceneSpan/(2*Math.tan(rad(cam.fov/2)))
     if(studyView(preset)){
       // Preserve the viewing direction and distance when a phone rotates.
       dist=detail[5]/(2*Math.tan(rad(cam.fov/2)))
       cam.fov=T.MathUtils.radToDeg(2*Math.atan(sceneSpan/(2*dist)))
     }
-    if(preset==='interior'||preset==='coffer')dist=Math.min(dist,10.25)
+    if(preset==='interior')dist=Math.min(dist,10.25)
   }else{
     const points=boxes.filter(p=>p.entry.shown).map(({point})=>point)
     if(elevation){
@@ -889,7 +897,7 @@ function panel(which=''){
 function selectPreset(key,animate=true){
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
-  if(key==='aisle'||preset==='aisle'||wallView(key)||wallView(preset))animate=false
+  if(key==='aisle'||preset==='aisle'||wallView(key)||wallView(preset)||cofferView(preset)||cofferView(key))animate=false
   preset=key
   if(details[key]){
     entries.forEach(e=>e.shown=true);spread=0
@@ -930,19 +938,22 @@ function display(kind,camera='porch',spot){
   if(!dialog.open)dialog.showModal()
   if(kind==='interior-art'){
     closeAlbum()
-    $('heading').textContent='首层壁画图录'
+    $('heading').textContent=cofferView(camera)?'首层藻井图录':'首层壁画图录'
     const sheet=document.createElement('iframe')
-    sheet.title='首层内壁与摄影资料'
-    sheet.src='interior.html?embed=1'
+    sheet.title=cofferView(camera)?'斗八藻井与摄影资料':'首层内壁与摄影资料'
+    sheet.src='interior.html?embed=1&v=23'+(cofferView(camera)?'#ceiling':'')
     sheet.onload=()=>{
       const doc=sheet.contentDocument
       if(!doc)return
       doc.querySelector('nav')?.remove()
       doc.querySelector('h1')?.remove()
       doc.body.classList.add('embedded')
+      if(cofferView(camera)){
+        doc.querySelector('#ceiling')?.scrollIntoView({block:'start'})
+      }
       for(const link of doc.querySelectorAll('a[href^="./#"]')){
         const key=link.hash.slice(1)
-        if(!wallView(key))continue
+        if(!wallView(key)&&!cofferView(key))continue
         if(key===camera)link.setAttribute('aria-current','location')
         link.onclick=event=>{
           if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
@@ -995,7 +1006,7 @@ function openComparison(id){
 function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
-    if(kind==='alignment'&&wallView(preset))return display('interior-art',preset)
+    if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
     if(kind==='alignment')return openComparison(studyPhotos[preset])
     display(kind)
@@ -1065,7 +1076,7 @@ async function start(){
   setup()
   const loader=new GLTFLoader()
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=inside22')
+  const bytes=await unpack('assets/overview.glb.gz?v=coffer23')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)
