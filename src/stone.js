@@ -1,3 +1,4 @@
+import {masonryLight} from './dais.js'
 // Both atlases hold a periodic detail sample with a filtering gutter.
 // Object-space coordinates keep the small tool marks steady under zoom.
 export function stoneFinish(m) {
@@ -9,6 +10,7 @@ export function stoneFinish(m) {
   const origin = deck ? 'vec2(2848.,8.)' : 'vec2(10.)'
   m.customProgramCacheKey = () => deck ? 'coping-plan' : 'dressed-ashlar'
   m.onBeforeCompile = shader => {
+    masonryLight(shader,deck)
     shader.vertexShader = declarations + shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
       vDaisAxis = vec2(1., 0.);

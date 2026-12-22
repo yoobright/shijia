@@ -10,6 +10,7 @@ import {unpack} from './unpack.js'
 
 import {toolbar,icon,scenery} from './scenery.js'
 import {palette} from './finishes.js'
+import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
 toolbar()
@@ -895,6 +896,7 @@ let shadowLayout=''
 function syncLayers(){
   const count=entries.filter(e=>e.shown).length
   const extent=spread*3.15
+  seatPorch(entries.find(e=>e.i===1).shown,extent)
   for(const e of entries){
     const delta=extent*e.i
     for(const n of e.nodes){n.visible=e.shown;n.position.y=delta}

@@ -41,6 +41,12 @@ const meshes=['slow','second','third'].map((url,sid)=>{
   floor.add(mesh)
   return mesh
 })
+// A mural uses full-atlas UVs in the overview and one cropped strip when
+// inspected. Keep its original geometry valid through upload and eviction.
+const wall=meshes[1],base=wall.geometry,overviewMap=wall.material.map
+wall.material.userData.surface='mural'
+base.attributes.uv.setY(0,320/4096).setY(1,3968/4096)
+root.userData.stream.murals[1]={row:1,slots:{map:'second'}}
 const stream=createStream(root,renderer,null,()=>draws++)
 function camera(x){
   const cam=new PerspectiveCamera(40,1,.1,200)
@@ -91,6 +97,12 @@ blocked=false
 await until(()=>draws>before)
 assert.equal(stream.update(camera(10),cut),'full')
 assert.deepEqual(uploads,['second'])
+const closeWall=wall.geometry
+assert.notEqual(closeWall,base)
+assert.equal(base.attributes.uv.getY(0),320/4096)
+assert.equal(closeWall.attributes.uv.getY(0),(320-208)/512)
+assert.equal(closeWall.attributes.uv.getY(1),(3968-3584)/512)
+assert.equal(closeWall.index.count,base.index.count)
 resolveSlow()
 await until(()=>closed.includes('slow'))
 
@@ -100,10 +112,16 @@ stream.update(camera(20),cut)
 await until(()=>uploads.length===2)
 assert.equal(stream.update(camera(20),cut),'full')
 assert(closed.includes('second'))
+assert.equal(wall.geometry,base)
+assert.equal(wall.material.map,overviewMap)
 stream.update(camera(10),cut)
 await until(()=>uploads.length===3)
 assert.equal(stream.update(camera(10),cut),'full')
 assert.deepEqual(requests,['slow','second','third'])
 assert.deepEqual(uploads,['second','third','second'])
 assert.equal(meshes[1].material.map.image.url,'second')
-console.log('Verified interrupted flights, latest camera, GPU backpressure, stale bitmaps and texture reuse')
+assert.equal(wall.geometry,closeWall)
+assert.equal(stream.update(camera(10),far),'overview')
+assert.equal(wall.geometry,base)
+assert.equal(wall.material.map,overviewMap)
+console.log('Verified interrupted flights, latest camera, GPU backpressure, stale bitmaps, mural UVs and texture reuse')

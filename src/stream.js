@@ -134,14 +134,17 @@ export function createStream(root,renderer,unpack,redraw){
       const row={mesh,base,bounds,instances,original,count,sid,level,index,mask:(1<<count)-1,
         files:maps(mesh.material,murals[sid]?.slots||textures[mat]),surface:mesh.material.userData.surface}
       if(murals[sid]){
-        const originalUV=base.attributes.uv,local=originalUV.clone()
+        // Three caches geometry uploads per frame, including shadow passes.
+        // Replacing a UV attribute in place can leave the next colour pass
+        // bound to an uninitialized buffer. Keep both layouts immutable.
+        const detail=base.clone(),local=detail.attributes.uv
         const top=Math.floor(murals[sid].row*212/16)*16
         for(let k=0;k<local.count;k++){
-          const v=originalUV.getY(k)
+          const v=local.getY(k)
           local.setY(k,(4096*v-(v>=.9375?3584:top))/512)
         }
         // The texture and its UVs must change on the very same frame.
-        const wall={row,local,originalUV}
+        const wall={row,detail}
         walls.push(wall)
         for(const file of row.files)file.wall=wall
       }
@@ -220,8 +223,8 @@ export function createStream(root,renderer,unpack,redraw){
         file.live=false
       }
       if(file.wall){
-        const {row,originalUV}=file.wall
-        row.base.setAttribute('uv',originalUV)
+        const {row}=file.wall
+        row.mesh.geometry=row.base
         for(const sibling of row.files){
           for(const {material,slot,old} of sibling.bindings)material[slot]=old
           sibling.live=false
@@ -529,7 +532,7 @@ export function createStream(root,renderer,unpack,redraw){
           for(const {material,slot,old} of file.bindings)material[slot]=old
           file.live=false
         }
-        for(const {row,originalUV} of walls)row.base.setAttribute('uv',originalUV)
+        for(const {row} of walls)row.mesh.geometry=row.base
         near=false
         trim()
         nextUpload()
@@ -555,7 +558,7 @@ export function createStream(root,renderer,unpack,redraw){
       if(file.live)continue
       if(file.wall){
         if(!file.wall.row.files.every(f=>f.value))continue
-        file.wall.row.base.setAttribute('uv',file.wall.local)
+        file.wall.row.mesh.geometry=file.wall.detail
       }
       if(file.kind==='geometry'){
         for(const [id,row] of file.rows)row.mesh.geometry=file.value.get(id)
