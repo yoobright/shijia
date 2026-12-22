@@ -1,6 +1,7 @@
 // Builds optional component files for an already-instanced overview, before
 // stripping its construction-only extras.sources. No scene is rewritten here.
 import assert from 'node:assert/strict'
+import {separateStatue} from './separate-statue.mjs'
 import {createHash} from 'node:crypto'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -13,6 +14,7 @@ function parse(path){
   assert(file.toString('ascii',0,4)==='glTF'&&file.readUInt32LE(4)===2&&
     file.toString('ascii',16,20)==='JSON'&&file.toString('ascii',size+24,size+28)==='BIN\0')
   const doc=JSON.parse(file.toString('utf8',20,20+size))
+  separateStatue(doc,file.subarray(28+size))
   function view(i){
     const v=doc.bufferViews[i],offset=size+28+(v.byteOffset||0)
     assert(!v.buffer&&offset+v.byteLength<=file.length)

@@ -61,7 +61,7 @@ async function unpack(path,signal){
   return buffer
 }
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=coffer23').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=walls27').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve
 function options(camera,distance,nearest){
@@ -104,26 +104,29 @@ function setup(){
   world.add(sky,fill,sun,sun.target)
   ui.canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();fail('显卡资源已释放，刷新可重试。')})
 }
+const materialSides=new WeakMap()
 function matStates(){
   let dirty=false
   const planes=section?[crop]:null
   const set=new Set()
-  for(const {mesh,original,plaster} of looks){
+  for(const {mesh,original,plaster,sectionable} of looks){
     mesh.material=clay?plaster:original
+    if(!sectionable)continue
     if(Array.isArray(mesh.material))mesh.material.forEach(m=>set.add(m))
     else set.add(mesh.material)
   }
   for(const m of set){
     if(Boolean(m.clippingPlanes)!==section){
       dirty=true
-      m.side=section?T.DoubleSide:T.FrontSide
+      if(section)materialSides.set(m,m.side)
+      m.side=section?T.DoubleSide:(materialSides.get(m)??T.FrontSide)
       m.clippingPlanes=planes
       m.needsUpdate=true
     }
   }
   requestDraw(dirty)
 }
-function prepareMaterials(root){
+function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   const plain=new Map()
   root.traverse(node=>{
     if(!node.isMesh)return
@@ -131,14 +134,14 @@ function prepareMaterials(root){
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
     const neutral=m=>{
-      finish(m);m.clipShadows=true
+      finish(m);m.clipShadows=sectionable
       if(!plain.has(m)){
-        const copy=new T.MeshStandardMaterial({color:0xdad3c6,roughness:.91,metalness:0,vertexColors:m.vertexColors,side:m.side,clipShadows:true})
+        const copy=new T.MeshStandardMaterial({color:0xdad3c6,roughness:.91,metalness:0,vertexColors:keepClayColors&&m.vertexColors,side:m.side,clipShadows:sectionable})
         plain.set(m,copy)
       }
       return plain.get(m)
     }
-    looks.push({mesh:node,original:src,plaster:Array.isArray(src)?src.map(neutral):neutral(src)})
+    looks.push({mesh:node,original:src,plaster:Array.isArray(src)?src.map(neutral):neutral(src),sectionable})
   })
 }
 function indexModel(){
@@ -265,7 +268,7 @@ const groups={
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
   near:{near:'柱头',infill:'补间',corner:'转角',soffit:'檐下仰视'},
-  section:{section:'南北对分',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
+  section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
 const inscription=key=>Object.hasOwn(inscriptions,key)?inscriptions[key]:null
@@ -282,6 +285,14 @@ const cofferViews={
   'coffer-corner':[[2.09,14.98,2.83,-38,-62,3.28,3.67,55,1],'转角 · 方格与卷云']
 }
 const cofferView=key=>Object.hasOwn(cofferViews,key)
+// Fixed viewing stations inside the chamber and along its south–north axis.
+const buddhaViews={
+  buddha:[[0,7.1,0,0,-14.38,12.35,8.85,79.42,1],'南面 · 释迦坐像'],
+  'buddha-face':[[0,12.6,-.48,0,-16,3.85,3.5,44,1],'近看 · 面部与双耳'],
+  'buddha-side':[[0,9.62,-.12,48,-15,9.59,7.25,89.7,1],'斜侧 · 手势与衣纹'],
+  'buddha-back':[[0,7.4,0,180,-16.5,12.95,8.85,81.56,1],'北面 · 袈裟与莲座']
+}
+const buddhaView=key=>Object.hasOwn(buddhaViews,key)
 const wallViews={
   'wall-sw':[chamberView(315),'内槽 · 西南壁'],
   'wall-w':[chamberView(270),'内槽 · 西壁'],
@@ -289,12 +300,50 @@ const wallViews={
   'wall-ne':[chamberView(135),'内槽 · 东北壁'],
   'wall-e':[chamberView(90),'内槽 · 东壁'],
   'wall-se':[chamberView(45),'内槽 · 东南壁'],
-  'gate-s':[[0,8.31,7.24,0,8.6,13,9.28,129,1],'内槽 · 南门天王'],
-  'gate-n':[[0,8.31,-7.24,180,8.6,13,9.28,129,1],'内槽 · 北门天王'],
+  'gate-s':[[0,6.8,6.58,0,-10.4,12.92,11.54,120.5,1],'内槽 · 南门天王'],
+  'gate-n':[[0,6.8,-6.58,180,-10.4,12.92,11.54,120.5,1],'内槽 · 北门天王'],
+  'return-ne':[[2.465,6.54,-7.595,-161,-4,6.12,2.70,100.6,1],'北门 · 东侧折壁'],
+  'return-nw':[[-2.465,6.54,-7.595,161,-4,6.12,2.70,100.6,1],'北门 · 西侧折壁'],
+  'corridor-ne':[[4.53,6.51,-6.49,-166,-4,6.92,5.3,91,1],'回廊 · 东北转角'],
+  'corridor-s':[[3.09,7.88,10.46,180,-3,8.94,3.7,117,1],'回廊 · 南壁残画'],
   'passage-w':[[-1.91,5.59,11.17,90,0,4.37,2.72,69,1],'南门洞 · 西壁'],
   'passage-e':[[1.91,5.59,11.17,-90,0,4.37,2.72,69,1],'南门洞 · 东壁']
 }
 const wallView=key=>Object.hasOwn(wallViews,key)
+// These inspection cameras occupy the same space as the sculpture. Hide it
+// only for those stations, keeping the 3D object present in section views.
+const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
+const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
+let buddha,buddhaTask,allowBackground=false
+function loadBuddha(){
+  return buddhaTask??=new GLTFLoader().loadAsync('assets/buddha.glb?v=25')
+    .then(gltf=>gltf.scene)
+    .catch(err=>{
+      buddhaTask=null
+      console.warn('无法读取首层佛像',err)
+      return null
+    })
+}
+function mountBuddha(scene){
+  if(!scene||buddha)return
+  // Attach after createStream has indexed the tower's own buffers. The L1
+  // group owns the elevation change in the exploded view and all layer toggles.
+  // Show the complete sculpture and lotus seat at every architectural cut depth.
+  prepareMaterials(scene,{keepClayColors:false,sectionable:false})
+  entries.find(e=>e.i===1).nodes[0].add(scene)
+  buddha=scene
+  buddha.visible=!isolateChamber(preset)
+  matStates();requestDraw(true)
+}
+function syncBuddha(){
+  const visible=!isolateChamber(preset)
+  if(buddha){
+    if(buddha.visible!==visible){buddha.visible=visible;requestDraw(true)}
+  }else if(!buddhaTask&&visible&&entries.find(e=>e.i===1).shown&&
+    (buddhaView(preset)||doorway(preset)||section||spread||allowBackground&&!details[preset])){
+    loadBuddha().then(mountBuddha)
+  }
+}
 const paintViews={
   mural:['栱眼壁','三层 · 西南面朱龙'],
   'mural-se':['赭黄龙','三层 · 东南面黄龙'],
@@ -334,12 +383,12 @@ const stoneDetail=key=>stoneView(key)&&key!=='stone'
 const roofView=key=>Object.hasOwn(roofViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
-const category=name=>wallView(name)||cofferView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+const category=name=>wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>cofferView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>materialView(key)||frameView(key)||wallView(key)||cofferView(key)
+const studyView=key=>materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
@@ -389,13 +438,13 @@ const details={
   interior:[-.4,12.9,0,-12,-57,12,12,78,1]
 }
 for(const [key,item] of Object.entries(inscriptions))details[key]=item.view
-for(const [key,[view]] of Object.entries({...wallViews,...cofferViews}))details[key]=view
+for(const [key,[view]] of Object.entries({...wallViews,...cofferViews,...buddhaViews}))details[key]=view
 const choices=$('choices'),choiceItems=$('choiceItems'),choiceSides=$('choiceSides')
-const choiceGroups={coffer:'首层藻井',wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
+const choiceGroups={buddha:'首层释迦坐像',coffer:'首层藻井',wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
 const sides=['南面','东南面','东面','北面','西面','西南面']
 const storeyOrder=['副阶','门内','一层','二层','二层平座下','三层','四层','五层']
 function viewpoints(key){
-  const views={coffer:cofferViews,wall:wallViews,paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
+  const views={buddha:buddhaViews,coffer:cofferViews,wall:wallViews,paint:paintViews,window:windowViews,tile:roofViews,stone:stoneViews}[key]
   const options=views?Object.entries(views).map(([k,[,title]])=>[k,title]):
     Object.entries(inscriptions).filter(([,o])=>o.kind===key).map(([k,o])=>[k,o.title])
   if(key==='stele')options.unshift(['stele','南廊 · 东侧两碑'],['tablet','南廊 · 西侧两碑'])
@@ -606,6 +655,7 @@ function focusCamera(animate=false){
       sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
     }
     if(preset==='coffer')sceneSpan=Math.max(sceneSpan,10.1*height/fit.h)
+    if(buddhaView(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.93*height/fit.h,detail[6]*height/fit.w)
     dist=sceneSpan/(2*Math.tan(rad(cam.fov/2)))
     if(studyView(preset)){
       // Preserve the viewing direction and distance when a phone rotates.
@@ -801,6 +851,7 @@ function syncLayers(){
     active(e.solo,count===1&&e.shown)
   }
   for(const p of boxes)p.point.y=p.baseY+extent*p.entry.i
+  syncBuddha()
   sun.target.position.y=31+extent*3
   sun.position.y=31+extent*3+118*Math.sin(rad(+$('altitude').value))
   $('spread').value=Math.round(spread*100);$('spread').nextElementSibling.value=$('spread').value+'%'
@@ -897,7 +948,7 @@ function panel(which=''){
 function selectPreset(key,animate=true){
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
-  if(key==='aisle'||preset==='aisle'||wallView(key)||wallView(preset)||cofferView(preset)||cofferView(key))animate=false
+  if(key==='aisle'||preset==='aisle'||isolateChamber(key)||isolateChamber(preset)||buddhaView(key)||buddhaView(preset)||doorway(key)||doorway(preset))animate=false
   preset=key
   if(details[key]){
     entries.forEach(e=>e.shown=true);spread=0
@@ -941,15 +992,16 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=cofferView(camera)?'首层藻井图录':'首层壁画图录'
     const sheet=document.createElement('iframe')
     sheet.title=cofferView(camera)?'斗八藻井与摄影资料':'首层内壁与摄影资料'
-    sheet.src='interior.html?embed=1&v=23'+(cofferView(camera)?'#ceiling':'')
+    const passage=doorway(camera)||camera.startsWith('corridor-')||camera.startsWith('passage-')
+    sheet.src='interior.html?embed=1&v=27'+(cofferView(camera)?'#ceiling':passage?'#doors':'')
     sheet.onload=()=>{
       const doc=sheet.contentDocument
       if(!doc)return
       doc.querySelector('nav')?.remove()
       doc.querySelector('h1')?.remove()
       doc.body.classList.add('embedded')
-      if(cofferView(camera)){
-        doc.querySelector('#ceiling')?.scrollIntoView({block:'start'})
+      if(cofferView(camera)||passage){
+        doc.querySelector(passage?'#doors':'#ceiling')?.scrollIntoView({block:'start'})
       }
       for(const link of doc.querySelectorAll('a[href^="./#"]')){
         const key=link.hash.slice(1)
@@ -1075,20 +1127,26 @@ async function start(){
   }
   setup()
   const loader=new GLTFLoader()
+  const startKey=location.hash.slice(1)
+  const initialBuddha=buddhaView(startKey)||doorway(startKey)?loadBuddha():null
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=coffer23')
+  const bytes=await unpack('assets/overview.glb.gz?v=walls27')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
   indexModel();makeRuler();bind()
+  if(initialBuddha)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight
   renderer.setSize(width,height,false)
   ready=true;route($('modal').open)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(!ready)return
     document.body.dataset.ready='true';$('loading').hidden=true
+    const idle=()=>{allowBackground=true;syncBuddha()}
+    if('requestIdleCallback' in window)requestIdleCallback(idle,{timeout:2500})
+    else setTimeout(idle,900)
   }))
 }
 start().catch(err=>{console.error(err);fail('模型加载失败，请刷新重试。')})

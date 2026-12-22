@@ -1,6 +1,7 @@
 // node scripts/build-overview.mjs Yingxian.glb <mip directory> Yingxian-Overview.glb
 // Builds a separate screen-distance representation. Never simplify an already
 // cropped drawing: caps and seams refer to the complete construction model.
+import {separateStatue} from './separate-statue.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {MeshoptSimplifier as simplify,MeshoptEncoder as encoder} from 'meshoptimizer'
@@ -16,6 +17,7 @@ assert(input&&folder&&output&&input!==output)
 const src=readFileSync(input)
 const n=src.readUInt32LE(12)
 const g=JSON.parse(src.toString('utf8',20,n+20))
+separateStatue(g,src.subarray(28+n))
 const stride={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}
 function data(i){
   const a=g.accessors[i],b=g.bufferViews[a.bufferView]
