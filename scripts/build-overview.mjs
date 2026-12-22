@@ -12,7 +12,7 @@ await Promise.all([simplify.ready,encoder.ready])
 const [input,folder,output,mode]=process.argv.slice(2)
 const stream=mode==='--stream'
 let sid=0
-const finishes=[]
+const finishes=[],soffits=[]
 assert(input&&folder&&output&&input!==output)
 const src=readFileSync(input)
 const n=src.readUInt32LE(12)
@@ -100,13 +100,20 @@ function framing(nodes){
 // Millimetre-scale protected zones and different absolute simplification
 // tolerances. The tolerance is a quadric error budget, not a survey bound.
 function tolerance(name,mat){
+  if(name.startsWith('L0_')&&mat==='ash')return .022
   if(mat.startsWith('photo_')||/栱眼壁|格扇|门簪|门框|匾额|立碑|嵌石|踏道/.test(name))return 0
   if(/铁链/.test(name))return .010
   if(/柱础|角石|外柱|内柱|叉柱/.test(name))return .012
   if(/瓦面与望板|角梁与檐边|垂脊|枋檩|楼板与寻杖/.test(name))return .013
   if(/内槽.*铺作/.test(name))return .039
   if(/铺作/.test(name))return .033
-  if(/脊兽|檐铎/.test(name))return .019
+  // Rings embedded in the timber must survive in the first frame.
+  if(/檐铎/.test(name))return mat==='windMount'?.002:mat==='windTongue'?.003:.006
+  // Preserve the mouth opening and the slim horns while streaming the high relief.
+  // Both first-storey courses share one sleeve batch. Keep its existing ID for cached parts.
+  if(mat==='maskSleeve'&&name.startsWith('L1_'))return 0
+  if(mat.startsWith('mask'))return mat==='maskSkin'?.009:.005
+  if(/脊兽/.test(name))return .019
   if(/椽列|筒瓦|瓦当/.test(name))return .019
   return .014
 }
@@ -130,8 +137,49 @@ function disks(props){
     const rim=k=>cap.t[c+(k===0?0:k*3-4)]
     for(let k=2;k<14;k+=2)rear.push(rim(0),rim(k),rim(k+2))
   }
-  return {trim:face,cap:rear.concat(Array.from(cap.t.subarray(count*42))),
-    cap2:annulus.concat(Array.from(cap2.t.subarray(count*96)))}
+  // Keep the same five stations across both exposed arrises, including
+  // the two end caps. The concealed rear edge only needs three.
+  const trays=cap2.t.subarray(count*96)
+  if(trays.length===(count+1)*3*8*6){
+    const band=8*6
+    for(let start=0;start<trays.length;start+=3*band){
+      for(let j=start;j<start+2*band;j+=12){
+        annulus.push(trays[j],trays[j+1],trays[j+8],trays[j],trays[j+8],trays[j+11])
+      }
+      for(let j=start+2*band;j<start+3*band;j+=24){
+        const left=trays[j],mid=trays[j+11],right=trays[j+23]
+        const rearLeft=trays[j+1],rearRight=trays[j+20]
+        annulus.push(left,rearLeft,mid, mid,rearLeft,rearRight, mid,rearRight,right)
+      }
+    }
+  }else{
+    // Preserve the previous layout when rebuilding an earlier master.
+    for(const i of trays)annulus.push(i)
+  }
+  return {trim:face,cap:rear.concat(Array.from(cap.t.subarray(count*42))),cap2:annulus}
+}
+
+// An ashlar has two eight-point rings. The overview keeps four corners;
+// horizontal bed lines and joint inclinations survive at every distance.
+function masonry(at,stones,raw){
+  const {POSITION:p,NORMAL:n,TANGENT:t,COLOR_0:c,TEXCOORD_0:uv}=at
+  assert(raw.length===stones*66 && p.length===stones*16*3)
+  const out=new Uint32Array(stones*6)
+  for(let j=0;j<stones;j++){
+    const a=j*16
+    out.set([a,a+1,a+4, a,a+4,a+5],j*6)
+    for(const [u,v] of [[0,7],[1,2],[4,3],[5,6]]){
+      const i=a+u,k=a+v
+      for(const axis of [0,2])p[3*i+axis]=p[3*k+axis]
+      uv[2*i]=uv[2*k]
+      for(let h=0;h<3;h++){
+        c[4*i+h]=Math.round(c[4*(i+8)+h]*.945)
+        n[3*i+h]=n[3*(i+8)+h]
+        t[4*i+h]=t[4*(i+8)+h]
+      }
+    }
+  }
+  return out
 }
 
 const audits={}
@@ -141,9 +189,14 @@ function reduce(name,prim,forced,refs){
   const {POSITION:pos,NORMAL:norm,TEXCOORD_0:uv}=at
   const mat=g.materials[prim.material].extras.geometryMaterial
   const raw=data(prim.indices)
+  if(prim.extras?.stones) {
+    const ix=masonry(at,prim.extras.stones,raw)
+    return {at,ix,source:prim.indices,changed:true}
+  }
   const ix=Uint32Array.from(forced||raw)
   const {surface,nominalRepeatMetres}=g.materials[prim.material].extras
-  const e=['lion','beast'].includes(surface)?0:tolerance(name,mat)
+  // Do not simplify the matched rings and troughs independently a second time.
+  const e=name.endsWith('·瓦当与滴水')||['lion','beast','dais-steps','ashlar'].includes(surface)?0:tolerance(name,mat)
   let result=ix,err=0
   if(e&&ix.length>=24&&mat!=='trim'){
     const attrs=new Float32Array(pos.length/3*5)
@@ -161,7 +214,7 @@ function reduce(name,prim,forced,refs){
   counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
   counts.error=Math.max(counts.error,err)
   if(result.length!==raw.length){
-    const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres)
+    const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres,surface==='puzuo')
     counts.charts=(counts.charts||0)+fixes
   }
   if(stream&&result.length===raw.length)result=raw
@@ -170,7 +223,8 @@ function reduce(name,prim,forced,refs){
 // Limit rounding to subtexel precision. Leave tiny charts unmodified
 // whenever it would alter the orientation or materially change the area.
 function roundUV(result,idx,material){
-  if(['photo','mural','seal','lion','beast'].includes(g.materials[material].extras.surface))return
+  if(['photo','mural','seal','lion','beast','mask','ashlar','dais-steps'].includes(g.materials[material].extras.surface))return
+  if(g.materials[material].extras.surface?.startsWith('wind'))return
   const rounded=result.map(v=>Math.round(v*4096)/4096)
   function area(uv,k){
     const i=idx[k]*2,j=idx[k+1]*2,l=idx[k+2]*2
@@ -205,7 +259,7 @@ function component(name){
     /转角铺作/.test(name)?'corners':/铺作|枋檩/.test(name)?'brackets':'frame'
   return level+deck+'-'+part
 }
-function merge(rows,material,chunk){
+function merge({rows,material,chunk,underside}){
   // One call per combination of material, storey and rotation set.
   const count=rows.reduce((s,r)=>s+r.ix.length,0)
   const idx=new Uint32Array(count)
@@ -221,9 +275,9 @@ function merge(rows,material,chunk){
   if(stream){
     // Append finish IDs last so adding a wall painting keeps previously cached
     // structural parts valid, including all the upper storeys.
-    const finish=rows.every(r=>r.finish)
+    const finish=underside||rows.every(r=>r.finish)
     primitive.extras={sid:finish?null:sid++,chunk,sources:rows.map(r=>r.source)}
-    if(finish)finishes.push(primitive.extras)
+    if(finish)(underside?soffits:finishes).push(primitive.extras)
   }
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
@@ -285,7 +339,13 @@ for(const parent of g.scenes[0].nodes){
       const mat=g.materials[p.material].extras.geometryMaterial
       const row=reduce(name,p,forced[mat],rot.length)
       row.finish=g.meshes[mesh].extras?.interiorFinish===true||p.extras?.interiorFinish===true
-      const chunk=stream&&row.changed?component(name):''
+      // Pair the two platforms directly above one another in the same azimuthal sector.
+      const sector=g.meshes[mesh].extras?.masonrySector
+      // Baked courses and steps share the same small mesh at every distance.
+      // The previous per-block layout still supports sector streaming.
+      const masonryPart=sector!==undefined && (p.extras?.stones||
+        (mat==='ash' && g.materials[p.material].extras.surface!=='dais-steps'))
+      const chunk=!stream?'':masonryPart?'L0-masonry-'+sector:row.changed?component(name):''
       const groupKey=p.material+'#'+chunk
       if(!groups.has(groupKey))groups.set(groupKey,{material:p.material,rows:[],chunk})
       groups.get(groupKey).rows.push(row)
@@ -294,7 +354,16 @@ for(const parent of g.scenes[0].nodes){
   for(const [key,groups] of bucket){
     const rot=JSON.parse(key)
     const name=layer.name+'·'+level.children.length
-    const primitives=Array.from(groups.values(),({material,rows,chunk})=>merge(rows,material,chunk))
+    // Splitting the dou bottoms from the unstreamed 'under' batch
+    // must not change downstream component IDs, including interior murals.
+    const batches=[...groups.values()]
+    const plain=batches.findIndex(b=>!b.chunk&&g.materials[b.material].name==='under')
+    const dou=batches.findIndex(b=>!b.chunk&&g.materials[b.material].name==='puzuoUnder')
+    if(plain>=0&&dou>=0){
+      batches[dou].underside=true
+      if(plain>dou)[batches[plain],batches[dou]]=[batches[dou],batches[plain]]
+    }
+    const primitives=batches.map(merge)
     const node={name,mesh:out.meshes.push({name,primitives})-1}
     if(rot.length===1)node.rotation=rot[0]
     else{
@@ -304,7 +373,7 @@ for(const parent of g.scenes[0].nodes){
     level.children.push(out.nodes.push(node)-1)
   }
 }
-for(const entry of finishes)entry.sid=sid++
+for(const entry of [...finishes,...soffits])entry.sid=sid++
 out.buffers=[{byteLength:length}]
 const head=Buffer.from(JSON.stringify(out))
 const padded=(head.length+3)&~3

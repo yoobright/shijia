@@ -9,10 +9,67 @@ import { gunzipSync } from 'node:zlib'
 import { buildBase } from './build-base.mjs'
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
+// The volume is shared by the overview and all streamed timber. Guard
+// against an omitted asset, overlapping cores or an empty bake on one tier.
+const bounds = JSON.parse(readFileSync(new URL('../src/timber-bounds.json',import.meta.url),'utf8'))
+const probes = gunzipSync(readFileSync(join(assets,'timber-light.bin.gz')))
+const width=144, height=40, depth=56
+assert.equal(bounds.length,10)
+assert.equal(probes.length,width*height*depth*bounds.length)
+for(const [i,[half,low,high,inner,outer]] of bounds.entries()){
+  // The volume edges include a 28 cm blend zone above and below each core.
+  assert(half>0 && low+.56<high && inner<outer && (!i || bounds[i-1][2]<low+.28))
+  let min=255,max=0
+  for(let z=0;z<depth;z++){
+    const start=width*height*((Math.floor(i/5)*depth+z)*5+i%5)
+    for(let k=start;k<start+width*height;k++){
+      min=Math.min(min,probes[k])
+      max=Math.max(max,probes[k])
+    }
+  }
+  assert(max-min>64,`Invalid timber visibility range in band ${i}`)
+}
+console.log('timber lighting bands',bounds.length)
+// A valid triangle can still interpolate from side grain into an end cut
+// after simplification. Check the actual coordinates after packing, for
+// both the streamed overview and the full-resolution download.
+function checkBracketUVs(glb, name) {
+  const size = glb.readUInt32LE(12)
+  const doc = JSON.parse(glb.toString('utf8', 20, 20 + size))
+  function attribute(id) {
+    const a = doc.accessors[id], view = doc.bufferViews[a.bufferView]
+    const offset = glb.byteOffset + 28 + size + (view.byteOffset || 0) + (a.byteOffset || 0)
+    assert(!view.byteStride && !a.sparse)
+    const Type = {5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
+    return new Type(glb.buffer, offset, a.count * (a.type === 'VEC2' ? 2 : 1))
+  }
+  let end = 0, side = 0
+  for (const mesh of doc.meshes) for (const p of mesh.primitives) {
+    if (doc.materials[p.material].extras?.surface !== 'puzuo') continue
+    const uv = attribute(p.attributes.TEXCOORD_0), indices = attribute(p.indices)
+    function island(id) {
+      const u = uv[id * 2], v = uv[id * 2 + 1]
+      assert(v > .01 && v < .99 && Math.abs(v - .75) > .01, 'Missing atlas margin')
+      if (v < .75) return -1
+      assert(u >= 0 && u < 1, 'End grain outside atlas')
+      return Math.floor(6 * u)
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      const cut = island(indices[i])
+      assert(cut === island(indices[i + 1]) && cut === island(indices[i + 2]), 'Mixed grain triangle')
+      if (cut < 0) side++
+      else end++
+    }
+  }
+  assert(side && end)
+  console.log(name, 'wood sides', side, 'and end cuts', end)
+}
+
 const work = mkdtempSync(join(tmpdir(), 'shijia-check-'))
 try {
   for (const name of ['yingxian.glb', 'overview.glb']) {
     const glb = gunzipSync(readFileSync(join(assets, name + '.gz')))
+    checkBracketUVs(glb, name)
     writeFileSync(join(work, name), glb)
   }
   const overview = join(work, 'overview.glb')

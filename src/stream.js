@@ -31,13 +31,10 @@ function decodePart(buffer,part){
   return geometries
 }
 
-async function decodeImage(url,signal){
-  const res=await fetch(url,{signal})
-  if(!res.ok)throw Error('Texture response '+res.status)
-  const blob=await res.blob()
+async function decodeImage(blob){
   if(typeof createImageBitmap==='function'){
     try{return await createImageBitmap(blob,{colorSpaceConversion:'none'})}
-    catch(e){if(signal.aborted)throw e}
+    catch{/* A browser may support ImageBitmap but not this image format. */}
   }
   const image=new Image(),src=URL.createObjectURL(blob)
   try{image.src=src;await image.decode();return image}
@@ -67,21 +64,25 @@ function faceVisible(row,view,camera){
   return false
 }
 
-// Compact visible rotations to the front of each instance buffer. The shadow
-// pass still draws all rotations, including those behind the eye.
-function rotations(row,mask){
+// Order the shared buffer as camera-visible, additional shadow casters,
+// then unused rotations. Both passes can draw a prefix without re-uploading.
+function rotations(row,mask,casters=row.casters){
   const {mesh,instances,original}=row
-  if(mask===row.mask)return
+  if(mask===row.mask&&casters===row.casters)return
   row.mask=mask
+  row.casters=casters
   if(!original)return
   const target=mesh.instanceMatrix
   let n=0
-  for(const visible of [true,false]){
+  function append(bits){
     for(let i=0;i<instances.length;i++){
-      if(Boolean(mask&(1<<i))===visible)target.array.set(original.subarray(i*16,i*16+16),16*n++)
+      if(bits&(1<<i))target.array.set(original.subarray(i*16,i*16+16),16*n++)
     }
-    if(visible)mesh.count=row.count=n
+    return n
   }
+  mesh.count=row.count=append(mask)
+  row.shadowCount=append(casters&~mask)
+  append(~(mask|casters))
   target.needsUpdate=true
 }
 
@@ -148,7 +149,9 @@ export function createStream(root,renderer,unpack,redraw){
       if(original){
         mesh.computeBoundingSphere()
         mesh.boundingSphere.radius+=.08
-        mesh.onBeforeShadow=()=>{mesh.count=count}
+        row.casters=-1
+        row.shadowCount=count
+        mesh.onBeforeShadow=()=>{mesh.count=row.shadowCount}
         mesh.onAfterShadow=()=>{mesh.count=row.count}
       }
       if(chunk){
@@ -162,11 +165,39 @@ export function createStream(root,renderer,unpack,redraw){
       }
     })
   })
+  // A close-up uses a small shadow camera. A single bounding sphere around
+  // eight facades would otherwise submit the entire ring for one bracket.
+  function shadowCasters(light){
+    if(light){
+      light.updateMatrixWorld()
+      light.target.updateMatrixWorld()
+      light.shadow.updateMatrices(light)
+      const lens=light.shadow.camera
+      for(const v of views){
+        v.transform.elements[13]=v.offset+v.level.position.y
+        v.sun??=new Frustum()
+        v.clip.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse).multiply(v.transform)
+        v.sun.setFromProjectionMatrix(v.clip)
+      }
+    }
+    for(const row of rows){
+      if(!row.original)continue
+      let casters=-1
+      if(light){
+        casters=0
+        const bounds=row.mesh.geometry===row.base?row.bounds:row.mesh.geometry.boundingBox
+        for(let i=0;i<row.instances.length;i++){
+          if(row.instances[i].sun.intersectsBox(bounds))casters|=1<<i
+        }
+      }
+      rotations(row,row.mask,casters)
+    }
+  }
   const probe=visibility(rows)
 
   const poseCache=new Map()
-  let pose='',occlusion,probing=false,epoch=0,lastPaint=0
-  let wanted=new Map(),near=false,busy=0,inDecode=0,lastMotion=0,timeout=0,reveal=0
+  let pose='',occlusion,probing=false,epoch=0,lastPaint=0,lastTurn=0,recull=false
+  let wanted=new Map(),near=false,busy=0,inDecode=0,lastMotion=-Infinity,timeout=0,reveal=0
   const readyToUpload=[]
   let upFrame=0,previewing=false
   const coarse=matchMedia('(pointer:coarse)').matches
@@ -202,20 +233,54 @@ export function createStream(root,renderer,unpack,redraw){
       size-=file.pixels
     }
   }
-  // Work already in progress is retained through short wheel reversals.
+  // Keep recently fetched compressed bytes across GPU evictions. Decoded
+  // bitmaps have a separate, much smaller queue and are never cached here.
+  const recent=new Map(),byteLimit=(coarse?12:28)*1024*1024
+  const maxImages=coarse?2:3,pixelLimit=(coarse?5:10)*1024*1024
+  let bytes=0,pixels=0
+  function remember(file,blob){
+    if(recent.delete(file))bytes-=blob.size
+    recent.set(file,blob)
+    bytes+=blob.size
+    while(bytes>byteLimit){
+      const oldest=recent.keys().next().value
+      bytes-=recent.get(oldest).size
+      recent.delete(oldest)
+    }
+  }
+  function discard(file){
+    pixels-=file.image.width*file.image.height
+    file.image.close?.()
+    file.image=null
+  }
+  function replacePlan(next){
+    clearTimeout(reveal);reveal=0
+    wanted=next
+    for(let i=readyToUpload.length-1;i>=0;i--){
+      if(!wanted.has(readyToUpload[i]))discard(readyToUpload.splice(i,1)[0])
+    }
+    for(const file of inventory){
+      if(wanted.has(file))continue
+      file.payload=null
+      file.controller?.abort()
+    }
+    readyToUpload.sort((a,b)=>wanted.get(a)-wanted.get(b))
+  }
+  // A wheel burst keeps the current frame and in-flight responses, but a
+  // late occlusion result must not start work for the previous viewpoint.
   function motion(){
+    if(probing){epoch++;pose='';probing=false}
+    previewing=false
     lastMotion=performance.now()
     clearTimeout(timeout)
     timeout=setTimeout(()=>redraw(),115)
   }
   function quiet(){return performance.now()-lastMotion>95}
-  // A texture upload can synchronously drain outstanding draw commands on
-  // mobile and software GPUs. Poll a fence without waiting on the UI thread.
   const gl=renderer.getContext()
   let fence=null
-  function drawn(status){
+  function drawn(){
     if(fence)gl.deleteSync(fence)
-    fence=status==='refining'&&quiet()&&!previewing?gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0):null
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
   }
   function available(){
     if(!fence)return true
@@ -224,81 +289,109 @@ export function createStream(root,renderer,unpack,redraw){
     return true
   }
   function schedule(){
-    if(previewing||!quiet())return
+    if(previewing||probing||!quiet())return
+    // Coalesce small arrivals. A slow texture must not delay a completed
+    // geometry pass indefinitely, nor trigger a shadow pass per component.
+    const done=[...wanted.keys()].every(f=>f.value||f.unblock>performance.now())
+    if(reveal&&!done)return
     clearTimeout(reveal)
-    // Upload and decode in parallel. Draw a single refinement when possible.
-    const done=[...wanted.keys()].every(f=>f.value||f.unblock)
-    const delay=done?0:Math.max(180,Math.min(440,800-(performance.now()-lastPaint)))
-    reveal=setTimeout(()=>{
+    function show(){
       reveal=0
-      if(previewing||!quiet())return
-      if(!available()||readyToUpload.length){reveal=setTimeout(schedule,24);return}
-      if([...wanted.keys()].some(f=>f.value&&!f.live))redraw()
-    },delay)
+      if(previewing||probing||!quiet())return
+      // While uploads are draining, the last one will schedule the redraw.
+      // If the network stalls, reveal already complete batches meanwhile.
+      if(readyToUpload.length||(!done&&[...wanted.keys()].some(f=>f.decoding)))return
+      if(!available()){reveal=setTimeout(show,20);return}
+      if([...wanted.keys()].some(f=>f.value&&!f.live&&(!f.wall||f.wall.row.files.every(s=>s.value))))redraw()
+    }
+    reveal=setTimeout(show,done?0:Math.max(120,650-(performance.now()-lastPaint)))
   }
   function nextUpload(){
-    if(upFrame||!readyToUpload.length)return
+    if(upFrame||!readyToUpload.length||previewing||probing||!quiet())return
     upFrame=setTimeout(()=>{
       upFrame=0
-      if(!quiet()||previewing)return
+      if(!readyToUpload.length||previewing||probing||!quiet())return
       if(!available()){nextUpload();return}
       const file=readyToUpload.shift()
-      if(wanted.has(file)){
-        const texture=file.bindings[0].old.clone()
-        texture.source=new Source(file.image)
-        texture.needsUpdate=true
-        // Let the browser pipeline pixel transfers between input events.
-        renderer.initTexture(texture)
-        fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
-        gl.flush()
-        file.value=texture
-        file.stamp=epoch
-        file.pixels=file.image.width*file.image.height
-        schedule()
-      }else file.image.close?.()
+      const texture=file.bindings[0].old.clone()
+      texture.source=new Source(file.image)
+      texture.needsUpdate=true
+      renderer.initTexture(texture)
+      drawn()
+      gl.flush()
+      file.value=texture
+      file.stamp=epoch
+      file.pixels=file.image.width*file.image.height
+      pixels-=file.pixels
       file.image=null
-      nextUpload()
+      schedule()
       pump()
     },fence?12:4)
   }
-  async function start(file){
-    const image=file.kind==='image'
+  function retry(file){
+    const delay=Math.min(30000,900*2**file.attempts++)
+    file.unblock=performance.now()+delay
+    if(file.attempts<=2)setTimeout(()=>{if(wanted.has(file))pump()},delay+20)
+    schedule()
+  }
+  async function fetchFile(file){
     const controller=file.controller=new AbortController()
     busy++
-    if(image)inDecode++
     try{
-      if(image){
-        file.image=await decodeImage(file.url,controller.signal)
-        readyToUpload.push(file)
-        nextUpload()
+      if(file.kind==='image'){
+        const res=await fetch(file.url,{signal:controller.signal})
+        if(!res.ok)throw Error('Texture response '+res.status)
+        const blob=await res.blob()
+        if(!controller.signal.aborted&&wanted.has(file))file.payload=blob
       }else{
         const buffer=await unpack(file.url,controller.signal)
-        file.value=decodePart(buffer,file)
-        if(wanted.has(file))schedule()
+        if(!controller.signal.aborted&&wanted.has(file)){
+          file.value=decodePart(buffer,file)
+          file.attempts=file.unblock=0
+          schedule()
+        }
       }
-      file.attempts=file.unblock=0
-    }catch(err){
-      if(!controller.signal.aborted){
-        const delay=Math.min(30000,900*2**file.attempts++)
-        file.unblock=performance.now()+delay
-        if(file.attempts<=2)setTimeout(()=>{if(wanted.has(file))pump()},delay+20)
-      }
+    }catch{
+      if(!controller.signal.aborted)retry(file)
     }finally{
       file.controller=null
       busy--
-      if(image)inDecode--
+      pump()
+    }
+  }
+  async function decode(file,blob){
+    inDecode++
+    file.decoding=true
+    file.payload=null
+    try{
+      const image=await decodeImage(blob)
+      file.attempts=file.unblock=0
+      remember(file,blob)
+      if(!wanted.has(file)){image.close?.();return}
+      file.image=image
+      pixels+=image.width*image.height
+      readyToUpload.push(file)
+      readyToUpload.sort((a,b)=>wanted.get(a)-wanted.get(b))
+    }catch{
+      if(recent.delete(file))bytes-=blob.size
+      if(wanted.has(file))retry(file)
+    }finally{
+      inDecode--
+      file.decoding=false
       pump()
     }
   }
   function pump(){
-    if(!near&&!previewing)return
+    if(probing||(!previewing&&(!near||!quiet())))return
     const now=performance.now()
     for(const file of wanted.keys()){
-      if(busy>=(coarse?4:6))break
-      if(file.controller||file.value||file.image||file.unblock>now)continue
-      if(file.kind==='image'&&(inDecode>=3||readyToUpload.length>16))continue
-      start(file)
+      if(file.controller||file.value||file.image||file.decoding||file.unblock>now)continue
+      const blob=file.payload||recent.get(file)
+      if(blob){
+        if(inDecode+readyToUpload.length<maxImages&&pixels<pixelLimit)decode(file,blob)
+      }else if(busy<(coarse?4:6))fetchFile(file)
     }
+    nextUpload()
   }
   function plan(camera,opt,preload=false,onlyCull=false){
     const {section,clay,distance,pixels,level,span,offset}=opt
@@ -343,7 +436,9 @@ export function createStream(root,renderer,unpack,redraw){
           if(minZ>offset)continue
         }
         const priority=(focus?Math.abs(row.index-level)*15:0)+depth/Math.max(1,distance)
-        if(part&&(section||focus||depth*pixels/scale<44))include(part,priority+1)
+        // A fitted orthographic section spans the whole tower. Only load
+        // its detailed joinery when zoomed in or at high pixel density.
+        if(part&&(focus||depth*pixels/scale<44||(section&&scale/depth>=24)))include(part,priority+1)
         // The edges of the upward view barely graze the six wall paintings.
         // Keep their embedded mips until the user orbits to look at the wall.
         const finish=row.mesh.material.userData.geometryMaterial||''
@@ -356,60 +451,63 @@ export function createStream(root,renderer,unpack,redraw){
           include(file,priority+(painted?0:2)+(color?0:3))
         }
       }
+      if(onlyCull)row.probeMask=mask
       if(!preload)rotations(row,mask)
     }
     if(onlyCull)return
-    wanted=new Map([...queue].sort((a,b)=>a[1]-b[1]))
-    for(const file of inventory){
-      if(file.controller&&!wanted.has(file))file.controller.abort()
-    }
+    replacePlan(new Map([...queue].sort((a,b)=>a[1]-b[1])))
     pump()
-    if(!preload)nextUpload()
   }
   function select(camera,options,preload=false){
     camera.updateMatrixWorld()
     const projection=camera.projectionMatrix.elements
-    const key=[options.section,options.offset,options.rotating,options.level,
-      ...camera.matrixWorld.elements,projection[0],projection[5],projection[8],projection[9],
+    const key=[options.section,options.offset,options.rotating,options.level,options.pixels,
+      options.distance,options.clay,options.ceiling,camera.near,...camera.matrixWorld.elements,
+      projection[0],projection[5],projection[8],projection[9],
       ...root.children.flatMap(n=>[n.visible,n.position.y])].map(n=>typeof n==='number'?Math.round(n*1e5):n).join(',')
-    if(pose!==key){
-      epoch++
-      pose=key
-      lastPaint=performance.now()
-      occlusion=poseCache.get(pose)||null
-      probing=!occlusion&&!options.section&&!options.rotating
-      if(probing){
-        const ticket=epoch
-        plan(camera,options,false,true)
-        const shot=camera.clone()
-        probe().catch(()=>null).then(ids=>{
-          if(ticket!==epoch)return
-          probing=false
-          occlusion=ids
-          if(ids){
-            if(poseCache.size>=32)poseCache.delete(poseCache.keys().next().value)
-            poseCache.set(pose,ids)
-          }
-          plan(shot,options,true)
-          if(!previewing){
-            nextUpload()
-            if([...wanted.keys()].every(f=>f.value))redraw()
-          }
-        })
-        return
-      }
+    if(pose===key){
+      // The camera may have returned to the same pose via a different
+      // instance mask, or have just reached a preloaded destination.
+      if(!preload&&recull)plan(camera,options,false,true)
+      if(!probing)pump()
+      return
     }
-    plan(camera,options,preload,probing)
+    epoch++
+    pose=key
+    lastPaint=performance.now()
+    occlusion=poseCache.get(pose)||null
+    probing=!occlusion&&!options.section&&!options.rotating
+    if(!probing){plan(camera,options,preload);return}
+    const ticket=epoch
+    plan(camera,options,preload,true)
+    const shot=camera.clone()
+    probe().catch(()=>null).then(ids=>{
+      if(ticket!==epoch)return
+      probing=false
+      occlusion=ids
+      if(ids){
+        if(poseCache.size>=32)poseCache.delete(poseCache.keys().next().value)
+        poseCache.set(pose,ids)
+      }
+      plan(shot,options,true)
+      if(!previewing){
+        if([...wanted.keys()].every(f=>f.value))redraw()
+        else schedule()
+      }
+    })
   }
   function preload(camera,options){
-    previewing=true
+    previewing=recull=true
     select(camera,options,true)
   }
   function update(camera,options){
     const {section,overview,span,nearest,level,flight}=options
     if(flight||!quiet()){
       // Never carry a cropped set of instances into another camera pose.
-      if(near||previewing||pose)plan(camera,options,false,true)
+      if(near||previewing||pose||recull){
+        plan(camera,options,false,true)
+        recull=true
+      }
       if(!flight)previewing=false
       return 'refining'
     }
@@ -417,10 +515,10 @@ export function createStream(root,renderer,unpack,redraw){
     const limit=near?48:38
     const close=section||level!==undefined||(!overview&&Math.min(span,nearest)<limit)
     if(!close){
-      if(near||wanted.size||pose){
+      if(near||wanted.size||pose||recull){
+        recull=false
         epoch++;pose='';probing=false;occlusion=null
-        wanted.clear()
-        for(const file of inventory)file.controller?.abort()
+        replacePlan(new Map())
         for(const row of rows)rotations(row,(1<<row.instances.length)-1)
         for(const part of parts.values())if(part.live){
           for(const row of part.rows.values())row.mesh.geometry=row.base
@@ -439,7 +537,16 @@ export function createStream(root,renderer,unpack,redraw){
       return 'overview'
     }
     near=true
-    select(camera,options)
+    const now=performance.now()
+    // Re-cull every rotation frame, but do not churn the download plan.
+    if(options.rotating&&pose&&lastTurn&&now-lastTurn<300){
+      plan(camera,options,false,true)
+      recull=true
+    }else{
+      lastTurn=options.rotating?now:0
+      select(camera,options)
+      recull=false
+    }
     if(probing)return 'refining'
     lastPaint=performance.now()
     let ready=true
@@ -458,8 +565,17 @@ export function createStream(root,renderer,unpack,redraw){
       }
       file.live=true
     }
-    if(ready)trim()
+    // Stop submitting hidden floors' detailed meshes in subsequent shadow
+    // passes. Their decoded buffers remain reusable on a return visit.
+    if(ready&&!options.rotating){
+      for(const part of parts.values())if(part.live&&!wanted.has(part)){
+        for(const row of part.rows.values())row.mesh.geometry=row.base
+        part.live=false
+        renderer.shadowMap.needsUpdate=true
+      }
+    }
+    trim()
     return ready?'full':'refining'
   }
-  return {update,preload,motion,quiet,drawn}
+  return {update,preload,motion,quiet,drawn,available,shadowCasters}
 }

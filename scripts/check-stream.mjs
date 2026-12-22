@@ -1,0 +1,109 @@
+// Exercise the scheduler with deliberately out-of-order network, bitmap and
+// visibility completions. No real GPU, external network or browser required.
+import assert from 'node:assert/strict'
+import {setTimeout as wait} from 'node:timers/promises'
+import {BoxGeometry,Group,InstancedMesh,Matrix4,MeshStandardMaterial,PerspectiveCamera,Texture} from 'three'
+import {createStream} from '../src/stream.js'
+
+let worker,blocked=false,draws=0
+const requests=[],uploads=[],closed=[],probes=[]
+globalThis.matchMedia=()=>({matches:true})
+globalThis.Worker=class {
+  constructor(){worker=this}
+  postMessage({ticket,list}){if(ticket)probes.push({ticket,list:structuredClone(list)})}
+  finish(visible){this.onmessage({data:{ticket:probes.at(-1).ticket,visible}})}
+}
+globalThis.fetch=async url=>{
+  requests.push(url)
+  return {ok:true,blob:async()=>new Blob([url])}
+}
+let resolveSlow
+const delayed=new Promise(resolve=>{resolveSlow=resolve})
+globalThis.createImageBitmap=async blob=>{
+  const url=await blob.text()
+  if(url==='slow')await delayed
+  return {width:4096,height:4096,url,close:()=>closed.push(url)}
+}
+const gl={TIMEOUT_EXPIRED:1,clientWaitSync:()=>+blocked,fenceSync:()=>({}),deleteSync(){},flush(){}}
+const renderer={shadowMap:{},getContext:()=>gl,initTexture:t=>uploads.push(t.image.url)}
+const root=new Group(),floor=new Group()
+root.add(floor)
+const textures={}
+root.userData.stream={chunks:{},textures,murals:{}}
+const meshes=['slow','second','third'].map((url,sid)=>{
+  const g=new BoxGeometry()
+  g.computeBoundingBox()
+  g.userData={sid,mat:url}
+  textures[url]={map:url}
+  const mesh=new InstancedMesh(g,new MeshStandardMaterial({map:new Texture()}),2)
+  mesh.setMatrixAt(0,new Matrix4().makeTranslation(10*sid,0,0))
+  mesh.setMatrixAt(1,new Matrix4().makeTranslation(100+10*sid,0,0))
+  floor.add(mesh)
+  return mesh
+})
+const stream=createStream(root,renderer,null,()=>draws++)
+function camera(x){
+  const cam=new PerspectiveCamera(40,1,.1,200)
+  cam.position.set(x,0,4)
+  return cam
+}
+const near={distance:4,pixels:720,level:0,span:3,offset:0}
+const cut={...near,section:true}
+const far={overview:true}
+async function until(check){
+  for(let t=0;t<200;t++){
+    if(check())return
+    await wait(10)
+  }
+  assert.fail('Timed out waiting for '+check)
+}
+
+// A destination probe must not crop the visible scene. Only the last queued
+// camera should reach the worker. Interrupt before its result arrives.
+stream.preload(camera(0),near)
+stream.preload(camera(10),near)
+stream.preload(camera(20),near)
+assert.equal(meshes[0].count,2)
+assert.equal(probes.length,1)
+stream.update(camera(0),{...near,flight:true})
+assert.equal(meshes[0].count,1)
+worker.finish([0])
+assert.equal(probes.length,2)
+assert.equal(probes[1].list[0][0],2)
+stream.motion()
+worker.finish([2])
+await until(()=>stream.quiet()&&draws>0)
+assert.equal(stream.update(camera(0),far),'overview')
+assert.deepEqual(meshes.map(m=>m.count),[2,2,2])
+assert.deepEqual(requests,[])
+
+// A late decode from another camera must neither block the new frame nor
+// upload a stale bitmap. Do not upload while a frame is still in progress.
+stream.update(camera(0),cut)
+await wait(10)
+blocked=true
+stream.drawn()
+const before=draws
+stream.update(camera(10),cut)
+await wait(45)
+assert.deepEqual(uploads,[])
+blocked=false
+await until(()=>draws>before)
+assert.equal(stream.update(camera(10),cut),'full')
+assert.deepEqual(uploads,['second'])
+resolveSlow()
+await until(()=>closed.includes('slow'))
+
+// With a 21 MP budget, moving to the third view releases the second 16 MP
+// bitmap. Revisiting it should decode from compressed bytes without a fetch.
+stream.update(camera(20),cut)
+await until(()=>uploads.length===2)
+assert.equal(stream.update(camera(20),cut),'full')
+assert(closed.includes('second'))
+stream.update(camera(10),cut)
+await until(()=>uploads.length===3)
+assert.equal(stream.update(camera(10),cut),'full')
+assert.deepEqual(requests,['slow','second','third'])
+assert.deepEqual(uploads,['second','third','second'])
+assert.equal(meshes[1].material.map.image.url,'second')
+console.log('Verified interrupted flights, latest camera, GPU backpressure, stale bitmaps and texture reuse')

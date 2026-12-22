@@ -11,7 +11,28 @@ function triangle(pos,ix,i){
   return {o,a,b,area,n}
 }
 
-export function restoreCharts(at,idx,raw,period){
+// The top three quarters repeat along the timber. The bottom quarter
+// contains six separate 40 cm end cuts. A collapse near an arris must
+// never leave a triangle interpolating between these different woods.
+const cutAt=(uv,j)=>uv[j+1]<.75?-1:Math.floor(uv[j]*6)
+function keepOnWood(uv,start,cut){
+  // Move only the repaired chart. Preserve its orientation and scale
+  // unless a collapsed corner spans more than the width of the island.
+  for(let axis=0;axis<2;axis++){
+    if(axis===0&&cut<0)continue
+    const j=start*2+axis
+    const low=Math.min(uv[j],uv[j+2],uv[j+4])
+    const high=Math.max(uv[j],uv[j+2],uv[j+4])
+    const left=axis===0?cut/6:cut<0?0:.75
+    const right=axis===0?(cut+1)/6:cut<0?.75:1
+    const pad=axis===0?.008:.012
+    const scale=Math.min(1,(right-left-2*pad)/(high-low))
+    const origin=Math.max(left+pad,Math.min(low,right-pad-(high-low)*scale))
+    for(let i=j;i<j+6;i+=2)uv[i]=origin+(uv[i]-low)*scale
+  }
+}
+
+export function restoreCharts(at,idx,raw,period,bracket=false){
   const {POSITION:p,TEXCOORD_0:uv,NORMAL:n,TANGENT:t}=at
   if(!period)return 0
   const [w,h]=period
@@ -21,7 +42,8 @@ export function restoreCharts(at,idx,raw,period){
     const det=(uv[b]-uv[a])*(uv[c+1]-uv[a+1])-(uv[b+1]-uv[a+1])*(uv[c]-uv[a])
     const face=triangle(p,idx,i)
     const scale=-det*w*h/face.area
-    if(!(scale>.33&&scale<3)||[0,1,2].some(k=>point(n,idx[i+k]).dot(face.n)<.03))patches.push(i)
+    const split=bracket&&(cutAt(uv,a)!==cutAt(uv,b)||cutAt(uv,a)!==cutAt(uv,c))
+    if(split||!(scale>.33&&scale<3)||[0,1,2].some(k=>point(n,idx[i+k]).dot(face.n)<.03))patches.push(i)
   }
   if(!patches.length)return 0
 
@@ -80,6 +102,7 @@ export function restoreCharts(at,idx,raw,period){
       }
       idx[i+k]=next++
     }
+    if(bracket)keepOnWood(at.TEXCOORD_0,next-3,cutAt(uv,id*2))
   }
   return patches.length
 }

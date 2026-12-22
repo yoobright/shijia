@@ -167,3 +167,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+台基下月台毛石轮廓
+参考 © ScareCriterion12, 2020, 应县木塔2020 (3).jpg
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(3).jpg
+原图及依图描摹、简化、镜像与延展的石块轮廓采用 CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+石材表面依据实拍观察重建。凿痕与灰缝由程序生成，颗粒和局部蚀坑参考下列 CC0 高度数据。
+Sandstone Cracks — Rob Tuytel, Poly Haven
+https://polyhaven.com/a/sandstone_cracks
+Worn Rock Natural 01 — Dimitrios Savva (摄影), Rob Tuytel (处理), Poly Haven
+https://polyhaven.com/a/worn_rock_natural_01
+https://polyhaven.com/license
+
+台基铺地与压顶实景参考
+Charlie fong, Pagoda of Fogong Temple from the Top, 2019
+https://commons.wikimedia.org/wiki/File:Pagoda_of_Fogong_Temple_from_the_Top.jpg
+https://creativecommons.org/licenses/by-sa/4.0/

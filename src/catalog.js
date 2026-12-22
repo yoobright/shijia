@@ -1,13 +1,16 @@
+import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {createStream} from './stream.js'
+import {bellView,bellCameras,windChimes} from './wind.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { gunzipSync } from 'fflate'
+import {unpack} from './unpack.js'
 
 import {toolbar,icon,scenery} from './scenery.js'
 import {palette} from './finishes.js'
+import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
 toolbar()
 document.querySelector('nav').insertAdjacentHTML('beforeend',`
@@ -42,28 +45,10 @@ const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
-// The server may already have decoded .gz via Content-Encoding.
-async function unpack(path,signal){
-  const response=await fetch(path,{signal})
-  if(!response.ok)throw Error('无法读取模型 '+response.status)
-  let buffer=await response.arrayBuffer()
-  const bytes=new Uint8Array(buffer)
-  if(bytes[0]===31&&bytes[1]===139){
-    if(typeof DecompressionStream==='function'){
-      const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))
-      buffer=await new Response(stream).arrayBuffer()
-    }else{
-      const raw=gunzipSync(bytes)
-      buffer=raw.byteLength===raw.buffer.byteLength?raw.buffer:raw.slice().buffer
-    }
-  }
-  if(buffer.byteLength<8)throw Error('模型数据不完整')
-  return buffer
-}
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=walls27').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=rail37').catch(e=>{loading=null;throw e})
 }
-let stream,dissolve
+let stream,dissolve,wind
 function options(camera,distance,nearest){
   const heightAtUnit=2/camera.projectionMatrix.elements[5]
   const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
@@ -206,14 +191,28 @@ function indexModel(){
 
   for(const p of boxes)p.baseY=p.point.y
   for(const e of entries)e.initial=e.bounds.clone()
-  const env=document.createElement('canvas');env.width=env.height=256
-  const c=env.getContext('2d'),g=c.createRadialGradient(128,128,0,128,128,128)
+  const env=document.createElement('canvas'),size=1024
+  env.width=env.height=size
+  const c=env.getContext('2d'),h=size/2,g=c.createRadialGradient(h,h,0,h,h,h)
   g.addColorStop(0,'rgba(36,23,10,.38)');g.addColorStop(.59,'rgba(36,23,10,.22)');g.addColorStop(.76,'rgba(36,23,10,.075)');g.addColorStop(1,'rgba(36,23,10,0)')
-  c.fillStyle=g;c.fillRect(0,0,256,256)
+  c.fillStyle=g;c.fillRect(0,0,size,size)
   const scale=new T.Vector3()
   entries[0].bounds.getSize(scale)
-  baseShadow=new T.Mesh(new T.PlaneGeometry(scale.x*1.48,scale.z*1.42),new T.MeshBasicMaterial({map:new T.CanvasTexture(env),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:2}))
-  baseShadow.rotation.x=-Math.PI/2;baseShadow.position.set(0,ground-.015,0)
+  const spanX=scale.x*1.48,spanZ=scale.z*1.42
+  // Contact shadow for the square base, the projecting landings and south stairs.
+  // Bake it once into the existing shadow plane. Z increases toward the south.
+  const plan=[[-20.3,-19.9,40.6,39.8],[-7.55,19.8,15.1,5.85],[-7.2,-25.15,14.4,5.35],
+    [-24.85,-6.9,4.65,13.8],[20.2,-6.9,4.65,13.8],[-10.935,19.8,3.16,3.57],[7.775,19.8,3.16,3.57]]
+  c.beginPath()
+  for(const [x,z,w,d] of plan)c.rect(h+x*size/spanX,h+z*size/spanZ,w*size/spanX,d*size/spanZ)
+  for(const [blur,alpha] of [[.84,.19],[.25,.26],[.075,.48]]){
+    c.filter='blur('+blur*size/spanX+'px)'
+    c.fillStyle='rgba(46,33,21,'+alpha+')'
+    c.fill()
+  }
+  baseShadow=new T.Mesh(new T.PlaneGeometry(spanX,spanZ),new T.MeshBasicMaterial({map:new T.CanvasTexture(env),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:2}))
+  stoneContact(baseShadow.material)
+  baseShadow.rotation.x=-Math.PI/2;baseShadow.position.set(0,ground-.002,0)
   castPlane=new T.Mesh(new T.PlaneGeometry(195,195),new T.ShadowMaterial({color:0x312114,transparent:true,opacity:.075,depthWrite:false}))
   castPlane.rotation.x=-Math.PI/2;castPlane.position.y=ground-.02;castPlane.receiveShadow=true
   castPlane.material.onBeforeCompile=s=>{
@@ -263,11 +262,11 @@ function makeRuler(){
 }
 const groups={
   main:{main:'全景'},
-  south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座'},
+  south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座',rail:'护栏'},
   east:{east:'东立面',west:'西立面'},
-  top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹'},
+  top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',bell:'风铃'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -314,12 +313,12 @@ const wallView=key=>Object.hasOwn(wallViews,key)
 // only for those stations, keeping the 3D object present in section views.
 const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
 const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
-let buddha,buddhaTask,allowBackground=false
+let buddha,buddhaTask,buddhaScene,buddhaRetry=0
 function loadBuddha(){
   return buddhaTask??=new GLTFLoader().loadAsync('assets/buddha.glb?v=25')
-    .then(gltf=>gltf.scene)
+    .then(gltf=>buddhaScene=gltf.scene)
     .catch(err=>{
-      buddhaTask=null
+      buddhaTask=null;buddhaRetry=performance.now()+8000
       console.warn('无法读取首层佛像',err)
       return null
     })
@@ -335,13 +334,25 @@ function mountBuddha(scene){
   buddha.visible=!isolateChamber(preset)
   matStates();requestDraw(true)
 }
+// The 11 MB sculpture is invisible in the exterior overview. Free orbit can
+// also approach the hall, including through a doorway from an elevation.
+function needsBuddha(){
+  if(isolateChamber(preset)||!entries.find(e=>e.i===1).shown)return false
+  if(section||spread||buddhaView(preset)||doorway(preset)||preset==='gate')return true
+  if(entries.every(e=>!e.shown||e.i<=1))return true
+  if(autoView||!cam)return false
+  const span=2*(cam===persp?controls.getDistance():1)/cam.projectionMatrix.elements[5]
+  return (span<34&&controls.target.y<18)||(cam===persp&&cam.position.y<17&&Math.hypot(cam.position.x,cam.position.z)<20)
+}
 function syncBuddha(){
   const visible=!isolateChamber(preset)
   if(buddha){
     if(buddha.visible!==visible){buddha.visible=visible;requestDraw(true)}
-  }else if(!buddhaTask&&visible&&entries.find(e=>e.i===1).shown&&
-    (buddhaView(preset)||doorway(preset)||section||spread||allowBackground&&!details[preset])){
-    loadBuddha().then(mountBuddha)
+  }else if(needsBuddha()){
+    if(buddhaScene)mountBuddha(buddhaScene)
+    else if(!buddhaTask&&performance.now()>buddhaRetry)loadBuddha().then(scene=>{
+      if(scene&&needsBuddha()&&!flight&&stream.quiet())mountBuddha(scene)
+    })
   }
 }
 const paintViews={
@@ -361,13 +372,23 @@ const windowViews={
 const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
+  drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
   'hip-ridge':['垂脊','四层 · 垂脊'],
   'hip-beast':['角兽','二层 · 脊兽与套兽'],
   'hip-head':['脊兽','二层 · 脊兽特写'],
-  'hip-mask':['套兽','二层 · 角梁套兽特写']
+  'hip-mask':['套兽','二层 · 角梁套兽特写'],
+  'hip-low':['卷尾','四层 · 南檐西端短颈脊兽']
 }
 const stoneViews={
   stone:['台基','上台 · 踏道与条石'],
+  'stone-stairs':['踏道','东上月台 · 踏步与垂带'],
+  'stone-west':['铺地','西上月台 · 铺石与踏道'],
+  'stone-south':['两级','南月台 · 两级石作'],
+  'stone-turn':['包角','东下月台 · 压顶与转角石'],
+  'stone-dress':['凿痕','八角台 · 石面与灰缝'],
+  'stone-east':['毛石','东月台 · 条石与毛石'],
+  'stone-se':['条石','东南面 · 上下两台'],
+  'stone-panel':['嵌石','南月台 · 碑框与条石'],
   plinth:['柱础','副阶 · 东南檐柱础'],
   'plinth-corner':['角柱','副阶 · 角柱础'],
   'plinth-gate':['门柱','南门 · 柱础与门槛'],
@@ -383,28 +404,32 @@ const stoneDetail=key=>stoneView(key)&&key!=='stone'
 const roofView=key=>Object.hasOwn(roofViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
-const category=name=>wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
-const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner'}
+const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
+  ...bellCameras,
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
   gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
+  rail:[-7.69,27.59,9.46,-13,-10,2.03,2.16,24,3],
   roof:[0,51.8,0,-27,26,23,33,30,5],
   finial:[0,59.2,0,-26,3,16.8,11.5,25,6],
   near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
   infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
   corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
+  'east-eave':[12.6,15.43,4.33,98.8,-27.88,7.6,8.5,14.32,1],
   soffit:[3.5,21.65,12.8,27,-16,8.9,8,32,2],
   frame:[15.24,8.10,2.23,74,-11,4.6,4,25,1],
   aisle:[15.05,7.62,2.23,199,-24,4.35,3.25,53,1],
   beam:[9.88,46.18,1.82,78,-16,3.7,3.5,21,5],
   joint:[11.6,21.52,4.84,66,-19,4.8,3.95,25,2],
+  grain:[12.24,22.17,5.08,52,-15,1.55,1.73,23,2],
   wood:[-5.95,8.33,15.42,-34,-11,3.65,3,18,1],
   paint:[4.48,20.24,11.57,34,-12,4.7,3.5,24.35,2],
   mural:[-9.695,30.296,5.254,-44,-6,1.27,2.58,42,3],
@@ -418,11 +443,21 @@ const details={
   'window-top':[9.675,45.1,-2.93,81,6,2.9,2.23,25,5],
   tile:[-3.35,47.87,11.27,-34,24,4.95,3.95,23,5],
   mouth:[0,47.446,12.45,-9,8,.88,1.32,24,5],
+  drip:[0,9.277,17.91,14,24,.50,.72,22,1],
   'hip-ridge':[-4.81,40.89,11.62,-78,20,4.32,4.78,29,4],
   'hip-beast':[-6.07,23.54,14.67,-69,9,2.28,1.91,25,2],
   'hip-head':[-5.892,24.198,14.224,-72,4,.54,.43,22,2],
-  'hip-mask':[-6.329,22.95,15.280,-52,1,.50,.405,23,2],
-  stone:[-6.77,2.58,18.25,-29,10,4.3,3.6,21,0],
+  'hip-mask':[-6.369,22.938,15.243,-52,8,.455,.421,22,2],
+  'hip-low':[-5.100,41.16,12.312,-91,6,.555,.485,23,4],
+  stone:[-6.77,2.54,18.25,-29,9,4.22,3.6,21,0],
+  'stone-stairs':[19.15,2.52,5.02,26,28,4.92,7.64,20,0],
+  'stone-west':[-19.97,2.49,4.82,-21,29,5.9,9.35,19,0],
+  'stone-south':[0,1.86,24.84,3,3,5.82,16.92,25,0],
+  'stone-turn':[24.83,1.24,6.84,58,20,2.25,2.94,20,0],
+  'stone-dress':[16.65,3.24,8.30,40,7,1.08,1.42,21,0],
+  'stone-east':[23.6,.96,5.81,65,6,3.13,5.26,24,0],
+  'stone-se':[18.84,1.85,12.41,66,3,6.65,7.78,22,0],
+  'stone-panel':[2.69,2.57,24.06,13,4,2.85,4.42,22,0],
   plinth:[9.069,3.69,12.239,71,23,1.04,1.38,25,1],
   'plinth-corner':[6.241,3.69,15.067,-11,19,1.10,1.41,25,1],
   'plinth-gate':[2.241,3.70,15.12,15,24,1.04,1.27,25,1],
@@ -430,8 +465,8 @@ const details={
   'lion-head':[7.36,3.77,17.77,9,24,.62,.67,22,0],
   'lion-side':[7.36,3.73,17.77,72,26,1.27,1.50,24,0],
   'lion-worn':[17.59,3.69,-7.27,134,44,1.17,1.31,23,0],
-  'lion-terrace':[4.64,3.74,23.99,45,32,1.22,1.38,23,0],
-  'lion-west':[-23.06,3.47,3.58,-50,32,1.48,1.55,24,0],
+  'lion-terrace':[4.64,3.523,23.99,45,32,1.22,1.38,23,0],
+  'lion-west':[-23.06,3.262,3.58,-50,32,1.48,1.55,24,0],
   plaque:[0,21.35,12.88,0,-4,2.86,4.39,22,2],
   stele:[3.96,4.9475,13.53,4,1.5,3.95,2.32,34,0],
   tablet:[-4.535,4.708,13.53,-4,1.5,3.32,2.4,31,0],
@@ -554,12 +589,15 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
+  const caption=bellView(preset)?'风铎实拍':cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
   alignment.querySelector('span').textContent=caption
-  const group=category(preset),opts=groups[group],menu=$('angles')
+  const group=category(preset),menu=$('angles')
+  const bells=bellView(preset)
+  const opts=bells?{top:'屋顶',bell:'双铎','bell-close':'风叶','bell-mouth':'仰看','bell-high':'二层'}:groups[group]
+  wind?.view(preset)
   if(studyView(preset)||studyView(location.hash.slice(1))){
     const hash=preset==='main'?'':'#'+preset
     if(hash!==location.hash)history.replaceState(history.state,'',location.pathname+location.search+hash)
@@ -591,6 +629,7 @@ function renderNav(){
     }
     menu.append(b)
   }
+  if(bells)menu.append(wind.button)
 }
 function layout(){
   const w=innerWidth,h=innerHeight,narrow=w<=595&&h>w,short=h<=580&&w>h
@@ -621,7 +660,7 @@ function choose(camera){
   controls.minDistance=.55;controls.maxDistance=650;controls.maxZoom=50;controls.minZoom=.27
   controls.rotateSpeed=.73;controls.panSpeed=.9
   controls.addEventListener('start',()=>{flight=null;spin(false);autoView=false})
-  controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion()}requestDraw()})
+  controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion();requestDraw()}})
 }
 function focusCamera(animate=false){
   flight=null;changing=true
@@ -629,7 +668,7 @@ function focusCamera(animate=false){
   const detail=details[preset],visible=entries.filter(e=>e.shown)
   const fit=layout(),elevation=['south','north','east','west','section'].includes(preset)
   choose(elevation?ortho:persp)
-  controls.minDistance=stoneDetail(preset) ? .19 : roofDetail(preset) ? .24 : .55
+  controls.minDistance=stoneDetail(preset) ? .19 : roofDetail(preset)||bellView(preset) ? .24 : .55
   const bounds=new T.Box3()
   for(const e of visible)bounds.union(e.bounds)
   let center=bounds.getCenter(vec())
@@ -649,7 +688,7 @@ function focusCamera(animate=false){
       sceneSpan=Math.max(sceneSpan,detail[6]*.89*height/freeWidth)
     }
     if(inscription(preset)?.kind==='plaque')sceneSpan=Math.max(sceneSpan,detail[5]*.71*height/fit.h)
-    if(roofDetail(preset)||stoneDetail(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.77*height/fit.h)
+    if(roofDetail(preset)||bellView(preset)||stoneDetail(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.77*height/fit.h)
     if(steleView(preset)){
       const fullHeight=inscription(preset)?detail[5]*.74:preset==='stele'?2.92:2.44
       sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
@@ -704,19 +743,24 @@ function focusCamera(animate=false){
     cam.position.copy(center).add(offset);controls.target.copy(center)
   }
   cam.updateProjectionMatrix();controls.update()
-  changing=false;autoView=true;requestDraw()
+  changing=false;autoView=true
+  document.body.dataset.detail='refining'
+  requestDraw()
 }
-// Use the same sun and depth texture for a small patch around the carved
-// stone. The full-building bias would move a contact shadow by centimetres.
+// Reuse one depth map. A whole-building shadow bias would detach the
+// ends of rafters and brackets from their supporting timbers by centimetres.
 const localSunCenter=new T.Vector3()
-let stoneShadow=false
-function stoneShadows(){
-  const close=stoneDetail(preset)&&!flight&&cam===persp&&
-    controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect)<1.72
-  if(!close&&!stoneShadow)return
-  if(close&&stoneShadow&&!renderer.shadowMap.needsUpdate&&localSunCenter.distanceToSquared(controls.target)<.16)return
+let shadowRadius=0
+function detailShadows(){
+  const timber=preset==='rail'||frameView(preset)||Object.hasOwn(groups.near,preset)||preset==='wood'||roofView(preset)
+  const masonry=stoneView(preset)
+  const span=!flight&&cam===persp
+    ?controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect):Infinity
+  const r=timber&&span<5.2?9.5:masonry&&span<4.2?6.65:bellView(preset)&&span<1.72?3.85:0
+  if(!r&&!shadowRadius)return
+  if(r===shadowRadius&&!renderer.shadowMap.needsUpdate&&localSunCenter.distanceToSquared(controls.target)<.16)return
   const lens=sun.shadow.camera
-  if(close){
+  if(r){
     localSunCenter.copy(controls.target)
     // Express the point of interest in light-camera space. Keep the sun's
     // direction/target unchanged, including in the exploded view.
@@ -724,16 +768,16 @@ function stoneShadows(){
     const right=new T.Vector3().crossVectors(lens.up,axis).normalize()
     const up=new T.Vector3().crossVectors(axis,right)
     const delta=localSunCenter.clone().sub(sun.position)
-    const x=delta.dot(right),y=delta.dot(up),r=3.85
+    const x=delta.dot(right),y=delta.dot(up)
     Object.assign(lens,{left:x-r,right:x+r,bottom:y-r,top:y+r})
-    sun.shadow.normalBias=.0026
-    sun.shadow.bias=-.000009
+    sun.shadow.normalBias=timber ? .005 : .0026
+    sun.shadow.bias=timber ? -.000015 : -.000009
   }else{
     Object.assign(lens,{left:-40,right:40,bottom:-48,top:53})
     sun.shadow.normalBias=.042
     sun.shadow.bias=-.000094
   }
-  stoneShadow=close
+  shadowRadius=r
   lens.updateProjectionMatrix()
   renderer.shadowMap.needsUpdate=true
 }
@@ -749,6 +793,9 @@ function draw(time){
   // A comparison link can open before the model loads. Keep the poster
   // behind it until the user actually needs the first WebGL frame.
   if($('modal').open&&(document.body.dataset.ready==='true'||$('modal').querySelector('.folio-alignment')))return
+  // Submit only the most recent input when the GPU catches up. Never block
+  // the main thread waiting for an old camera position to finish rendering.
+  if(!stream.available()){requestDraw(false,true);return}
   const elapsed=Math.max(0,Math.min(100,time-prevTime))
   prevTime=time
   if(flight||rotating){
@@ -757,7 +804,7 @@ function draw(time){
     else cam.position.sub(controls.target).applyAxisAngle(axis,-elapsed*.000115).add(controls.target)
     controls.update()
     changing=false
-    requestDraw()
+    if(flight||rotating)requestDraw()
   }
   lookSouth=cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
   baseShadow.visible=castPlane.visible=entries[0].shown&&!section&&cam.position.y>ground+.01&&cam!==ortho
@@ -770,11 +817,15 @@ function draw(time){
     cam.near=Math.max(.03,near*.37);cam.far=Math.max(250,cam.position.length()+170)
     cam.updateProjectionMatrix()
   }
-  stoneShadows()
+  if(!flight&&stream.quiet()&&!buddha&&(!autoView||buddhaScene))syncBuddha()
+  detailShadows()
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
+  if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
+  const sounding=wind.frame(time,flight)
+  if(sounding)requestDraw(false,true)
   renderer.render(world,cam)
-  stream.drawn(status)
-  if(!flight&&!rotating&&stream.quiet())dissolve.present(status)
+  stream.drawn()
+  if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
   if(!$('poster').hidden)requestAnimationFrame(()=>{if(ready)$('poster').hidden=true})
   const bearing=controls.getAzimuthalAngle()
@@ -801,14 +852,17 @@ function resize(){
   }
 }
 function spin(on){
+  if(rotating===on)return
   rotating=on;active($('rotate'),on)
   if(on){flight=null;prevTime=performance.now();requestDraw()}
+  else requestDraw()
 }
 const lights={默认:[-47,37,100],清晨:[77,12,86],正午:[0,72,108],黄昏:[-76,9,95]}
 const skies={晴朗:0,薄云:42,阴天:92}
 const inputIds=['bearing','altitude','power','cloud']
 function setSun([bearing=-47,altitude=37,power=100,cloud=0]=[]){
   const a=rad(bearing),b=rad(altitude),grey=cloud/100,glow=1-T.MathUtils.smoothstep(altitude,6,35)
+  timberSky(grey)
   sun.position.set(118*Math.sin(a)*Math.cos(b),31+118*Math.sin(b),118*Math.cos(a)*Math.cos(b))
   sun.color.setHex(0xfff0dc).lerp(new T.Color(0xffb16a),glow).lerp(new T.Color(0xfff9ef),grey)
   sun.intensity=(2.97-.47*glow)*power*.01*(1-.95*grey);sun.shadow.radius=1.2+grey
@@ -948,6 +1002,7 @@ function panel(which=''){
 function selectPreset(key,animate=true){
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
+  if(bellView(key)||bellView(preset))animate=false
   if(key==='aisle'||preset==='aisle'||isolateChamber(key)||isolateChamber(preset)||buddhaView(key)||buddhaView(preset)||doorway(key)||doorway(preset))animate=false
   preset=key
   if(details[key]){
@@ -971,7 +1026,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
@@ -981,6 +1036,7 @@ function cameraHash(id,spot){
   history.replaceState(history.state,'',location.pathname+location.search+'#compare/'+id+(spot?'/'+spot:''))
 }
 function display(kind,camera='porch',spot){
+  wind?.stop()
   panel();spin(false)
   const dialog=$('modal')
   dialog.classList.toggle('info',kind==='about')
@@ -1016,6 +1072,15 @@ function display(kind,camera='porch',spot){
       }
     }
     $('modalBody').append(sheet)
+  }else if(kind==='bells'){
+    closeAlbum()
+    $('heading').textContent='檐角风铎'
+    const plate=$('bell-photos').content.cloneNode(true)
+    if(camera==='bell-high'){
+      const row=plate.querySelector('.bell-plates')
+      row.prepend(row.lastElementChild)
+    }
+    $('modalBody').append(plate)
   }else if(kind==='windows'){
     closeAlbum()
     const subject=muralView(camera)?'栱眼壁':'窗棂'
@@ -1058,6 +1123,7 @@ function openComparison(id){
 function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
+    if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
     if(kind==='alignment')return openComparison(studyPhotos[preset])
@@ -1111,12 +1177,34 @@ function bind(){
   })
 }
 function fail(message){
+  wind?.stop()
   ready=false;document.body.dataset.ready='false'
   $('loading').hidden=false;$('loading').textContent=message+' 当前为静态图。'
   $('poster').hidden=false;$('points').hidden=true;ui.ruler.hidden=ui.elevations.hidden=true
   panel()
   const overlay=overlayRoute()
   if(!$('modal').open&&overlay)display(overlay.kind,overlay.camera,overlay.spot)
+}
+// Prime only the maps embedded in the first scene. Yield to input between
+// small batches rather than compiling and uploading everything on frame one.
+async function primeOverview(){
+  const shaders=renderer.extensions.has('KHR_parallel_shader_compile')
+    ?renderer.compileAsync(world,persp):null
+  const maps=new Set()
+  for(const {original} of looks){
+    for(const m of Array.isArray(original)?original:[original]){
+      for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
+    }
+  }
+  let start=performance.now()
+  for(const texture of maps){
+    renderer.initTexture(texture)
+    if(performance.now()-start<8)continue
+    if(window.scheduler?.yield)await window.scheduler.yield()
+    else await new Promise(resolve=>setTimeout(resolve,0))
+    start=performance.now()
+  }
+  await shaders
 }
 async function start(){
   layout();bindShared()
@@ -1128,25 +1216,25 @@ async function start(){
   setup()
   const loader=new GLTFLoader()
   const startKey=location.hash.slice(1)
-  const initialBuddha=buddhaView(startKey)||doorway(startKey)?loadBuddha():null
+  const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
+  loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=walls27')
+  const bytes=await unpack('assets/overview.glb.gz?v=rail37')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
+  wind=windChimes(root,requestDraw)
   indexModel();makeRuler();bind()
   if(initialBuddha)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight
   renderer.setSize(width,height,false)
+  if(!startKey||startKey==='main')await primeOverview()
   ready=true;route($('modal').open)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(!ready)return
     document.body.dataset.ready='true';$('loading').hidden=true
-    const idle=()=>{allowBackground=true;syncBuddha()}
-    if('requestIdleCallback' in window)requestIdleCallback(idle,{timeout:2500})
-    else setTimeout(idle,900)
   }))
 }
 start().catch(err=>{console.error(err);fail('模型加载失败，请刷新重试。')})

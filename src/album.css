@@ -485,9 +485,9 @@
   #modalHead:has(.fo-cameras) {padding-inline:10px;gap:4px}
 }
 
-.fo-frame .fo-floors {grid-template-columns:repeat(3,minmax(0,1fr))}
-.fo-frame .fo-to-view {display:inline-block;color:var(--red);white-space:nowrap}
-body[data-ready=false] .fo-frame .fo-to-view {display:none}
+.fo-frame .fo-floors {grid-template-columns:repeat(4,minmax(0,1fr))}
+.folio-alignment .fo-to-view {display:inline-block;color:var(--red);white-space:nowrap}
+body[data-ready=false] .folio-alignment .fo-to-view {display:none}
 @media(max-width:765px),(max-height:630px) {
   .folio-alignment .fo-controls {grid-template-columns:minmax(0,1fr)}
   .folio-alignment .fo-modes {grid-column:1/-1}

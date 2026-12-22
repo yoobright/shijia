@@ -247,3 +247,22 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
 
 /* Interior plates and captions form one scrolling page, also in portrait. */
 #modal.window-study iframe[src^="interior"]{height:min(780px,91dvh - 80px)}
+
+/* The chime is opt-in and lives next to the eave viewpoints. */
+#angles #listen{gap:5px;margin-left:4px;color:var(--red);border:1px solid #9e392942}
+#angles #listen svg{width:16px;height:16px}
+#angles #listen[aria-pressed=true]{background:var(--red);color:#fffaf0}
+@media(max-width:420px){
+  #angles:has(#listen) button{padding-inline:clamp(3px,1.4vw,6px)}
+  #angles #listen{gap:3px;margin-left:1px}
+}
+.bell-plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.bell-plates figure{margin:0}
+.bell-plates img{display:block;width:100%;object-fit:cover;height:clamp(246px,32vw,355px);border-radius:6px;object-position:center 60%}
+.bell-plates h3{margin:16px 0 8px}
+.bell-plates p{line-height:1.8}
+.bell-plates small{display:block;margin-top:10px;color:var(--soft)}
+@media(max-width:720px){
+  .bell-plates{grid-template-columns:1fr}
+  .bell-plates img{height:auto;max-height:56vh}
+}

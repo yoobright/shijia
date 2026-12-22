@@ -1,5 +1,5 @@
 // Each cropped photograph and model use a matched perspective.
-// Coordinates refer to the 1000 × 1000 crops in the order used by the album.
+// Coordinates refer to the source image crops in the order used by the album.
 import { photo } from './angles.js'
 const east = number => photo('ScareCriterion12','应县木塔2020_('+number+').jpg','by-sa','4.0',true)
 export const frames = [
@@ -31,6 +31,16 @@ export const frames = [
       ['角柱',493,757,511,388,'两道横枋在角柱处相接。可拖动分界线查看柱顶与枋端。'],
       ['栌斗',483,619,462,305,'比较栌斗与柱头相接的位置，以及两侧短栱的尺度。'],
       ['斜栱',493,407,846,489,'沿角梁中线向两侧看，斜栱分向相邻檐面。']
+    ]
+  },
+  {
+    id:'railphoto', label:'护栏', title:'三层 · 西南面平座', view:'rail', size:[1480,610],
+    caption:'看圆扶手上沿磨出的浅色木底和栏板下半部的横向木丝。照片中的板沿略低，模型保留原有标高。',
+    credit:photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg','by-sa','3.0',true),
+    spots:[
+      ['寻杖',830,165,842,234,'圆扶手又称寻杖。沿上缘看过去，露出的木色断续相连，下缘还留着较深的旧漆。'],
+      ['短柱',516,262,410,238,'上段短柱承托寻杖。沿短柱向下看，横向压条盖住栏板上缘。'],
+      ['栏板',835,385,675,237,'两块木板的拼缝沿木纹延伸。压条下方颜色较深，板面下部露出灰黄木丝。']
     ]
   }
 ]
