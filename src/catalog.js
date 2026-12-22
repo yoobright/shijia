@@ -1192,8 +1192,9 @@ function fail(message){
 // small batches rather than compiling and uploading everything on frame one.
 async function primeOverview(imagesReady){
   // Issue program links during JPEG decode even without the KHR extension.
-  // Three also handles the case where parallel compilation is unavailable.
-  const shaders=renderer.compileAsync(world,persp)
+  // Only use the polling API on devices that expose the completion flag.
+  const shaders=renderer.extensions.has('KHR_parallel_shader_compile')
+    ?renderer.compileAsync(world,persp):renderer.compile(world,persp)
   const maps=new Set()
   for(const {original} of looks){
     for(const m of Array.isArray(original)?original:[original]){
