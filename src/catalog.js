@@ -829,7 +829,11 @@ function draw(time){
   stream.drawn()
   if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
-  if(!$('poster').hidden)requestAnimationFrame(()=>{if(ready)$('poster').hidden=true})
+  // Photo overlays can defer the first render. Keep the status with the
+  // poster until the first 3D frame, independent of later detail requests.
+  if(!$('poster').hidden)requestAnimationFrame(()=>{
+    if(ready)$('poster').hidden=$('loading').hidden=true
+  })
   const bearing=controls.getAzimuthalAngle()
   $('needle').setAttribute('transform','rotate('+T.MathUtils.radToDeg(bearing)+' 34 34)')
   const span=cam===persp?2*controls.getDistance()*Math.tan(rad(cam.fov/2)):(cam.top-cam.bottom)/cam.zoom
@@ -1239,10 +1243,11 @@ async function start(){
   renderer.setSize(width,height,false)
   if(!startKey||startKey==='main')await primeOverview(imagesReady)
   else await imagesReady()
+  if(document.body.dataset.ready==='false')return // Context lost during startup.
   ready=true;route($('modal').open)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(!ready)return
-    document.body.dataset.ready='true';$('loading').hidden=true
+    document.body.dataset.ready='true'
   }))
 }
 start().catch(err=>{console.error(err);fail('模型加载失败，请刷新重试。')})

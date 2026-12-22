@@ -24,8 +24,17 @@ button:disabled{cursor:default;opacity:.65}
 #view{pointer-events:auto;touch-action:none;cursor:grab;outline:none}
 #view:active{cursor:grabbing}
 #poster{object-fit:contain;inset:var(--pt,7%) 2% var(--pb,18%);width:96%;height:calc(100% - var(--pt,7%) - var(--pb,18%))}
-#loading{position:absolute;left:0;right:0;bottom:calc(6vh + var(--safe));display:flex;justify-content:center;align-items:center;gap:12px;color:var(--soft);letter-spacing:.08em;font-size:13px;pointer-events:none}
-@keyframes spin{to{transform:rotate(1turn)}}
+#loading{position:absolute;inset:auto 12px max(24px,(var(--pb,16vh) + var(--safe))/2);transform:translateY(50%);text-align:center;color:var(--ink);pointer-events:none}
+body:has(#modal[open]) #loading{display:none}
+.load-note{display:flex;align-items:center;justify-content:center;gap:10px;font:600 clamp(15px,1.3vw,18px)/1.5 var(--serif);letter-spacing:.13em;color:#633c30}
+.load-note::before,.load-note::after{content:"";width:clamp(30px,5vw,64px);height:1px;background:linear-gradient(90deg,transparent,#93412b80)}
+.load-note::after{transform:scaleX(-1)}
+.load-note svg{height:clamp(30px,5vh,42px);width:auto;overflow:visible;color:var(--red)}
+@media(prefers-reduced-motion:no-preference){
+  .load-bell{transform-origin:16px 5px;animation:chime 2.2s ease-in-out infinite}
+  .load-leaf{transform-origin:16px 25px;animation:chime 2.2s ease-in-out -.24s infinite}
+  @keyframes chime{0%,100%{transform:rotate(-11deg)}50%{transform:rotate(11deg)}}
+}
 body:not([data-ready=true]) :is(.interactive,#view,#day){visibility:hidden}
 body:not([data-ready]) :is(#tools,#about){visibility:hidden}
 header,#orientation,#about,#stack,#dock,#note,#float{position:absolute}

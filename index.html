@@ -9,7 +9,7 @@
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/overview.glb.gz?v=rail37" as="fetch" crossorigin="anonymous">
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=488e9d834b87">
+<link rel="stylesheet" href="catalog.css?v=a25fdee7839e">
 </head>
 <body>
 <canvas id="land" aria-hidden="true"></canvas>
@@ -20,7 +20,24 @@
   <div id="ruler" hidden></div><div id="elevations" hidden></div>
   <div id="points" hidden></div>
 </main>
-<div id="loading" role="status" hidden></div>
+<div id="loading" role="status">
+  <span class="load-note">
+    <svg viewBox="0 0 32 46" fill="currentColor" aria-hidden="true">
+      <path d="M11 2h10m-5 0v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <g class="load-bell">
+        <circle cx="16" cy="7" r="2.3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <path fill-rule="evenodd" d="M6 23c2-3 2-7 3-10 1-3 4-4 7-4s6 1 7 4c1 3 1 7 3 10Q16 20 6 23Zm8-7 2 3 2-3-2-3Z"/>
+        <path d="M5 24.5Q16 21 27 24.5l1 2Q16 23 4 26.5Z"/>
+        <g class="load-leaf">
+          <path d="M16 24v9" stroke="currentColor" stroke-width="1.3"/>
+          <circle cx="16" cy="27" r="1.9"/>
+          <path d="M16 31q2 4 6 5-4 2-6 8-2-6-6-8 4-1 6-5Z"/>
+        </g>
+      </g>
+    </svg>
+    正在加载模型
+  </span>
+</div>
 <header>
   <div id="brand">
     <svg id="stamp" viewBox="0 0 42 56" role="img" aria-label="佛宫">
@@ -159,6 +176,6 @@
     <button id="download">下载完整精度模型（GLB）</button>
   </article>
 </template>
-<script defer src="catalog.js?v=488e9d834b87"></script>
+<script defer src="catalog.js?v=a25fdee7839e"></script>
 </body>
 </html>
