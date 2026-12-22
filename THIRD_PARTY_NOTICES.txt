@@ -184,3 +184,11 @@ https://polyhaven.com/license
 Charlie fong, Pagoda of Fogong Temple from the Top, 2019
 https://commons.wikimedia.org/wiki/File:Pagoda_of_Fogong_Temple_from_the_Top.jpg
 https://creativecommons.org/licenses/by-sa/4.0/
+
+East porch painted infill, assets/murals/east-porch.webp
+© Yumeto, 2025. "20250604 Ying Xian Muta (081247).jpg"
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg
+The six visible panels were registered to the model, masked at obstructions,
+adjusted for exposure and encoded as a WebP texture. This adaptation and
+its use in the east porch comparison are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

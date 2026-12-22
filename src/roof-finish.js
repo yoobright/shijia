@@ -18,7 +18,7 @@ function tiles(m,roll){
   m.onBeforeCompile=shader=>{
     // Pan and cover tiles use one program and vary only in tone.
     shader.uniforms.tileBase={value:roll?[.325,.322,.305]:[.220,.221,.214]}
-    shader.uniforms.tileGain={value:roll?[.94,.78]:[1.06,1.32]}
+    shader.uniforms.tileGain={value:roll?[1.045,.78]:[.95,1.32]}
     weatherField(shader)
     shader.fragmentShader='uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -26,23 +26,32 @@ function tiles(m,roll){
       vec3 p=vLocalPoint;
       ${slope}
       vec2 q=vTowerPoint.xz;
-      float slopeSeed=dot(normalize(q),vec2(13.18,19.54))+limits.x*6.;
+      // The centreline of a run is parallel to local Z. A radial seed
+      // would bend the stains towards the hips on the long upper slope.
+      vec2 bay=vec2(dot(q,p.xz),dot(q,vec2(p.z,-p.x)))/dot(p.xz,p.xz);
+      float slopeSeed=dot(bay,vec2(5.8,7.1))+limits.x*6.;
       float patina=mottling(q*.70+limits.x);
-      float rain=stain(vec2(p.x*3.26,run*.35+slopeSeed));
+      float rain=stain(vec2(p.x*2.6,run*.30+slopeSeed));
       float runoff=stain(vec2(p.x*9.15,run*.29+slopeSeed));
-      float wear=.30*patina+.26*rain+.17*runoff;
+      float wear=.42*patina+.42*rain+.23*runoff;
+      // A broad darker rain band is visible above the lip of the
+      // porch roof, particularly on the west and north photographs.
+      float apron=1.-smoothstep(.7,2.45,toLip+.54*rain+.44*patina);
+      float damp=apron*(p.y<13. ? .24 : .093);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       float footprint=length(vec2(dFdx(p.x),dFdy(p.x)));
-      float farView=smoothstep(.037,.128,footprint);
+      float farView=smoothstep(.064,.154,footprint);
       float lod=log2(float(textureSize(map,0).x)/38.);
       vec3 tileTone=textureLod(map,vMapUv,max(0.,lod)).rgb;
       vec3 meanTile=tileBase;
       vec3 residual=sampledDiffuseColor.rgb-tileTone;
       vec3 clay=mix(sampledDiffuseColor.rgb,meanTile+residual,.65);
       clay=mix(clay,meanTile,.54*farView);
-      clay*=vec3(1.025,1.006,.958)+vec3(1.05,.95,.76)*wear;
-      clay*=1.-.17*waterline-.24*root;
+      clay*=vec3(1.058,1.054,1.018)+vec3(1.06,.99,.82)*wear;
+      clay*=1.-.085*waterline-.16*root-damp;
+      float crest=smoothstep(.04,.58,run)*(1.-smoothstep(.02,.17,toLip));
+      clay*=1.+.32*crest;
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
       clay*=mix(tileGain.x,tileGain.y,farView);
@@ -84,7 +93,7 @@ function lime(m){
       float chalk=stain(q*16.7);
       float drip=stain(vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))));
       float wash=1.-smoothstep(.0,.52,run);
-      diffuseColor.rgb*=vec3(.95,.94,.91)*(1.+.39*ash+.16*chalk+.22*wash*drip);
+      diffuseColor.rgb*=vec3(1.14,1.13,1.10)*(1.+.27*ash+.17*chalk+.25*wash*drip);
     `)
   }
 }

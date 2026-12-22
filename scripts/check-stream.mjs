@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 import {BoxGeometry,Group,InstancedMesh,Matrix4,MeshStandardMaterial,PerspectiveCamera,Texture} from 'three'
 import {createStream} from '../src/stream.js'
+import {eastPaint,eastURL} from '../src/infill.js'
+import {chamberLight,courtExposure,seatContact} from '../src/chamber.js'
 
 let worker,blocked=false,draws=0
 const requests=[],uploads=[],closed=[],probes=[]
@@ -45,6 +47,7 @@ const meshes=['slow','second','third'].map((url,sid)=>{
 // inspected. Keep its original geometry valid through upload and eviction.
 const wall=meshes[1],base=wall.geometry,overviewMap=wall.material.map
 wall.material.userData.surface='mural'
+wall.setMatrixAt(1,new Matrix4().makeRotationY(Math.PI/2).setPosition(110,0,0))
 base.attributes.uv.setY(0,320/4096).setY(1,3968/4096)
 root.userData.stream.murals[1]={row:1,slots:{map:'second'}}
 const stream=createStream(root,renderer,null,()=>draws++)
@@ -125,3 +128,38 @@ assert.equal(stream.update(camera(10),far),'overview')
 assert.equal(wall.geometry,base)
 assert.equal(wall.material.map,overviewMap)
 console.log('Verified interrupted flights, latest camera, GPU backpressure, stale bitmaps, mural UVs and texture reuse')
+
+// The east porch shares its primary atlas with three other orientations.
+// Only its east-facing instance should request the photographic strip.
+const blank=eastPaint.value
+const east=camera(114)
+east.position.z=0
+east.lookAt(110,0,0)
+east.far=7
+east.updateProjectionMatrix()
+stream.update(east,cut)
+await until(()=>uploads.includes(eastURL))
+assert.equal(stream.update(east,cut),'full')
+assert.equal(eastPaint.value.image.url,eastURL)
+assert.equal(stream.update(east,far),'overview')
+assert.equal(eastPaint.value,blank)
+assert.equal(requests.filter(url=>url===eastURL).length,1)
+
+// The sculpture may arrive after the first exterior view. A cut through
+// the masonry restores study exposure even without a camera movement.
+const room=chamberLight(),outside=camera(34)
+const statue=new MeshStandardMaterial({name:'坐像 · 泥彩与贴金'})
+const original=statue.color.clone()
+room.expose(outside,false,false)
+room.register(statue)
+room.expose(outside,false,true)
+assert(statue.color.r<.1)
+assert.equal(seatContact.value,1)
+room.expose(outside,true,true)
+assert(statue.color.equals(original))
+assert.equal(courtExposure.value,0)
+room.expose(outside,false,true)
+room.expose(camera(0),false,false)
+assert(statue.color.equals(original))
+assert.equal(seatContact.value,0)
+console.log('Verified directional mural streaming, late statue, cutaway and indoor exposure')

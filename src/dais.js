@@ -1,3 +1,4 @@
+import {courtExposure,seatContact} from './chamber.js'
 import {weatherField} from './weather.js'
 
 // Contact with the porch follows the separation of L1 from L0. Tablets,
@@ -12,6 +13,8 @@ export function seatPorch(shown,gap){
 // rather than a radial falloff which would miss each corner by over 1 m.
 const footprint=`
   uniform float porchContact;
+  uniform float courtExposure;
+  uniform float seatContact;
   float rectangleGap(vec2 delta,vec2 halfExtent){
     return length(max(abs(delta)-halfExtent,0.));
   }
@@ -61,6 +64,13 @@ const floor=`
     nearFoot=max(contactFalloff(abutment)*porchContact,contactFalloff(tabletGap(planPoint)));
     // Protect the darkening in the gallery from the hard moving sun edge.
     shelter-=.46*porchContact*smoothstep(9.,12.45,point.z)*(1.-smoothstep(12.50,16.86,point.z));
+    // Each paving wedge has its apothem along local Z. Attenuate the
+    // courtyard reflection continuously across the doors into the hall.
+    shelter*=1.-.924*courtExposure*porchContact*(1.-smoothstep(7.65,14.8,point.z));
+    // The base of the octagonal lotus throne is 2.91 m from the axis.
+    // Never leave a shadow behind when isolating the murals or the dais.
+    if(seatContact>.5&&point.z<6.)
+      nearFoot=max(nearFoot,porchContact*contactFalloff(max(0.,point.z-2.91)));
   }else if(point.y<2.){
     nearFoot=contactFalloff(apronGap(planPoint));
   }else{
@@ -86,7 +96,7 @@ const courses=`
 `
 export function masonryLight(shader,deck){
   weatherField(shader)
-  if(deck)shader.uniforms.porchContact=support
+  if(deck)Object.assign(shader.uniforms,{porchContact:support,courtExposure,seatContact})
   shader.fragmentShader=(deck?footprint:'')+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     ${deck?floor:courses}

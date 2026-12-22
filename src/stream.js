@@ -1,3 +1,4 @@
+import {eastPaint,eastURL} from './infill.js'
 import {visibility} from './visible.js'
 // Keep the original instance transforms, materials and object hierarchy alive.
 // Files are decoded off the render path and bound only at a frame boundary.
@@ -147,6 +148,7 @@ export function createStream(root,renderer,unpack,redraw){
         const wall={row,detail}
         walls.push(wall)
         for(const file of row.files)file.wall=wall
+        if(murals[sid].row===1)row.east=maps(eastPaint,{value:eastURL})[0]
       }
       rows.push(row)
       if(original){
@@ -449,6 +451,7 @@ export function createStream(root,renderer,unpack,redraw){
         const threshold=opt.ceiling&&finish.startsWith('photo_coffer_')?0:painted?45:26
         if(clay||!files.length||scale/depth<threshold)continue
         if(painted&&!faceVisible(row,v,camera))continue
+        if(row.east&&v.transform.elements[8]>.98)include(row.east,priority+1)
         for(const file of files){
           const color=file.bindings[0].slot==='map'
           include(file,priority+(painted?0:2)+(color?0:3))

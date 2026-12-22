@@ -1,3 +1,4 @@
+import {weatherField} from './weather.js'
 import cells from './timber-bounds.json'
 import {Data3DTexture,LinearFilter,RedFormat,ShaderChunk} from 'three'
 
@@ -72,7 +73,12 @@ const sample=`
     ambient+=.23*(1.-smoothstep(.09,.40,tone))*(1.-ambient);
     // Skylight scattered by cloud cover reaches farther into an open bay.
     ambient=mix(ambient,1.,.37*diffuseSky);
+    // Light reflected by the roof immediately below a balcony reaches
+    // the exposed arms. The joints inboard still see little of that roof.
     float outward=max(0.,n.z);
+    float balcony=step(16.,p.y)*(1.-mod(cell.x+cell.y*5.,2.));
+    float reflected=smoothstep(.11,.58,access)*(.22+.78*outward);
+    ambient+=reflected*(.22+.40*balcony)*(.65+.35*diffuseSky);
     ambient*=1.+.19*outward*outward*smoothstep(.21,.5,access);
     return min(room,mix(1.,ambient,smoothstep(0.,.28,edge)));
   }
@@ -109,13 +115,31 @@ const paintJoint=`
     diffuseColor.rgb*=mix(oldPost,vec3(.99,1.12,1.26),beam)*(1.-.35*seam);
   }
 `
+// Retain the scanned long grain and end grain. Iron-red paint survives
+// in the protected parts of the arms. Sun and wear expose lighter wood
+// at the outward cuts. Work in metres, independent of atlas or LOD.
+const bracketPaint=`
+  #include <map_fragment>
+  vec3 n=normalize(vTimberNormal);
+  vec2 uvWear=vec2(vLocalPoint.x+.67*vLocalPoint.z,vLocalPoint.y);
+  uvWear+=vTowerPoint.xz*.19;
+  float patches=stain(uvWear*vec2(3.8,9.2));
+  float breaks=stain(uvWear*vec2(22.,86.));
+  float fibre=dot(sampledDiffuseColor.rgb,vec3(.35,.52,.13));
+  float endCut=step(.75,vMapUv.y);
+  float bare=smoothstep(.21,.68,fibre+.49*patches+.25*breaks+.21*endCut);
+  vec3 pigment=mix(vec3(1.085,.872,1.0),vec3(1.09,1.09,1.02),bare);
+  float cut=max(0.,n.z);
+  diffuseColor.rgb*=pigment*(1.+.16*patches+.22*cut*cut);
+`
 const woods=new Set(['timber','cedar','edge','under','dark','timber_wood31','cedar_wood32','puzuoUnder','timber_wood55','end','eave_red37','post','red'])
 export function timberFinish(m){
   if(!m.vertexColors||!woods.has(m.name))return
   // End-grain caps catch light along the eave. Retain the baked joint shadows.
   if(m.name==='end')m.color.multiplyScalar(1.21)
   const lacquer=m.name==='post'||m.name==='red'
-  m.customProgramCacheKey=()=>lacquer?'timber-painted':'timber-natural'
+  const bracket=m.userData.surface==='puzuo'
+  m.customProgramCacheKey=()=>bracket?'timber-bracket':lacquer?'timber-painted':'timber-natural'
   m.onBeforeCompile=shader=>{
     shader.uniforms.shelter=field
     shader.uniforms.diffuseSky=diffuseSky
@@ -124,6 +148,10 @@ export function timberFinish(m){
       vTimberPoint=position;
       vTimberNormal=normal;
     `)
+    if(bracket){
+      weatherField(shader)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',bracketPaint)
+    }
     if(lacquer)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',paintJoint)
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`

@@ -1,3 +1,4 @@
+import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
@@ -42,6 +43,7 @@ const roofData=[
 let loading=null,rotating=false,spread=0,flight=null,prevTime=0,ready=false
 let sun,sky,fill
 const finish=palette()
+const chamber=chamberLight()
 const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
@@ -121,7 +123,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
     const neutral=m=>{
-      finish(m);m.clipShadows=sectionable
+      finish(m);chamber.register(m);m.clipShadows=sectionable
       if(!plain.has(m)){
         const copy=new T.MeshStandardMaterial({color:0xdad3c6,roughness:.91,metalness:0,vertexColors:keepClayColors&&m.vertexColors,side:m.side,clipShadows:sectionable})
         plain.set(m,copy)
@@ -821,6 +823,8 @@ function draw(time){
   }
   if(!flight&&stream.quiet()&&!buddha&&(!autoView||buddhaScene))syncBuddha()
   detailShadows()
+  const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
+  chamber.expose(cam,inspect,buddha?.visible)
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
   const sounding=wind.frame(time,flight)

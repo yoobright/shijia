@@ -1,3 +1,5 @@
+import {infillFinish} from './infill.js'
+import {dadoFinish} from './dado.js'
 import {lipFinish} from './lip.js'
 import {spireFinish} from './spire.js'
 import {facadeFinish} from './facade.js'
@@ -12,6 +14,8 @@ export function palette(){
     if(seen.has(m))return
     seen.add(m)
     stoneFinish(m)
+    dadoFinish(m)
+    infillFinish(m)
     roofFinish(m)
     lipFinish(m)
     spireFinish(m)
