@@ -56,7 +56,7 @@ function plaster(m){
 const screens=new Set(['post_red61','red_red62','cedar_wood63','timber_wood64','edge_wood65','postlit_red66'])
 function windowWood(m){
   const lattice=m.name==='edge_wood65'
-  m.customProgramCacheKey=()=>lattice?'window-lattice':'window-frame'
+  m.customProgramCacheKey=()=> 'window-wood'
   m.onBeforeCompile=shader=>{
     const vary='varying vec4 vReveal;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -71,17 +71,18 @@ function windowWood(m){
       float sky=.65+.35*max(normal.z,0.)+.51*max(normal.y,0.);
       vReveal=vec4(sky,recess,ends,level.z-position.y);
     `)
-    shader.fragmentShader=vary+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.isLattice={value:lattice}
+    shader.fragmentShader='uniform bool isLattice;\n'+vary+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float lintel=mix(.48,1.,smoothstep(-.01,.44,vReveal.w));
       float reveal=mix(1.,.48,smoothstep(.02,.29,vReveal.y));
       float entry=vReveal.x*reveal*lintel;
-      ${lattice?`
+      if(isLattice){
         entry*=mix(.54,1.,smoothstep(-.01,.058,vReveal.z));
         diffuseColor.rgb*=vec3(1.12,1.048,.947);
-      `:`
+      }else{
         entry*=mix(.75,1.,smoothstep(-.03,.095,-vReveal.z));
-      `}
+      }
       vec3 access=vec3(entry);
     `)
     sheltered(shader)

@@ -3955,7 +3955,7 @@ varying vec3 vTowerPoint;
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,exposed);
       float foot=mix(.59,1.,smoothstep(.0,.075,toDado));
       vec3 access=mix(vec3(1.),foot*mix(vec3(.36,.32,.38),vec3(1.02,1.,.98),depth),exposed);
-    `),Ep(e)}}var jy=new Set(["post_red61","red_red62","cedar_wood63","timber_wood64","edge_wood65","postlit_red66"]);function Jy(i){let e=i.name==="edge_wood65";i.customProgramCacheKey=()=>e?"window-lattice":"window-frame",i.onBeforeCompile=t=>{let n=`varying vec4 vReveal;
+    `),Ep(e)}}var jy=new Set(["post_red61","red_red62","cedar_wood63","timber_wood64","edge_wood65","postlit_red66"]);function Jy(i){let e=i.name==="edge_wood65";i.customProgramCacheKey=()=>"window-wood",i.onBeforeCompile=t=>{let n=`varying vec4 vReveal;
 `;t.vertexShader=n+t.vertexShader.replace("#include <begin_vertex>",`
       #include <begin_vertex>
       vec4 level=position.y<24.?vec4(19.37,20.493,20.70,11.16)
@@ -3967,17 +3967,18 @@ varying vec3 vTowerPoint;
       // Top surfaces collect light. Sides turn away from the opening.
       float sky=.65+.35*max(normal.z,0.)+.51*max(normal.y,0.);
       vReveal=vec4(sky,recess,ends,level.z-position.y);
-    `),t.fragmentShader=n+t.fragmentShader.replace("#include <map_fragment>",`
+    `),t.uniforms.isLattice={value:e},t.fragmentShader=`uniform bool isLattice;
+`+n+t.fragmentShader.replace("#include <map_fragment>",`
       #include <map_fragment>
       float lintel=mix(.48,1.,smoothstep(-.01,.44,vReveal.w));
       float reveal=mix(1.,.48,smoothstep(.02,.29,vReveal.y));
       float entry=vReveal.x*reveal*lintel;
-      ${e?`
+      if(isLattice){
         entry*=mix(.54,1.,smoothstep(-.01,.058,vReveal.z));
         diffuseColor.rgb*=vec3(1.12,1.048,.947);
-      `:`
+      }else{
         entry*=mix(.75,1.,smoothstep(-.03,.095,-vReveal.z));
-      `}
+      }
       vec3 access=vec3(entry);
     `),Ep(t)}}function Ap(i){i.map&&(i.name==="wall"&&i.userData.surface==="render"?$y(i):jy.has(i.name)&&Jy(i))}var Rp=`
   vec2 limits=p.y<13.?vec2(11.730,18.012):p.y<19.?vec2(11.369,15.673):
@@ -3985,7 +3986,9 @@ varying vec3 vTowerPoint;
       p.y<45.?vec2(9.832,13.188):vec2(1.332,12.548);
   float run=p.z-limits.x;
   float toLip=limits.y-p.z;
-`;function Qy(i,e){i.customProgramCacheKey=()=>e?"roof-covers":"roof-pans",i.onBeforeCompile=t=>{Is(t),t.fragmentShader=t.fragmentShader.replace("#include <map_fragment>",`
+`;function Qy(i,e){i.customProgramCacheKey=()=>"roof-tiles",i.onBeforeCompile=t=>{t.uniforms.tileBase={value:e?[.325,.322,.305]:[.22,.221,.214]},t.uniforms.tileGain={value:e?[.94,.78]:[1.06,1.32]},Is(t),t.fragmentShader=`uniform vec3 tileBase;
+uniform vec2 tileGain;
+`+t.fragmentShader,t.fragmentShader=t.fragmentShader.replace("#include <map_fragment>",`
       #include <map_fragment>
       vec3 p=vLocalPoint;
       ${Rp}
@@ -4001,7 +4004,7 @@ varying vec3 vTowerPoint;
       float farView=smoothstep(.037,.128,footprint);
       float lod=log2(float(textureSize(map,0).x)/38.);
       vec3 tileTone=textureLod(map,vMapUv,max(0.,lod)).rgb;
-      vec3 meanTile=${e?"vec3(.325,.322,.305)":"vec3(.220,.221,.214)"};
+      vec3 meanTile=tileBase;
       vec3 residual=sampledDiffuseColor.rgb-tileTone;
       vec3 clay=mix(sampledDiffuseColor.rgb,meanTile+residual,.65);
       clay=mix(clay,meanTile,.54*farView);
@@ -4009,7 +4012,7 @@ varying vec3 vTowerPoint;
       clay*=1.-.17*waterline-.24*root;
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
-      clay*=${e?"mix(.94,.78,farView)":"mix(1.06,1.32,farView)"};
+      clay*=mix(tileGain.x,tileGain.y,farView);
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace("#include <roughnessmap_fragment>",`
       #include <roughnessmap_fragment>

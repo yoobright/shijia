@@ -14,9 +14,13 @@ function tiles(m,roll){
   // The same set of 5 x 7 tiles is repeated along an entire slope. Retain
   // the overlaps, fine clay and normal information. Reduce only the wide
   // colour jumps within that tile sheet, then allow runs to weather together.
-  m.customProgramCacheKey=()=>roll?'roof-covers':'roof-pans'
+  m.customProgramCacheKey=()=> 'roof-tiles'
   m.onBeforeCompile=shader=>{
+    // Pan and cover tiles use one program and vary only in tone.
+    shader.uniforms.tileBase={value:roll?[.325,.322,.305]:[.220,.221,.214]}
+    shader.uniforms.tileGain={value:roll?[.94,.78]:[1.06,1.32]}
     weatherField(shader)
+    shader.fragmentShader='uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 p=vLocalPoint;
@@ -33,7 +37,7 @@ function tiles(m,roll){
       float farView=smoothstep(.037,.128,footprint);
       float lod=log2(float(textureSize(map,0).x)/38.);
       vec3 tileTone=textureLod(map,vMapUv,max(0.,lod)).rgb;
-      vec3 meanTile=${roll?'vec3(.325,.322,.305)':'vec3(.220,.221,.214)'};
+      vec3 meanTile=tileBase;
       vec3 residual=sampledDiffuseColor.rgb-tileTone;
       vec3 clay=mix(sampledDiffuseColor.rgb,meanTile+residual,.65);
       clay=mix(clay,meanTile,.54*farView);
@@ -41,7 +45,7 @@ function tiles(m,roll){
       clay*=1.-.17*waterline-.24*root;
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
-      clay*=${roll?'mix(.94,.78,farView)':'mix(1.06,1.32,farView)'};
+      clay*=mix(tileGain.x,tileGain.y,farView);
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
