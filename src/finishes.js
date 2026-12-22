@@ -1,3 +1,5 @@
+import {lipFinish} from './lip.js'
+import {spireFinish} from './spire.js'
 import {facadeFinish} from './facade.js'
 import {roofFinish} from './roof-finish.js'
 import { railFinish } from './balustrade.js'
@@ -11,6 +13,8 @@ export function palette(){
     seen.add(m)
     stoneFinish(m)
     roofFinish(m)
+    lipFinish(m)
+    spireFinish(m)
     facadeFinish(m)
     timberFinish(m)
     railFinish(m)

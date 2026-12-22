@@ -58,7 +58,7 @@ function windowWood(m){
   const lattice=m.name==='edge_wood65'
   m.customProgramCacheKey=()=> 'window-wood'
   m.onBeforeCompile=shader=>{
-    const vary='varying vec4 vReveal;\n'
+    const vary='varying vec3 vReveal;\nvarying vec2 vEnds;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec4 level=position.y<24.?vec4(19.37,20.493,20.70,11.16)
@@ -66,24 +66,60 @@ function windowWood(m){
         :position.y<41.?vec4(36.91,37.991,38.20,10.25)
         :vec4(44.738,45.746,45.941,9.71);
       float recess=level.w-position.z;
-      float ends=min(position.y-level.x,level.y-position.y);
+      // A full-height vertical bar has a joint at BOTH ends. Interpolate
+      // their distances separately so the middle still receives skylight.
+      vEnds=vec2(position.y-level.x,level.y-position.y);
       // Top surfaces collect light. Sides turn away from the opening.
       float sky=.65+.35*max(normal.z,0.)+.51*max(normal.y,0.);
-      vReveal=vec4(sky,recess,ends,level.z-position.y);
+      vReveal=vec3(sky,recess,level.z-position.y);
     `)
     shader.uniforms.isLattice={value:lattice}
     shader.fragmentShader='uniform bool isLattice;\n'+vary+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      float lintel=mix(.48,1.,smoothstep(-.01,.44,vReveal.w));
+      float ends=min(vEnds.x,vEnds.y);
+      float lintel=mix(.48,1.,smoothstep(-.01,.44,vReveal.z));
       float reveal=mix(1.,.48,smoothstep(.02,.29,vReveal.y));
       float entry=vReveal.x*reveal*lintel;
       if(isLattice){
-        entry*=mix(.54,1.,smoothstep(-.01,.058,vReveal.z));
+        entry*=mix(.54,1.,smoothstep(-.01,.058,ends));
         diffuseColor.rgb*=vec3(1.12,1.048,.947);
       }else{
-        entry*=mix(.75,1.,smoothstep(-.03,.095,-vReveal.z));
+        entry*=mix(.75,1.,smoothstep(-.03,.095,-ends));
       }
       vec3 access=vec3(entry);
+    `)
+    sheltered(shader)
+  }
+}
+
+// East porch photograph and the north doorway show different amounts of
+// surviving paint. Use the outer column face, not the camera, for exposure.
+function porch(m){
+  m.customProgramCacheKey=()=> 'porch-posts'
+  m.onBeforeCompile=shader=>{
+    weatherField(shader)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float h=vLocalPoint.y-3.635;
+      vec2 outward=normalize(vTowerPoint.xz);
+      float east=smoothstep(.43,.97,outward.x);
+      float front=smoothstep(14.97,15.30,vLocalPoint.z);
+      // Use the original circumferential coordinate for fine vertical grain.
+      // The larger flaked patches run continuously round the back of the post.
+      vec2 q=vec2(dot(vTowerPoint.xz,vec2(.64,1.)),h);
+      float flakes=mottling(q*vec2(13.,3.4));
+      float streak=stain(vec2(vMapUv.y*134.,h*1.25));
+      float fine=stain(vec2(vMapUv.y*429.,h*7.4));
+      float age=.20*front+.57*east+.23*flakes+.17*streak+.07*fine;
+      float bare=smoothstep(.25,.72,age);
+      float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);
+      vec3 paint=diffuseColor.rgb*vec3(.88,.94,1.);
+      float lightness=dot(paint,vec3(.26,.59,.15));
+      vec3 faded=(.84*lightness+.085)*vec3(1.24,1.,.85);
+      diffuseColor.rgb=mix(paint,faded,bare)*(.98+.17*streak+.11*fine+.10*flakes);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.64,.69,.73),base);
+      float head=smoothstep(3.49,4.21,h);
+      vec3 access=vec3((1.-.51*head)*(1.-.53*exp(-max(h,0.)*18.)));
     `)
     sheltered(shader)
   }
@@ -91,5 +127,6 @@ function windowWood(m){
 export function facadeFinish(m){
   if(!m.map)return
   if(m.name==='wall'&&m.userData.surface==='render')plaster(m)
+  else if(m.userData.surface==='porch')porch(m)
   else if(screens.has(m.name))windowWood(m)
 }

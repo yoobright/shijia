@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check:stream": "node scripts/check-unpack.mjs && node scripts/check-stream.mjs",
+    "check:stream": "node scripts/check-unpack.mjs && node scripts/check-stream.mjs && node scripts/check-embedded.mjs",
     "check:parts": "node scripts/check-parts.mjs"
   },
   "dependencies": {

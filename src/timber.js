@@ -42,17 +42,25 @@ const sample=`
   uniform highp sampler3D shelter;
   uniform float diffuseSky;
   float timberLight(vec3 p,vec3 n,float tone) {
+    // Four upper chambers seen through the lattice. Their joists continue
+    // well behind the sampled eave volumes, where the sky is occluded.
+    float room=1.;
+    if(p.y>18.){
+      float wall=p.y<25.?11.16:p.y<33.?10.73:p.y<41.?10.25:9.71;
+      float inside=wall-p.z;
+      room=mix(1.,.19,smoothstep(.46,2.22,inside));
+    }
     vec4 box;
     float halfWidth, startY;
     vec2 cell;
     ${locate}
-    else return 1.;
+    else return room;
     // Preserve the original coordinates of the samples, but start blending
     // at the visible edge of the band, even where the padded cells overlap.
     float lower=(p.y-startY)*.28/(box.x+.28-startY);
     vec4 gap = vec4(lower,box.y-p.y,p.z-box.z,box.w-p.z);
     float edge = min(min(gap.x,gap.y),min(gap.z,gap.w));
-    if (edge<=0.) return 1.;
+    if (edge<=0.) return room;
     vec3 pos=p+.085*n;
     vec3 uv=vec3(.5+pos.x/(2.*halfWidth),(pos.y-box.x)/(box.y-box.x),(pos.z-box.z)/(box.w-box.z));
     vec3 padding=.51/vec3(${W}.,${H}.,${D}.);
@@ -66,7 +74,7 @@ const sample=`
     ambient=mix(ambient,1.,.37*diffuseSky);
     float outward=max(0.,n.z);
     ambient*=1.+.19*outward*outward*smoothstep(.21,.5,access);
-    return mix(1.,ambient,smoothstep(0.,.28,edge));
+    return min(room,mix(1.,ambient,smoothstep(0.,.28,edge)));
   }
 `
 
@@ -79,9 +87,33 @@ const lighting=ShaderChunk.lights_fragment_begin.replace(directional,`
     directLight.color *= bounced;
   #endif
 `)
+// Local elevations of the junction between each architrave and the
+// bearing board. The outer ring of posts stops below the projecting board.
+const paintJoint=`
+  #include <map_fragment>
+  vec3 pt=vTimberPoint;
+  if(pt.z>9.2){
+    // Elevation, depth of the beam face in section, outer plane along Z.
+    vec3 joint=pt.y<10.?vec3(7.842,.350,15.068):pt.y<15.?vec3(12.361,.360,11.623):
+      pt.y<24.?vec3(21.102,.350,11.122):pt.y<32.?vec3(29.864,.330,10.743):
+      pt.y<41.?vec3(38.575,.325,10.311):vec3(46.313,.320,9.723);
+    float gap=joint.x-pt.y;
+    float seam=1.-smoothstep(.0,.071,abs(gap));
+    // A round post rises in front of the beam into the same height band.
+    // Fade out the board response before the curved post surface.
+    float column=smoothstep(.002,.042,pt.z-joint.z);
+    float beam=(1.-smoothstep(joint.y-.012,joint.y+.072,gap))*
+               (1.-column*smoothstep(-.008,.0,gap));
+    float neck=1.-smoothstep(.0,.37,max(0.,gap));
+    vec3 oldPost=pt.y>17.8?vec3(.76,.86,1.025)*(1.-.24*neck):vec3(1.);
+    diffuseColor.rgb*=mix(oldPost,vec3(.99,1.12,1.26),beam)*(1.-.35*seam);
+  }
+`
 const woods=new Set(['timber','cedar','edge','under','dark','timber_wood31','cedar_wood32','puzuoUnder','timber_wood55','end','eave_red37','post','red'])
 export function timberFinish(m){
   if(!m.vertexColors||!woods.has(m.name))return
+  // End-grain caps catch light along the eave. Retain the baked joint shadows.
+  if(m.name==='end')m.color.multiplyScalar(1.21)
   const lacquer=m.name==='post'||m.name==='red'
   m.customProgramCacheKey=()=>lacquer?'timber-painted':'timber-natural'
   m.onBeforeCompile=shader=>{
@@ -92,6 +124,7 @@ export function timberFinish(m){
       vTimberPoint=position;
       vTimberNormal=normal;
     `)
+    if(lacquer)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',paintJoint)
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
         float openSky=timberLight(vTimberPoint,normalize(vTimberNormal),vColor.g);

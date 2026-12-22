@@ -7,6 +7,7 @@ import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {unpack} from './unpack.js'
+import {embeddedJPEG} from './embedded.js'
 
 import {toolbar,icon,scenery} from './scenery.js'
 import {palette} from './finishes.js'
@@ -1189,15 +1190,17 @@ function fail(message){
 }
 // Prime only the maps embedded in the first scene. Yield to input between
 // small batches rather than compiling and uploading everything on frame one.
-async function primeOverview(){
-  const shaders=renderer.extensions.has('KHR_parallel_shader_compile')
-    ?renderer.compileAsync(world,persp):null
+async function primeOverview(imagesReady){
+  // Issue program links during JPEG decode even without the KHR extension.
+  // Three also handles the case where parallel compilation is unavailable.
+  const shaders=renderer.compileAsync(world,persp)
   const maps=new Set()
   for(const {original} of looks){
     for(const m of Array.isArray(original)?original:[original]){
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
     }
   }
+  await imagesReady()
   let start=performance.now()
   for(const texture of maps){
     renderer.initTexture(texture)
@@ -1217,6 +1220,7 @@ async function start(){
   }
   setup()
   const loader=new GLTFLoader()
+  const imagesReady=embeddedJPEG(loader)
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
@@ -1232,7 +1236,8 @@ async function start(){
   if(initialBuddha)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight
   renderer.setSize(width,height,false)
-  if(!startKey||startKey==='main')await primeOverview()
+  if(!startKey||startKey==='main')await primeOverview(imagesReady)
+  else await imagesReady()
   ready=true;route($('modal').open)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     if(!ready)return
