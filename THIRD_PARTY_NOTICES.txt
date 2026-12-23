@@ -352,3 +352,28 @@ assets/screens/window-sw-real.webp
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-23.jpg
 Crop 762 × 510 at (3640, 549), encoded as WebP. CC BY-SA 3.0.
 https://creativecommons.org/licenses/by-sa/3.0/
+
+Exterior painted infill, photo details in murals.html
+assets/infill/mural-porch-real.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (081247).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg
+Crop 330 × 148 at (934, 2916), encoded as WebP. CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/infill/mural-two-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 12-54-25.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg
+Crop 805 × 349 at (2070, 1852), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/infill/mural-four-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 12-54-39.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-39.jpg
+Crop 652 × 320 at (1180, 1200), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/infill/mural-sw-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 13-06-23.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-23.jpg
+Crop 494 × 275 at (4358, 412), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

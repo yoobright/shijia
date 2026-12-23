@@ -1,3 +1,5 @@
+import {porchWall} from './infill-geometry.js'
+const halfWidth=(porchWall.r+porchWall.front)*(Math.SQRT2-1)
 import {SRGBColorSpace,Texture} from 'three'
 
 // A separate detail slot leaves the painted atlas and its UV swaps intact.
@@ -23,12 +25,13 @@ export function infillFinish(m){
       // Six openings registered in the east photograph only. Use the
       // actual outward normal so instance compaction cannot move them.
       bool east=normal.z>.98 && (mat3(modelMatrix)*face).x>.98 &&
-                position.z>14.89 && position.y<8.56;
+                position.z>14.89 && position.y<8.7;
       // The east detail has transparent margins outside the visible
       // paint (rows 24–86 of 95). Fit the motif inside the exposed field.
       bool turn=normal.z>.98 && (mat3(modelMatrix)*face).x>.70 &&
-                (mat3(modelMatrix)*face).z>.70 && position.z>14.89 && position.y<8.56;
-      vInfill=vec3((position.x+6.169504)/12.339008,.263+.63*(8.557-position.y)/.549,east?1.:turn?-1.:0.);
+                (mat3(modelMatrix)*face).z>.70 && position.z>14.89 && position.y<8.7;
+      vInfill=vec3((.5+position.x/${2*halfWidth}),
+                   .263+.63*(${porchWall.base+porchWall.h}-position.y)/${porchWall.h},east?1.:turn?-1.:0.);
     `)
     shader.fragmentShader=vary+'uniform sampler2D eastPaint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>

@@ -6,6 +6,7 @@ import {distantChains} from './chain-lod.js'
 import {separateScreens} from './screens.js'
 import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
+import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
 import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky } from './timber.js'
@@ -132,6 +133,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     if(!node.isMesh)return
     fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
+    fitInfill(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
     fitUpperCorners(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
@@ -388,10 +390,14 @@ function syncBuddha(){
   }
 }
 const paintViews={
+  'mural-porch':['副阶','副阶 · 东面褪彩'],
+  'mural-low':['一层','一层 · 东面白龙'],
+  'mural-two':['二层','二层 · 南面金龙'],
   mural:['栱眼壁','三层 · 西南面朱龙'],
   'mural-se':['赭黄龙','三层 · 东南面黄龙'],
-  'mural-low':['一层','一层 · 东面白龙'],
+  'mural-four':['四层','四层 · 东南面朱龙'],
   'mural-high':['五层','五层 · 东面残彩'],
+  'mural-sw':['西南面','五层 · 西南面灰底龙纹'],
   paint:['旧漆','二层 · 木构旧漆']
 }
 const windowViews={
@@ -491,10 +497,14 @@ const details={
   grain:[12.24,22.17,5.08,52,-15,1.55,1.73,23,2],
   wood:[-5.95,8.33,15.42,-34,-11,3.65,3,18,1],
   paint:[4.48,20.24,11.57,34,-12,4.7,3.5,24.35,2],
-  mural:[-9.695,30.296,5.254,-44,-6,1.27,2.58,42,3],
-  'mural-se':[5.254,30.296,9.695,45,-5,1.28,2.58,42,3],
-  'mural-high':[9.55,46.855,-2.899,90,-7,1.53,2.3,44,5],
-  'mural-low':[11.4495,12.798,-3.43,90,-6,1.34,2.76,43,1],
+  'mural-porch':[15.0325,8.291,3.184,90,-5,1.19,2.51,42,1],
+  'mural-low':[11.5775,12.809,-3.43,90,-5,1.32,2.81,43,1],
+  'mural-two':[-3.32,21.552,11.047,0,-5,1.26,2.71,42,2],
+  mural:[-9.791,30.310,5.347,-44,-5,1.23,2.58,42,3],
+  'mural-se':[5.347,30.310,9.791,45,-5,1.23,2.58,42,3],
+  'mural-four':[5.098,39.025,9.377,45,-5,1.23,2.56,42,4],
+  'mural-high':[9.694,46.851,-2.899,90,-5,1.39,2.34,44,5],
+  'mural-sw':[-4.805,46.851,8.905,-45,-5,1.39,2.34,44,5],
   'window-gate':[0,5.62,15.1,7,1,5.36,5.38,36,1],
   'back-gate':[0,5.58,-12.56,178,1,5.23,5.24,36,1],
   'window-west4':[-10.27,37.22,-3.048,-97,2.5,2.83,2.36,27,4],
@@ -1190,7 +1200,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?embed=1':'windows.html?v=leaf57&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=infill58&embed=1':'windows.html?v=leaf57&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()

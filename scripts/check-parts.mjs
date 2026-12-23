@@ -12,6 +12,7 @@ import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
 import { checkEaveRows } from './check-eave-rows.mjs'
 import { checkBoards } from './check-boards.mjs'
+import {checkInfill} from './check-infill.mjs'
 import {checkWindows} from './check-windows.mjs'
 import {checkEntryDoors} from './check-entry-doors.mjs'
 import { checkBells } from './check-bells.mjs'
@@ -123,6 +124,7 @@ function checkGeometry(glb, name, fullBells, drips) {
   checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)
   checkUpperCorners(doc, attribute, name)
+  checkInfill(doc, attribute, name)
   checkWindows(doc, attribute, name)
   checkEntryDoors(doc, attribute, name)
   const wood = new Set(['wood','red','porch','puzuo','balustrade','end'])

@@ -9,7 +9,9 @@ const levels=[
     wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
     cut:1.365,edge:39.625,block:[.2943,.258,.204,.190]},
   {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.666],
-    wall:[1.005],width:.1723,face:.1626,arm:.2564,step:.3712,
+    // The wall bearing follows the lateral seat. Extending it past that
+    // seat pinches the upper part of the painted field (east bay, 2020).
+    wall:[.666],width:.1723,face:.1626,arm:.2564,step:.3712,
     cut:1.10,edge:47.093,block:[.2979,.2727,.2067,.1911]}
 ]
 

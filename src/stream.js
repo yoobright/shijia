@@ -4,6 +4,7 @@ import {fitDrips} from './drip.js'
 import {fitEaveBoards} from './eave-boards.js'
 import {fitGallery} from './gallery.js'
 import {seatSlope} from './spire.js'
+import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
 import {eastPaint,eastURL} from './infill.js'
 import {visibility} from './visible.js'
@@ -35,6 +36,7 @@ function decodePart(buffer,part){
     const mat=part.rows.get(sid).base.userData.mat
     seatSlope(geom,mat)
     fitPorch(geom,mat)
+    fitInfill(geom,mat)
     fitEntryDoors(geom,mat)
     fitUpperCorners(geom,mat)
     fitGallery(geom,mat)

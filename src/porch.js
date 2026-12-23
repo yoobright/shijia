@@ -1,7 +1,7 @@
 // Local coordinates are in metres. Both LODs share the same springing
 // heights and instance transforms, but do not share vertex/index order.
 const done=new WeakSet()
-const names={26:'timber',31:'timber_wood31',32:'cedar_wood32',133:'puzuoUnder'}
+const names={31:'timber_wood31',32:'cedar_wood32',133:'puzuoUnder'}
 const materials=new Set(Object.values(names))
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8),cx=6.205955,cz=14.9825
 const near=(a,b)=>Math.abs(a-b)<.001
@@ -101,13 +101,7 @@ export function fitPorch(g,m){
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox,p=g.attributes.position
   if(max.z<14.7||min.y>8.43||min.y<8)return
-  if(name==='timber'){
-    if(!near(min.y,8.426))return
-    // The lowest board covered the painted infill. Retain a narrow rebate.
-    for(let i=0;i<p.count;i++){
-      if(near(p.getY(i),8.426)&&p.getZ(i)>14.87&&p.getZ(i)<15.065)p.setY(i,8.536)
-    }
-  }else if(name==='puzuoUnder'){
+  if(name==='puzuoUnder'){
     // The six block undersides use a separate material in the GLB.
     for(let i=0;i<p.count;i++){
       const u=c*(p.getX(i)-cx)-s*(p.getZ(i)-cz),a=Math.abs(u),y=p.getY(i)
