@@ -1,0 +1,230 @@
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
+import {weatherField} from './weather.js'
+
+// One repeating linear mask shared by the overview and all wood parts.
+// R: fibres, G: patches of exposed grain, B: checks, A: cross-grain slope.
+// Draw in wood space once. Taper the ends and vary the width of each split
+// so a long check reads as one feature even when only its centre is open.
+function drawGrain(){
+  const w=1024,h=512,data=new Uint8ClampedArray(w*h*4)
+  let seed=32887
+  function random(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    return seed/4294967296
+  }
+  for(let i=0;i<data.length;i+=4)data[i]=data[i+1]=128
+  function marks(channel,count,length,radius,amount){
+    for(let k=0;k<count;k++){
+      const start=random()*w|0,len=length*(.18+.82*random())|0
+      const width=radius*(.25+.75*random()),drift=(random()-.5)*.037
+      const ink=amount*(channel===2 ? .65+.35*random() : 2*random()-1)
+      let y=random()*h,pressure=.65
+      for(let j=0;j<len;j++){
+        const x=(start+j)&(w-1),t=j/len
+        y+=drift+.19*(random()-.5)
+        pressure=.91*pressure+.09*random()
+        const r=width*(.22+pressure)*4*t*(1-t)
+        for(let row=Math.floor(y-r);row<=y+r+1;row++){
+          const i=(((row&(h-1))*w+x)<<2)+channel
+          const weight=Math.min(1,Math.max(0,r+.5-Math.abs(row-y))/(channel===1?1+r*.73:1))
+          data[i]+=ink*weight*(.71+.29*random())
+        }
+      }
+    }
+  }
+  marks(1,210,340,17,106)
+  marks(1,1200,145,4,83)
+  marks(0,3600,208,1.65,156)
+  marks(0,7600,35,1.25,118)
+  marks(2,26,548,3.05,255)
+  marks(2,101,158,1.43,230)
+  for(let i=0;i<data.length;i+=4){
+    const a=(i-4*w)&(data.length-1),b=(i+4*w)&(data.length-1)
+    data[i+3]=128+(data[a]-data[b])*.33+(data[b+2]-data[a+2])*.48
+  }
+  return {pixels:new Uint8Array(data.buffer),w,h}
+}
+
+function grainMask({pixels,w,h}){
+  const map=new DataTexture(pixels,w,h)
+  map.wrapS=map.wrapT=RepeatWrapping
+  map.minFilter=LinearMipmapLinearFilter
+  map.magFilter=LinearFilter
+  map.anisotropy=4
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return {value:map}
+}
+
+let mask
+// Generate alongside the model request. Only transfer the finished pixels,
+// once, and keep a synchronous path for offline captures or blocked workers.
+export async function prepareWood(){
+  if(mask)return
+  let worker,url
+  try{
+    const script=`const result=(${drawGrain})();postMessage(result,[result.pixels.buffer])`
+    url=URL.createObjectURL(new Blob([script],{type:'text/javascript'}))
+    worker=new Worker(url)
+    const result=await new Promise((resolve,reject)=>{
+      worker.onmessage=e=>resolve(e.data)
+      worker.onerror=worker.onmessageerror=reject
+    })
+    mask??=grainMask(result)
+  }catch{
+    mask??=grainMask(drawGrain())
+  }finally{
+    worker?.terminate()
+    if(url)URL.revokeObjectURL(url)
+  }
+}
+
+const varying='varying vec4 vSeason;\n'
+function woodVertex(surface){
+  const band=surface==='puzuo'?'1.-step(.75,uv.y)':surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
+  // The porch atlas registers the base and capital along U. Bracket and
+  // railing atlases have separate strips along V, including end grain.
+  const offset=surface==='porch'?'vec2(0.,shift.y)':
+    surface==='puzuo'||surface==='balustrade'?'vec2(shift.x*sideGrain,0.)':'shift'
+  return `
+    #include <uv_vertex>
+    vec2 axis=vec2(0.,1.);
+    #ifdef USE_INSTANCING
+      axis=instanceMatrix[2].xz;
+    #endif
+    vec2 shift=fract(mat2(4.37,1.84,-.33,2.71)*(axis-vec2(0.,1.)));
+    float sideGrain=${band};
+    vec2 offsetWood=${offset};
+    vMapUv+=offsetWood;
+    #ifdef USE_NORMALMAP
+      vNormalMapUv+=offsetWood;
+    #endif
+    #ifdef USE_ROUGHNESSMAP
+      vRoughnessMapUv+=offsetWood;
+    #endif
+    #ifdef USE_METALNESSMAP
+      vMetalnessMapUv+=offsetWood;
+    #endif
+    // U runs along each member. Subtract distance along the tangent
+    // to recover the member's UV origin, independent of vertex order.
+    vec2 metres=uv*repeatMetres;
+    float origin=metres.x;
+    #ifdef USE_TANGENT
+      origin-=dot(position,tangent.xyz);
+    #endif
+    float stock=sin(4.81*origin+dot(axis,vec2(13.23,5.17)));
+    vSeason=vec4(metres+shift*3.71,stock,sideGrain);
+  `
+}
+
+const bareWood=`
+  float silver=smoothstep(.08,.51,loss);
+  vec3 patina=mix(vec3(1.07,.987,.91),vec3(.91,1.05,1.13),silver);
+  diffuseColor.rgb*=mix(patina,vec3(.86,.84,.82),1.-vSeason.w);
+  // Dust in the grain breaks up the long bright stripes on the cheeks.
+  float dust=smoothstep(.14,.64,loss+.12*pit);
+  diffuseColor.rgb*=1.+.32*dust+.18*pit+.11*scuff;
+`
+const paint=`
+  float silver=smoothstep(.22,.55,loss+.16*pit);
+  float lightnessWood=dot(diffuseColor.rgb,vec3(.30,.55,.15));
+  vec3 undercoat=lightnessWood*vec3(1.56,1.35,1.14);
+  diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.015,.951,.96),undercoat,.68*silver);
+  diffuseColor.rgb*=1.+.17*pit+.22*smoothstep(.51,.84,loss+.42*pit);
+`
+const porch=`
+  float silver=smoothstep(-.09,.38,loss+.46*bare-.27+.11*east);
+  // Sheltered paint ends unevenly where the post enters the architrave.
+  float neck=smoothstep(3.55,3.64,h-.14*loss-.095*flakes-.10*vSeason.z);
+  float exposedLight=dot(diffuseColor.rgb,vec3(.26,.59,.15));
+  diffuseColor.rgb=mix(diffuseColor.rgb,exposedLight*vec3(1.55,1.41,1.27),
+    silver*(1.-neck)*(.76-.31*base));
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.48,.49),neck);
+`
+const rails=`
+  float crown=1.-smoothstep(.006,.055,abs(vRail.y));
+  float lipWear=1.-smoothstep(.002,.021,abs(vRail.y-.44));
+  loss+=.46*max(crown,lipWear)*vSeason.w;
+  ${paint}
+`
+
+// Exposed posts show deeper furrows. Where paint survives, uncover the
+// fibres progressively. On the rails the base atlas already shows abrasion.
+const profiles=new Map([
+  ['wood', [bareWood,'.25']],
+  ['puzuo', [bareWood,'.25']],
+  ['balustrade', [rails,'.25']],
+  ['red', [paint,'(.29+.25*silver)']],
+  ['porch', [porch,'.71']]
+])
+function finish(surface){
+  const [tint,fibre]=profiles.get(surface)
+  return `
+    #include <color_fragment>
+    vec2 board=vSeason.xy;
+    float stock=vSeason.z;
+    // The original scan and wear mask have different periods. Broad
+    // exposure crosses adjacent boards, while splits follow the local U.
+    vec2 site=vec2(vTowerPoint.x+.74*vTowerPoint.z,vLocalPoint.y);
+    float bloom=stain(site*vec2(1.31,1.77));
+    float flank=stain(board*vec2(1.52,12.5));
+    float scuff=stain(board*vec2(27.,74.));
+    float pit=stain(board*vec2(114.,182.)+site);
+    float agePatch=stain(board*vec2(5.4,10.8)+site);
+    vec4 grainAge=texture2D(seasoning,board/vec2(1.87,.739));
+    float threads=grainAge.r-.502;
+    float loss=.86*(grainAge.g-.502)+.42*flank+.58*bloom+.29*scuff+.16*stock+.18*threads+.64*agePatch;
+    ${tint}
+    float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
+    float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
+    diffuseColor.rgb*=max(.33,1.+.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood);
+    diffuseColor.rgb*=1.-.79*checkWood;
+  `
+}
+
+// Install last to keep the existing shadows, paint, rebate and end treatments.
+export function seasonWood(m){
+  const {surface,nominalRepeatMetres}=m.userData
+  if(!m.map||(surface!=='end'&&!profiles.has(surface)))return
+  // The scanned arms and rails already have deep normal maps. Keep their
+  // growth lines quieter than the cuts and the newly exposed grain.
+  if(surface==='puzuo')m.normalScale.multiplyScalar(.66)
+  if(surface==='balustrade')m.normalScale.multiplyScalar(.80)
+  const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
+  m.customProgramCacheKey=()=>key+'-season-'+surface
+  m.onBeforeCompile=function(shader,renderer){
+    prior.call(this,shader,renderer)
+    if(!shader.uniforms.firingField)weatherField(shader)
+    if(surface==='end'){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        diffuseColor.rgb*=1.+.48*stain(3.9*vTowerPoint.xz+vLocalPoint.y);
+      `)
+      return
+    }
+    shader.uniforms.repeatMetres={value:nominalRepeatMetres}
+    mask??=grainMask(drawGrain())
+    shader.uniforms.seasoning=mask
+    shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
+      .replace('#include <uv_vertex>',woodVertex(surface))
+    // Reduce strong parallel colour bands on the curved arms, leaving
+    // the dark end checks and the porch's local paint remnants intact.
+    if(surface==='puzuo')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float intact=smoothstep(.052,.245,sampledDiffuseColor.g);
+      vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),.34+.36*intact);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
+    `)
+    shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader
+      .replace('#include <color_fragment>',finish(surface))
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+.09*silver+.17*checkWood-.035*stock,.46,1.);
+      `).replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        #ifdef USE_NORMALMAP_TANGENTSPACE
+          normal=normalize(normal+tbn[1]*((grainAge.a-.502)*.44*vSeason.w));
+        #endif
+      `)
+  }
+}

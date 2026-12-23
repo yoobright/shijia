@@ -213,9 +213,9 @@ const eaveCuts=`
     float fibre=stain(delta*vec2(8.,17.)+place);
     float pore=stain(delta*29.+place);
     float heart=1.-smoothstep(.06,.36,radius+.14*fibre+.12*wear);
-    // The end normal is constant across a cut. Vary both the
-    // orientation and extent of the check without sliding across a face.
-    float mark=fract(dot(tipNormal,vec3(67.32,21.7,113.41)));
+    // Adjacent rafter cuts can have identical normals. Use the position
+    // of the pith as well, so their radial checks do not repeat in unison.
+    float mark=fract(dot(tipNormal,vec3(67.32,21.7,113.41))+vCutOrigin);
     float angle=mark*6.283185;
     vec2 along=vec2(cos(angle),sin(angle));
     float split=abs(dot(delta,along)+.29*fibre+.16*wear);
@@ -247,6 +247,18 @@ export function timberFinish(m){
     `)
     if(eave){
       weatherField(shader)
+      const cut='varying float vCutOrigin;\n'
+      shader.vertexShader=cut+shader.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        vCutOrigin=0.;
+        #ifdef USE_TANGENT
+          vCutOrigin=1.73*(dot(position,tangent.xyz)-.44*uv.x);
+        #endif
+        #ifdef USE_INSTANCING
+          vCutOrigin+=dot(instanceMatrix[2].xz,vec2(3.62,7.87));
+        #endif
+      `)
+      shader.fragmentShader=cut+shader.fragmentShader
       shader.uniforms.fascia={value:m.name==='eave_red37'}
       shader.fragmentShader='uniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
     }else if(bracket){

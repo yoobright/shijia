@@ -117,12 +117,21 @@ function checkGeometry(glb, name, fullBells) {
   }
   checkHips(doc, attribute, name)
   checkEaveRows(doc, attribute, name)
+  const wood = new Set(['wood','red','porch','puzuo','balustrade','end'])
+  const surfaces = new Set()
   let end = 0, side = 0
   for (const mesh of doc.meshes) for (const p of mesh.primitives) {
-    if (doc.materials[p.material].extras?.surface !== 'puzuo') continue
+    const {surface,nominalRepeatMetres:repeat} = doc.materials[p.material].extras || {}
+    if (!wood.has(surface)) continue
+    surfaces.add(surface)
+    assert(repeat?.length === 2 && repeat.every(d => Number.isFinite(d) && d > 0), name + ' missing wood scale')
+    assert(p.attributes.TANGENT != null && p.attributes.TEXCOORD_0 != null, name + ' missing grain direction')
+    if (surface !== 'puzuo' && surface !== 'balustrade') continue
     const uv = attribute(p.attributes.TEXCOORD_0), indices = attribute(p.indices)
     function island(id) {
       const u = uv[id * 2], v = uv[id * 2 + 1]
+      // Rail ends keep their UVs while the long faces shift per bay.
+      if (surface === 'balustrade') return v * 2304 < 1940 ? -1 : 0
       assert(v > .01 && v < .99 && Math.abs(v - .75) > .01, 'Missing atlas margin')
       if (v < .75) return -1
       assert(u >= 0 && u < 1, 'End grain outside atlas')
@@ -135,6 +144,7 @@ function checkGeometry(glb, name, fullBells) {
       else end++
     }
   }
+  assert.deepEqual(surfaces, wood)
   assert(side && end)
   console.log(name, 'wood sides', side, 'and end cuts', end)
   return checkBells(doc, attribute, name, fullBells)

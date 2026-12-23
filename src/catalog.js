@@ -16,6 +16,7 @@ import {embeddedJPEG} from './embedded.js'
 
 import {toolbar,icon,scenery} from './scenery.js'
 import {palette} from './finishes.js'
+import {prepareWood} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
@@ -1294,12 +1295,14 @@ async function start(){
   setup()
   const loader=new GLTFLoader()
   const imagesReady=embeddedJPEG(loader)
+  const woodReady=prepareWood()
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
   const bytes=await unpack('assets/overview.glb.gz?v=roof51b')
   root=(await loader.parseAsync(bytes,'')).scene
+  await woodReady
   prepareMaterials(root)
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())

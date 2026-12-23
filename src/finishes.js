@@ -1,5 +1,6 @@
 import {ridgeFinish} from './ridge-finish.js'
 import {panelFinish} from './gallery.js'
+import {seasonWood} from './seasoning.js'
 import {infillFinish} from './infill.js'
 import {dadoFinish} from './dado.js'
 import {lipFinish} from './lip.js'
@@ -26,6 +27,7 @@ export function palette(){
     timberFinish(m)
     railFinish(m)
     panelFinish(m)
+    seasonWood(m)
     for(const texture of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap])){
       if(texture)texture.anisotropy=4
     }
