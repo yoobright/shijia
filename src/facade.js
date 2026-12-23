@@ -55,42 +55,114 @@ function plaster(m){
 }
 const screens=new Set(['post_red61','red_red62','cedar_wood63','timber_wood64','edge_wood65','postlit_red66'])
 function windowWood(m){
-  const lattice=m.name==='edge_wood65'
-  m.customProgramCacheKey=()=> 'window-wood'
+  const leaf=['cedar_wood63','timber_wood64','edge_wood65'].includes(m.name)
+  m.customProgramCacheKey=()=>leaf?'screen-joinery':'screen-surround'
   m.onBeforeCompile=shader=>{
-    const vary='varying vec3 vReveal;\nvarying vec2 vEnds;\n'
-    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+    weatherField(shader)
+    const vary='varying vec3 vRebate;\n'+(leaf?'varying vec4 vCuts;varying vec4 vStock;\n':'')
+    shader.vertexShader=vary+(leaf?'attribute vec4 joinery;attribute vec4 member;\n':'')+
+      shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vec4 level=position.y<24.?vec4(19.37,20.493,20.70,11.16)
-        :position.y<32.?vec4(28.17,29.275,29.48,10.73)
-        :position.y<41.?vec4(36.91,37.991,38.20,10.25)
-        :vec4(44.738,45.746,45.941,9.71);
-      float recess=level.w-position.z;
-      // A full-height vertical bar has a joint at BOTH ends. Interpolate
-      // their distances separately so the middle still receives skylight.
-      vEnds=vec2(position.y-level.x,level.y-position.y);
-      // Top surfaces collect light. Sides turn away from the opening.
-      float sky=.65+.35*max(normal.z,0.)+.51*max(normal.y,0.);
-      vReveal=vec3(sky,recess,level.z-position.y);
+      vec3 level=position.y<24.?vec3(20.700,11.0621,.06256)
+        :position.y<32.?vec3(29.482,10.6719,.03516)
+        :position.y<41.?vec3(38.198,10.2315,.01592)
+        :vec3(45.941,9.6521,.03784);
+      float drop=level.x-position.y;
+      float depth=level.y+drop*level.z-position.z;
+      vRebate=vec3(.65+.35*max(normal.z,0.)+.45*max(normal.y,0.),depth,drop);
+      ${leaf?'vCuts=joinery;vStock=member;':''}
     `)
-    shader.uniforms.isLattice={value:lattice}
-    shader.fragmentShader='uniform bool isLattice;\n'+vary+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=vary+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      float ends=min(vEnds.x,vEnds.y);
-      float lintel=mix(.48,1.,smoothstep(-.01,.44,vReveal.z));
-      float reveal=mix(1.,.48,smoothstep(.02,.29,vReveal.y));
-      float entry=vReveal.x*reveal*lintel;
-      if(isLattice){
-        entry*=mix(.54,1.,smoothstep(-.01,.058,ends));
-        diffuseColor.rgb*=vec3(1.12,1.048,.947);
-      }else{
-        entry*=mix(.75,1.,smoothstep(-.03,.095,-ends));
-      }
-      vec3 access=vec3(entry);
+      float lintel=mix(.42,1.,smoothstep(-.014,.46,vRebate.z));
+      float reveal=mix(1.,.45,smoothstep(.025,.285,vRebate.y));
+      vec3 access=vec3(vRebate.x*reveal*lintel);
+    `+(leaf?woodDetail:`
+      // Suppress chalky patches on the sheltered red boards. Keep a
+      // lightly abraded surface and the dark rebate just below the header.
+      float pigment=dot(diffuseColor.rgb,vec3(.29,.59,.12));
+      vec3 redOxide=vec3(1.37,.88,.80);
+      diffuseColor.rgb=mix(diffuseColor.rgb,redOxide*(.47*pigment+.056),.45);
+      access*=mix(.62,1.,smoothstep(.0,.082,vRebate.z));
+    `))
+    if(leaf)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      // Derivatives in view space give the fillet a light-facing edge,
+      // even on a hinged door. Fade the grooves once smaller than a pixel.
+      vec3 ax=-dFdx(vViewPosition),ay=-dFdy(vViewPosition);
+      vec3 tx=cross(ay,normal),ty=cross(normal,ax);
+      float detN=dot(ax,tx);
+      vec3 filletSlope=(dFdx(bevel)*tx+dFdy(bevel)*ty)*sign(detN)/max(abs(detN),1e-10);
+      normal=normalize(normal-clamp(filletSlope,vec3(-.31),vec3(.31)));
     `)
     sheltered(shader)
   }
 }
+
+// Distances to all four arrises, in metres on the actual cut piece. Used
+// for small rebates and half-lap joints, never to mask a lattice opening.
+const woodDetail=`
+  vec2 rim=min(vCuts.xz,vCuts.yw);
+  float tag=vStock.x,stepSize=max(vStock.y,.001);
+  float depthWood=min(rim.x,rim.y);
+  float scaleWood=max(fwidth(vCuts.x),fwidth(vCuts.z));
+  float detail=1.-smoothstep(.003,.013,scaleWood);
+  float scratched=stain(vMapUv*vec2(85.,360.));
+  float rub=stain(vMapUv*vec2(11.,68.));
+  float edgeWood=depthWood+.0009*scratched;
+  float clean=(1.-smoothstep(.0002,.0045,edgeWood))*detail;
+  float bevel=-.0017*clean;
+  float crease=0.;
+  float bleach=clean*(.43+.63*scratched+.51*rub);
+  float exposed=1.;
+  float timberShade=1.;
+  if(tag<2.5){
+    // Narrow scratched line parallel to the moulding, stopped at the rails.
+    float fillet=tag<1.5?rim.x:rim.y;
+    float line=fillet+.00055*rub;
+    float notch=(1.-smoothstep(.0005,.0027,abs(line-(tag<1.5?.019:.012))))*detail;
+    float bead=(1.-smoothstep(.0,.005,abs(line-(tag<1.5?.014:.007))))*detail;
+    bevel+=.0016*bead-.0014*notch;
+    crease=.42*notch;
+    bleach+=.26*bead;
+    exposed=mix(.65,1.,smoothstep(.0,.016,tag<1.5?rim.y:rim.x));
+    timberShade=1.04+.16*rub;
+  }else if(tag<4.5){
+    // Narrow horizontal panels and the skirt sit back from the rails.
+    exposed=mix(.28,1.,smoothstep(.0,.044,vCuts.w))*
+      mix(.57,1.,smoothstep(.0,.021,min(rim.x,vCuts.z)));
+    float bead=1.-smoothstep(.003,.012,edgeWood);
+    bevel-=.002*bead;
+    if(tag>3.5){
+      float spanWood=vCuts.x+vCuts.y;
+      float seam=abs(vCuts.x-spanWood*(.49+.036*sin(27.*spanWood))+.0013*scratched);
+      float joint=(1.-smoothstep(.0005,.0038,seam))*detail;
+      crease+=.57*joint;
+      bevel-=joint*.002;
+      timberShade*=mix(.95,1.08,smoothstep(-.002,.002,vCuts.x-.49*spanWood));
+    }
+    diffuseColor.rgb*=vec3(1.13,1.02,.96);
+  }else if(tag<5.5){
+    float bead=1.-smoothstep(.001,.009,abs(vCuts.z-.009));
+    bevel+=.0026*bead;
+    bleach+=.33*bead;
+  }else{
+    bool rise=tag<6.5;
+    float run=rise?vCuts.z-.002:vCuts.x-.002;
+    float contact=abs(fract(run/stepSize+.5)-.5)*stepSize;
+    float socket=1.-smoothstep(.010,.023,contact+.001*scratched);
+    float lap=1.-smoothstep(.0003,.0027,abs(contact-.011));
+    crease+=(rise?.16:.27)*lap*detail;
+    bevel-=.0007*lap*detail;
+    exposed=mix(.60,1.,smoothstep(.001,.029,rise?rim.y:rim.x))*(1.-(rise?.08:.24)*socket);
+    timberShade=1.045;
+  }
+  float oldLacquer=dot(diffuseColor.rgb,vec3(.30,.58,.12));
+  vec3 fadedWash=vec3(1.22,.94,.82)*(.69*oldLacquer+.069);
+  diffuseColor.rgb=mix(diffuseColor.rgb,fadedWash,.37+.16*rub);
+  diffuseColor.rgb*=timberShade*(1.-crease)*(1.+.38*bleach);
+  access*=exposed;
+`
 
 // East porch photograph and the north doorway show different amounts of
 // surviving paint. Use the outer column face, not the camera, for exposure.

@@ -3,13 +3,10 @@ import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const edgeViews = /^(petals|porch|beam|corner|e[0-5]|[bc][2-4])-model\.webp$/
-const woodViews = /^(air|compare|north|side|up|railphoto)-model\.webp$/
-const rowViews = /^(?:nw[2-5]?|(?:ne|sw|se|ea|we|so|no)[0-5])-model\.webp$/
-const upperCorners = /^(?:wing[45]|beam|nw|ne2|se2|ea2|no2|e3|e[45]|[bc]4|air|compare|north|side|up|(?:nw|ne|sw|se|ea|we|so|no)[345])-model\.webp$/
-const plateURL = file => 'assets/plates/' + file + (upperCorners.test(file) ? '?v=corner56' : edgeViews.test(file) || rowViews.test(file) ? '?v=lip55' :
-  woodViews.test(file) ? '?v=wood53' :
-  file.endsWith('-model.webp') ? '?v=roof51b' : '?v=murals19')
+const plateURL = file => 'assets/plates/' + file + (
+  !file.endsWith('-model.webp') ? '?v=murals19' :
+  /^wing[45]-/.test(file) ? '?v=corner56' :
+  /^(?:petals|porch|e0)-/.test(file) ? '?v=lip55' : '?v=leaf57')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {

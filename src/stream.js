@@ -1,3 +1,4 @@
+import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards} from './eave-boards.js'
@@ -34,6 +35,7 @@ function decodePart(buffer,part){
     const mat=part.rows.get(sid).base.userData.mat
     seatSlope(geom,mat)
     fitPorch(geom,mat)
+    fitEntryDoors(geom,mat)
     fitUpperCorners(geom,mat)
     fitGallery(geom,mat)
     fitEaveBoards(geom,mat)

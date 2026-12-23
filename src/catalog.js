@@ -1,7 +1,9 @@
+import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
+import {separateScreens} from './screens.js'
 import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
 import {fitPorch} from './porch.js'
@@ -124,11 +126,13 @@ function matStates(){
   requestDraw(dirty)
 }
 function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
+  separateScreens(root)
   const plain=new Map()
   root.traverse(node=>{
     if(!node.isMesh)return
     fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
+    fitEntryDoors(node.geometry,node.material)
     fitUpperCorners(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
@@ -294,7 +298,7 @@ const groups={
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
   near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
-  wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
+  wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
 const inscription=key=>Object.hasOwn(inscriptions,key)?inscriptions[key]:null
 // Bearings locate the bay from the tower centre. The camera looks outwards
@@ -337,6 +341,8 @@ const wallViews={
 const wallView=key=>Object.hasOwn(wallViews,key)
 // These inspection cameras occupy the same space as the sculpture. Hide it
 // only for those stations, keeping the 3D object present in section views.
+// Exterior studies can see the lotus seat, but still use courtyard light.
+const exteriorDoor=key=>key==='window-gate'||key==='back-gate'||key==='gate'
 const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
 const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
 let buddha,buddhaTask,buddhaScene,buddhaRetry=0
@@ -364,7 +370,7 @@ function mountBuddha(scene){
 // also approach the hall, including through a doorway from an elevation.
 function needsBuddha(){
   if(isolateChamber(preset)||!entries.find(e=>e.i===1).shown)return false
-  if(section||spread||buddhaView(preset)||doorway(preset)||preset==='gate')return true
+  if(section||spread||buddhaView(preset)||doorway(preset)||exteriorDoor(preset))return true
   if(entries.every(e=>!e.shown||e.i<=1))return true
   if(autoView||!cam)return false
   const span=2*(cam===persp?controls.getDistance():1)/cam.projectionMatrix.elements[5]
@@ -389,11 +395,16 @@ const paintViews={
   paint:['旧漆','二层 · 木构旧漆']
 }
 const windowViews={
+  'window-gate':['南门','一层 · 南面板门'],
+  'back-gate':['北门','一层 · 北面板门'],
   window:['窗棂','二层 · 南面次间'],
   'window-north':['北门','二层 · 北面半开'],
   'window-door':['明间','三层 · 西面明间'],
   'window-side':['斜面','四层 · 东南四扇'],
-  'window-top':['五层','五层 · 东面次间']
+  'window-west4':['七行','四层 · 西面次间'],
+  'window-top':['五层','五层 · 东面次间'],
+  'window-west':['西门','五层 · 西面明间'],
+  'window-sw':['西南','五层 · 西南四扇']
 }
 const roofViews={
   tile:['瓦面','五层 · 瓦面'],
@@ -461,7 +472,7 @@ const details={
   ...edgeCameras,
   petals:[14.036,22.742,6.888,69,-17,.68,1.09,9,2],
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
-  gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
+  gate:[0,6.4,14.3,8,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
   rail:[-7.69,27.59,9.46,-13,-10,2.03,2.16,24,3],
   roof:[0,52.9,0,-27,26,27.8,30,30,5],
@@ -484,6 +495,11 @@ const details={
   'mural-se':[5.254,30.296,9.695,45,-5,1.28,2.58,42,3],
   'mural-high':[9.55,46.855,-2.899,90,-7,1.53,2.3,44,5],
   'mural-low':[11.4495,12.798,-3.43,90,-6,1.34,2.76,43,1],
+  'window-gate':[0,5.62,15.1,7,1,5.36,5.38,36,1],
+  'back-gate':[0,5.58,-12.56,178,1,5.23,5.24,36,1],
+  'window-west4':[-10.27,37.22,-3.048,-97,2.5,2.83,2.36,27,4],
+  'window-west':[-9.70,45.2,0,-91,-3,2.84,3.52,29,5],
+  'window-sw':[-6.86,45.15,6.86,-45,-3,2.7,3.59,30,5],
   window:[3.341,19.754,11.145,13,6,3.06,2.49,27,2],
   'window-door':[-10.66,28.48,0,-81,7,3.42,4.28,29,3],
   'window-side':[7.24,37.26,7.24,38,6,3.41,4.18,27,4],
@@ -535,7 +551,7 @@ const details={
 for(const [key,item] of Object.entries(inscriptions))details[key]=item.view
 for(const [key,[view]] of Object.entries({...wallViews,...cofferViews,...buddhaViews}))details[key]=view
 const choices=$('choices'),choiceItems=$('choiceItems'),choiceSides=$('choiceSides')
-const choiceGroups={buddha:'首层释迦坐像',coffer:'首层藻井',wall:'首层内壁',paint:'栱眼壁与旧漆',window:'窗棂与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
+const choiceGroups={buddha:'首层释迦坐像',coffer:'首层藻井',wall:'首层内壁',paint:'栱眼壁与旧漆',window:'门窗与格扇',tile:'瓦面与檐角',stone:'台基与石作',plaque:'匾额',stele:'碑刻'}
 const sides=['南面','东南面','东面','北面','西面','西南面']
 const storeyOrder=['副阶','门内','一层','二层','二层平座下','三层','四层','五层']
 function viewpoints(key){
@@ -1170,11 +1186,11 @@ function display(kind,camera='porch',spot){
     $('modalBody').append(plate)
   }else if(kind==='windows'){
     closeAlbum()
-    const subject=muralView(camera)?'栱眼壁':'窗棂'
+    const subject=muralView(camera)?'栱眼壁':'门窗'
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals':'windows')+'.html?embed=1#'+camera
+    sheet.src=(muralView(camera)?'murals.html?embed=1':'windows.html?v=leaf57&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1309,7 +1325,7 @@ async function start(){
   const imagesReady=embeddedJPEG(loader)
   const woodReady=prepareWood()
   const startKey=location.hash.slice(1)
-  const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
+  const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
   const bytes=await unpack('assets/overview.glb.gz?v=roof51b')

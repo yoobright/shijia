@@ -324,3 +324,31 @@ assets/plates/wing5-real.webp
 https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg
 Crop 1608 × 1092 at (4355, 242), encoded as WebP. CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
+
+Door and window photographs in windows.html
+The ten crops under assets/screens retain their respective source licences.
+The image captions in windows.html provide individual links to the originals.
+
+assets/screens/window-gate-real.webp
+© Patrick Wang (patrick20042018)
+https://www.flickr.com/photos/200217583@N05/54197256919/
+Crop 768 × 712 at (0, 312), encoded as WebP. CC BY-SA 2.0.
+https://creativecommons.org/licenses/by-sa/2.0/
+
+assets/screens/back-gate-real.webp
+© Yumeto. 20250604 Ying Xian Muta (081622).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg
+Crop 784 × 657 at (1210, 3290), encoded as WebP. CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/screens/window-west4-real.webp and assets/screens/window-west-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 13-10-29.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg
+Crops 528 × 450 at (2120, 2220) and 514 × 435 at (2710, 904), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/screens/window-sw-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 13-06-23.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-23.jpg
+Crop 762 × 510 at (3640, 549), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

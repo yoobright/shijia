@@ -80,7 +80,7 @@ export async function prepareWood(){
 }
 
 const varying='varying vec4 vSeason;\n'
-function woodVertex(surface){
+function woodVertex(surface,screen){
   const band=surface==='puzuo'?'1.-step(.75,uv.y)':surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
   // The porch atlas registers the base and capital along U. Bracket and
   // railing atlases have separate strips along V, including end grain.
@@ -92,6 +92,7 @@ function woodVertex(surface){
     #ifdef USE_INSTANCING
       axis=instanceMatrix[2].xz;
     #endif
+    ${screen?"axis=(mat3(modelMatrix)*vec3(axis.x,0.,axis.y)).xz;":""}
     vec2 shift=fract(mat2(4.37,1.84,-.33,2.71)*(axis-vec2(0.,1.)));
     float sideGrain=${band};
     vec2 offsetWood=${offset};
@@ -206,7 +207,7 @@ export function seasonWood(m){
     mask??=grainMask(drawGrain())
     shader.uniforms.seasoning=mask
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
-      .replace('#include <uv_vertex>',woodVertex(surface))
+      .replace('#include <uv_vertex>',woodVertex(surface,/^(post_red61|red_red62|cedar_wood63|timber_wood64|edge_wood65|postlit_red66)$/.test(m.name)))
     // Reduce strong parallel colour bands on the curved arms, leaving
     // the dark end checks and the porch's local paint remnants intact.
     if(surface==='puzuo')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`

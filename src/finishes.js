@@ -1,6 +1,6 @@
+import {entryDoorFinish} from './entry-doors.js'
 import {eaveBoardFinish} from './eave-boards.js'
 import {ridgeFinish} from './ridge-finish.js'
-import {panelFinish} from './gallery.js'
 import {seasonWood} from './seasoning.js'
 import {infillFinish} from './infill.js'
 import {dadoFinish} from './dado.js'
@@ -27,8 +27,8 @@ export function palette(){
     facadeFinish(m)
     timberFinish(m)
     railFinish(m)
-    panelFinish(m)
     seasonWood(m)
+    entryDoorFinish(m)
     eaveBoardFinish(m)
     for(const texture of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap])){
       if(texture)texture.anisotropy=4
