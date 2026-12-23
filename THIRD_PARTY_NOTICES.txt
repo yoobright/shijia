@@ -192,3 +192,29 @@ The six visible panels were registered to the model, masked at obstructions,
 adjusted for exposure and encoded as a WebP texture. This adaptation and
 its use in the east porch comparison are licensed under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
+
+Northwest eaves, registered views and fired-clay stamps
+assets/plates/nw-real.webp, nw-model.webp
+Photograph © 林高志, 2008. 中國山西太原古蹟441.jpg
+https://commons.wikimedia.org/wiki/File:中國山西太原古蹟441.jpg
+Oriented, cropped and encoded as WebP. Comparison under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/nw2-real.webp, nw2-model.webp
+Photograph © Zhangzhugang, 2013. West view, 13-10-17
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-17.jpg
+Cropped and encoded as WebP. Comparison under CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/details/seal-*.jpg and corresponding full and reduced textures embedded
+in the GLBs. The atlas uses details from the following photographs.
+© Zhangzhugang, 2013. CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-46.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+© ScareCriterion12, 2020. CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+Four face details were rectified and normalized. Reconstructed worn lines,
+rims and beads contribute to the color, normal and roughness maps. These
+adapted textures and their mipmaps are provided under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

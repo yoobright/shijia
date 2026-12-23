@@ -53,7 +53,7 @@ const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=gallery45').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=seal46').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve,wind
 function options(camera,distance,nearest){
@@ -383,6 +383,7 @@ const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
+  'nw-tile':['角瓦','二层 · 西北面与北面交角'],
   'hip-ridge':['垂脊','四层 · 垂脊'],
   'hip-beast':['角兽','二层 · 脊兽与套兽'],
   'hip-head':['脊兽','二层 · 脊兽特写'],
@@ -420,7 +421,7 @@ const framedDetail=key=>bellView(key)||cofferView(key)||buddhaView(key)||steleVi
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
-const studyPhotos={frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={'nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -454,6 +455,7 @@ const details={
   tile:[-3.35,47.87,11.27,-34,24,4.95,3.95,23,5],
   mouth:[0,47.446,12.45,-9,8,.88,1.32,24,5],
   drip:[0,9.277,17.91,14,24,.50,.72,22,1],
+  'nw-tile':[-6.22,23.121,-15.017,-152,7,.76,1.16,23,2],
   'hip-ridge':[-4.81,40.89,11.62,-78,20,4.32,4.78,29,4],
   'hip-beast':[-6.07,23.54,14.67,-69,9,2.28,1.91,25,2],
   'hip-head':[-5.892,24.198,14.224,-72,4,.54,.43,22,2],
@@ -1043,7 +1045,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw2?|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
@@ -1240,7 +1242,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=gallery45')
+  const bytes=await unpack('assets/overview.glb.gz?v=seal46')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)
