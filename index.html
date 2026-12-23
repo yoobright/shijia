@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#e7e7df">
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/overview.glb.gz?v=tile48" as="fetch" crossorigin="anonymous">
+<link rel="preload" href="assets/overview.glb.gz?v=bell49" as="fetch" crossorigin="anonymous">
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=d9306da5bb35">
+<link rel="stylesheet" href="catalog.css?v=1485650d72e8">
 </head>
 <body>
 <canvas id="land" aria-hidden="true"></canvas>
@@ -105,19 +105,48 @@
   <div id="modalBody"></div>
 </dialog>
 <template id="bell-photos">
-  <div class="bell-plates">
+  <div class="bell-index" role="group" aria-label="按檐层查看实拍"></div>
+  <div class="bell-plates" aria-live="polite">
     <figure>
-      <img src="assets/plates/bell-porch.jpg" alt="副阶角梁下，带风叶的外铎与开葫芦孔的内铎">
+      <img src="assets/plates/bell-porch.jpg" alt="仰望角梁，两枚风铎一前一后，肩部透孔各不相同">
       <figcaption><h3>副阶 · 弯月与葫芦</h3>
-        <p>从梁头正下方望去，两枚风铎前后相叠。外铎垂着风叶，内铎肩上的透孔呈葫芦形。</p>
+        <p>小铎肩上开一道弯月孔，风叶迎光。后方大铎肩上有葫芦孔，口下的短风叶藏在角梁的阴影里。</p>
         <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG" target="_blank" rel="noopener">Gisling</a> · 2007　裁切图 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a></small>
       </figcaption>
     </figure>
     <figure>
-      <img src="assets/plates/bell-west.jpg" alt="从侧面看二层南檐西端，两枚四瓣孔风铎和上方的脊兽">
+      <img src="assets/plates/bell-one.jpg" alt="从角梁侧面看两枚圆孔风铎，风叶朝向不同">
+      <figcaption><h3>一层 · 圆孔与风叶</h3>
+        <p>两枚铎的肩部都开圆孔。内铎下的风叶侧向镜头，几乎只剩一线，外铎下方则能看到叶面。</p>
+        <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Fogongsi_ang.JPG" target="_blank" rel="noopener">Gisling</a> · 2007　裁切图 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a></small>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="assets/plates/bell-west.jpg" alt="二层南檐西端，脊兽下的两枚四瓣孔风铎">
       <figcaption><h3>二层 · 四瓣透孔</h3>
-        <p>沿着南檐西端的角梁往里看。两枚铎都开有四瓣小孔，风叶挂在靠近塔身的大铎下方。</p>
+        <p>沿着南檐西端的角梁往里看，两枚铎都开有四瓣小孔，风叶挂在靠近塔身的大铎下方。</p>
         <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg" target="_blank" rel="noopener">Zhangzhugang</a> · 2013　裁切图 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></small>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="assets/plates/bell-three.jpg" alt="三层南檐东端，内铎肩部的并列窄孔与外铎下垂的风叶">
+      <figcaption><h3>三层 · 并列竖孔</h3>
+        <p>南檐东端的外铎垂着一片斜风叶。内铎肩上，三道细长的竖孔与旁边的花形孔相邻，铎口向上拱起。</p>
+        <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg" target="_blank" rel="noopener">Zhangzhugang</a> · 2013　裁切图 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></small>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="assets/plates/bell-four.jpg" alt="四层南檐东端，铎口下露出十字撞杆和挂钩">
+      <figcaption><h3>四层 · 十字撞杆</h3>
+        <p>这一角的两枚铎下都看不见风叶。铎口显出十字撞杆，中央还有向下弯的挂钩。外铎的弯月孔与内铎的葫芦孔一小一大。</p>
+        <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg" target="_blank" rel="noopener">Zhangzhugang</a> · 2013　裁切图 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></small>
+      </figcaption>
+    </figure>
+    <figure>
+      <img src="assets/plates/bell-five.jpg" alt="五层西南面西端，外铎的风叶在天空前显出轮廓">
+      <figcaption><h3>五层 · 逆光下的铎口</h3>
+        <p>西南面西端，外铎下可见一片风叶，内铎藏在梁下。五层各角风叶的存留情况有别，模型取这一角作代表。</p>
+        <small>摄影 © <a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg" target="_blank" rel="noopener">Zhangzhugang</a> · 2013　裁切图 <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></small>
       </figcaption>
     </figure>
   </div>
@@ -149,8 +178,8 @@
     <p>在「材质」中展开<a href="#window">窗棂</a>，可近看二至五层的窗扇。<a href="#window-north">二层北面</a>的两扇门稍向内折，<a href="#window-side">四层东南面</a>的四扇窗分成两对，中间隔着红色立木。<a href="windows.html" target="_blank" rel="noopener">查看五组实拍和模型</a>。</p>
     <p><a href="#wood">木构</a>、<a href="#paint">旧漆</a>、<a href="#window">窗棂</a>、<a href="#tile">瓦面</a>与<a href="#stone">台基</a>的表面依据实拍颜色和纹理生成，裂缝与残漆的具体位置为推拟。切换日照可观察不同光线下的表面质感。</p>
     <h3>檐角风铃</h3>
-    <p><a href="#bell">副阶角梁下</a>，小铎在外，大铎在内。靠近看，小铎肩部有一道弯月形透孔，大铎开葫芦孔。<a href="#bell-mouth">仰看铎口</a>，可以看见十字撞杆和悬垂的风叶。<a href="#bell-high">二层</a>一对铎上则开了四瓣小孔。</p>
-    <p>点击「听风」，两枚铎先后应声，再点可停。铎声为合成拟音。挂点、风叶存缺与表面色泽按<a href="https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG" target="_blank" rel="noopener">副阶</a>和<a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg" target="_blank" rel="noopener">二层</a>等实拍推拟，同层八角共用一组风铎。</p>
+    <p>从<a href="#bell">副阶</a>到<a href="#bell-five">五层</a>，每道檐的角梁下都悬着一对风铎。近看铎肩，能分辨<a href="#bell-one-close">一层的圆孔</a>、<a href="#bell-high-close">二层的四瓣孔</a>和<a href="#bell-three-close">三层的并列竖孔</a>。<a href="#bell-four-mouth">仰看四层</a>，还可看见铎口内的十字撞杆。</p>
+    <p>「风铎实拍」收录六道檐的照片。每层选一处檐角推拟铎形、挂点、色泽与风叶，同层八角共用一组造型。点击「听风」，双铎先后应声，再点可停。铎声为合成拟音。</p>
     <h3>首层大佛、内壁与藻井</h3>
     <p>从<a href="#buddha">南门看释迦坐像</a>，佛像坐北朝南，右手上举。可<a href="#buddha-face">近看面部与双耳</a>，或从<a href="#buddha-side">斜侧看衣纹</a>，再到<a href="#buddha-back">北面看袈裟与莲座</a>。单独查看内壁、藻井和内槽梁架时，暂时隐去佛像。</p>
     <p>据<a href="https://doi.org/10.12329/20969368.2021.02010" target="_blank" rel="noopener">王南等《天地圆方，塔像合一》表 1</a>，大佛连座通高 10.320 米，像身净高 8.478 米，两膝间宽 5.537 米，头高 2.625 米，莲座对边宽 6.955 米。耳廓、耳垂透孔与手臂姿态参照多角度实拍复原。三重仰莲按实景重建，莲瓣彩绘为摹绘，座下小型雕塑从略。</p>
@@ -176,6 +205,6 @@
     <button id="download">下载完整精度模型（GLB）</button>
   </article>
 </template>
-<script defer src="catalog.js?v=d9306da5bb35"></script>
+<script defer src="catalog.js?v=1485650d72e8"></script>
 </body>
 </html>

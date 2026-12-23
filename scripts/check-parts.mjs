@@ -10,6 +10,7 @@ import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
 import { checkEaveRows } from './check-eave-rows.mjs'
+import { checkBells } from './check-bells.mjs'
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
 // The volume is shared by the overview and all streamed timber. Guard
@@ -74,13 +75,19 @@ function checkHips(doc, attribute, name) {
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
-function checkGeometry(glb, name) {
+function checkGeometry(glb, name, fullBells) {
   const size = glb.readUInt32LE(12)
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + size))
   function attribute(id) {
     const a = doc.accessors[id], view = doc.bufferViews[a.bufferView]
     const offset = glb.byteOffset + 28 + size + (view.byteOffset || 0) + (a.byteOffset || 0)
-    assert(!view.byteStride && !a.sparse)
+    assert(!a.sparse)
+    // Overview normals occupy three normalized shorts and a padding short.
+    if(view.byteStride){
+      assert(a.componentType===5122 && a.normalized && a.type==='VEC3' && view.byteStride===8)
+      const packed=new Int16Array(glb.buffer,offset,a.count*4)
+      return Float32Array.from({length:a.count*3},(_,i)=>packed[i+Math.floor(i/3)]/32767)
+    }
     const Type = {5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
     return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
@@ -106,13 +113,15 @@ function checkGeometry(glb, name) {
   }
   assert(side && end)
   console.log(name, 'wood sides', side, 'and end cuts', end)
+  return checkBells(doc, attribute, name, fullBells)
 }
 
 const work = mkdtempSync(join(tmpdir(), 'shijia-check-'))
 try {
+  let fullBells
   for (const name of ['yingxian.glb', 'overview.glb']) {
     const glb = gunzipSync(readFileSync(join(assets, name + '.gz')))
-    checkGeometry(glb, name)
+    fullBells = checkGeometry(glb, name, fullBells)
     writeFileSync(join(work, name), glb)
   }
   const overview = join(work, 'overview.glb')

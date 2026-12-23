@@ -6,7 +6,7 @@ import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {createStream} from './stream.js'
-import {bellView,bellCameras,windChimes} from './wind.js'
+import {bellView,bellCameras,bellLevel,bellMenu,windChimes} from './wind.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -53,7 +53,7 @@ const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=tile48').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=bell49').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve,wind
 function options(camera,distance,nearest){
@@ -618,7 +618,7 @@ function renderNav(){
   alignment.querySelector('span').textContent=caption
   const group=category(preset),menu=$('angles')
   const bells=bellView(preset)
-  const opts=bells?{top:'屋顶',bell:'双铎','bell-close':'风叶','bell-mouth':'仰看','bell-high':'二层'}:groups[group]
+  const opts=bells?bellMenu(preset):groups[group]
   wind?.view(preset)
   if(studyView(preset)||studyView(location.hash.slice(1))){
     const hash=preset==='main'?'':'#'+preset
@@ -643,7 +643,7 @@ function renderNav(){
       b.onclick=()=>openChoices(b)
       b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openChoices(b)}}
     }else{
-      active(b,preset===key)
+      active(b,preset===key || (bells && bellLevel(key)===bellLevel(preset) && !/-(close|mouth)$/.test(key)))
       b.onclick=()=>{
         selectPreset(key)
         menu.querySelector('[data-key="'+key+'"]').focus({preventScroll:true})
@@ -1105,10 +1105,20 @@ function display(kind,camera='porch',spot){
     closeAlbum()
     $('heading').textContent='檐角风铎'
     const plate=$('bell-photos').content.cloneNode(true)
-    if(camera==='bell-high'){
-      const row=plate.querySelector('.bell-plates')
-      row.prepend(row.lastElementChild)
+    const row=plate.querySelector('.bell-plates')
+    const chooser=plate.querySelector('.bell-index')
+    const photos=Array.from(row.children)
+    const initial=bellLevel(camera)??0
+    for(const [i,photo] of photos.entries()){
+      const b=document.createElement('button')
+      b.textContent=photo.querySelector('h3').textContent.split(' · ')[0]
+      b.onclick=()=>{
+        for(const item of chooser.children)item.setAttribute('aria-pressed',String(item===b))
+        row.replaceChildren(photo)
+      }
+      chooser.append(b)
     }
+    chooser.children[initial].click()
     $('modalBody').append(plate)
   }else if(kind==='windows'){
     closeAlbum()
@@ -1252,7 +1262,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=tile48')
+  const bytes=await unpack('assets/overview.glb.gz?v=bell49')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)

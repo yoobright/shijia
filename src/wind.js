@@ -1,14 +1,37 @@
 import {Matrix4,Vector3} from 'three'
 import {createChime} from './chime.js'
 
-export const bellCameras={
-  bell:[7.217,9.307,17.477,-19,-17,.935,1.05,17,1],
-  'bell-close':[7.348,9.354,17.739,-3,-14,.612,.47,22,1],
-  'bell-mouth':[7.348,9.328,17.739,36,-58,.47,.45,24,1],
-  'bell-high':[-5.975,22.552,14.342,-70,-15,.995,1.1,18,2]
+// One documented corner per roof. Camera targets are at the paired bells,
+// the pierced shoulder or sail, and the clapper immediately below it.
+const studies=[
+  ['bell','副阶',[7.217,9.274,17.477,-19,-14,1.04,1.05,17,1],[7.348,9.32,17.739,-3,-13,.61,.47,22,1]],
+  ['bell-one','一层',[6.238,13.856,15.058,-17,-15,1.0,1.06,17,1],[6.379,13.883,15.400,9,-11,.59,.47,22,1]],
+  ['bell-high','二层',[-5.975,22.552,14.342,-70,-15,.945,1.1,18,2],[-5.783,22.515,13.961,-51,-12,.72,.53,21,2]],
+  ['bell-three','三层',[5.543,31.236,13.38,-22,-12,.99,1.14,18,3],[5.356,31.234,12.93,-40,-13,.655,.51,22,3]],
+  ['bell-four','四层',[5.232,39.677,12.632,-20,-16,.91,1.0,18,4],[5.078,39.65,12.26,-25,-11,.615,.49,21,4]],
+  ['bell-five','五层',[-12.018,47.406,4.977,-115,-17,.956,1.04,18,5],[-12.322,47.47,5.104,-88,-11,.63,.49,22,5]]
+]
+export const bellCameras={}
+const levels=new Map()
+studies.forEach(([id,,pair,close],level)=>{
+  const [x,y,z,yaw,,,width,,storey]=close
+  const mouth=[x,y,z,yaw+39,-58,.495,width,24,storey]
+  for(const [suffix,camera] of [['',pair],['-close',close],['-mouth',mouth]]){
+    bellCameras[id+suffix]=camera
+    levels.set(id+suffix,level)
+  }
+})
+export const bellView=key=>levels.has(key)
+export const bellLevel=key=>levels.get(key)
+export function bellMenu(key){
+  const level=bellLevel(key),id=studies[level][0]
+  const opts=Object.fromEntries(studies.map(([key,label])=>[key,label]))
+  return {top:'屋顶',...opts,[id+'-close']:'近看',[id+'-mouth']:'仰看'}
 }
-export const bellView=key=>Object.hasOwn(bellCameras,key)
 
+// Smallest observed contact angle of either swing direction in the two
+// meshes, rounded down. The two bells no longer share one angular limit.
+const stops=[[.110,.087],[.115,.092],[.103,.112],[.111,.089],[.114,.090],[.095,.090]]
 // Under the roof the metal mainly reflects a band of daylight and the
 // warmer stone pavement. Evaluate that broad reflection without an HDRI.
 function eaveLight(shader){
@@ -16,11 +39,15 @@ function eaveLight(shader){
   shader.fragmentShader=shader.fragmentShader.replace(at,at+`
     vec3 horizon = inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
     float below = 1.0-smoothstep(-0.45,0.18,horizon.y);
-    float width = 0.09+0.46*material.roughness;
+    float width = 0.055+0.39*material.roughness;
     float belt = exp(-pow(abs((horizon.y-0.06)/width),2.0));
     float openSky = smoothstep(-0.1,0.8,dot(horizon.xz,normalize(vWorldWind)));
-    vec3 bounce = vec3(0.41,0.29,0.18)*below + vec3(1.48,1.70,1.93)*belt;
-    radiance += bounce*(0.13+0.87*openSky)*smoothstep(0.12,0.69,vColor.r);
+    vec3 bounce = vec3(0.34,0.235,0.155)*below + vec3(1.84,2.01,2.20)*belt;
+    // Lit courtyard, dark soffit and narrow grazing reflections on the worn rim.
+    float facing=clamp(dot(geometryViewDir,geometryNormal),0.,1.);
+    float rim=pow(1.-facing,3.);
+    radiance += bounce*(0.12+0.88*openSky)*(1.+rim*.44)*smoothstep(0.10,0.64,vColor.r);
+    reflectedLight.indirectDiffuse*=mix(.68,1.0,smoothstep(.12,.65,vColor.r));
   `)
   shader.vertexShader='varying vec2 vWorldWind;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`
     #include <worldpos_vertex>
@@ -99,7 +126,7 @@ export function windChimes(root,redraw){
     if(key===name)return
     stop()
     key=name
-    current=bellView(key)?moving.get(key==='bell-high'?2:0):null
+    current=moving.get(bellLevel(key))
     button.disabled=!current
   }
   button.onclick=async()=>{
@@ -140,8 +167,9 @@ export function windChimes(root,redraw){
       for(let i=0;i<steps;i++){
         b.speed-=h*(b.omega**2*Math.sin(b.theta)+1.65*b.speed)
         b.theta+=h*b.speed
-        if(Math.abs(b.theta)>.107){
-          b.theta=Math.sign(b.theta)*.107
+        const limit=stops[bellLevel(key)][index]
+        if(Math.abs(b.theta)>limit){
+          b.theta=Math.sign(b.theta)*limit
           if(Math.abs(b.speed)>.05)audio.strike(index===0,Math.min(1,Math.abs(b.speed)*.9))
           b.speed*=-.28
         }

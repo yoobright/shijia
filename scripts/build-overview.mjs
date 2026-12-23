@@ -5,6 +5,7 @@ import {separateStatue} from './separate-statue.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {MeshoptSimplifier as simplify,MeshoptEncoder as encoder} from 'meshoptimizer'
+import {Vector3} from 'three'
 import assert from 'node:assert/strict'
 import {restoreCharts} from './overview-uv.mjs'
 import {farIndices} from './roof-lod.mjs'
@@ -107,8 +108,8 @@ function tolerance(name,mat){
   if(/瓦面与望板|角梁与檐边|垂脊|枋檩|楼板与寻杖/.test(name))return .013
   if(/内槽.*铺作/.test(name))return .039
   if(/铺作/.test(name))return .033
-  // Rings embedded in the timber must survive in the first frame.
-  if(/檐铎/.test(name))return mat==='windMount'?.002:mat==='windTongue'?.003:.006
+  // The hanging rings and the pierced wind plate are much thinner than the shell.
+  if(/檐铎/.test(name))return mat==='windMount'?.0025:mat==='windTongue'?.0018:.004
   // Preserve the mouth opening and the slim horns while streaming the high relief.
   // Both first-storey courses share one sleeve batch. Keep its existing ID for cached parts.
   if(mat==='maskSleeve'&&name.startsWith('L1_'))return 0
@@ -182,6 +183,29 @@ function masonry(at,stones,raw){
   return out
 }
 
+// The flared lip doubles back on itself. A collapse across that fold can
+// leave a triangle facing against its three shading normals. Protect the
+// affected one-ring neighbourhood and retry from the full mesh.
+function protectFolds({POSITION:p,NORMAL:n},raw,ix,lock){
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),normal=new Vector3()
+  const fold=new Uint8Array(lock.length)
+  let retry=false
+  for(let i=0;i<ix.length;i+=3){
+    const x=ix[i],y=ix[i+1],z=ix[i+2]
+    a.fromArray(p,3*x)
+    b.fromArray(p,3*y).sub(a).cross(c.fromArray(p,3*z).sub(a))
+    normal.fromArray(n,3*x).add(a.fromArray(n,3*y)).add(c.fromArray(n,3*z))
+    if(b.dot(normal)>0)continue
+    fold[x]=fold[y]=fold[z]=1
+    retry=true
+  }
+  if(retry)for(let i=0;i<raw.length;i+=3){
+    const x=raw[i],y=raw[i+1],z=raw[i+2]
+    if(fold[x]||fold[y]||fold[z])lock[x]=lock[y]=lock[z]=1
+  }
+  return retry
+}
+
 const audits={}
 function reduce(name,prim,forced,refs){
   const at={}
@@ -204,10 +228,17 @@ function reduce(name,prim,forced,refs){
       for(let j=0;j<3;j++)attrs[5*i+j]=norm[3*i+j]
       attrs[5*i+3]=uv[2*i];attrs[5*i+4]=uv[2*i+1]
     }
-    // Prevent independent moves on seams, including disjoint material groups.
-    const [r,d]=simplify.simplifyWithAttributes(ix,pos,3,attrs,5,[.003,.003,.003,.001,.001],
-      null,Math.ceil(ix.length*.025)*3,e,['Permissive','ErrorAbsolute','LockBorder'])
-    if(r.length>0){result=r;err=d}
+    // Crossing a hard seam on the bells can seal a piercing or collapse a link.
+    const bell=surface?.startsWith('wind')
+    const flags=bell?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
+    const lock=bell?new Uint8Array(pos.length/3):null
+    for(let pass=0;pass<4;pass++){
+      const [r,d]=simplify.simplifyWithAttributes(ix,pos,3,attrs,5,[.003,.003,.003,.001,.001],
+        lock,Math.ceil(ix.length*.025)*3,e,flags)
+      if(bell&&protectFolds(at,ix,r,lock))continue
+      if(r.length>0){result=r;err=d}
+      break
+    }
   }
   const label=name.split('·').at(-1)
   const counts=audits[label]??={source:0,placed:0,error:0}
