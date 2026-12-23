@@ -220,6 +220,13 @@ rims and beads contribute to the color, normal and roughness maps. These
 adapted textures and their mipmaps are provided under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 
+assets/plates/petals-real.webp and corresponding comparison
+© ScareCriterion12, 2020. 应县木塔2020 (6).jpg
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg
+Cropped from (1250, 226) at 1320 × 620 and encoded as WebP.
+The eave comparison and reconstructed tile ornament use CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
 Registered eave crops, photograph coordinates and interactive guides
 The following source frames were cropped by level and encoded as WebP.
 Each matching pair and its guide use the licence of the cited photograph.

@@ -1,5 +1,6 @@
 // Verify the drawn vertices, not just the number of named nodes. A stamp
 // has one fan, with a split centre and a separate sleeve around the rim.
+import {checkDrips} from './check-drips.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -55,7 +56,7 @@ function checkPhotos(){
   }
 }
 
-export function checkEaveRows(doc,attribute,name){
+export function checkEaveRows(doc,attribute,name,drips){
   if(name==='overview.glb')checkPhotos()
   const seen=new Set(),hips=new Set(),seals=new Set()
   // A smaller round seal closes the fifth roof's upper roll. Only the
@@ -133,6 +134,8 @@ export function checkEaveRows(doc,attribute,name){
       for(const [i,x] of xs.entries()){
         assert.equal(centres.get(x).n,sides)
       }
+      const apron=mesh.primitives.find(p=>doc.materials[p.material].name==='cap2_ceramic42'&&(!far||p.extras.chunk===face.extras.chunk))
+      const impressions=checkDrips(apron,attribute,xs.length,far)
       // At full detail the valley lip has 48 triangles, each rim has 32.
       // The two end valleys meet the separate (shared) corner pieces.
       if(!far){
@@ -203,6 +206,13 @@ export function checkEaveRows(doc,attribute,name){
         }
         const tag=key+'-'+level
         assert(!seen.has(tag),'Duplicate slope '+tag)
+        if(far)assert.deepEqual(impressions,drips.get(tag),'Drip layout changed at LOD transition '+tag)
+        else drips.set(tag,impressions)
+        if(level===2&&(key==='SE'||key==='E')){
+          const stamp=key==='SE'?36:4
+          assert.equal(impressions[stamp],1)
+          assert(impressions[stamp-1]<.5&&impressions[stamp+1]<.5)
+        }
         seen.add(tag)
         total+=xs.length
       }
@@ -211,5 +221,5 @@ export function checkEaveRows(doc,attribute,name){
   assert.equal(seals.size,8,'Missing fifth-roof roll seal')
   assert.equal(seen.size,48)
   assert.equal(hips.size,48)
-  console.log(name,hips.size,'hip terminals,',seen.size,'slopes and',total,'ordinary tile ends')
+  console.log(name,hips.size,'hip terminals,',seen.size,'slopes and',total,'ordinary tile ends and',total+seen.size,'drips')
 }

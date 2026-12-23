@@ -1,3 +1,4 @@
+import {fitDrips} from './drip.js'
 import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
 import {fitGallery} from './gallery.js'
@@ -129,6 +130,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitPorch(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
+    fitDrips(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
@@ -395,6 +397,7 @@ const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
+  petals:['花瓣滴水','二层 · 东南面滴水与飞椽'],
   ...edgeViews,
   'se-hip':['东南角','二层 · 东南面与东面交角'],
   'west-porch':['西檐','副阶 · 西面中段瓦垄'],
@@ -449,11 +452,12 @@ const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
-const studyPhotos={...edgePhotos,'se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
   ...edgeCameras,
+  petals:[14.036,22.742,6.888,69,-17,.68,1.09,9,2],
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
   gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
@@ -1095,7 +1099,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}

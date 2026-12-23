@@ -100,7 +100,7 @@ function checkHips(doc, attribute, name) {
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
-function checkGeometry(glb, name, fullBells) {
+function checkGeometry(glb, name, fullBells, drips) {
   const size = glb.readUInt32LE(12)
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + size))
   function attribute(id) {
@@ -113,11 +113,11 @@ function checkGeometry(glb, name, fullBells) {
       const packed=new Int16Array(glb.buffer,offset,a.count*4)
       return Float32Array.from({length:a.count*3},(_,i)=>packed[i+Math.floor(i/3)]/32767)
     }
-    const Type = {5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
+    const Type = {5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
     return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
   checkHips(doc, attribute, name)
-  checkEaveRows(doc, attribute, name)
+  checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)
   const wood = new Set(['wood','red','porch','puzuo','balustrade','end'])
   const surfaces = new Set()
@@ -155,9 +155,10 @@ function checkGeometry(glb, name, fullBells) {
 const work = mkdtempSync(join(tmpdir(), 'shijia-check-'))
 try {
   let fullBells
+  const drips=new Map()
   for (const name of ['yingxian.glb', 'overview.glb']) {
     const glb = gunzipSync(readFileSync(join(assets, name + '.gz')))
-    fullBells = checkGeometry(glb, name, fullBells)
+    fullBells = checkGeometry(glb, name, fullBells, drips)
     writeFileSync(join(work, name), glb)
   }
   const overview = join(work, 'overview.glb')

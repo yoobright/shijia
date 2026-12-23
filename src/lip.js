@@ -1,3 +1,4 @@
+import {flowerFinish} from './flower.js'
 import eaves from './eave-rows.json'
 import {weatherField} from './weather.js'
 
@@ -63,7 +64,7 @@ export function lipFinish(m){
   if(!m.map||!m.vertexColors)return
   const kind=['trim','cap2_ceramic42','eave'].indexOf(m.name)
   if(kind<0)return
-  m.customProgramCacheKey=()=> 'ceramic-lip'
+  m.customProgramCacheKey=()=> 'ceramic-lip'+(kind===1?'-drip':'')
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.lipPart={value:kind}
@@ -107,5 +108,6 @@ export function lipFinish(m){
         diffuseColor.rgb*=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
       }
     `)
+    if(kind===1)flowerFinish(shader)
   }
 }

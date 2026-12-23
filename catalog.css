@@ -546,6 +546,7 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
   font-size:13px;
 }
 .fo-multi .fo-directions:has(:nth-child(4)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+.fo-multi .fo-directions:has(:nth-child(5):last-child) {grid-template-columns:repeat(4,minmax(4em,1fr)) minmax(3.1em,.81fr);font-size:12px}
 .fo-multi .fo-directions button {
   min-height:32px;
   border-radius:5px;

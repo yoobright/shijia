@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import {BufferAttribute,BufferGeometry} from 'three'
+import {BufferAttribute,BufferGeometry,Vector3} from 'three'
 import {fitEaveBoards} from '../src/eave-boards.js'
 
 // Exercise the renderer's actual vertex fit on both levels of detail.
 // A simplified edge must not leave a gap, rotate the long grain or move
-// a flying rafter that happens to share the same cedar material.
+// a bearing that shares the cedar material with the flying rafters.
 export function checkBoards(doc,attribute,name){
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
-  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),ends:0}))
+  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),ends:0}))
   const stationAt=(x,z)=>Math.round(1000*x/z/Math.tan(Math.PI/8))
   // The unbroken closure at the tile bed gives the original radius.
   for(const mesh of doc.meshes)for(const part of mesh.primitives){
@@ -26,25 +26,49 @@ export function checkBoards(doc,attribute,name){
     const points=attribute(POSITION)
     const g=new BufferGeometry()
     g.setAttribute('position',new BufferAttribute(points.slice(),3))
-    g.setAttribute('normal',new BufferAttribute(attribute(NORMAL),3))
+    g.setAttribute('normal',new BufferAttribute(attribute(NORMAL).slice(),3))
     g.setAttribute('uv',new BufferAttribute(attribute(TEXCOORD_0).slice(),2))
     g.setAttribute('tangent',new BufferAttribute(attribute(TANGENT).slice(),4,!!doc.accessors[TANGENT].normalized))
     g.setIndex(new BufferAttribute(attribute(part.indices),1))
     g.userData=part.extras||{}
     fitEaveBoards(g,mat)
-    const {position:p,uv,tangent,eavePart:mark}=g.attributes
+    const {position:p,normal:n,uv,tangent,eavePart:mark}=g.attributes
     const indices=g.index.array
+    const isTip=i=>mat===38?mark.getZ(i):mat===28&&!mark.getZ(i)&&mark.getX(i)
+    const face=(data,j)=>{
+      const at=k=>new Vector3().fromArray(data,3*indices[j+k])
+      const a=at(0)
+      return at(1).sub(a).cross(at(2).sub(a))
+    }
     for(let j=0;j<indices.length;j+=3){
       const code=mark.getZ(indices[j])+mark.getZ(indices[j+1])+mark.getZ(indices[j+2])
       assert(code===0||code===3,name+' mixed rafter and edge board')
+      if(isTip(indices[j])||isTip(indices[j+1])||isTip(indices[j+2])){
+        assert(face(points,j).dot(face(p.array,j))>0,name+' folded flying rafter')
+      }
     }
     for(let i=0;i<p.count;i++){
-      if(!mark.getZ(i)||mat===38){
-        for(let k=3*i;k<3*i+3;k++)assert.equal(p.array[k],points[k])
+      const xyz=[p.getX(i),p.getY(i),p.getZ(i)]
+      const row=rows[heights.findIndex(e=>Math.abs(e-xyz[1])<1)]
+      if(isTip(i)){
+        const delta=xyz.map((v,j)=>v-points[3*i+j])
+        const [dx,dy,dz]=delta
+        if(mark.getY(i))assert.deepEqual(delta,[0,0,0],name+' rafter seat moved')
+        else if(mat===28&&mark.getX(i)<1){
+          const d=Math.hypot(dx,dz)
+          assert(dy>.0003&&dy<.0029&&d>.0118&&d<.0131&&dz<0)
+        }else{
+          assert(dy>.0048&&dy<.0082&&dz<0&&Math.hypot(dx,dz)<.0058)
+        }
+        assert(Math.abs(new Vector3().fromBufferAttribute(n,i).length()-1)<.001)
+        if(mat===38){row.ends++;row.cuts.add(xyz.join())}
+        else if(mark.getX(i)===1)row.sides.add(xyz.join())
+        continue
       }
-      if(!mark.getZ(i))continue
-      const row=rows[heights.findIndex(e=>Math.abs(e-p.getY(i))<1)]
-      if(mat===38){row.ends++;continue}
+      if(!mark.getZ(i)){
+        for(let k=3*i;k<3*i+3;k++)assert.equal(p.array[k],points[k])
+        continue
+      }
       assert(Number.isFinite(tangent.getX(i)))
       if((mat===37)===!!mark.getX(i))continue // select the mating edges
       const station=stationAt(p.getX(i),p.getZ(i))
@@ -68,7 +92,9 @@ export function checkBoards(doc,attribute,name){
     const t=(u-a)*left.z/((u-a)*left.z+(b-u)*right.z)
     return {y:left.y+t*(right.y-left.y),z:left.z+t*(right.z-left.z)}
   }
-  for(const {upper,lower} of rows){
+  for(const {upper,lower,cuts,sides,ends} of rows){
+    assert.equal(cuts.size,ends,name+' coincident tips')
+    assert.deepEqual(cuts,sides,name+' detached flying-rafter ends')
     for(const edge of [upper,lower])assert(edge.has(-1000)&&edge.has(1000))
     for(const u of new Set([...upper.keys(),...lower.keys()])){
       const a=sample(upper,u),b=sample(lower,u)

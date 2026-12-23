@@ -1,4 +1,5 @@
 import {BufferAttribute} from 'three'
+import {fitTips} from './rafter-tips.js'
 
 // Control stations on one side of the octagon in the GLB. Each row gives
 // eave elevation, apothem, cover depth (m) and the rise at each station (mm).
@@ -30,23 +31,7 @@ const pitches=courses.map(([,r],i)=>((heads[i]-1)/(2*(1-.305/(K*r)))).toFixed(6)
 const names={28:'cedar',37:'eave_red37',38:'end'}
 const parts=new Set(Object.values(names))
 
-// The original texture origin varies by cut. Locate the true four corners
-// independently of that origin so the softened rim stays at the perimeter.
-function flyingEnds(g,mark){
-  const {position:p,normal:n}=g.attributes,idx=g.index.array
-  const mid=(x,y,z)=>(Math.min(x,y,z)+Math.max(x,y,z))*.5
-  for(let i=0;i<idx.length;i+=3){
-    const a=idx[i],b=idx[i+1],c=idx[i+2]
-    if(Math.abs(n.getY(a))>=.09||Math.abs(n.getX(a))>=.38245||n.getZ(a)<.92)continue
-    const x=mid(p.getX(a),p.getX(b),p.getX(c)),y=mid(p.getY(a),p.getY(b),p.getY(c))
-    for(let j=i;j<i+3;j++){
-      const id=idx[j]
-      mark.setXYZ(id,Number(p.getX(id)>x),Number(p.getY(id)>y),1)
-    }
-  }
-}
-
-// Fit just the two edge boards. The lower one shares its material with
+// Fit the two edge boards. The lower one shares its material with
 // the flying rafters and the hip beam, whose grain runs inwards instead.
 // Both LODs retain the station positions, even when their faces are merged.
 export function fitEaveBoards(g,material){
@@ -55,7 +40,13 @@ export function fitEaveBoards(g,material){
   const {position:p,normal:n,uv,tangent:t}=g.attributes
   const mark=new BufferAttribute(new Uint8Array(p.count*3),3,true)
   g.setAttribute('eavePart',mark)
-  if(name==='end')return flyingEnds(g,mark)
+  if(name==='end'){
+    if(fitTips(g,mark,courses,true)){
+      g.computeBoundingBox()
+      g.computeBoundingSphere()
+    }
+    return
+  }
   const upper=name==='eave_red37',scale=upper?2.58:2.26
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
@@ -96,6 +87,7 @@ export function fitEaveBoards(g,material){
     mark.setXYZ(i,Number(top),(high-low)*4,1)
     changed=true
   }
+  if(!upper&&fitTips(g,mark,courses,false))changed=true
   if(changed){
     g.computeBoundingBox()
     g.computeBoundingSphere()
@@ -103,33 +95,60 @@ export function fitEaveBoards(g,material){
 }
 
 const cuts=`
-  // Pale, checked flying-rafter ends, sheltered just under the red edge.
-  vec2 tip=vEavePart.xy;
-  float mm=min(min(tip.x,1.-tip.x)*.093,min(tip.y,1.-tip.y)*.097);
-  float support=1.-smoothstep(.64,1.,tip.y);
+  // Keep the sheltered round rafter cuts unchanged. On the flat faces
+  // short radial checks break through a pale, vertically streaked surface.
   vec2 cutUV=vMapUv*vec2(88.,93.)+vTowerPoint.xz;
   float grain=stain(cutUV*2.28),chip=stain(cutUV*.64)+grain*.31;
-  float wear=1.-smoothstep(.001,.011,mm+.008*chip);
-  float fade=smoothstep(-.35,.20,chip+.29*wear+.36*wearCut);
-  float value=dot(diffuseColor.rgb,vec3(.28,.58,.14));
-  vec3 worn=mix(diffuseColor.rgb*vec3(.89,.80,.77),value*vec3(1.17,1.13,1.10),.46+.46*fade);
-  // Split from one edge towards the pith. Distort growth rings and
-  // interrupt the edge highlight where the weathered wood has broken off.
-  vec2 heart=(vMapUv-.47)*4.4;
-  vec2 axis=vec2(cos(vCutOrigin*8.3),sin(vCutOrigin*8.3));
-  float split=abs(dot(heart,axis)+.025*chip+.012*grain);
-  float openCheck=(1.-smoothstep(.003,.019,split))*smoothstep(.04,.35,dot(heart,vec2(-axis.y,axis.x)));
-  float rings=sin(length(heart)*134.+1.2*chip+grain);
-  float pixel=fwidth(tip.x)+fwidth(tip.y);
-  float detail=1.-smoothstep(.035,.19,pixel);
-  float corner=length(max(abs(tip-.5)-.37,vec2(0.)));
-  float roundOff=smoothstep(.097,.18,corner+.028*chip);
-  worn*=1.+.17*grain+.20*chip+.22*wearCut-.24*wear;
-  worn*=mix(.36,1.,support)*(1.-.58*roundOff);
-  worn*=1.+detail*(.119*rings-.61*openCheck+.24*wear*fade);
-  float roundEnd=step(.10,-tipNormal.y)*step(abs(tipNormal.x),.38245);
-  diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.68,.72)*(1.+.18*chip),roundEnd);
-  diffuseColor.rgb=mix(diffuseColor.rgb,worn,vEavePart.z);
+  if(vEavePart.z<.5){
+    float roundEnd=step(.10,-tipNormal.y)*step(abs(tipNormal.x),.38245);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.68,.72)*(1.+.18*chip),roundEnd);
+  }else{
+    vec2 tip=vEavePart.xy;
+    vec2 site=tip+vCutOrigin*vec2(2.5,1.4);
+    float streak=stain(site*vec2(21.,5.));
+    float torn=stain(site*vec2(51.,11.));
+    float px=max(fwidth(tip.x),fwidth(tip.y));
+    float detail=1.-smoothstep(.035,.16,px);
+    vec2 edge=min(tip,1.-tip);
+    float rim=1.-smoothstep(.01,.105,min(edge.x,edge.y)+.039*chip);
+    float corner=length(max(abs(tip-.5)-.34,vec2(0.)));
+    float rubbed=smoothstep(.112,.214,corner+.047*chip);
+    float flake=smoothstep(.24,.56,.66*streak+.67*chip+.43*torn+.29*rim);
+    vec3 silver=vec3(.455,.447,.455)*(1.+.145*wearCut+.21*grain+.23*chip+.32*streak+.23*torn);
+    silver*=.27+.73*smoothstep(.12,.65,vColor.g);
+    vec3 cut=mix(diffuseColor.rgb,silver,.80-.46*flake);
+    float lossEdge=1.-smoothstep(.008,.095,tip.y+.119*chip+.085*streak-.16*corner-.037*wearCut);
+    cut=mix(cut,vec3(.34,.215,.145)*(1.+.31*chip+.17*torn),lossEdge*.66);
+    vec2 heart=tip-vec2(.49+.20*wearCut,.45+.16*sin(vCutOrigin*5.3));
+    float twist=sin(16.57*vCutOrigin);
+    float joint=abs(heart.x+.71*twist*heart.y+.043*chip+.026*torn);
+    float check=(1.-smoothstep(.002,.014+.21*px,joint))*smoothstep(.09,.36,-heart.y);
+    float pit=1.-smoothstep(.004,.041,length(heart)+.023*grain);
+    float nick=max(check*smoothstep(.39,.97,twist),pit*.74)*(.81+.19*wearCut);
+    cut*=1.-.47*rubbed-.13*rim;
+    cut*=1.-detail*(.62*nick+.25*flake);
+    diffuseColor.rgb=cut;
+  }
+`
+const cheeks=`
+  // The narrow bevel and the first part of the projecting rafter are
+  // warm exposed timber, with a little grey carried around the cut.
+  float along=vEavePart.x;
+  float exposed=smoothstep(.07,.68,along);
+  float bevel=smoothstep(.967,1.,along+.008*scuff+.006*flank+.008*pit);
+  vec3 wood=diffuseColor.rgb;
+  float tone=dot(wood,vec3(.29,.56,.15));
+  float low=smoothstep(.42,.86,-vTimberNormal.y);
+  float slope=low*smoothstep(.91,.985,along+.029*scuff);
+  vec3 amber=vec3(.338,.172,.093)*(.29+.71*vColor.g)*(1.+.27*flank+.19*scuff+.11*pit);
+  vec3 bare=mix(wood,tone*vec3(1.59,.89,.54),.76)+amber;
+  // Direct sunlight reaches the sloping lip, whereas the cheeks are
+  // lit by warm roof bounce. Suppress a uniformly lit strip at the cut.
+  bare*=1.-.38*slope;
+  float rub=smoothstep(.24,.88,bevel+.48*loss+.38*pit);
+  vec3 ash=vec3(.44,.404,.375)*(.21+.79*smoothstep(.12,.65,vColor.g));
+  bare=mix(bare,ash*(1.+.29*pit+.22*scuff),(.77-.26*low)*rub);
+  diffuseColor.rgb=mix(wood,bare,exposed);
 `
 function board(upper){
   return `
@@ -203,7 +222,8 @@ export function eaveBoardFinish(m){
       '#include <begin_vertex>','#include <begin_vertex>\n vEavePart=eavePart;')
     const detail=m.name==='end'
       ? 'float wearCut=sin(vCutOrigin*13.8);'+cuts
-      : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'
+      : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'+
+        (m.name==='cedar'?'else if(vEavePart.x>.0){'+cheeks+'}':'')
     shader.fragmentShader=vary+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       {

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import {BufferAttribute,BufferGeometry,Vector3} from 'three'
+import {fitDrips} from '../src/drip.js'
+
+// Check the actual two packed layouts. The front is separated from the
+// upper and lower strips for shading, but every joint must remain closed.
+export function checkDrips(part,attribute,count,far){
+  const g=new BufferGeometry()
+  g.userData=part.extras||{}
+  const at=part.attributes
+  const source=attribute(at.POSITION)
+  for(const [key,input,size] of [['position','POSITION',3],['normal','NORMAL',3],['uv','TEXCOORD_0',2],['tangent','TANGENT',4],['color','COLOR_0',4]]){
+    const data=attribute(at[input]).slice()
+    g.setAttribute(key,new BufferAttribute(data,size,key==='color'||data instanceof Int16Array))
+  }
+  const raw=attribute(part.indices)
+  g.setIndex(new BufferAttribute(raw.slice(),1))
+  fitDrips(g,42)
+  const {dripFace:chart,position:p,normal}=g.attributes
+  const size=far?28:54,tri=far?22:48,first=p.count-size*(count+1)
+  const off=raw.length-3*tri*(count+1)
+  assert.equal(g.index.count,raw.length)
+  assert.deepEqual(p.array.subarray(0,first*3),source.subarray(0,first*3),'Round seal moved')
+  const point=k=>new Vector3().fromBufferAttribute(p,k)
+  const impressions=[]
+  for(let j=0;j<=count;j++){
+    const base=first+j*size
+    const matches=new Set(),edge=[],anchors=new Set()
+    const ids=g.index.array.subarray(off+3*j*tri,off+3*(j+1)*tri)
+    for(let h=0;h<ids.length;h+=3){
+      const [a,b,c]=ids.subarray(h,h+3)
+      const face=point(b).sub(point(a)).cross(point(c).sub(point(a)))
+      const mean=new Vector3()
+      for(const k of [a,b,c]){
+        assert(k>=base&&k<base+size,'Crossed drip tiles')
+        assert.equal(chart.getZ(k),chart.getZ(a),'Stamp leaking onto pan')
+        mean.add(new Vector3().fromBufferAttribute(normal,k))
+      }
+      assert(face.dot(mean)>0,'Inverted drip triangle')
+    }
+    for(let k=base;k<base+size;k++){
+      const pt=point(k).toArray().join()
+      if(chart.getZ(k)>0){
+        edge.push(pt)
+        if(chart.getX(k)===0||chart.getX(k)===1)anchors.add(pt)
+      }else matches.add(pt)
+    }
+    assert.equal(anchors.size,4)
+    assert(edge.every(pt=>matches.has(pt)),'Detached drip return')
+    const before=far?[10,11,18,19]:[18,26,27,35]
+    for(const k of before)assert(anchors.has(new Vector3().fromArray(source,3*(base+k)).toArray().join()),'Moved drip shoulder')
+    const strength=chart.getZ(base+(far?10:18))
+    assert(strength>0)
+    if(far){
+      assert.equal(edge.length,10)
+      const recessed=source[3*(base+14)+1]-p.getY(base+14)
+      assert.equal(recessed>.008,strength>.8)
+    }else assert.equal(edge.length,strength>.8?23:18)
+    impressions.push(strength)
+  }
+  assert(impressions.some(k=>k>.8)&&impressions.some(k=>k<.7),'Lost variation between drips')
+  return impressions
+}

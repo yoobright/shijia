@@ -73,6 +73,16 @@ export const eaves = [
 export const eaveViews = [
   ...eaves,
   {
+    id:'petals',floor:'e2',direction:'檐口特写',view:'petals',
+    title:'二层 · 东南面檐口',size:[1320,620],
+    caption:'正中的滴水下沿分成五瓣。沿着红色连檐向下看，飞椽的端面灰白，下棱露出木色。两侧瓦片上的花纹深浅不一。',
+    credit:photo('ScareCriterion12','应县木塔2020_(6).jpg','by-sa','4.0',true),
+    spots:[
+      ['滴水',658,284,445,250,'花心两边伸出卷叶，下面的凸边随花瓣起伏。浅浮雕按照片可辨的轮廓推拟。','flower'],
+      ['飞椽',625,454,421,271,'方头飞椽有浅灰色端面和斜削的下棱。它后面较暗的一排是圆檐椽。','end-cut']
+    ]
+  },
+  {
     id:'b2',floor:'e2',direction:'南檐西端',title:'二层 · 南面西端斜看',size:[1800,1080],
     caption:'角柱左侧是西南面，右侧是南面。沿角梁向下看，两道角昂向左下方伸出。',
     credit:zhang('12-54-25'),
