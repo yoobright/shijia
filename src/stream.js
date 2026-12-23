@@ -266,6 +266,17 @@ export function createStream(root,renderer,unpack,redraw){
     file.image.close?.()
     file.image=null
   }
+  // An unavailable detail keeps its embedded representation. Do not poll a
+  // broken URL on every chime frame. Re-arm it on reconnect or a later visit.
+  const exhausted=file=>file.unblock===Infinity
+  globalThis.addEventListener?.('online',()=>{
+    let retrying=false
+    for(const file of wanted.keys())if(exhausted(file)){
+      file.attempts=file.unblock=0
+      retrying=true
+    }
+    if(retrying){pump();redraw()}
+  })
   function replacePlan(next){
     clearTimeout(reveal);reveal=0
     wanted=next
@@ -274,6 +285,7 @@ export function createStream(root,renderer,unpack,redraw){
     }
     for(const file of inventory){
       if(wanted.has(file))continue
+      if(exhausted(file))file.attempts=file.unblock=0
       file.payload=null
       file.controller?.abort()
     }
@@ -315,7 +327,11 @@ export function createStream(root,renderer,unpack,redraw){
       // If the network stalls, reveal already complete batches meanwhile.
       if(readyToUpload.length||(!done&&[...wanted.keys()].some(f=>f.decoding)))return
       if(!available()){reveal=setTimeout(show,20);return}
-      if([...wanted.keys()].some(f=>f.value&&!f.live&&(!f.wall||f.wall.row.files.every(s=>s.value))))redraw()
+      const files=[...wanted.keys()]
+      // Even when the last request failed, publish the terminal state so
+      // the renderer can resume idle animation without a camera gesture.
+      if(files.some(f=>f.value&&!f.live&&(!f.wall||f.wall.row.files.every(s=>s.value)))||
+         (files.some(exhausted)&&files.every(f=>f.value||exhausted(f))))redraw()
     }
     reveal=setTimeout(show,done?0:Math.max(120,650-(performance.now()-lastPaint)))
   }
@@ -342,9 +358,12 @@ export function createStream(root,renderer,unpack,redraw){
     },fence?12:4)
   }
   function retry(file){
-    const delay=Math.min(30000,900*2**file.attempts++)
-    file.unblock=performance.now()+delay
-    if(file.attempts<=2)setTimeout(()=>{if(wanted.has(file))pump()},delay+20)
+    if(++file.attempts>2)file.unblock=Infinity
+    else{
+      const delay=900*2**(file.attempts-1)
+      file.unblock=performance.now()+delay
+      setTimeout(()=>{if(wanted.has(file))pump()},delay+20)
+    }
     schedule()
   }
   async function fetchFile(file){
@@ -563,9 +582,13 @@ export function createStream(root,renderer,unpack,redraw){
     }
     if(probing)return 'refining'
     lastPaint=performance.now()
-    let ready=true
+    let ready=true,degraded=false
     for(const file of wanted.keys()){
-      if(!file.value){ready=false;continue}
+      if(!file.value){
+        if(exhausted(file))degraded=true
+        else ready=false
+        continue
+      }
       if(file.live)continue
       if(file.wall){
         if(!file.wall.row.files.every(f=>f.value))continue
@@ -589,7 +612,7 @@ export function createStream(root,renderer,unpack,redraw){
       }
     }
     trim()
-    return ready?'full':'refining'
+    return !ready?'refining':degraded?'fallback':'full'
   }
   return {update,preload,motion,quiet,drawn,available,shadowCasters}
 }

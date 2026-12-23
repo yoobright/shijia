@@ -1,3 +1,4 @@
+import {distantChains} from './chain-lod.js'
 import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
 import {fitPorch} from './porch.js'
@@ -55,7 +56,7 @@ const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 function modelBuffer(){
   return loading??=unpack('assets/yingxian.glb.gz?v=roof51b').catch(e=>{loading=null;throw e})
 }
-let stream,dissolve,wind
+let stream,dissolve,wind,chains
 function options(camera,distance,nearest){
   const heightAtUnit=2/camera.projectionMatrix.elements[5]
   const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
@@ -85,7 +86,7 @@ function setup(){
   renderer.localClippingEnabled=true
   sky=new T.HemisphereLight()
   fill=new T.DirectionalLight(0xf0f6ff,.61)
-  fill.position.set(2,-2,10)
+  fill.position.set(1,-3,5)
   sun=new T.DirectionalLight()
   sun.target.position.set(0,31,0)
   sun.castShadow=true
@@ -204,7 +205,7 @@ function indexModel(){
   const env=document.createElement('canvas'),size=1024
   env.width=env.height=size
   const c=env.getContext('2d'),h=size/2,g=c.createRadialGradient(h,h,0,h,h,h)
-  g.addColorStop(0,'rgba(36,23,10,.38)');g.addColorStop(.59,'rgba(36,23,10,.22)');g.addColorStop(.76,'rgba(36,23,10,.075)');g.addColorStop(1,'rgba(36,23,10,0)')
+  g.addColorStop(0,'rgba(37,30,28,.42)');g.addColorStop(.59,'rgba(37,30,28,.29)');g.addColorStop(.76,'rgba(37,30,28,.097)');g.addColorStop(1,'rgba(36,23,10,0)')
   c.fillStyle=g;c.fillRect(0,0,size,size)
   const scale=new T.Vector3()
   entries[0].bounds.getSize(scale)
@@ -215,19 +216,27 @@ function indexModel(){
     [-24.85,-6.9,4.65,13.8],[20.2,-6.9,4.65,13.8],[-10.935,19.8,3.16,3.57],[7.775,19.8,3.16,3.57]]
   c.beginPath()
   for(const [x,z,w,d] of plan)c.rect(h+x*size/spanX,h+z*size/spanZ,w*size/spanX,d*size/spanZ)
-  for(const [blur,alpha] of [[.84,.19],[.25,.26],[.075,.48]]){
+  for(const [blur,alpha] of [[1.10,.24],[.33,.31],[.09,.52]]){
     c.filter='blur('+blur*size/spanX+'px)'
-    c.fillStyle='rgba(46,33,21,'+alpha+')'
+    c.fillStyle='rgba(45,35,31,'+alpha+')'
     c.fill()
   }
   baseShadow=new T.Mesh(new T.PlaneGeometry(spanX,spanZ),new T.MeshBasicMaterial({map:new T.CanvasTexture(env),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:2}))
   stoneContact(baseShadow.material)
   baseShadow.rotation.x=-Math.PI/2;baseShadow.position.set(0,ground-.002,0)
-  castPlane=new T.Mesh(new T.PlaneGeometry(195,195),new T.ShadowMaterial({color:0x312114,transparent:true,opacity:.075,depthWrite:false}))
+  castPlane=new T.Mesh(new T.PlaneGeometry(84,84),new T.ShadowMaterial({color:0x292632,transparent:true,opacity:.075,depthWrite:false}))
   castPlane.rotation.x=-Math.PI/2;castPlane.position.y=ground-.02;castPlane.receiveShadow=true
   castPlane.material.onBeforeCompile=s=>{
     s.vertexShader='varying vec2 place;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n place=position.xy;')
-    s.fragmentShader='varying vec2 place;\n'+s.fragmentShader.replace('#include <tonemapping_fragment>','gl_FragColor.a *= 1. - smoothstep(22.,62.,length(place));\n#include <tonemapping_fragment>')
+    // Reuse the directional depth map. Only the shadow on the distant
+    // ground softens, using the same PCF samples as the rest of the scene.
+    const mask=T.ShaderChunk.shadowmask_pars_fragment.replace('directionalLight.shadowRadius,',
+      'directionalLight.shadowRadius + directionalLight.shadowMapSize.x * .004 * smoothstep(22.,37.,length(place)),')
+    s.fragmentShader='varying vec2 place;\n'+s.fragmentShader.replace('#include <shadowmask_pars_fragment>',mask)
+      .replace('#include <tonemapping_fragment>',`
+        gl_FragColor.a *= 1. - smoothstep(21.,41.,length(place));
+        #include <tonemapping_fragment>
+      `)
   }
   world.add(baseShadow,castPlane)
 }
@@ -428,7 +437,7 @@ const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
 const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>key==='roof'||key==='finial'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
@@ -444,8 +453,8 @@ const details={
   gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
   rail:[-7.69,27.59,9.46,-13,-10,2.03,2.16,24,3],
-  roof:[0,51.8,0,-27,26,23,33,30,5],
-  finial:[0,59.2,0,-26,3,16.8,11.5,25,6],
+  roof:[0,52.9,0,-27,26,27.8,30,30,5],
+  finial:[0,59.2,0,-26,3,14.6,11.5,25,6],
   near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
   infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
   corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
@@ -673,7 +682,7 @@ function layout(){
   const w=innerWidth,h=innerHeight,narrow=w<=595&&h>w,short=h<=580&&w>h
   let top=narrow?$('stack').getBoundingClientRect().bottom+10:short?12:w<885?$('brand').getBoundingClientRect().bottom+14:Math.max(22,h*.051)
   let bot=h-$('dock').getBoundingClientRect().top+(short?9:narrow?18:Math.max(17,h*.028))
-  if(framedDetail(preset)){
+  if(framedDetail(preset)||$('tools').getBoundingClientRect().left<w*.5+30){
     // Leave the full silhouette clear of the header and the lower controls.
     top=Math.max(top,$('brand').getBoundingClientRect().bottom+10,$('tools').getBoundingClientRect().bottom+10)
     if(narrow&&h>w*1.8)bot=Math.max(bot,h-$('orientation').getBoundingClientRect().top+6)
@@ -681,9 +690,11 @@ function layout(){
   const side=short?48:narrow?13:w<=880?56:Math.max(76,w*.07)
   document.body.style.setProperty('--pt',top+'px');document.body.style.setProperty('--pb',bot+'px')
   const frame={top,bot,w:Math.max(w*.5,w-2*side),h:Math.max(h*.35,h-bot-top)}
-  // Place the transparent WebGL cover using the opaque bounds of the original frame.
-  const ratio=Math.min(frame.w/1045,frame.h/1388)
-  Object.assign($('poster').style,{left:(w*.5-699*ratio)+'px',top:(top+(frame.h-1388*ratio)/2)+'px',width:1407*ratio+'px',height:1461*ratio+'px'})
+  // The poster is a capture of this camera, including the shadow. The
+  // opaque tower starts 12px below the transparent top at 1388px height.
+  const ratio=Math.min(frame.w/1050,frame.h/1388)
+  Object.assign($('poster').style,{left:(w*.5-832*ratio)+'px',top:(top+(frame.h-1388*ratio)/2-12*ratio)+'px',width:1664*ratio+'px',height:1480*ratio+'px'})
+  frame.coverHeight=1388*ratio
   return frame
 }
 function viewOffset(fit){
@@ -731,6 +742,7 @@ function focusCamera(animate=false){
       const fullHeight=inscription(preset)?detail[5]*.74:preset==='stele'?2.92:2.44
       sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
     }
+    if(preset==='roof'||preset==='finial')sceneSpan=Math.max(detail[5]*height/fit.h,detail[6]*height/fit.w)
     if(preset==='coffer')sceneSpan=Math.max(sceneSpan,10.1*height/fit.h)
     if(buddhaView(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.93*height/fit.h,detail[6]*height/fit.w)
     dist=sceneSpan/(2*Math.tan(rad(cam.fov/2)))
@@ -748,6 +760,12 @@ function focusCamera(animate=false){
       dist=160
     }else{
       cam.fov=preset==='top'?25:18
+      if(preset==='main'&&!spread&&visible.length===entries.length){
+        // Keep the same perspective as the 18° cover capture when width
+        // limits the tower. Move the frame edges, not the camera, on phones.
+        const lens=1664/1394.95
+        cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(rad(9))*height/(fit.coverHeight*lens)))
+      }
       const tan=Math.tan(rad(cam.fov*.5))
       for(let step=0;step<5;step++){
         const projected=points.map(p=>p.clone().sub(center))
@@ -792,9 +810,10 @@ let shadowRadius=0
 function detailShadows(){
   const timber=preset==='rail'||frameView(preset)||Object.hasOwn(groups.near,preset)||preset==='wood'||roofView(preset)
   const masonry=stoneView(preset)
+  const facade=preset==='gate'||preset==='balcony'||Object.hasOwn(windowViews,preset)
   const span=!flight&&cam===persp
     ?controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect):Infinity
-  const r=timber&&span<5.2?9.5:masonry&&span<4.2?6.65:bellView(preset)&&span<1.72?3.85:0
+  const r=timber&&span<5.2?9.5:masonry&&span<4.2?6.65:bellView(preset)&&span<1.72?3.85:facade&&span<8.5?14:0
   if(!r&&!shadowRadius)return
   if(r===shadowRadius&&!renderer.shadowMap.needsUpdate&&localSunCenter.distanceToSquared(controls.target)<.16)return
   const lens=sun.shadow.camera
@@ -808,8 +827,8 @@ function detailShadows(){
     const delta=localSunCenter.clone().sub(sun.position)
     const x=delta.dot(right),y=delta.dot(up)
     Object.assign(lens,{left:x-r,right:x+r,bottom:y-r,top:y+r})
-    sun.shadow.normalBias=timber ? .005 : .0026
-    sun.shadow.bias=timber ? -.000015 : -.000009
+    sun.shadow.normalBias=facade ? .009 : timber ? .005 : .0026
+    sun.shadow.bias=facade ? -.000024 : timber ? -.000015 : -.000009
   }else{
     Object.assign(lens,{left:-40,right:40,bottom:-48,top:53})
     sun.shadow.normalBias=.042
@@ -862,7 +881,8 @@ function draw(time){
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
   const sounding=wind.frame(status)
-  renderer.render(world,cam)
+  const restore=chains(cam,renderer.domElement.height,clay||section)
+  try{renderer.render(world,cam)}finally{restore?.()}
   stream.drawn()
   if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
@@ -885,7 +905,7 @@ function resize(){
   const old=width/height
   width=ui.main.clientWidth;height=ui.main.clientHeight
   if(width<=0||height<=0||!ready){layout();return}
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(width,height,false)
+  renderer.setDrawingBufferSize(width,height,Math.min(devicePixelRatio||1,2))
   if(autoView)focusCamera()
   else{
     if(cam===ortho){cam.left*=width/height/old;cam.right*=width/height/old}
@@ -900,21 +920,21 @@ function spin(on){
   if(on){flight=null;prevTime=performance.now();requestDraw()}
   else requestDraw()
 }
-const lights={默认:[-47,37,100],清晨:[77,12,86],正午:[0,72,108],黄昏:[-76,9,95]}
+const lights={默认:[38,30,100],清晨:[77,12,86],正午:[0,72,108],黄昏:[-76,9,95]}
 const skies={晴朗:0,薄云:42,阴天:92}
 const inputIds=['bearing','altitude','power','cloud']
-function setSun([bearing=-47,altitude=37,power=100,cloud=0]=[]){
+function setSun([bearing,altitude,power,cloud=0]=lights.默认){
   const a=rad(bearing),b=rad(altitude),grey=cloud/100,glow=1-T.MathUtils.smoothstep(altitude,6,35)
   timberSky(grey)
   sun.position.set(118*Math.sin(a)*Math.cos(b),31+118*Math.sin(b),118*Math.cos(a)*Math.cos(b))
-  sun.color.setHex(0xfff0dc).lerp(new T.Color(0xffb16a),glow).lerp(new T.Color(0xfff9ef),grey)
-  sun.intensity=(2.97-.47*glow)*power*.01*(1-.95*grey);sun.shadow.radius=1.2+grey
-  sky.color.setHex(0xdfefff).lerp(new T.Color(0xf2f6ff),grey)
-  sky.groundColor.setHex(0xffe9d4).lerp(new T.Color(0xdde4ee),grey*.68)
-  sky.intensity=(2.02-.39*glow)*(1+.51*grey)
-  fill.color.setHex(0xf0f5ff).lerp(new T.Color(0xffe1c2),glow)
-  fill.intensity=(.61-.18*grey)*(1-.24*glow)
-  castPlane.material.opacity=.00155*power*(1-.89*grey)
+  sun.color.setHex(0xffefda).lerp(new T.Color(0xffb16a),glow).lerp(new T.Color(0xfff9ef),grey)
+  sun.intensity=(3.40-.69*glow)*power*.01*(1-.95*grey);sun.shadow.radius=1.2+grey
+  sky.color.setHex(0xd6e8ff).lerp(new T.Color(0xf2f6ff),grey)
+  sky.groundColor.setHex(0xffecdb).lerp(new T.Color(0xdde4ee),grey*.68)
+  sky.intensity=(1.81-.21*glow)*(1+.66*grey)
+  fill.color.setHex(0xfff4e3).lerp(new T.Color(0xffe1c2),glow)
+  fill.intensity=(.48-.08*grey)*(1-.24*glow)
+  castPlane.material.opacity=.00164*power*(1-.91*grey)
   document.body.dataset.sky=grey>.8?'cloudy':grey>.1?'veil':glow>.5?'warm':'clear'
   $('sunDisc').style.cssText='left:'+(50+bearing*.24)+'%;bottom:'+(23+altitude*.73)+'%;opacity:'+((1-.6*grey)*Math.min(power/85,1))
   const values=[bearing,altitude,power,cloud]
@@ -1284,6 +1304,7 @@ async function start(){
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
+  chains=distantChains(root)
   wind=windChimes(looks,requestDraw,()=>cam)
   indexModel();makeRuler();bind()
   if(initialBuddha)mountBuddha(await initialBuddha)

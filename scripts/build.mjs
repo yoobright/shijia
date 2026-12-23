@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
@@ -32,4 +32,13 @@ mkdirSync('public', { recursive: true })
 for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt']) {
   cpSync(file, `public/${file}`)
 }
-cpSync('assets', 'public/assets', { recursive: true })
+// For repeat builds leave byte-identical model chunks and atlas files in
+// place. Do not rely on timestamps or file size alone for regenerated plates.
+cpSync('assets', 'public/assets', {
+  recursive: true,
+  filter(source, target) {
+    const prev = statSync(target, { throwIfNoEntry: false })
+    return !prev?.isFile() || prev.size !== statSync(source).size ||
+      !readFileSync(source).equals(readFileSync(target))
+  }
+})

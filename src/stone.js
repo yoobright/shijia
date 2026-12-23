@@ -1,7 +1,44 @@
 import {masonryLight} from './dais.js'
+import {weatherField} from './weather.js'
+
+// Distance to the inside corner of each existing riser. The south lower
+// stairs climb in -Z, upper stairs in local +/-X. Pitches in metres from
+// the mesh. Leave the sloping stringers and north threshold unstriped.
+function stepFinish(m){
+  m.customProgramCacheKey=()=> 'stair-stone'
+  m.onBeforeCompile=shader=>{
+    weatherField(shader)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=vLocalPoint;
+      bool south=vTowerPoint.z>16.;
+      bool lower=abs(p.x)>7.45;
+      vec2 pitch=lower?vec2(.3481,.164866):south?vec2(.215,.172634):vec2(.264,.159134);
+      float halfWidth=lower?1.58:south?1.40:1.145;
+      float across=lower?abs(p.x)-9.355:p.z-(south?19.235:18.99);
+      float run=lower?23.373-p.z:(south?6.830:6.360)-abs(p.x);
+      vec2 at=vec2(run,p.y-(lower?0.:1.64866));
+      float k=clamp(floor(at.x/pitch.x+.5),0.,9.);
+      float edge=halfWidth-abs(across);
+      float stepMask=smoothstep(-.004,.005,edge)*step(-.015,run)*step(run,10.*pitch.x);
+      float joint=length(at-pitch*k);
+      float recess=exp(-joint*21.)+.55*exp(-max(edge,0.)*12.);
+      vec2 q=vTowerPoint.xz+p.y*vec2(-.64,.58);
+      float stainBand=stain(q*5.6)+.56*stain(q*39.);
+      float path=1.-smoothstep(.16,.85,abs(across/halfWidth)+.13*stainBand);
+      float wear=(.045*path-.49*recess)*stepMask;
+      diffuseColor.rgb*=vec3(.949,.956,.964)*(1.+.16*stainBand+wear);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor-.09*stepMask*path+.05*stainBand,.69,1.);
+    `)
+  }
+}
+
 // Both atlases hold a periodic detail sample with a filtering gutter.
 // Object-space coordinates keep the small tool marks steady under zoom.
 export function stoneFinish(m) {
+  if(m.userData.surface==='dais-steps')return stepFinish(m)
   const deck = m.userData.surface === 'dais-paving'
   if (!deck && m.userData.surface !== 'ashlar') return
   if (!m.map || !m.normalMap || !m.roughnessMap) return

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
 import {BoxGeometry,Group,InstancedMesh,Matrix4,MeshStandardMaterial,PerspectiveCamera,Texture} from 'three'
 import {createStream} from '../src/stream.js'
+import {distantChains} from '../src/chain-lod.js'
 import {eastPaint,eastURL} from '../src/infill.js'
 import {chamberLight,courtExposure,seatContact} from '../src/chamber.js'
 
@@ -59,8 +60,8 @@ function camera(x){
 const near={distance:4,pixels:720,level:0,span:3,offset:0}
 const cut={...near,section:true}
 const far={overview:true}
-async function until(check){
-  for(let t=0;t<200;t++){
+async function until(check,limit=200){
+  for(let t=0;t<limit;t++){
     if(check())return
     await wait(10)
   }
@@ -169,3 +170,83 @@ assert(statue.color.equals(original))
 assert.equal(seatContact.value,0)
 assert(!shade.visible)
 console.log('Verified directional mural streaming, late statue, cutaway and indoor exposure')
+
+// A single missing map was enough to leave the wind timer suspended forever.
+// Exercise two identical views so reconnect and re-entry can recover separately.
+const network=new EventTarget(),savedListener=globalThis.addEventListener
+globalThis.addEventListener=network.addEventListener.bind(network)
+const fetchOK=globalThis.fetch
+let failures=0
+globalThis.fetch=async()=>{failures++;return {ok:false,status:503}}
+function missingDetail(){
+  const group=new Group(),level=new Group(),geometry=new BoxGeometry()
+  geometry.computeBoundingBox()
+  geometry.userData={sid:0,mat:'wood'}
+  const initial=new Texture(),mesh=new InstancedMesh(geometry,new MeshStandardMaterial({map:initial}),1)
+  group.userData.stream={chunks:{},textures:{wood:{map:'late'}},murals:{}}
+  group.add(level)
+  level.add(mesh)
+  let paints=0
+  const scene=createStream(group,renderer,null,()=>paints++)
+  const draw=(options=cut)=>scene.update(camera(0),options)
+  assert.equal(draw(),'refining')
+  return {draw,painted:()=>paints>0,initial,mesh}
+}
+const reconnect=missingDetail(),revisit=missingDetail()
+await until(()=>reconnect.painted()&&revisit.painted(),450)
+assert.equal(failures,6)
+for(const view of [reconnect,revisit]){
+  for(let i=0;i<8;i++)assert.equal(view.draw(),'fallback')
+  assert.equal(view.mesh.material.map,view.initial)
+}
+assert.equal(failures,6)
+globalThis.fetch=fetchOK
+assert.equal(revisit.draw(far),'overview')
+assert.equal(revisit.draw(),'refining')
+await until(()=>uploads.includes('late'))
+assert.equal(revisit.draw(),'full')
+assert.equal(reconnect.draw(),'fallback')
+network.dispatchEvent(new Event('online'))
+await until(()=>uploads.filter(url=>url==='late').length===2)
+assert.equal(reconnect.draw(),'full')
+assert.equal(reconnect.mesh.material.map.image.url,'late')
+assert.equal(revisit.mesh.material.map.image.url,'late')
+if(savedListener)globalThis.addEventListener=savedListener
+else delete globalThis.addEventListener
+console.log('Verified terminal fallback, no idle retries, reconnect and return visits')
+
+// The far pass must not replace the stream's source buffers. The actual
+// iron links remain available to the detail view and the cutaway.
+{
+  const base=new BoxGeometry(),metal=new MeshStandardMaterial()
+  base.userData.chunk='L6-chains'
+  const mesh=new InstancedMesh(base,metal,8)
+  mesh.castShadow=true
+  const frame=distantChains(mesh),cam=new PerspectiveCamera(30,1,.01,600)
+  cam.position.set(0,53,150)
+  cam.updateMatrixWorld()
+  assert.equal(frame(cam,800,true),undefined)
+  const restore=frame(cam,800,false)
+  const proxy=mesh.geometry
+  assert.notEqual(proxy,base)
+  assert.equal(proxy.index.count,40*6)
+  const points=proxy.attributes.position
+  assert(Math.abs(points.getY(0)-62.415)<.001)
+  assert(Math.abs(points.getY(points.count-1)-48.861)<.001)
+  assert.equal(mesh.castShadow,false)
+  restore()
+  assert.equal(mesh.material,metal)
+  assert.equal(mesh.castShadow,true)
+  assert.equal(mesh.geometry,base)
+  const detail=new BoxGeometry()
+  mesh.geometry=detail
+  const finish=frame(cam,800,false)
+  assert.equal(mesh.geometry,proxy)
+  finish()
+  assert.equal(mesh.geometry,detail)
+  cam.position.z=15
+  cam.updateMatrixWorld()
+  assert.equal(frame(cam,800,false),undefined)
+  assert.equal(mesh.geometry,detail)
+  console.log('Verified chain anchors, screen coverage, clip and detail restoration')
+}

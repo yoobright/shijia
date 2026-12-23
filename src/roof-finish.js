@@ -20,7 +20,18 @@ function tiles(m,roll){
     shader.uniforms.tileBase={value:roll?[.325,.322,.305]:[.220,.221,.214]}
     shader.uniforms.tileGain={value:roll?[1.045,.78]:[.95,1.32]}
     weatherField(shader)
-    shader.fragmentShader='uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
+    // Average the cross-section of a cylinder only as its two sides
+    // cease to resolve. Preserve the slope, hip lift and the front edges.
+    const axis='varying vec3 vAcross;\n'
+    shader.vertexShader=axis+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 axis=vec3(1.,0.,0.);
+      #ifdef USE_INSTANCING
+        axis=mat3(instanceMatrix)*axis;
+      #endif
+      vAcross=normalize(normalMatrix*axis);
+    `)
+    shader.fragmentShader=axis+'uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 p=vLocalPoint;
@@ -40,8 +51,13 @@ function tiles(m,roll){
       float damp=apron*(p.y<13. ? .24 : .093);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
-      float footprint=length(vec2(dFdx(p.x),dFdy(p.x)));
-      float farView=smoothstep(.064,.154,footprint);
+      // Divide out perspective before taking derivatives. This footprint
+      // stays continuous from the crown to the steep sides of a roll.
+      float pixel=abs(dFdx(vViewPosition.x*gl_FragCoord.w))/gl_FragCoord.w;
+      vec3 eye=isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+      float lateral=dot(eye,vAcross);
+      float footprint=pixel*inversesqrt(max(.035,1.-lateral*lateral));
+      float farView=smoothstep(.039,.115,footprint);
       float lod=log2(float(textureSize(map,0).x)/38.);
       vec3 tileTone=textureLod(map,vMapUv,max(0.,lod)).rgb;
       vec3 meanTile=tileBase;
@@ -60,7 +76,7 @@ function tiles(m,roll){
       // in both the aerial and the south plate. Suppress the contrast
       // when the projected width falls below three samples per tile.
       if(p.y>13.&&p.y<45.){
-        float relief=tileGain.x>1. ? .26 : -.055;
+        float relief=tileGain.x>1. ? .18 : -.044;
         clay*=1.+relief*(1.-farView)*smoothstep(.07,.30,toLip);
       }
       // Pale bedding laps over the first short run at the spire. Allow
@@ -72,7 +88,11 @@ function tiles(m,roll){
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.10*patina-.074*waterline,.68,1.);
+      roughnessFactor=clamp(roughnessFactor+.10*patina-.074*waterline+.07*farView,.68,1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      float across=dot(normal,vAcross);
+      normal=normalize(normal-vAcross*(across*.80*farView));
     `)
   }
 }

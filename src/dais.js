@@ -77,7 +77,7 @@ const floor=`
     nearFoot=.75*contactFalloff(max(0.,point.z-17.62));
   }
   float soil=clamp((1.+.6*dust)*nearFoot,0.,.88);
-  diffuseColor.rgb*=vec3(1.,.987,.965)*(1.+.28*dust-.26*soil);
+  diffuseColor.rgb*=vec3(.968,.968,.962)*(1.+.225*dust-.30*soil);
   float stoneSky=shelter*(1.-nearFoot);
 `
 
@@ -90,7 +90,7 @@ const courses=`
   float rise=p.y-step(1.64865,p.y)*1.64866;
   float damp=1.-smoothstep(.02,.39,rise+.13*cloud+.066*streak+.033*gritLine);
   float salt=1.-smoothstep(.0,.105,abs(rise-.265+.16*cloud+.042*streak));
-  diffuseColor.rgb*=vec3(.99,.966,.94)*(1.+.256*cloud+.091*streak+.06*salt)
+  diffuseColor.rgb*=vec3(.885,.898,.918)*(1.+.20*cloud+.10*streak+.06*salt)
     *mix(vec3(1.),vec3(.69,.71,.75),damp);
   float stoneSky=1.-.43*exp(-max(0.,rise)*15.)-.135*damp;
 `

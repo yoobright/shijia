@@ -19,8 +19,9 @@ button:disabled{cursor:default;opacity:.65}
 #land,#grain,#frame,#poster,#view,#points{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* Clip the transparent cover so it cannot enlarge the mobile viewport. */
 #frame{overflow:hidden}
-#land{opacity:.85}
-#grain{opacity:.042;mix-blend-mode:multiply}
+#land{opacity:.85;transition:opacity .45s}
+body.focus #land{opacity:.46}
+#grain{opacity:.031;mix-blend-mode:multiply}
 #view{pointer-events:auto;touch-action:none;cursor:grab;outline:none}
 #view:active{cursor:grabbing}
 #poster{object-fit:contain;inset:var(--pt,7%) 2% var(--pb,18%);width:96%;height:calc(100% - var(--pt,7%) - var(--pb,18%))}

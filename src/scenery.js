@@ -1,7 +1,9 @@
 // Five receding ink washes, rendered only on resize.
+let pageSize=''
 export function scenery(){
   const w=innerWidth,h=innerHeight,land=document.getElementById('land'),paper=document.getElementById('grain')
-  if(!w||!h)return
+  if(!w||!h||pageSize===w+'x'+h)return
+  pageSize=w+'x'+h
   const ratio=Math.min(2,3840/w,3840/h)
   land.width=w*ratio;land.height=h*ratio
   const c=land.getContext('2d')
@@ -12,13 +14,13 @@ export function scenery(){
   let seed=1056
   function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
   const noise=Array.from({length:8192},()=>rand()-.5)
-  const sample=x=>{const j=Math.floor(x);return noise[j]+(noise[j+1]-noise[j])*(x-j)}
+  const sample=x=>{const j=Math.floor(x),t=x-j;return noise[j]+(noise[j+1]-noise[j])*t*t*(3-2*t)}
   const inks=['#919e9a','#969e98','#7e928b','#889187','#92896f']
   for(let i=0;i<inks.length;i++){
     const y=.30+.068*i,base=.655+.027*i
     const ink=c.createLinearGradient(0,y*h,0,h*base)
     ink.addColorStop(0,inks[i]);ink.addColorStop(1,'#edefe200')
-    c.fillStyle=ink;c.globalAlpha=.29+i*.018;c.beginPath();c.moveTo(-1,h*base)
+    c.fillStyle=ink;c.globalAlpha=.25+i*.016;c.beginPath();c.moveTo(-1,h*base)
     for(let x=-1;x<=w+1;x+=.7){
       const u=x/w,t=u*5.5+21+i*8.3
       const ripple=.127*sample(t)+.074*sample(t*2.6)+.043*sample(t*6.4)+.019*sample(t*17)+.009*sample(t*58)+.007*sample(t*119)
@@ -28,6 +30,13 @@ export function scenery(){
     }
     c.lineTo(w+1,h*base);c.closePath();c.fill()
   }
+  // Keep the ridges light beside the silhouette. A broad break in the
+  // ink separates the foot of the hills from the stone platform.
+  c.globalCompositeOperation='destination-out'
+  const mist=c.createRadialGradient(.5*w,.626*h,.045*h,.5*w,.626*h,Math.min(.61*w,.70*h))
+  mist.addColorStop(0,'rgba(0,0,0,.88)');mist.addColorStop(1,'rgba(0,0,0,0)')
+  c.globalAlpha=1;c.fillStyle=mist;c.fillRect(0,0,w,h)
+  c.globalCompositeOperation='source-over'
   if(w>720){
     c.strokeStyle='#737a6b';c.globalAlpha=.46;c.lineWidth=1.2;c.lineCap='round'
     for(const [u,v,s] of [[.804,.22,6.4],[.826,.20,5],[.852,.209,4],[.863,.186,3.1]]){

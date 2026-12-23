@@ -1,3 +1,4 @@
+import {ridgeFinish} from './ridge-finish.js'
 import {panelFinish} from './gallery.js'
 import {infillFinish} from './infill.js'
 import {dadoFinish} from './dado.js'
@@ -18,6 +19,7 @@ export function palette(){
     dadoFinish(m)
     infillFinish(m)
     roofFinish(m)
+    ridgeFinish(m)
     lipFinish(m)
     spireFinish(m)
     facadeFinish(m)
