@@ -1,3 +1,4 @@
+import {panelFinish} from './gallery.js'
 import {infillFinish} from './infill.js'
 import {dadoFinish} from './dado.js'
 import {lipFinish} from './lip.js'
@@ -22,6 +23,7 @@ export function palette(){
     facadeFinish(m)
     timberFinish(m)
     railFinish(m)
+    panelFinish(m)
     for(const texture of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap])){
       if(texture)texture.anisotropy=4
     }

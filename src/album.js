@@ -1,7 +1,8 @@
+import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=lime44' : '?v=murals19')
+const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=gallery45' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
@@ -247,11 +248,12 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   }
   function describe() {
     const spot = views[activeView]
-    const values = angle.measures?.[activeView - 1]
+    const level = activeView - 1
+    const values = angle.measures?.[level]
     $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title
     const metres = n => (Math.round(n * 100) / 100).toFixed(2)
     $('.fo-caption').textContent = values
-      ? '模型出挑 ' + metres(values[0]) + ' 米，翼角起翘 ' + metres(values[1]) + ' 米。两项均按影像推拟。'
+      ? `南面普通瓦当 ${tileRows.counts.S[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
       : spot?.[5] || angle.caption
   }
   function zoom(value, point = {x: 0, y: 0}, move = point) {

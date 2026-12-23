@@ -56,6 +56,13 @@ function tiles(m,roll){
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
       clay*=mix(tileGain.x,tileGain.y,farView);
+      // Storeys one to four: the lit rolls separate from the channels
+      // in both the aerial and the south plate. Suppress the contrast
+      // when the projected width falls below three samples per tile.
+      if(p.y>13.&&p.y<45.){
+        float relief=tileGain.x>1. ? .26 : -.055;
+        clay*=1.+relief*(1.-farView)*smoothstep(.07,.30,toLip);
+      }
       // Pale bedding laps over the first short run at the spire. Allow
       // the rows to show through further down the slope as the lime thins.
       if(p.y>51.8){

@@ -1,4 +1,28 @@
+import eaves from './eave-rows.json'
 import {weatherField} from './weather.js'
+
+// Follow the rotation of the mesh, including GPU instancing and exploded
+// views. Ascending sector numbers run S, SE, E, NE, N, NW, W, SW.
+// Count only ordinary ends. The shared hip heads occupy two half bays.
+const rows=['S','SE','E','NE','N','NW','W','SW'].flatMap(key=>eaves.counts[key])
+export const dripShadow=`
+  const int ordinary[48]=int[48](${rows.join(',')});
+  const float radii[6]=float[6](${eaves.diameterMm.map(mm=>(mm*.0005).toFixed(5)).join(',')});
+  int eaveLevel(float h){
+    return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
+  }
+  float dripContact(vec3 p,vec2 tower,float frontOffset){
+    vec2 rot=vec2(dot(p.xz,tower),dot(vec2(p.z,-p.x),tower))/dot(p.xz,p.xz);
+    int side=abs(rot.y)<.38?(rot.x>0.?0:4):
+      abs(rot.x)<.38?(rot.y>0.?2:6):
+      rot.y>0.?(rot.x>0.?1:3):(rot.x>0.?7:5);
+    float count=float(ordinary[side*6+eaveLevel(p.y)]+1);
+    float bay=p.x*count/(.82842712*(p.z-frontOffset))+.5*mod(count,2.);
+    float fade=1.-smoothstep(.16,.54,fwidth(bay));
+    float gap=abs(fract(bay+.5)-.5);
+    return fade*(smoothstep(.18,.45,gap)-.28);
+  }
+`
 
 // One shader for the six runs of eaves. The face stamp, folded drip and
 // recessed closure have separate islands in the original mesh.
@@ -15,7 +39,7 @@ export function lipFinish(m){
       #include <begin_vertex>
       vFacing=normal.z;
     `)
-    shader.fragmentShader=vary+'uniform int lipPart;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=vary+dripShadow+'uniform int lipPart;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 section=vLocalPoint.xy;
       vec2 turn=vTowerPoint.xz*.46;
@@ -23,10 +47,10 @@ export function lipFinish(m){
       float wash=stain(sampleAt)+.45*stain(sampleAt*4.1);
       float fleck=stain(sampleAt*18.);
       if(lipPart==0){
-        // UV radius .46 corresponds to a disc radius of 80–91 mm.
+        // UV radius .46 corresponds to a disc radius of 80.5–87 mm.
         vec2 disc=(vMapUv-.5)/.46;
         float radius=length(disc);
-        vec2 centre=section-disc*vec2(.085,-.085);
+        vec2 centre=section-disc*vec2(1.,-1.)*radii[eaveLevel(section.y)];
         float firing=stain(centre*vec2(4.93,1.5)+turn);
         float rim=smoothstep(.77,1.,radius+.08*fleck);
         float groove=1.-smoothstep(.01,.061,abs(radius-.617));
@@ -40,7 +64,7 @@ export function lipFinish(m){
         diffuseColor.rgb*=mix(vec3(.85,.87,.9),vec3(1.30,1.30,1.26),exposed)
                           *(1.+.24*wash+.09*fleck);
       }else if(vFacing>.8){
-        diffuseColor.rgb*=vec3(.52,.43,.39)*(1.+.22*wash);
+        diffuseColor.rgb*=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
       }
     `)
   }

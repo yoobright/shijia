@@ -12,7 +12,7 @@ await Promise.all([simplify.ready,encoder.ready])
 const [input,folder,output,mode]=process.argv.slice(2)
 const stream=mode==='--stream'
 let sid=0
-const finishes=[],soffits=[]
+const finishes=[],soffits=[],tileVariants=[]
 assert(input&&folder&&output&&input!==output)
 const src=readFileSync(input)
 const n=src.readUInt32LE(12)
@@ -259,7 +259,7 @@ function component(name){
     /转角铺作/.test(name)?'corners':/铺作|枋檩/.test(name)?'brackets':'frame'
   return level+deck+'-'+part
 }
-function merge({rows,material,chunk,underside}){
+function merge({rows,material,chunk,underside,variant}){
   // One call per combination of material, storey and rotation set.
   const count=rows.reduce((s,r)=>s+r.ix.length,0)
   const idx=new Uint32Array(count)
@@ -275,9 +275,9 @@ function merge({rows,material,chunk,underside}){
   if(stream){
     // Append finish IDs last so adding a wall painting keeps previously cached
     // structural parts valid, including all the upper storeys.
-    const finish=underside||rows.every(r=>r.finish)
+    const finish=underside||variant||rows.every(r=>r.finish)
     primitive.extras={sid:finish?null:sid++,chunk,sources:rows.map(r=>r.source)}
-    if(finish)(underside?soffits:finishes).push(primitive.extras)
+    if(finish)(variant?tileVariants:underside?soffits:finishes).push(primitive.extras)
   }
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
@@ -322,6 +322,9 @@ for(const parent of g.scenes[0].nodes){
     if(!parts.has(node.mesh))parts.set(node.mesh,[])
     parts.get(node.mesh).push(node.rotation)
   }
+  // A previous octant-wide batch now has several rotation sets. Reserve
+  // its original slot once, so the other storeys retain their cached URLs.
+  const allFaces=JSON.stringify([...parts.values()].find(r=>r.length===8))
   for(const [mesh,rot] of parts){
     const {name,primitives}=g.meshes[mesh]
     const props={}
@@ -347,7 +350,17 @@ for(const parent of g.scenes[0].nodes){
         (mat==='ash' && g.materials[p.material].extras.surface!=='dais-steps'))
       const chunk=!stream?'':masonryPart?'L0-masonry-'+sector:row.changed?component(name):''
       const groupKey=p.material+'#'+chunk
-      if(!groups.has(groupKey))groups.set(groupKey,{material:p.material,rows:[],chunk})
+      const variant=stream&&rot.length<8&&(part==='筒瓦'||part==='瓦当与滴水')
+      if(variant){
+        const shared=bucket.get(allFaces)
+        if(!shared.has(groupKey))shared.set(groupKey,{slot:true,chunk,material:p.material})
+      }
+      // Keep the roll, stamp and trough on one slope in the same request.
+      // Only fetch their other azimuths if those are also visible.
+      const sectors=variant?rot.map(([,y,,w])=>Math.round(8*Math.atan2(y,w)/Math.PI)).join(''):''
+      const file=variant&&chunk?chunk.replace(/-(tiles|ends)$/,'-rows-'+sectors):chunk
+      if(!groups.has(groupKey)||groups.get(groupKey).slot)
+        groups.set(groupKey,{material:p.material,rows:[],chunk:file,variant})
       groups.get(groupKey).rows.push(row)
     }
   }
@@ -363,7 +376,11 @@ for(const parent of g.scenes[0].nodes){
       batches[dou].underside=true
       if(plain>dou)[batches[plain],batches[dou]]=[batches[dou],batches[plain]]
     }
-    const primitives=batches.map(merge)
+    const primitives=[]
+    for(const batch of batches){
+      if(batch.slot)sid++
+      else primitives.push(merge(batch))
+    }
     const node={name,mesh:out.meshes.push({name,primitives})-1}
     if(rot.length===1)node.rotation=rot[0]
     else{
@@ -373,7 +390,7 @@ for(const parent of g.scenes[0].nodes){
     level.children.push(out.nodes.push(node)-1)
   }
 }
-for(const entry of [...finishes,...soffits])entry.sid=sid++
+for(const entry of [...finishes,...soffits,...tileVariants])entry.sid=sid++
 out.buffers=[{byteLength:length}]
 const head=Buffer.from(JSON.stringify(out))
 const padded=(head.length+3)&~3

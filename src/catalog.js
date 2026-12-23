@@ -1,3 +1,4 @@
+import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
 import {fitPorch} from './porch.js'
 import {chamberLight} from './chamber.js'
@@ -45,14 +46,14 @@ const roofData=[
 let loading=null,rotating=false,spread=0,flight=null,prevTime=0,ready=false
 let sun,sky,fill
 const finish=palette()
-const chamber=chamberLight()
+const chamber=chamberLight(world)
 const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=rail37').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=gallery45').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve,wind
 function options(camera,distance,nearest){
@@ -123,6 +124,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     if(!node.isMesh)return
     fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
+    fitGallery(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
@@ -828,7 +830,7 @@ function draw(time){
   if(!flight&&stream.quiet()&&!buddha&&(!autoView||buddhaScene))syncBuddha()
   detailShadows()
   const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
-  chamber.expose(cam,inspect,buddha?.visible)
+  chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
   const sounding=wind.frame(time,flight)
@@ -1238,7 +1240,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=rail37')
+  const bytes=await unpack('assets/overview.glb.gz?v=gallery45')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)

@@ -116,7 +116,47 @@ function finishHip(p,n,t,uv,i,name,k){
   }
 }
 
+// The south elevation and SW aerial put the bowl's belly about 7% wider
+// than the export. Fit an 85 mm radial offset with zero value and slope
+// at both mouths. The original casting stations are common to both LODs.
+const belly=[56.750,56.990,57.246,57.520,57.750,57.985,58.234,58.454].map(y=>{
+  const u=(y-56.605)/2.053
+  return {y,dr:.085*16*u*u*(1-u)*(1-u),slope:.085*32*u*(1-u)*(1-2*u)/2.053}
+})
+function fitBowl(g,rib){
+  if(fitted.has(g))return
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=g.boundingBox
+  // Exclude the chains and lotus even where they overlap the vessel.
+  if(min.y<56.5||min.y>56.7||max.y<58.5)return
+  fitted.add(g)
+  const {position:p,normal:n}=g.attributes
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i)
+    if(y<56.72||y>58.48)continue
+    const ring=belly.find(station=>Math.abs(y-station.y)<.022)
+    if(!ring)continue
+    const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z)
+    // Translate each cross section together. Scaling the entire mesh
+    // would thicken the sixteen rods and pull the hoop edges apart.
+    const angle=rib?Math.round(Math.atan2(z,x)*8/Math.PI)*Math.PI/8:0
+    const a=rib?Math.cos(angle):x/r,b=rib?Math.sin(angle):z/r
+    p.setXYZ(i,x+a*ring.dr,y,z+b*ring.dr)
+    if(n){
+      const radial=a*n.getX(i)+b*n.getZ(i)
+      const across=(a*n.getZ(i)-b*n.getX(i))*(rib?1:r/(r+ring.dr))
+      const up=n.getY(i)-ring.slope*radial
+      const len=Math.hypot(radial,across,up)||1
+      n.setXYZ(i,(a*radial-b*across)/len,up/len,(b*radial+a*across)/len)
+    }
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
 export function seatSlope(g,m){
+  if(m===52||m?.name==='iron')return fitBowl(g,false)
+  if(m===54||m?.name==='bronze')return fitBowl(g,true)
   seatHip(g,m)
   const name=typeof m==='number'?tiles[m]:m?.name
   if(!roofNames.has(name)||fitted.has(g))return

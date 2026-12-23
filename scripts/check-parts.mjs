@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib'
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
+import { checkEaveRows } from './check-eave-rows.mjs'
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
 // The volume is shared by the overview and all streamed timber. Guard
@@ -81,9 +82,10 @@ function checkGeometry(glb, name) {
     const offset = glb.byteOffset + 28 + size + (view.byteOffset || 0) + (a.byteOffset || 0)
     assert(!view.byteStride && !a.sparse)
     const Type = {5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
-    return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, SCALAR: 1}[a.type]))
+    return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
   checkHips(doc, attribute, name)
+  checkEaveRows(doc, attribute, name)
   let end = 0, side = 0
   for (const mesh of doc.meshes) for (const p of mesh.primitives) {
     if (doc.materials[p.material].extras?.surface !== 'puzuo') continue

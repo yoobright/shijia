@@ -1,4 +1,5 @@
 import {weatherField} from './weather.js'
+import {dripShadow} from './lip.js'
 import cells from './timber-bounds.json'
 import {Data3DTexture,LinearFilter,RedFormat,ShaderChunk} from 'three'
 
@@ -185,6 +186,48 @@ const bracketPaint=`
     diffuseColor.rgb=wood*(1.+.33*cutLight+cheek*.29);
   }
 `
+// The square flying rafters are sun-bleached. The round ends behind
+// them are darker, often with an open check around the heart. Keep the
+// existing end-grain map, which offsets the pith separately on each cut.
+const eaveCuts=`
+  #include <map_fragment>
+  vec3 tipNormal=normalize(vTimberNormal);
+  vec2 place=vTowerPoint.xz+vLocalPoint.y*vec2(.36,.05);
+  float wear=stain(place*4.3);
+  if(fascia){
+    float contact=dripContact(vLocalPoint,vTowerPoint.xz,.0385);
+    float face=smoothstep(.64,.94,tipNormal.z);
+    float rub=stain(vec2(vLocalPoint.x*9.,vLocalPoint.y*84.)+place);
+    vec3 wood=diffuseColor.rgb;
+    float faded=smoothstep(.12,.61,wear+.68*rub);
+    wood=mix(wood,vec3(.17,.115,.084),faded*.35);
+    diffuseColor.rgb=mix(diffuseColor.rgb,wood*(.72+.25*wear+.23*rub-.37*contact),face);
+  }else if(abs(tipNormal.x)<.38245){
+    // The sloped round ends have a downward component, the square
+    // cuts are vertical. Exclude the hip beam at sin(pi/8).
+    float lower=step(.10,-tipNormal.y);
+    vec2 delta=(vMapUv-.47)*7.2;
+    float pixel=max(fwidth(delta.x),fwidth(delta.y));
+    float detail=1.-smoothstep(.10,.69,pixel);
+    float radius=length(delta);
+    float fibre=stain(delta*vec2(8.,17.)+place);
+    float pore=stain(delta*29.+place);
+    float heart=1.-smoothstep(.06,.36,radius+.14*fibre+.12*wear);
+    // The end normal is constant across a cut. Vary both the
+    // orientation and extent of the check without sliding across a face.
+    float mark=fract(dot(tipNormal,vec3(67.32,21.7,113.41)));
+    float angle=mark*6.283185;
+    vec2 along=vec2(cos(angle),sin(angle));
+    float split=abs(dot(delta,along)+.29*fibre+.16*wear);
+    float check=(1.-smoothstep(.012,.065+.36*pixel,split))*smoothstep(-.3,.39,dot(delta,vec2(-along.y,along.x)));
+    check*=.24+.76*fract(mark*17.37);
+    float fray=smoothstep(.64,1.2,radius+.48*fibre);
+    float loss=detail*(.26*fibre+.26*pore+.24*fray-.68*max(heart,check));
+    vec3 aged=mix(vec3(1.10,.99,.91),vec3(.51,.38,.345),lower);
+    vec3 pigment=mix(vec3(.85,.80,.78),aged,detail);
+    diffuseColor.rgb*=pigment*max(.12,1.+.44*wear+loss*mix(.53,1.,lower));
+  }
+`
 const woods=new Set(['timber','cedar','edge','under','dark','timber_wood31','cedar_wood32','puzuoUnder','timber_wood55','end','eave_red37','post','red'])
 export function timberFinish(m){
   if(!m.vertexColors||!woods.has(m.name))return
@@ -192,7 +235,8 @@ export function timberFinish(m){
   if(m.name==='end')m.color.multiplyScalar(1.21)
   const lacquer=m.name==='post'||m.name==='red'
   const bracket=m.userData.surface==='puzuo'
-  m.customProgramCacheKey=()=>bracket?'timber-bracket':lacquer?'timber-painted':'timber-natural'
+  const eave=m.name==='end'||m.name==='eave_red37'
+  m.customProgramCacheKey=()=>bracket?'timber-bracket':lacquer?'timber-painted':eave?'timber-eave':'timber-natural'
   m.onBeforeCompile=shader=>{
     shader.uniforms.shelter=field
     shader.uniforms.diffuseSky=diffuseSky
@@ -201,7 +245,11 @@ export function timberFinish(m){
       vTimberPoint=position;
       vTimberNormal=normal;
     `)
-    if(bracket){
+    if(eave){
+      weatherField(shader)
+      shader.uniforms.fascia={value:m.name==='eave_red37'}
+      shader.fragmentShader='uniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
+    }else if(bracket){
       weatherField(shader)
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',bracketPaint)
     }

@@ -36,16 +36,16 @@ export function railFinish(material){
       float contact=1.;
       if(woodBand<480.) {
         // Screens sit behind the uprights and between the two face rails.
-        float lateral=min(shortPost-.0695,corner-.110);
+        float lateral=min(shortPost-.095,corner-.110);
         float vertical=min(below-.557,above-.105);
         contact*=mix(.51,1.,smoothstep(-.005,.048,lateral));
         contact*=mix(.62,1.,smoothstep(-.003,.033,vertical));
       } else if(woodBand<928.) {
-        float rest=1.-smoothstep(.063,.126,shortPost);
+        float rest=1.-smoothstep(.071,.135,shortPost);
         contact*=1.-.42*rest*smoothstep(.057,.116,below);
         contact*=mix(.48,1.,smoothstep(.10,.161,corner));
       } else if(woodBand<1232.) {
-        float root=1.-smoothstep(.068,.132,shortPost);
+        float root=1.-smoothstep(.088,.150,shortPost);
         contact*=1.-.33*root*(1.-smoothstep(.0,.048,abs(below-.445)));
         contact*=mix(.55,1.,smoothstep(.10,.15,corner));
         if(below<.211)contact*=mix(.64,1.,smoothstep(.105,.17,below));
