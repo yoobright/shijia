@@ -1,3 +1,4 @@
+import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
 import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
@@ -127,6 +128,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
+    fitEaveBoards(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
@@ -393,6 +395,7 @@ const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
+  ...edgeViews,
   'se-hip':['东南角','二层 · 东南面与东面交角'],
   'west-porch':['西檐','副阶 · 西面中段瓦垄'],
   'nw-high':['西北檐','四层 · 西北面瓦当与缺口'],
@@ -446,10 +449,11 @@ const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
-const studyPhotos={'se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={...edgePhotos,'se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
+  ...edgeCameras,
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
   gate:[0,6.4,14.3,-13,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],

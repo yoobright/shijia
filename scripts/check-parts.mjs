@@ -10,6 +10,7 @@ import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
 import { checkEaveRows } from './check-eave-rows.mjs'
+import { checkBoards } from './check-boards.mjs'
 import { checkBells } from './check-bells.mjs'
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
@@ -112,11 +113,12 @@ function checkGeometry(glb, name, fullBells) {
       const packed=new Int16Array(glb.buffer,offset,a.count*4)
       return Float32Array.from({length:a.count*3},(_,i)=>packed[i+Math.floor(i/3)]/32767)
     }
-    const Type = {5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
+    const Type = {5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
     return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
   checkHips(doc, attribute, name)
   checkEaveRows(doc, attribute, name)
+  checkBoards(doc, attribute, name)
   const wood = new Set(['wood','red','porch','puzuo','balustrade','end'])
   const surfaces = new Set()
   let end = 0, side = 0

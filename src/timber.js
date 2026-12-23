@@ -195,7 +195,7 @@ const eaveCuts=`
   vec2 place=vTowerPoint.xz+vLocalPoint.y*vec2(.36,.05);
   float wear=stain(place*4.3);
   if(fascia){
-    float contact=dripContact(vLocalPoint,vTowerPoint.xz,.0385);
+    float contact=dripContact(vLocalPoint,vTowerPoint.xz,.0245);
     float face=smoothstep(.64,.94,tipNormal.z);
     float rub=stain(vec2(vLocalPoint.x*9.,vLocalPoint.y*84.)+place);
     vec3 wood=diffuseColor.rgb;

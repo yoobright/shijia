@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import {BufferAttribute,BufferGeometry} from 'three'
+import {fitEaveBoards} from '../src/eave-boards.js'
+
+// Exercise the renderer's actual vertex fit on both levels of detail.
+// A simplified edge must not leave a gap, rotate the long grain or move
+// a flying rafter that happens to share the same cedar material.
+export function checkBoards(doc,attribute,name){
+  const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
+  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),ends:0}))
+  const stationAt=(x,z)=>Math.round(1000*x/z/Math.tan(Math.PI/8))
+  // The unbroken closure at the tile bed gives the original radius.
+  for(const mesh of doc.meshes)for(const part of mesh.primitives){
+    if((part.extras?.mat??part.material)!==35)continue
+    const p=attribute(part.attributes.POSITION),n=attribute(part.attributes.NORMAL)
+    for(let j=0;j<p.length;j+=3){
+      if(n[j+2]<.5)continue
+      const row=rows[heights.findIndex(e=>Math.abs(e-p[j+1])<1)]
+      row.bed.set(stationAt(p[j],p[j+2]),p[j+2])
+    }
+  }
+  for(const mesh of doc.meshes)for(const part of mesh.primitives){
+    const mat=part.extras?.mat??part.material
+    if(![28,37,38].includes(mat))continue
+    const {POSITION,NORMAL,TANGENT,TEXCOORD_0}=part.attributes
+    const points=attribute(POSITION)
+    const g=new BufferGeometry()
+    g.setAttribute('position',new BufferAttribute(points.slice(),3))
+    g.setAttribute('normal',new BufferAttribute(attribute(NORMAL),3))
+    g.setAttribute('uv',new BufferAttribute(attribute(TEXCOORD_0).slice(),2))
+    g.setAttribute('tangent',new BufferAttribute(attribute(TANGENT).slice(),4,!!doc.accessors[TANGENT].normalized))
+    g.setIndex(new BufferAttribute(attribute(part.indices),1))
+    g.userData=part.extras||{}
+    fitEaveBoards(g,mat)
+    const {position:p,uv,tangent,eavePart:mark}=g.attributes
+    const indices=g.index.array
+    for(let j=0;j<indices.length;j+=3){
+      const code=mark.getZ(indices[j])+mark.getZ(indices[j+1])+mark.getZ(indices[j+2])
+      assert(code===0||code===3,name+' mixed rafter and edge board')
+    }
+    for(let i=0;i<p.count;i++){
+      if(!mark.getZ(i)||mat===38){
+        for(let k=3*i;k<3*i+3;k++)assert.equal(p.array[k],points[k])
+      }
+      if(!mark.getZ(i))continue
+      const row=rows[heights.findIndex(e=>Math.abs(e-p.getY(i))<1)]
+      if(mat===38){row.ends++;continue}
+      assert(Number.isFinite(tangent.getX(i)))
+      if((mat===37)===!!mark.getX(i))continue // select the mating edges
+      const station=stationAt(p.getX(i),p.getZ(i))
+      assert(row.bed.has(station),name+' missing tile bed')
+      if(p.getZ(i)<row.bed.get(station))continue
+      const scale=mat===37?2.58:2.26
+      assert(Math.abs(uv.getX(i)-points[3*i]/scale-heights[rows.indexOf(row)]*.27)<.0001)
+      const edge=mat===37?row.upper:row.lower
+      const point={z:p.getZ(i),y:p.getY(i)}
+      if(!edge.has(station)||edge.get(station).z<point.z)edge.set(station,point)
+    }
+  }
+  assert.deepEqual(rows.map(r=>r.ends/4),[52,47,43,41,39,37])
+  // Sample both polylines at every break, even if only one retains it.
+  function sample(edge,u){
+    if(edge.has(u))return edge.get(u)
+    const keys=[...edge.keys()].sort((a,b)=>a-b)
+    const a=keys.findLast(k=>k<u),b=keys.find(k=>k>u)
+    const left=edge.get(a),right=edge.get(b)
+    assert(left&&right,name+' incomplete board')
+    const t=(u-a)*left.z/((u-a)*left.z+(b-u)*right.z)
+    return {y:left.y+t*(right.y-left.y),z:left.z+t*(right.z-left.z)}
+  }
+  for(const {upper,lower} of rows){
+    for(const edge of [upper,lower])assert(edge.has(-1000)&&edge.has(1000))
+    for(const u of new Set([...upper.keys(),...lower.keys()])){
+      const a=sample(upper,u),b=sample(lower,u)
+      assert(b.y>=a.y,name+' open seam at '+u)
+      assert(b.z>a.z,name+' inverted board step at '+u)
+      if(!doc.scenes[0].extras?.stream){
+        assert(Math.abs(b.y-a.y-.003)<.0001)
+        assert(b.z-a.z>.0065&&b.z-a.z<.0081)
+      }
+    }
+  }
+  console.log(name,'verified six edge profiles and flying-rafter counts')
+}

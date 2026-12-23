@@ -3,9 +3,11 @@ import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const woodViews = /^(air|compare|north|side|up|porch|beam|corner|railphoto|e[0-5]|[bc][2-4])-model\.webp$/
+const edgeViews = /^(porch|beam|corner|e[0-5]|[bc][2-4])-model\.webp$/
+const woodViews = /^(air|compare|north|side|up|railphoto)-model\.webp$/
 const relit = /^nw[2-5]?-model\.webp$/
-const plateURL = file => 'assets/plates/' + file + (woodViews.test(file) ? '?v=wood53' :
+const plateURL = file => 'assets/plates/' + file + (edgeViews.test(file) ? '?v=edge54' :
+  woodViews.test(file) ? '?v=wood53' :
   relit.test(file) ? '?v=light52' :
   file.endsWith('-model.webp') ? '?v=roof51b' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'

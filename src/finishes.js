@@ -1,3 +1,4 @@
+import {eaveBoardFinish} from './eave-boards.js'
 import {ridgeFinish} from './ridge-finish.js'
 import {panelFinish} from './gallery.js'
 import {seasonWood} from './seasoning.js'
@@ -28,6 +29,7 @@ export function palette(){
     railFinish(m)
     panelFinish(m)
     seasonWood(m)
+    eaveBoardFinish(m)
     for(const texture of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap])){
       if(texture)texture.anisotropy=4
     }

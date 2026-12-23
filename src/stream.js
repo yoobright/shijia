@@ -1,3 +1,4 @@
+import {fitEaveBoards} from './eave-boards.js'
 import {fitGallery} from './gallery.js'
 import {seatSlope} from './spire.js'
 import {fitPorch} from './porch.js'
@@ -32,6 +33,7 @@ function decodePart(buffer,part){
     seatSlope(geom,mat)
     fitPorch(geom,mat)
     fitGallery(geom,mat)
+    fitEaveBoards(geom,mat)
     if(!geom.boundingBox)geom.computeBoundingBox()
     if(!geom.boundingSphere)geom.computeBoundingSphere()
     geometries.set(sid,geom)
