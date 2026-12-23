@@ -3,12 +3,40 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const {counts,diameterMm,northwestMm,cornerDiameterMm}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
+const {counts,diameterMm,diameters,cornerDiameterMm,eaveRadiusMm,shoulders,recess}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
 const bearings=['S','SE','E','NE','N','NW','W','SW']
 
+function checkPhotos(){
+  const plates=JSON.parse(readFileSync(new URL('../src/tile-marks.json',import.meta.url)))
+  for(const [sector,levels] of Object.entries(shoulders))for(const [level,fit] of levels.entries()){
+    if(!fit)continue
+    const id=sector.toLowerCase()+level
+    const {size,ends,marks,estimated=[]}=plates[id]
+    for(const suffix of ['real','model']){
+      const webp=readFileSync(new URL(`../assets/plates/${id}-${suffix}.webp`,import.meta.url))
+      const ext=webp.toString('ascii',12,16)==='VP8X'
+      const dimensions=ext?[webp.readUIntLE(24,3)+1,webp.readUIntLE(27,3)+1]
+        :[webp.readUInt16LE(26)&16383,webp.readUInt16LE(28)&16383]
+      assert.deepEqual(dimensions,size,'Mismatched photo frame '+id)
+    }
+    if(id==='sw0'){
+      assert.equal(marks,undefined,'Do not label the obscured southwest porch')
+      continue
+    }
+    assert.equal(marks.length,counts[sector][level]*2,'Wrong number of ticks '+id)
+    for(let i=0;i<marks.length;i+=2){
+      assert(marks[i]>(i?marks[i-2]:ends[0][0]) && marks[i]<ends[1][0],'Unordered marks '+id)
+      assert(marks[i+1]>=0 && marks[i+1]<size[1],'Off-frame mark '+id)
+    }
+    for(const x of estimated)assert(marks.some((u,i)=>i%2===0 && u===x),'Missing estimated point '+id)
+  }
+}
+
 export function checkEaveRows(doc,attribute,name){
+  if(name==='overview.glb')checkPhotos()
   const seen=new Set(),hips=new Set()
-  const centreAt=(uv,i)=>Math.abs(uv[2*i]%.5-.25)+Math.abs(uv[2*i+1]%.5-.25)<.001
+  const isInset=(uv,i)=>Math.abs(uv[2*i]-.5)+Math.abs(uv[2*i+1]-.5)<.001
+  const centreAt=(uv,i)=>isInset(uv,i)||Math.abs(uv[2*i]%.5-.25)+Math.abs(uv[2*i+1]%.5-.25)<.001
   const levelAt=y=>[12,18,28,37,44,60].findIndex(h=>y<h)
   // Terminal faces are instanced around the tower. The first two levels
   // share one primitive in the overview but retain separate centres.
@@ -17,7 +45,7 @@ export function checkEaveRows(doc,attribute,name){
     if(doc.materials[p.material].name!=='trim')continue
     const uv=attribute(p.attributes.TEXCOORD_0),points=attribute(p.attributes.POSITION)
     for(let i=0;i<uv.length/2;i++){
-      if(!centreAt(uv,i)||uv[2*i]>.5||uv[2*i+1]<.5)continue
+      if(!centreAt(uv,i)||isInset(uv,i)||uv[2*i]>.5||uv[2*i+1]<.5)continue
       const c=points.subarray(3*i,3*i+3)
       terminals.set(levelAt(c[1]),c)
     }
@@ -46,13 +74,13 @@ export function checkEaveRows(doc,attribute,name){
         const level=levelAt(y)
         assert.equal(uv[2*c]<.5&&uv[2*c+1]>.5,hip,'Wrong stamp cell')
         const z=points[3*c+2]
-        const count=centres.get(x)??{level,n:0}
+        const count=centres.get(x)??{level,n:0,z,inset:isInset(uv,c)}
         assert.equal(count.level,level)
         count.n++
         centres.set(x,count)
         for(const k of tri)if(k!==c){
-          assert.equal(Math.floor(uv[2*k]*2),Math.floor(uv[2*c]*2))
-          assert.equal(Math.floor(uv[2*k+1]*2),Math.floor(uv[2*c+1]*2))
+          const radius=Math.hypot(uv[2*k]-uv[2*c],uv[2*k+1]-uv[2*c+1])
+          assert(Math.abs(radius-(count.inset ? .09375 : .23))<.001,'Wrong UV radius')
           // The stamp is dished. Measure across its own plane, excluding depth.
           const dx=points[3*k]-x,dz=points[3*k+2]-z
           const span=hip?dx*Math.cos(Math.PI/8)-dz*Math.sin(Math.PI/8):dx
@@ -76,8 +104,6 @@ export function checkEaveRows(doc,attribute,name){
       const {level}=centres.get(xs[0])
       for(const [i,x] of xs.entries()){
         assert.equal(centres.get(x).n,sides)
-        assert(Math.abs(x+xs.at(-1-i))<.0001,'Asymmetric row')
-        if(i)assert(x-xs[i-1]>diameterMm[level]/1000,'Overlapping tile faces')
       }
       // At full detail the valley lip has 48 triangles, each rim has 32.
       // The two end valleys meet the separate (shared) corner pieces.
@@ -115,8 +141,27 @@ export function checkEaveRows(doc,attribute,name){
         const sector=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
         const key=bearings[sector]
         assert.equal(xs.length,counts[key][level],key+' eave '+level)
-        const size=key==='NW'&&level<northwestMm.length?northwestMm[level]:diameterMm[level]
-        for(const c of centres.values())assert(Math.abs(c.mm-size)<.05,key+' diameter at '+level)
+        const size=(diameters[key]??diameterMm)[level]
+        const fit=shoulders[key]?.[level]
+        const pitch=2*Math.tan(Math.PI/8)*eaveRadiusMm[level]/(xs.length+1)
+        const mid=Math.floor(xs.length/2)
+        assert(Math.abs((xs[mid]-xs[mid-1])*1000-pitch)<.1,'Unexpected pitch')
+        for(const [i,x] of xs.entries()){
+          const c=centres.get(x)
+          assert.equal(c.inset,key===recess.sector&&level===recess.level&&i+1===recess.ordinal)
+          assert(Math.abs(c.mm-size)<.05,key+' diameter at '+level)
+          if(!fit)assert(Math.abs(x+xs.at(-1-i))<.0001,'Asymmetric unmodified row')
+          if(i)assert((x-xs[i-1])*1000>size,'Overlapping tile faces')
+        }
+        // Undo the local flare using the radius of the cover at the eave.
+        if(fit)for(const side of [0,1])for(let k=0;k<2;k++){
+          const x=side?xs.at(-k-1):xs[k]
+          const advance=[29,26,26,30,13,34][level]*(k===0?1:.54)
+          const r=1000*centres.get(x).z-162-advance
+          const actual=1000*Math.abs(x)*eaveRadiusMm[level]/r
+          const nominal=pitch*((xs.length-1)/2-k)
+          assert(Math.abs(nominal-actual-fit[2*side+k])<.05,'Wrong cover position '+key+' '+level)
+        }
         const tag=key+'-'+level
         assert(!seen.has(tag),'Duplicate slope '+tag)
         seen.add(tag)

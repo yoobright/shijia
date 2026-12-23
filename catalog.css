@@ -822,3 +822,24 @@ body[data-ready=false] .folio-alignment .fo-to-view {display:none}
 @media(max-width:765px),(max-height:630px) {
   .folio-alignment[data-camera=south] .fo-views {grid-template-columns:repeat(8,minmax(0,1fr))}
 }
+
+/* Compare one eave at a time. Marks sit on the photo, below the wipe. */
+.fo-tiles .fo-floors {grid-template-columns:repeat(3,minmax(0,1fr))}
+.fo-tiles .fo-directions:has(:nth-child(6)) {grid-template-columns:repeat(6,minmax(0,1fr))}
+.fo-tiles .fo-directions button {padding-inline:0}
+.folio .fo-mark {
+  position:absolute;
+  left:11px;
+  bottom:11px;
+  padding:5px 10px;
+  color:var(--ink);
+  background:#fffdf4ee;
+  border:1px solid var(--line);
+  border-radius:5px;
+  font:600 13px/1.4 var(--serif);
+}
+.folio .fo-mark[aria-pressed=true] {background:#87412ef0;color:white;border-color:transparent}
+.fo-ticks {position:absolute;inset:0;width:100%;height:100%;color:#fffaf0;pointer-events:none}
+.fo-ticks[hidden] {display:none}
+.fo-ticks path {stroke:currentColor;filter:drop-shadow(0 1px 1px #402417)}
+.fo-ticks text {text-anchor:middle;dominant-baseline:central;fill:currentColor;stroke:#66301c;stroke-width:.17em;paint-order:stroke;font-weight:600}

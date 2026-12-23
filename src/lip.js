@@ -4,8 +4,18 @@ import {weatherField} from './weather.js'
 // Follow the rotation of the mesh, including GPU instancing and exploded
 // views. Ascending sector numbers run S, SE, E, NE, N, NW, W, SW.
 // Count only ordinary ends. The shared hip heads occupy two half bays.
-const {counts,diameterMm,cornerDiameterMm,northwestMm}=eaves
-const rows=['S','SE','E','NE','N','NW','W','SW'].flatMap(key=>counts[key])
+const {counts,diameterMm,cornerDiameterMm,diameters,shoulders}=eaves
+const sectors=['S','SE','E','NE','N','NW','W','SW']
+const rows=sectors.flatMap(key=>counts[key])
+const rowSize=sectors.flatMap(key=>diameters[key]??diameterMm)
+// Each fit gives the inwards displacement at the two end rolls, in mm.
+// Use the same taper at the edge of the contact shadow as on the mesh.
+const endFit=sectors.map((key,i)=>!shoulders[key]?'':`
+    if(side==${i}) {
+      const vec4 shift[6]=vec4[6](${shoulders[key].map(q=>q?'vec4('+q.map(x=>x.toFixed(1)).join(',')+')':'vec4(0.)').join(',')});
+      vec4 d=shift[level];
+      offsets=p.x<0.?d.xy:d.zw;
+    }`).join('')
 const radii=values=>values.map(mm=>(mm*.0005).toFixed(5)).join(',')
 export const dripShadow=`
   const int ordinary[48]=int[48](${rows.join(',')});
@@ -20,8 +30,17 @@ export const dripShadow=`
   }
   float dripContact(vec3 p,vec2 tower,float frontOffset){
     int side=eaveSide(p,tower);
-    float count=float(ordinary[side*6+eaveLevel(p.y)]+1);
-    float bay=p.x*count/(.82842712*(p.z-frontOffset))+.5*mod(count,2.);
+    int level=eaveLevel(p.y);
+    float count=float(ordinary[side*6+level]+1);
+    float pitch=.82842712*(p.z-frontOffset)/count;
+    float grid=p.x/pitch;
+    float along=max(.5*count-1.-abs(grid),0.);
+    vec2 offsets=vec2(0.);
+    ${endFit}
+    float shoulder=mix(offsets.x,offsets.y,min(along,1.));
+    shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
+    float offset=shoulder*(1.-smoothstep(1.,7.5,along));
+    float bay=grid+sign(grid)*offset*.001/pitch+.5*mod(count,2.);
     float fade=1.-smoothstep(.16,.54,fwidth(bay));
     float gap=abs(fract(bay+.5)-.5);
     return fade*(smoothstep(.18,.45,gap)-.28);
@@ -52,14 +71,14 @@ export function lipFinish(m){
       float fleck=stain(sampleAt*18.);
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
-        const float rowR[6]=float[6](${radii(diameterMm)});
+        const float rowR[48]=float[48](${radii(rowSize)});
         const float hipR[6]=float[6](${radii(cornerDiameterMm)});
-        const float nwR[3]=float[3](${radii(northwestMm)});
         int level=eaveLevel(section.y);
-        bool hip=vMapUv.x<.5 && vMapUv.y>.5;
-        float r=hip?hipR[level]:rowR[level];
-        if(!hip && level<3 && eaveSide(vLocalPoint,vTowerPoint.xz)==5)r=nwR[level];
-        vec2 disc=(fract(vMapUv*2.)-.5)/.46;
+        // The worn facing is in the space between the four regular seals.
+        bool inset=length(vMapUv-.5)<.108;
+        bool hip=!inset && vMapUv.x<.5 && vMapUv.y>.5;
+        float r=hip?hipR[level]:rowR[eaveSide(vLocalPoint,vTowerPoint.xz)*6+level];
+        vec2 disc=inset?(vMapUv-.5)/.09375:(fract(vMapUv*2.)-.5)/.46;
         float radius=length(disc);
         vec2 centre=section-disc*vec2(1.,-1.)*r;
         float firing=stain(centre*vec2(4.93,1.5)+turn);

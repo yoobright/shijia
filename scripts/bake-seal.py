@@ -1,6 +1,6 @@
 """Bake the eave and corner seal PBR atlas (metres in GLB, millimetres here).
 
-Usage: python scripts/bake-seal.py <Zhangzhugang 12-54-46.jpg> <ScareCriterion12 (6).jpg> <folder>
+Usage: python scripts/bake-seal.py <Zhangzhugang 12-54-46.jpg> <ScareCriterion12 (6).jpg> <Zhangzhugang 13-10-29.jpg> <folder>
 Only the unscaled, unrotated source photographs match the coordinates below.
 Attribution, source links and CC BY-SA 4.0 adaptation terms in THIRD_PARTY_NOTICES.txt.
 Dependencies: numpy, scipy and Pillow.
@@ -115,7 +115,24 @@ def bake(kind, source, centre, u, v):
     return color,normal*127.5+127.5,mr*255
 
 
-def main(a,b,out):
+def northwest_detail(source):
+    """Northwest, fourth eave, ninth station. Preserve the photographed dark
+    recess without asserting a through-hole or inventing a missing motif."""
+    sy, sx = np.meshgrid((np.arange(116)-57.5)/48, (np.arange(116)-57.5)/48, indexing='ij')
+    rad = np.hypot(sx, sy)
+    sample = map_coordinates(source, [2102+12.8*sy-1.3*sx,986.5+8.1*sx+sy], order=1)
+    dark = smooth((114-sample)/66)*smooth((1.05-rad)/.29)
+    stone = (sample-118)*.34 + 136
+    brightness = stone*(1-.69*dark)
+    dy, dx = np.gradient(blur(1.35*np.exp(-((rad-.898)/.075)**2)-6*dark,1.5), 1.56)
+    norm = np.stack([-dx,-dy,np.ones_like(sx)],axis=2)
+    norm /= np.linalg.norm(norm,axis=2,keepdims=True)
+    clay = np.stack([brightness+3,brightness+1,brightness],axis=2)
+    mr = np.stack([np.ones_like(rad),.89+.065*dark,np.zeros_like(rad)],axis=2)
+    return clay, norm*127.5+127.5, mr*255
+
+
+def main(a,b,west,out):
     out = Path(out)
     out.mkdir(parents=True,exist_ok=True)
     def read(file,size):
@@ -129,8 +146,14 @@ def main(a,b,out):
              bake(1,oblique,(3017,280),(59.5,13.),(5.,63.)),
              bake(2,front,(2776,2196),(31.,1.),(1.,30.8)),
              bake(3,oblique,(2462,244),(49.,-15.),(-4.,44.))]
-    for slot,quality,small,tiles in zip(['color','normal','roughness'],[91,94,86],[128,128,64],zip(*cells)):
+    detail = northwest_detail(read(west,(5472,3648)))
+    for slot,quality,small,tiles,inset in zip(['color','normal','roughness'],[91,94,86],[128,128,64],zip(*cells),detail):
         sheet = np.vstack((np.hstack(tiles[:2]),np.hstack(tiles[2:])))
+        # Fit a fifth small stamp between the other four circular charts.
+        # Ten texels of gutter protect the smoothed rim during mip filtering.
+        offset = np.arange(116)-57.5
+        mask = np.hypot(offset[:,None],offset[None,:]) < 58
+        sheet[198:314,198:314][mask] = inset[mask]
         im = Image.fromarray(np.rint(sheet).clip(0,255).astype('uint8'))
         im.save(out/f'seal-{slot}.jpg',subsampling=0,quality=quality,optimize=True)
         im.resize((small,small),Image.Resampling.LANCZOS).save(out/f'mip-seal-{slot}.jpg',subsampling=0,quality=88)

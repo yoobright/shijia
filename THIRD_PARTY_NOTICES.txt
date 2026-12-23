@@ -218,3 +218,25 @@ Four face details were rectified and normalized. Reconstructed worn lines,
 rims and beads contribute to the color, normal and roughness maps. These
 adapted textures and their mipmaps are provided under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
+
+Registered eave crops, photograph coordinates and interactive guides
+The following source frames were cropped by level and encoded as WebP.
+Each matching pair and its guide use the licence of the cited photograph.
+
+assets/plates/nw3 through nw5, -real.webp and -model.webp
+© Zhangzhugang, 2013. West view, 13-10-29
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+The small centre island in seal-*.jpg and the embedded textures also uses
+a rectified detail of this frame as a colour and relief reference. The
+combined texture atlas is licensed under CC BY-SA 4.0 as described above.
+
+assets/plates/ne0 through ne5, -real.webp and -model.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (081325)
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081325).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/sw0 through sw5, -real.webp and -model.webp
+© 林高志, 2008. 中國山西太原古蹟431.jpg
+https://commons.wikimedia.org/wiki/File:中國山西太原古蹟431.jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
