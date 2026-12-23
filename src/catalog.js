@@ -1,3 +1,5 @@
+import {fitSpire} from './spire.js'
+import {fitPorch} from './porch.js'
 import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
@@ -119,6 +121,8 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   const plain=new Map()
   root.traverse(node=>{
     if(!node.isMesh)return
+    fitSpire(node.geometry,node.material)
+    fitPorch(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
     if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
@@ -1037,7 +1041,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}

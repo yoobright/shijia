@@ -1,3 +1,4 @@
+import {seatHip} from './roof-finish.js'
 import {weatherField} from './weather.js'
 
 // The export assigns a tile roughness atlas even to unpainted iron. These
@@ -53,4 +54,95 @@ export function spireFinish(m){
       #endif
     `)
   }
+}
+
+// The same eight-sided brick base survives in both GLBs. It already has a
+// single through-reveal in the south-west facet, visible left of the axis
+// in the south orthophoto. Resolve it in that facet's own coordinate system.
+// The orthophoto places the mouth around (680,427) at 1416 x 1888.
+// Width and roof bedding are estimates checked against the aerial view.
+const fitted=new WeakSet()
+// The stream stores the original glTF material number even when the
+// viewer is temporarily showing the neutral clay material.
+const tiles={34:'tile',36:'ridge',39:'cap',40:'cap2',44:'ridge_lime44',45:'course',46:'trim_lime46',47:'cap2_ceramic47'}
+const roofNames=new Set(Object.values(tiles))
+const baseNames=new Set(['stone_rock6','black','ridge'])
+export function seatSlope(g,m){
+  seatHip(g,m)
+  const name=typeof m==='number'?tiles[m]:m?.name
+  if(!roofNames.has(name)||fitted.has(g))return
+  if(!g.boundingBox)g.computeBoundingBox()
+  // Only the top roof. Exclude the L6 coping, which shares the ridge map.
+  if(g.boundingBox.max.y<53.6||g.boundingBox.min.y>53.4)return
+  fitted.add(g)
+  const {position:p,normal:n,tangent:t}=g.attributes
+  // Keep the sheathing at 53.291 m and the first measured slope break
+  // untouched. Thin the cover bedding near the base to expose more
+  // of the opening. Pans, covers and the hip receive exactly the same shear.
+  const k=.193/(3.524-1.332)
+  for(let i=0;i<p.count;i++){
+    const run=3.524-p.getZ(i)
+    if(run<=0||p.getY(i)<52.01||(name==='ridge'&&p.getY(i)<53.4))continue
+    p.setY(i,p.getY(i)-k*run)
+    if(n){
+      const x=n.getX(i),y=n.getY(i),z=n.getZ(i)-k*y,r=Math.hypot(x,y,z)||1
+      n.setXYZ(i,x/r,y/r,z/r)
+    }
+    if(t){
+      const x=t.getX(i),z=t.getZ(i),y=t.getY(i)+k*z,r=Math.hypot(x,y,z)||1
+      t.setXYZ(i,x/r,y/r,z/r)
+    }
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+function aperture(g,kind){
+  const {position:p,color:c,normal:n}=g.attributes
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=g.boundingBox
+  if(min.y<53.16||max.y>54.35||max.y<54.17||fitted.has(g))return
+  fitted.add(g)
+  const q=Math.SQRT1_2
+  for(let i=0;i<p.count;i++){
+    let u=(p.getX(i)+p.getZ(i))*q,y=p.getY(i)
+    const r=(p.getZ(i)-p.getX(i))*q
+    const flank=Math.abs(u)
+    let light=1
+    if(kind==='stone_rock6'){
+      // Deepen the shadow beneath the lotus plinth. The two returns
+      // catch a small amount of ground light near their leading arris.
+      light=y>54.24 ? .53 : y<53.3 ? .76 : 1
+      if(r>1.1&&flank<.23){
+        u*=1.32
+        const reveal=Math.abs(n.getX(i)+n.getZ(i))*q
+        if(reveal>.80||Math.abs(n.getY(i))>.9)light=r>1.29 ? .215 : .052
+      }
+      if(r>1.1&&Math.abs(y-54.18)<.005)y=54.212
+      if(r>1.1&&Math.abs(y-53.57)<.005)y=53.478
+    }else if(kind==='ridge'){
+      if(r>1.28&&flank<.35){
+        // Widen both jambs with the aperture, retaining their thickness.
+        u+=Math.sign(u)*.069
+        y+=y<53.7 ? -.114 : y>54.25 ? 0 : .032
+        light=Math.abs(n.getX(i)+n.getZ(i))*q>.90 ? .23 : .83
+      }else light=.73
+    }else{
+      // Existing dark inner closure prevents light leakage from behind.
+      u*=1.32
+      y+=y<53.7 ? -.094 : .032
+      light=.25
+    }
+    p.setXYZ(i,(u-r)*q,y,(u+r)*q)
+    if(c)c.setXYZ(i,c.getX(i)*light,c.getY(i)*light*.969,c.getZ(i)*light*.917)
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+// The base stays in the overview. Only the adjacent roof slopes and
+// ridges are replaced when a close view is streamed.
+export function fitSpire(g,m){
+  seatSlope(g,m)
+  if(baseNames.has(m.name))aperture(g,m.name)
 }

@@ -131,6 +131,59 @@ const bracketPaint=`
   vec3 pigment=mix(vec3(1.085,.872,1.0),vec3(1.09,1.09,1.02),bare);
   float cut=max(0.,n.z);
   diffuseColor.rgb*=pigment*(1.+.16*patches+.22*cut*cut);
+  // The ground-storey porch has deep red sheltered rebates and bleached
+  // end grain. Retain the original wood map, vary its finish in member space.
+  if(vLocalPoint.y<9.7 && vLocalPoint.z>14.){
+    float y=vLocalPoint.y;
+    vec2 delta=vLocalPoint.xz-vec2(6.205955,14.9825);
+    float u=dot(delta,vec2(.9238795,-.3826834));
+    float corner=smoothstep(4.71,4.87,vLocalPoint.x);
+    float along=mix(vLocalPoint.x,u,corner);
+    float front=mix(n.z,dot(n.xz,vec2(.3826834,.9238795)),corner);
+    float face=smoothstep(.42,.94,front);
+    vec2 grain=vec2(along,y);
+    float fleck=stain(grain*vec2(103.,148.)+uvWear*4.);
+    float worn=smoothstep(-.18,.34,.78*patches+.61*breaks+.55*fleck+.36*bare);
+    float cheek=corner*face*(1.-smoothstep(9.02,9.36,y));
+    float cutLight=face*(.46+.54*endCut);
+    float red=smoothstep(.22,.6,.77*patches+.18-.27*bare+.32*breaks);
+    vec3 wood=diffuseColor.rgb;
+    float lower=1.-smoothstep(8.38,8.67,y);
+    float base=lower*(1.-corner);
+    vec3 chalk=mix(vec3(.108,.083,.068),vec3(.145,.092,.052),corner)*worn*(.48+.52*cutLight);
+    wood=wood*mix(vec3(.81,.80,.83),vec3(1.05,.95,.78),corner)+chalk;
+    wood*=1.+.30*breaks+.38*fleck;
+    // A remnant of cinnabar follows the recessed top edge of the corner arm.
+    float lip=smoothstep(8.874,8.933,y+.028*breaks+.051*patches)*(1.-smoothstep(8.96,9.005,y));
+    float paint=lip*cheek*smoothstep(.18,.30,abs(u))*(1.-smoothstep(1.10,1.43,abs(u)));
+    wood=mix(wood,vec3(.504,.061,.021)*(1.+.76*patches+.63*fleck),paint*.86);
+    wood=mix(wood,wood*vec3(1.19,.47,.38),red*.72);
+    // Narrow seasonal checks run along the grain, fading into the
+    // original atlas before their width drops below a screen pixel.
+    float level=mix(y<8.52?8.359:8.682,y<8.54?8.347:8.823,corner);
+    float drift=stain(vec2(along*5.,level*17.));
+    float line=y-level-.014*drift-.005*breaks-.017*along;
+    float width=max(.001,fwidth(line));
+    float crack=1.-smoothstep(.001,.006+width,abs(line));
+    float shoulder=abs(along);
+    float split=crack*smoothstep(.11,.42,shoulder)*(1.-smoothstep(.005,.023,width));
+    wood*=1.-mix(.47,.78,corner)*split*face*smoothstep(-.3,.12,drift+.5*breaks);
+    // Shade the mortises while keeping an amber rim on the exposed cuts.
+    float rim=1.-smoothstep(.006,.044,min(abs(y-8.493),abs(y-8.714)));
+    float contact=corner*rim*(1.-smoothstep(.87,1.12,abs(u)));
+    wood*=1.-.49*contact;
+    // Avoid blackening the two broad shoulders and the central end cut
+    // with the former overlapping arms' vertex shadow.
+    float seats=corner*face*(1.-smoothstep(8.73,8.91,y));
+    float shoulderLight=1.-smoothstep(.61,.78,abs(abs(u)-.41));
+    wood+=seats*shoulderLight*vec3(.118,.082,.048)*(.73+.55*worn+.37*fleck);
+    // The original baked cavity colours assumed that the bottom cross
+    // arm lay in shadow behind the board. Restore ground bounce here.
+    vec3 exposed=vec3(.245,.184,.144)*(1.+.55*patches+.68*breaks+.51*fleck);
+    wood+=exposed*base*(.45+.55*face);
+    wood*=mix(vec3(.87,.88,.94),vec3(1.02,.96,.84),corner);
+    diffuseColor.rgb=wood*(1.+.33*cutLight+cheek*.29);
+  }
 `
 const woods=new Set(['timber','cedar','edge','under','dark','timber_wood31','cedar_wood32','puzuoUnder','timber_wood55','end','eave_red37','post','red'])
 export function timberFinish(m){

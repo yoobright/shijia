@@ -24,13 +24,24 @@ export function infillFinish(m){
       // actual outward normal so instance compaction cannot move them.
       bool east=normal.z>.98 && (mat3(modelMatrix)*face).x>.98 &&
                 position.z>14.89 && position.y<8.56;
-      vInfill=vec3((position.x+6.169504)/12.339008,(8.557-position.y)/.549,east?1.:0.);
+      // The east detail has transparent margins outside the visible
+      // paint (rows 24–86 of 95). Fit the motif inside the exposed field.
+      bool turn=normal.z>.98 && (mat3(modelMatrix)*face).x>.70 &&
+                (mat3(modelMatrix)*face).z>.70 && position.z>14.89 && position.y<8.56;
+      vInfill=vec3((position.x+6.169504)/12.339008,.263+.63*(8.557-position.y)/.549,east?1.:turn?-1.:0.);
     `)
     shader.fragmentShader=vary+'uniform sampler2D eastPaint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       if(vInfill.z>.5){
         vec4 motif=texture2D(eastPaint,vInfill.xy);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*motif.rgb,.96*motif.a);
+        vec3 paint=max(vec3(.06),1.24*motif.rgb-.066);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,.98*motif.a);
+      }else if(vInfill.z<-.5 && vInfill.x<.16){
+        // The return has a faint ochre curl. Bring up the surviving
+        // pigment from this bay without reflecting the south motif.
+        float faded=1.-smoothstep(.09,.16,vInfill.x);
+        vec3 ink=diffuse*max(vec3(.065),2.16*sampledDiffuseColor.rgb-.41);
+        diffuseColor.rgb=mix(diffuseColor.rgb,ink,faded);
       }
     `)
   }

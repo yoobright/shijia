@@ -55,6 +55,12 @@ function tiles(m,roll){
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
       clay*=mix(tileGain.x,tileGain.y,farView);
+      // Pale bedding laps over the first short run at the spire. Allow
+      // the rows to show through further down the slope as the lime thins.
+      if(p.y>51.8){
+        float bedding=1.-smoothstep(.52,1.56,run+.15*rain+.17*patina);
+        clay=mix(clay,vec3(.585,.571,.539)*(1.+.29*wear)+.25*residual,bedding*.90);
+      }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -66,11 +72,15 @@ function lime(m){
   m.customProgramCacheKey=()=> 'roof-mortar'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+    const collar='varying float vApron;\n'
+    shader.fragmentShader=collar+shader.fragmentShader
+    shader.vertexShader=collar+shader.vertexShader.replace('#include <uv_vertex>',`
+      vApron=0.;
       #include <uv_vertex>
       // Horizontal collar of the five lower roofs. Top and front share
       // the same developed ordinate along their meeting edge.
       if(abs(normal.x)<.001 && normal.z>=0.){
+        if(position.y>41.10&&position.y<42.12&&position.z<10.29)vApron=1.;
         vec2 face=vec2(position.x/1.56,(position.z-position.y)/1.17);
         vMapUv=face;
         vNormalMapUv=face;
@@ -80,6 +90,12 @@ function lime(m){
     `)
     shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
+      // Blend the trowelled cove over the existing profile, including
+      // the reduced profile of the overview. Leave the coping flat.
+      if(vApron>.5&&normal.z>.5){
+        float fall=.21+.28*(1.-smoothstep(41.26,41.76,position.y));
+        objectNormal=normalize(vec3(0.,fall,1.));
+      }
       #ifdef USE_TANGENT
         if(abs(normal.x)<.001 && normal.z>=0.)objectTangent=vec3(1.,0.,0.);
       #endif
@@ -94,6 +110,22 @@ function lime(m){
       float drip=stain(vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))));
       float wash=1.-smoothstep(.0,.52,run);
       diffuseColor.rgb*=vec3(1.14,1.13,1.10)*(1.+.27*ash+.17*chalk+.25*wash*drip);
+    `).replace('#include <color_fragment>',`
+      #include <color_fragment>
+      if(vApron>.5){
+        // The baked vertex occlusion jumps along a mid-height ring.
+        // Keep the grain and local occlusion, let the sky light the lime.
+        float height=p.y-41.265;
+        float joint=abs(abs(p.x)-.41421356*p.z);
+        float heel=1.-smoothstep(.09,.27,joint);
+        float toe=1.-smoothstep(-.06,.15,height+.03*chalk);
+        float head=smoothstep(.69,.865,height);
+        float shade=1.-.23*toe-.15*head-.10*heel;
+        vec3 grain=sampledDiffuseColor.rgb-vec3(.51,.47,.40);
+        vec3 powder=vec3(.636,.641,.639)+.35*grain;
+        powder*=shade*(1.+.10*ash+.08*chalk+.12*drip);
+        diffuseColor.rgb=mix(diffuseColor.rgb,powder,.86);
+      }
     `)
   }
 }
@@ -102,4 +134,42 @@ export function roofFinish(m){
   const surface=m.userData.surface
   if(surface==='roll'||surface==='pan')tiles(m,surface==='roll')
   if(m.name==='ridge_lime44'&&m.roughnessMap&&m.metalnessMap)lime(m)
+}
+
+// The south plate and the oblique aerial both show a swept hip return
+// almost up to the underside of the balcony. Fit the last two stations
+// of the fourth hip. Its rise is a photographic estimate, not a survey datum.
+const seated=new WeakSet()
+const hipMaterials={44:'ridge_lime44',45:'course',47:'cap2_ceramic47'}
+export function seatHip(g,m){
+  const name=typeof m==='number'?hipMaterials[m]:m?.name
+  if(!name||!(name==='ridge_lime44'||name==='course'||name==='cap2_ceramic47')||seated.has(g))return
+  if(!g.boundingBox)g.computeBoundingBox()
+  if(g.boundingBox.max.y<41.7||g.boundingBox.min.y>41.85)return
+  seated.add(g)
+  const {position:p,normal:n,tangent:t}=g.attributes
+  const s=.38268343,c=.92387953
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i),x=p.getX(i),z=p.getZ(i)
+    const run=x*s+z*c-10.642
+    // Blend across the penultimate station too. In the overview a single
+    // coarse triangle spans both intervals of the last cover tile.
+    const lift=Math.abs(run)<.013&&y>41.73&&y<41.87 ? .39 :
+      Math.abs(run-.528)<.013&&y>41.47&&y<41.61 ? .165 : 0
+    if(!lift||Math.abs(x*c-z*s)>.16)continue
+    // Keep the lime bed and the bottom of the upright at their old level.
+    p.setY(i,y+lift)
+    if(n){
+      const a=n.getX(i)+.426*s*n.getY(i),b=n.getY(i),d=n.getZ(i)+.426*c*b
+      const len=Math.hypot(a,b,d)||1
+      n.setXYZ(i,a/len,b/len,d/len)
+    }
+    if(t){
+      const a=t.getX(i),d=t.getZ(i),b=t.getY(i)-.426*(s*a+c*d)
+      const len=Math.hypot(a,b,d)||1
+      t.setXYZ(i,a/len,b/len,d/len)
+    }
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
 }

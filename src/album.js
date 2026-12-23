@@ -1,7 +1,7 @@
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=relief42' : '?v=murals19')
+const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=joinery43' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
@@ -111,8 +111,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
         ${directions.length ? `<div class="fo-directions" role="group" aria-label="${current.label}檐下机位">
           ${directions.map(a => `<button type="button" data-camera="${a.id}" aria-pressed="${a === angle}" title="${a.title}">${a.direction}</button>`).join('')}
         </div>` : ''}
-        <div class="fo-views" role="group" aria-label="${south ? '檐口' : '局部'}快速定位" ${views.length < 2 ? 'hidden' : ''}>
-          ${views.map(([name], i) => `<button type="button" aria-pressed="${!i}" title="${i ? '定位到' + name + (south ? '檐口' : '') : '适应窗口'}">${name}</button>`).join('')}
+        <div class="fo-views" role="group" aria-label="${south ? '部位' : '局部'}快速定位" ${views.length < 2 ? 'hidden' : ''}>
+          ${views.map(([name], i) => `<button type="button" aria-pressed="${!i}" title="${i ? '定位到' + name + (angle.measures?.[i - 1] ? '檐口' : '') : '适应窗口'}">${name}</button>`).join('')}
         </div>
         <div class="fo-switch fo-modes" role="group" aria-label="对照方式">
           <button type="button" aria-pressed="true" title="拖动分界线进行卷帘对照">左右对照</button>
@@ -188,7 +188,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     plus.disabled = scale >= maxScale
     fit.textContent = scale === 1 ? '适屏' : Math.round(scale * 100) + '%'
     if (!compare) return
-    guide.hidden = !south || activeView <= 0
+    guide.hidden = !angle.measures?.[activeView - 1]
     field.classList.toggle('fo-local', activeView > 0)
     if (!guide.hidden) guide.style.top = (y + views[activeView][2] / angle.size[1] * height) + 'px'
     left = Math.max(x, 0)
@@ -238,17 +238,17 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   }
 
   function markView(i) {
-    if (floor && (views[activeView]?.[6] || views[i]?.[6])) onCamera?.(floor.id,views[i]?.[6])
+    if (views[activeView]?.[6] || views[i]?.[6]) onCamera?.(angle.id,views[i]?.[6])
     activeView = i
     presets.forEach((btn, n) => btn.setAttribute('aria-pressed', n === i))
-    if (south) cameras.querySelector('[data-camera=eaves]').title = i > 0
+    if (south) cameras.querySelector('[data-camera=eaves]').title = angle.measures?.[i - 1]
       ? '查看' + views[i][0] + '檐下近照' : '檐下近照，按楼层切换'
     describe()
   }
   function describe() {
     const spot = views[activeView]
     const values = angle.measures?.[activeView - 1]
-    $('h3').textContent = activeView > 0 ? spot[0] + (south ? '檐口' : '') : angle.title
+    $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title
     const metres = n => (Math.round(n * 100) / 100).toFixed(2)
     $('.fo-caption').textContent = values
       ? '模型出挑 ' + metres(values[0]) + ' 米，翼角起翘 ' + metres(values[1]) + ' 米。两项均按影像推拟。'
@@ -396,7 +396,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   }
   on(modal,'close', () => { if (!modal.open) dispose?.() })
   show(0)
-  if (floor && state.spot) {
+  if (compare && state.spot) {
     const n = views.findIndex(view => view[6] === state.spot)
     if (n > 0) { markView(n); render() }
   }

@@ -812,3 +812,12 @@ body[data-ready=false] .folio-alignment .fo-to-view {display:none}
 .folio-alignment[data-camera=e4] .fo-views {
   grid-template-columns:1fr 1.65fr 1.65fr 1fr 1fr;
 }
+
+/* Full elevation, six eaves and the spire base form two equal rows. */
+.folio-alignment[data-camera=south] .fo-views {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.folio-alignment[data-camera=south] .fo-views button:first-child {grid-row:auto}
+@media(max-width:765px),(max-height:630px) {
+  .folio-alignment[data-camera=south] .fo-views {grid-template-columns:repeat(8,minmax(0,1fr))}
+}

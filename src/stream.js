@@ -1,3 +1,5 @@
+import {seatSlope} from './spire.js'
+import {fitPorch} from './porch.js'
 import {eastPaint,eastURL} from './infill.js'
 import {visibility} from './visible.js'
 // Keep the original instance transforms, materials and object hierarchy alive.
@@ -25,7 +27,11 @@ function decodePart(buffer,part){
     if(flags&1)add('tangent',4)
     geom.setIndex(new BufferAttribute(read(flags&2?Uint32Array:Uint16Array,indices),1))
     pos=(pos+3)&~3
-    geom.computeBoundingBox();geom.computeBoundingSphere()
+    const mat=part.rows.get(sid).base.userData.mat
+    seatSlope(geom,mat)
+    fitPorch(geom,mat)
+    if(!geom.boundingBox)geom.computeBoundingBox()
+    if(!geom.boundingSphere)geom.computeBoundingSphere()
     geometries.set(sid,geom)
   }
   if(pos!==buffer.byteLength)throw Error('Invalid component size')
