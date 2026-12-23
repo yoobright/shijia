@@ -92,11 +92,12 @@ function view(id){
     ['中段',(x0+x1)/2,mid,.38*span,.19*span,caption,'row'],
     [right,x1-.085*span,y1,.31*span,.19*span,notes[id]+' 最外一片滴水收在角瓦下方。','right-end']
   ]
+  if(id==='se3')spots.push(['四层角',624,99,964,274,'三层瓦口上方是四层。看「壯觀」两侧的转角，斜栱逐跳向外伸出，横栱在第二跳斗上方。','bracket'])
   if(face==='nw')spots.push(hips[level])
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
   return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],
     title:label+'面 · '+floors[level],caption:caption+notes[id],
-    view:({se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
+    view:({se3:'corner4',se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
 }
 // The lower northwest eaves already have registered pairs. Reuse them,
 // keeping #compare/nw and #compare/nw2 available to existing links.

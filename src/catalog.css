@@ -308,3 +308,14 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
   .bell-plates h3,.bell-plates small{margin:0 0 6px}
   .bell-plates small{margin-top:8px}
 }
+@media(max-width:595px){
+  #dock:has(#angles [data-key=corner4]) #angles:not([hidden]){
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;
+    width:min(94vw,390px);max-width:100%;padding:3px
+  }
+  #angles:has([data-key=corner4]) button{padding:3px 1px;min-height:30px}
+}
+@media(max-width:595px) and (orientation:portrait){
+  body:has(#angles [data-key=corner4]) #orientation{bottom:calc(169px + var(--safe))}
+  body:has(#angles [data-key=corner4]) #about{bottom:calc(183px + var(--safe))}
+}

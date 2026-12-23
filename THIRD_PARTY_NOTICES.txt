@@ -310,3 +310,17 @@ assets/plates/bell-three.jpg and assets/plates/bell-four.jpg
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg
 assets/plates/bell-five.jpg
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg
+
+
+Upper corner brackets, detail photographs and paired comparisons
+assets/plates/wing4-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 12-54-43.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg
+Crop 1536 × 954 at (3710, 675), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/plates/wing5-real.webp
+© ScareCriterion12, 2020. 应县木塔2020 (4).jpg
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg
+Crop 1608 × 1092 at (4355, 242), encoded as WebP. CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

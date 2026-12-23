@@ -6,7 +6,8 @@ import {frames} from './frames.js'
 const edgeViews = /^(petals|porch|beam|corner|e[0-5]|[bc][2-4])-model\.webp$/
 const woodViews = /^(air|compare|north|side|up|railphoto)-model\.webp$/
 const rowViews = /^(?:nw[2-5]?|(?:ne|sw|se|ea|we|so|no)[0-5])-model\.webp$/
-const plateURL = file => 'assets/plates/' + file + (edgeViews.test(file) || rowViews.test(file) ? '?v=lip55' :
+const upperCorners = /^(?:wing[45]|beam|nw|ne2|se2|ea2|no2|e3|e[45]|[bc]4|air|compare|north|side|up|(?:nw|ne|sw|se|ea|we|so|no)[345])-model\.webp$/
+const plateURL = file => 'assets/plates/' + file + (upperCorners.test(file) ? '?v=corner56' : edgeViews.test(file) || rowViews.test(file) ? '?v=lip55' :
   woodViews.test(file) ? '?v=wood53' :
   file.endsWith('-model.webp') ? '?v=roof51b' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
@@ -215,9 +216,9 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     left = Math.max(x, 0)
     span = Math.min(w, width)
     const pos = left + span * slider.valueAsNumber / 100
-    const ridge=views[activeView]?.[6]==='ridge'
-    tags[0].hidden = !blend && pos < (!ridge && tile?.observed ? 118 : 65)
-    tags[1].hidden = !blend && w - pos < (!ridge && tile?.count ? 105 : 65)
+    const detail = isTileDetail()
+    tags[0].hidden = !blend && pos < (!detail && tile?.observed ? 118 : 65)
+    tags[1].hidden = !blend && w - pos < (!detail && tile?.count ? 105 : 65)
     layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
     if (ticks) ticks.style.clipPath = blend ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
     if (modelTicks) {
@@ -273,6 +274,10 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
       ? '查看' + views[i][0] + '檐下近照' : '檐下近照，按楼层切换'
     describe()
   }
+  function isTileDetail() {
+    const part=views[activeView]?.[6]
+    return tile && (part==='ridge' || part==='bracket')
+  }
   function describe() {
     const spot = views[activeView]
     const level = activeView - 1
@@ -285,14 +290,15 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
       if (dest) link.href='#'+dest
       else link.removeAttribute('href')
     }
-    if (tile?.face==='nw') {
-      $('.fo-count').textContent=ridge ? '西北面 · '+tile.direction : '瓦口'
-      tags[0].textContent=!ridge&&tile.observed ? '实景约 '+tile.observed+' 枚' : '实景'
-      tags[1].textContent=!ridge&&tile.count ? '模型 '+tile.count+' 枚' : '模型'
+    if (tile) {
+      const detail = isTileDetail()
+      $('.fo-count').textContent=detail ? tile.title : '瓦口'
+      tags[0].textContent=!detail&&tile.observed ? '实景约 '+tile.observed+' 枚' : '实景'
+      tags[1].textContent=!detail&&tile.count ? '模型 '+tile.count+' 枚' : '模型'
       if (ticks) {
         const mark=$('.fo-mark')
-        mark.hidden=ridge
-        ticks.toggleAttribute('hidden',ridge||mark.getAttribute('aria-pressed')!=='true')
+        mark.hidden=detail
+        ticks.toggleAttribute('hidden',detail||mark.getAttribute('aria-pressed')!=='true')
       }
     }
     $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title

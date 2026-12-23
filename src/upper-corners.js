@@ -1,0 +1,242 @@
+// Fourth and fifth eaves only. Dimensions in metres at the intersection
+// of two faces. Keep one corner per course; the viewer instances it eight
+// times. The plans of a long and a short jump are NOT interchangeable.
+import {BufferAttribute} from 'three'
+
+const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
+const levels=[
+  {r:10.2255,base:38.745,foot:.223,axis:[.5425,.9155],wing:[.404,.779],
+    wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
+    cut:1.365,edge:39.625,block:[.2943,.258,.204,.190]},
+  {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.666],
+    wall:[1.005],width:.1723,face:.1626,arm:.2564,step:.3712,
+    cut:1.10,edge:47.093,block:[.2979,.2727,.2067,.1911]}
+]
+
+// The X axis of each local timber runs along its grain. Faces must never
+// interpolate from a side into one of the six end-grain islands at V>.75.
+function frame(g,level,arms){
+  const {r,base,foot,axis,wing,wall,width,face,arm,step,cut,edge,block}=level
+  const five=axis.length===1,far=g.userData.sid!=null
+  const x=r*s/c,position=[],uv=[],color=[],indices=[]
+  const axisAt=d=>[x+s*d,r+c*d]
+  let seed=five?9:0
+  function wood([x0,z0],[x1,z1],y,exposure,soft=false){
+    const length=Math.hypot(x1-x0,z1-z0),u=(x1-x0)/length,v=(z1-z0)/length
+    const start=++seed*.397,band=.195+.34*((seed*13)%17)/16
+    const tone=exposure*(1+.09*Math.sin(seed*73.3))
+    // Each polygon is planar and convex. Separate normals on cut edges.
+    function polygon(points,end=false,soffit=false,gain=1){
+      const first=position.length/3
+      for(let j=0;j<points.length;j++){
+        const [d,h,w]=points[j]
+        const X=x0+u*d-v*w,Z=z0+v*d+u*w
+        position.push(X,y+h,Z)
+        const fade=Math.min(1,Math.max(0,Math.hypot(X,Z)-r/c+.05))
+        const a=Math.min(251,gain*tone*(soft?.94+.14*fade:.73+.34*fade)*(end?1.08:1)*(h>.20?.80:1)*(soffit&&h<.01?.84:1))
+        color.push(a,a*.997,a*.988,255)
+        if(soft&&end)uv.push(start+w/2.4,band+(h-.10)*.395)
+        else if(end)uv.push(((seed+2)%6+.5)/6+w*.211,.874+(h-.119)*.42)
+        else uv.push(start+d/2.4,band+(soffit?w:h-.10+w)*.395)
+        if(j>=2)indices.push(first,first+j-1,first+j)
+      }
+    }
+    return {length,polygon}
+  }
+  // A squared root, horizontal upper bed and rolled underside, or a
+  // shallow blade with its top pared away. The blade is a separate timber.
+  function timber(a,b,y,w,h,roll,light,tip=null,both=false){
+    const {length:L,polygon}=wood(a,b,y,light)
+    const profile=[]
+    if(both){
+      profile.push([0,.666*h])
+      if(!far)profile.push([roll*.083,.399*h])
+      profile.push([roll*.276,.188*h])
+      if(!far)profile.push([roll*.59,.047*h])
+      profile.push([roll,0])
+    }else profile.push([0,0])
+    if(tip){
+      profile.push([L,tip[0]],[L,tip[0]+tip[1]],[L-tip[2],h])
+    }else{
+      const l=Math.min(roll,.73*L)
+      profile.push([L-l,0])
+      if(!far)profile.push([L-.59*l,.047*h])
+      profile.push([L-.276*l,.188*h])
+      if(!far)profile.push([L-.083*l,.399*h])
+      profile.push([L,.666*h],[L,h])
+    }
+    profile.push([0,h])
+    const side=j=>profile.map(([d,t])=>[d,t,w*j/2])
+    const lo=side(-1),hi=side(1)
+    polygon(hi)
+    polygon([...lo].reverse())
+    for(let j=0;j<hi.length;j++){
+      const k=(j+1)%hi.length
+      // Worn end of the blade and a darker underside at the socket.
+      const gain=tip?(j===1?1.49:j===0?.68:.925):1
+      polygon([lo[j],lo[k],hi[k],hi[j]],lo[j][0]===lo[k][0],true,gain)
+    }
+  }
+  // Tapered dou with a straight neck, split ears and an actual bearing
+  // surface. Both the axial and oblique blocks end at the next arm.
+  function dou(p,dir,y,height,large=false,through=false,lateral=false){
+    // The diagonal seats have longer, shouldered sides in the
+    // oblique photographs. Keep the small square purlin blocks separate.
+    const [W,D,w,d]=large?[.620,.620,.470,.470]:
+      lateral?[block[0],five?.417:.466,block[2],five?.305:.34]:block
+    const {polygon}=wood(p,dir,y,large||lateral?234:192,large||lateral)
+    function ring(a,b,h){
+      return [[-b,h,-a],[b,h,-a],[b,h,a],[-b,h,a]].map(([q,y,z])=>[q/2,y,z/2])
+    }
+    function link(a,b){
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4
+        polygon([a[j],b[j],b[k],a[k]],j%2===1)
+      }
+    }
+    const low=ring(w,d,0),neck=ring(W,D,height*.68),top=ring(W,D,height)
+    // The octagonal array of large blocks retains its original bottom cap.
+    if(!large)polygon(low,false,true)
+    if(far&&!large)link(low,top)
+    else{link(low,neck);link(neck,top)}
+    polygon(top.reverse())
+    if(far)return
+    const gap=large?.19:width,ear=large?.139:five?.0796:.082
+    for(const j of [-1,1])for(const k of through?[-1,1]:[0]){
+      const socket=lateral?.27:.17
+      const offset=k?(D+socket)*k*.25:0
+      const band=h=>ring((W-gap)/2,k?(D-socket)*.5:D,h)
+        .map(([d,t,w])=>[d+offset,t,w+j*(W+gap)/4])
+      const lid=band(height+ear)
+      const bottom=band(height-.002)
+      // Two cheeks face directly into the timber in a cross socket.
+      for(let a=0;a<4;a++){
+        if(!large&&((j===1&&a===0)||(j===-1&&a===2)||(k===1&&a===3)||(k===-1&&a===1)))continue
+        const b=(a+1)%4
+        polygon([bottom[a],lid[a],lid[b],bottom[b]],a%2===1)
+      }
+      polygon(lid.reverse())
+    }
+  }
+  const blockTop=base+foot
+  const start=blockTop+(five?.1346:0),cap=start+step*axis.length
+  const top=five?.255:.249
+  const mid=axis.at(-1)
+  if(!arms)dou(axisAt(0),axisAt(1),base,foot,true,true)
+  if(arms&&five)timber(axisAt(-.438),axisAt(.438),blockTop,width,.1346,.21,162)
+  for(let k=0;k<axis.length;k++){
+    const y=start+step*k
+    if(arms)timber(axisAt(-.48),axisAt(axis[k]+.117),y,width,arm,.348,188)
+    else dou(axisAt(axis[k]),axisAt(2),y+arm,step-arm,false,k===axis.length-1)
+  }
+  if(!arms){
+    const d=cap+top+(five?.113:.125)
+    timber(axisAt(mid-.227),axisAt(mid+.135),d,.206,five?.20:.055,.093,121)
+  }
+  if(arms){
+    timber(axisAt(-.08),axisAt(mid+.38),cap,width+.012,top,.266,166)
+  }else dou(axisAt(mid),axisAt(2),cap+top,five?.114:.126,false,true)
+
+  for(const sign of [-1,1]){
+    // t points inwards along one facade, d outwards perpendicular to it.
+    // Mirror about the hip, not about either facade's own perpendicular.
+    const at=(t,d)=>sign<0?[x-t,r+d]:[x+(t+d)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]
+    const dz=sign*.0015
+    // On five the diagonal sits on a short arm above the large block.
+    if(five&&!arms)timber(at(-.065,-.065),at(.343,.343),blockTop+dz,.1726,.1346,.214,173)
+    for(let k=0;k<axis.length;k++){
+      const y=start+k*step,t=wing[k]
+      if(arms){
+        timber(at(-.065,-.065),at(t+.076,t+.076),y+dz,width,arm,.356,220)
+      }else{
+        timber(at(0,.018),at(wall[k]+.11,.018),y+.004+dz,face,arm-.007,.30,143)
+        dou(at(t,t),at(t+1,t),y+arm,step-arm,false,true,true)
+        dou(at(wall[k],0),at(2,0),y+arm-.003,step-arm+.003)
+      }
+    }
+    if(arms){
+      const t=wing.at(-1)
+      timber(at(t-.253,t-.253),at(cut,cut),cap+dz,width,top-.005,0,129,
+        [edge-cap,.034,five?.555:.723])
+      // The transverse members belong ABOVE the diagonals. A short rear
+      // wing, and the longer outer arm passing across the hip line.
+      const d=five?.671:.815
+      timber(at(-.964,d),at(five?1.21:1.323,d),cap-dz,face,top-.003,.325,158,null,true)
+      if(!five)timber(at(-.035,.441),at(.975,.441),cap+.005+dz,face,top-.01,.274,126)
+    }else{
+      const d=five?.671:.815
+      for(const t of [five?.13:.174,five?1.092:1.215]){
+        const y=cap+top-.004
+        const bed=five?47.58:(t<.2?40.088:40.057)
+        // Five has a shallow bearing timber between the block and purlin.
+        dou(at(t,d),at(t+1,d),y,bed-y)
+      }
+      if(five){
+        timber(at(-.291,d),at(1.26,d),47.578+dz,.167,.116,.179,127)
+      }else{
+        for(const t of [.082,.865])dou(at(t,.441),at(t+1,.441),cap+top-.005,.106)
+      }
+    }
+  }
+  g.setAttribute('position',new BufferAttribute(new Float32Array(position),3))
+  g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+  g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
+  g.setIndex(indices)
+  g.setAttribute('normal',new BufferAttribute(new Float32Array(position.length),3))
+  g.deleteAttribute('tangent')
+  g.computeVertexNormals()
+  g.computeTangents()
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+const fitted=new WeakSet()
+const materialIds={timber_wood31:31,cedar_wood32:32,puzuoUnder:133,red:23}
+export function fitUpperCorners(g,m){
+  const id=typeof m==='number'?m:materialIds[m?.name]
+  // Cut back the two protruding square ends of the fourth-course
+  // bearing board. The through part under the corner post is unchanged.
+  if(id===23){
+    if(fitted.has(g))return
+    fitted.add(g)
+    if(!g.boundingBox)g.computeBoundingBox()
+    if(Math.abs(g.boundingBox.min.y-38.575)>.0001||g.attributes.position.count!==84)return
+    const p=g.attributes.position
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i),dx=z-levels[0].r-.182
+      if(dx>.01){
+        const u=p.getX(i),k=Math.abs(u)-levels[0].r*s/c
+        p.setX(i,Math.sign(u)*(levels[0].r*s/c+(k>.5?.532:k>.16?.551:-.04)))
+        p.setZ(i,levels[0].r+(k>.5?.249:.295))
+      }
+    }
+    g.computeVertexNormals()
+    if(g.hasAttribute('uv'))g.computeTangents()
+    g.computeBoundingBox()
+    g.computeBoundingSphere()
+    return
+  }
+  if((id!==31&&id!==32&&id!==133)||fitted.has(g))return
+  fitted.add(g)
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=g.boundingBox
+  if(max.y<38.74)return
+  if(id===133){
+    // In the overview the underside primitive spans the entire storey.
+    // Keep the large block's bottom and the other bays and balconies.
+    const indices=g.index.array,p=g.attributes.position,keep=[]
+    for(let i=0;i<indices.length;i+=3){
+      const j=indices[i],x=p.getX(j),y=p.getY(j),z=p.getZ(j)
+      if(x>3&&((y>38.75&&y<40.3&&z>9.7)||(y>46.49&&y<47.78&&z>9)))continue
+      keep.push(indices[i],indices[i+1],indices[i+2])
+    }
+    // The separate cap on the large block remains in this material.
+    if(keep.length<indices.length)g.setIndex(keep)
+    return
+  }
+  if(min.x<3||min.z<8.90)return
+  for(const level of levels){
+    const bottom=level.base+(id===31?0:level.foot+(level.axis.length===1?.1346:0))
+    if(Math.abs(min.y-bottom)<.0001)frame(g,level,id===32)
+  }
+}

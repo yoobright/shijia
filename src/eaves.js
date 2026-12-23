@@ -57,7 +57,7 @@ export const eaves = [
     ]
   },
   {
-    id:'e5',label:'五层',title:'五层 · 东面当心间',size:[1440,906],
+    id:'e5',label:'五层',direction:'东檐全景',title:'五层 · 东面当心间',size:[1440,906],
     caption:'以「觉海」匾两侧的柱头为参照。上排铺作承托檐槫，下排承托五层平座。',
     credit:east(4),
     spots:[
@@ -72,6 +72,28 @@ export const eaves = [
 // Supplementary views share the floor selector but have their own URL and crops.
 export const eaveViews = [
   ...eaves,
+  {
+    id:'wing4',floor:'e4',direction:'东端转角',view:'corner4',
+    title:'四层 · 南面东端转角',size:[1536,954],
+    caption:'左边是「金城」竖匾，转过角柱就是悬「壯觀」的东南面。角轴和两翼各出两跳，横栱在第二跳斗上方承托檐枋。',
+    credit:zhang('12-54-43'),
+    spots:[
+      ['角轴',780,589,661,620,'从角柱上的栌斗向上，两道华栱沿角平分线依次伸出。','bracket'],
+      ['斜栱',1095,595,668,414,'沿右侧看，从角柱斜出的两支栱逐层加长。到上面的横栱，方向才转为顺着檐面。','side-ang'],
+      ['薄尖',393,501,558,297,'左侧的薄尖指向「金城」上角，尖端下缘微垂。尖端位置由正面与斜侧照片推定。','tips']
+    ]
+  },
+  {
+    id:'wing5',floor:'e5',direction:'北端转角',view:'corner5',
+    title:'五层 · 东面北端转角',size:[1608,1092],
+    caption:'从东面向北看，角柱在画面右下。短栱垫在栌斗上，斜栱沿左上方伸出，挑头在横栱之前收成薄刃。',
+    credit:photo('ScareCriterion12','应县木塔2020_(4).jpg','by-sa','4.0',true),
+    spots:[
+      ['短栱',1267,844,677,484,'角柱上的短栱从栌斗里探出，露在较长的斜栱下方。','bracket'],
+      ['栱端',915,657,878,500,'栱底在靠近斗的位置向上卷起。栱端的斗承接横栱和斜出的薄尖。','side-ang'],
+      ['薄尖',685,479,667,347,'薄尖上皮斜削。实拍中鸟雀停在旁边，浅色磨痕沿着端头分布。','tips']
+    ]
+  },
   {
     id:'petals',floor:'e2',direction:'檐口特写',view:'petals',
     title:'二层 · 东南面檐口',size:[1320,620],

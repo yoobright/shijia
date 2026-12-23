@@ -1,3 +1,4 @@
+import {checkUpperCorners} from './check-upper-corners.mjs'
 // Rebuild the streamed scene in isolation using the published texture mipmaps.
 // Compare the decoded GLBs and check every generated file before removing the scratch copy.
 import assert from 'node:assert/strict'
@@ -119,6 +120,7 @@ function checkGeometry(glb, name, fullBells, drips) {
   checkHips(doc, attribute, name)
   checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)
+  checkUpperCorners(doc, attribute, name)
   const wood = new Set(['wood','red','porch','puzuo','balustrade','end'])
   const surfaces = new Set()
   let end = 0, side = 0

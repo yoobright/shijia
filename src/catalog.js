@@ -1,3 +1,4 @@
+import {fitUpperCorners} from './upper-corners.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
@@ -128,6 +129,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     if(!node.isMesh)return
     fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
+    fitUpperCorners(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
@@ -290,7 +292,7 @@ const groups={
   east:{east:'东立面',west:'西立面'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',bell:'风铃'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','east-eave':'一层东檐',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'窗棂',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -447,12 +449,12 @@ const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='st
 const framedDetail=key=>key==='roof'||key==='finial'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
-const studyPhotos={...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -466,6 +468,8 @@ const details={
   finial:[0,59.2,0,-26,3,14.6,11.5,25,6],
   near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
   infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
+  corner4:[4.43,39.455,10.70,22.5,-22,2.62,4.9,17,4],
+  corner5:[10.05,47.135,-4.18,93,-26,2.45,4.2,18,5],
   corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
   'east-eave':[12.6,15.43,4.33,98.8,-27.88,7.6,8.5,14.32,1],
   soffit:[3.5,21.65,12.8,27,-16,8.9,8,32,2],
@@ -1099,7 +1103,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
