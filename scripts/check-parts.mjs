@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
+import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
 
 const assets = fileURLToPath(new URL('../assets/', import.meta.url))
@@ -30,10 +32,48 @@ for(const [i,[half,low,high,inner,outer]] of bounds.entries()){
   assert(max-min>64,`Invalid timber visibility range in band ${i}`)
 }
 console.log('timber lighting bands',bounds.length)
+// The coarse crest contains long triangles spanning several stations.
+// Check the actual indices after fitting, including those lost at full LOD.
+function checkHips(doc, attribute, name) {
+  const levels = new Map()
+  for (const mesh of doc.meshes) for (const p of mesh.primitives) {
+    const material = doc.materials[p.material]
+    if (!['ridge_lime44', 'course', 'cap2_ceramic47'].includes(material.name)) continue
+    const vertices = new BufferAttribute(attribute(p.attributes.POSITION), 3)
+    const uv = new BufferAttribute(attribute(p.attributes.TEXCOORD_0), 2)
+    const original = new BufferGeometry().setAttribute('position', vertices).setAttribute('uv', uv)
+    const byName = original.clone(), byId = original.clone()
+    seatSlope(byName, material)
+    seatSlope(byId, p.extras?.mat ?? p.material)
+    const fitted = byName.attributes.position
+    for (const key of ['position', 'uv']) {
+      assert.deepEqual(byId.attributes[key].array, byName.attributes[key].array)
+      assert(byName.attributes[key].array.every(Number.isFinite))
+    }
+    const indices = attribute(p.indices)
+    const at = (points, i) => new Vector3().fromBufferAttribute(points, indices[i])
+    function normal(points, i) {
+      const a = at(points, i)
+      return at(points, i + 1).sub(a).cross(at(points, i + 2).sub(a))
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      const prev = normal(vertices, i)
+      if (prev.lengthSq() > 1e-18) {
+        assert(prev.dot(normal(fitted, i)) > 0, name + ' inverted hip face in ' + material.name)
+      }
+    }
+    const level = [13, 19, 28, 37, 45, 55].findIndex(y => byName.boundingBox.max.y < y)
+    assert(level >= 0 && vertices.array.some((v, i) => Math.abs(v - fitted.array[i]) > .01))
+    levels.set(level, (levels.get(level) || 0) + 1)
+  }
+  assert(levels.size === 6 && [...levels.values()].every(n => n === 3))
+  console.log(name, 'verified hip profiles on all six roofs')
+}
+
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
-function checkBracketUVs(glb, name) {
+function checkGeometry(glb, name) {
   const size = glb.readUInt32LE(12)
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + size))
   function attribute(id) {
@@ -41,8 +81,9 @@ function checkBracketUVs(glb, name) {
     const offset = glb.byteOffset + 28 + size + (view.byteOffset || 0) + (a.byteOffset || 0)
     assert(!view.byteStride && !a.sparse)
     const Type = {5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array}[a.componentType]
-    return new Type(glb.buffer, offset, a.count * (a.type === 'VEC2' ? 2 : 1))
+    return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, SCALAR: 1}[a.type]))
   }
+  checkHips(doc, attribute, name)
   let end = 0, side = 0
   for (const mesh of doc.meshes) for (const p of mesh.primitives) {
     if (doc.materials[p.material].extras?.surface !== 'puzuo') continue
@@ -69,7 +110,7 @@ const work = mkdtempSync(join(tmpdir(), 'shijia-check-'))
 try {
   for (const name of ['yingxian.glb', 'overview.glb']) {
     const glb = gunzipSync(readFileSync(join(assets, name + '.gz')))
-    checkBracketUVs(glb, name)
+    checkGeometry(glb, name)
     writeFileSync(join(work, name), glb)
   }
   const overview = join(work, 'overview.glb')

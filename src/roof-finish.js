@@ -49,7 +49,8 @@ function tiles(m,roll){
       vec3 clay=mix(sampledDiffuseColor.rgb,meanTile+residual,.65);
       clay=mix(clay,meanTile,.54*farView);
       clay*=vec3(1.058,1.054,1.018)+vec3(1.06,.99,.82)*wear;
-      clay*=1.-.085*waterline-.16*root-damp;
+      clay*=1.-.085*waterline-.09*root-damp;
+      clay*=1.+.11*(1.-smoothstep(.45,1.72,run+.19*rain));
       float crest=smoothstep(.04,.58,run)*(1.-smoothstep(.02,.17,toLip));
       clay*=1.+.32*crest;
       // At less than three samples per tile the roll and valley converge
@@ -58,8 +59,8 @@ function tiles(m,roll){
       // Pale bedding laps over the first short run at the spire. Allow
       // the rows to show through further down the slope as the lime thins.
       if(p.y>51.8){
-        float bedding=1.-smoothstep(.52,1.56,run+.15*rain+.17*patina);
-        clay=mix(clay,vec3(.585,.571,.539)*(1.+.29*wear)+.25*residual,bedding*.90);
+        float bedding=1.-smoothstep(.86,1.45,run+.15*rain+.17*patina);
+        clay=mix(clay,vec3(.434,.427,.408)*(1.+.36*wear-.14*root)+.25*residual,bedding*.90);
       }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <roughnessmap_fragment>',`
@@ -72,33 +73,40 @@ function lime(m){
   m.customProgramCacheKey=()=> 'roof-mortar'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    const collar='varying float vApron;\n'
+    const collar='varying vec3 vApron;\n'
     shader.fragmentShader=collar+shader.fragmentShader
     shader.vertexShader=collar+shader.vertexShader.replace('#include <uv_vertex>',`
-      vApron=0.;
+      vApron=vec3(0.);
       #include <uv_vertex>
-      // Horizontal collar of the five lower roofs. Top and front share
-      // the same developed ordinate along their meeting edge.
-      if(abs(normal.x)<.001 && normal.z>=0.){
-        if(position.y>41.10&&position.y<42.12&&position.z<10.29)vApron=1.;
-        vec2 face=vec2(position.x/1.56,(position.z-position.y)/1.17);
+      // Select just the octagonal flashing, excluding the diagonal bed.
+      // Model ordinates in metres. Groove densities are photo estimates.
+      if(abs(normal.x)<.001 && normal.y>=-.001 && normal.z>=-.001){
+        float y=position.y;
+        vec4 band=y<13.?vec4(11.894,12.180, 5.,.205):
+                  y<19.?vec4(15.720,16.430,12.,.280):
+                  y<28.?vec4(24.392,25.220,16.,.292):
+                  y<37.?vec4(32.950,33.910,17.,.324):
+                        vec4(41.265,42.115,10.,.370);
+        vApron=vec3(band.w,(y-band.x)/(band.y-band.x),band.z);
+        vec2 face=vec2(position.x/1.56,(position.z-y)/1.17);
         vMapUv=face;
         vNormalMapUv=face;
         vRoughnessMapUv=face;
         vMetalnessMapUv=face;
       }
-    `)
-    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+    `).replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
-      // Blend the trowelled cove over the existing profile, including
-      // the reduced profile of the overview. Leave the coping flat.
-      if(vApron>.5&&normal.z>.5){
-        float fall=.21+.28*(1.-smoothstep(41.26,41.76,position.y));
-        objectNormal=normalize(vec3(0.,fall,1.));
+      if(vApron.x>0.){
+        // Round the cove without tilting its horizontal top.
+        if(normal.z>.5){
+          float fall=.14+.42*(1.-smoothstep(0.,.84,vApron.y));
+          if(position.y<13.)fall*=1.5;
+          objectNormal=normalize(vec3(0.,fall,1.));
+        }
+        #ifdef USE_TANGENT
+          objectTangent=vec3(1.,0.,0.);
+        #endif
       }
-      #ifdef USE_TANGENT
-        if(abs(normal.x)<.001 && normal.z>=0.)objectTangent=vec3(1.,0.,0.);
-      #endif
     `)
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -109,67 +117,66 @@ function lime(m){
       float chalk=stain(q*16.7);
       float drip=stain(vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))));
       float wash=1.-smoothstep(.0,.52,run);
-      diffuseColor.rgb*=vec3(1.14,1.13,1.10)*(1.+.27*ash+.17*chalk+.25*wash*drip);
+      diffuseColor.rgb*=vec3(1.04,1.05,1.06)*(1.+.21*ash+.14*chalk+.20*wash*drip);
     `).replace('#include <color_fragment>',`
       #include <color_fragment>
-      if(vApron>.5){
-        // The baked vertex occlusion jumps along a mid-height ring.
-        // Keep the grain and local occlusion, let the sky light the lime.
-        float height=p.y-41.265;
+      float h=vApron.y;
+      float row=h*vApron.z+.055*ash+.035*chalk;
+      float grooves=1.-smoothstep(.18,.61,fwidth(row));
+      float relief=0.;
+      if(vApron.x>0.){
+        // The vertex occlusion has a hard step partway up each band.
+        // Keep fine colour variation and recreate contact at the edges.
         float joint=abs(abs(p.x)-.41421356*p.z);
-        float heel=1.-smoothstep(.09,.27,joint);
-        float toe=1.-smoothstep(-.06,.15,height+.03*chalk);
-        float head=smoothstep(.69,.865,height);
-        float shade=1.-.23*toe-.15*head-.10*heel;
-        vec3 grain=sampledDiffuseColor.rgb-vec3(.51,.47,.40);
-        vec3 powder=vec3(.636,.641,.639)+.35*grain;
-        powder*=shade*(1.+.10*ash+.08*chalk+.12*drip);
-        diffuseColor.rgb=mix(diffuseColor.rgb,powder,.86);
+        float heel=1.-smoothstep(.06,.36,joint);
+        float toe=1.-smoothstep(-.03,.16,h+.04*chalk);
+        float head=smoothstep(.79,1.,h);
+        float shade=(1.-.18*toe-.19*head)*(1.-.24*heel);
+        float phase=fract(row+.5)-.5;
+        float cut=1.-smoothstep(.015,.119,abs(phase));
+        float lip=1.-smoothstep(.01,.130,abs(phase+.134));
+        float line=abs(fract(p.x*.94+.008*ash+.006*drip+.5)-.5);
+        float seam=1.-smoothstep(.001,.009,line);
+        grooves*=smoothstep(0.,.06,h)*(1.-smoothstep(.93,1.,h));
+        relief=grooves*(lip-cut)*.17;
+        vec3 grain=sampledDiffuseColor.rgb-vec3(.52,.48,.41);
+        vec3 base=vApron.x*vec3(1.012,1.,.958)+.32*grain;
+        base*=1.+.19*ash+.12*chalk+.18*drip;
+        base*=1.+grooves*(.13*lip-.23*cut-.13*seam);
+        diffuseColor.rgb=shade*mix(diffuseColor.rgb,base,.92);
       }
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=normalize(normal+mat3(viewMatrix)*vec3(0.,relief,0.));
+    `)
+  }
+}
+// The end of each hip is seen nearly head-on from the ground. Let the
+// mortar joints continue from the side onto the raking front. The rounded
+// cover has shorter, transverse laps instead of the horizontal bed joints.
+function hipFinish(m,cover){
+  m.customProgramCacheKey=()=> 'hip-courses'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.hipCover={value:cover?1:0}
+    shader.fragmentShader='uniform float hipCover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float span=mix(vMapUv.y*6.,vMapUv.x*2.37,hipCover);
+      float width=fwidth(span);
+      float detail=1.-smoothstep(.20,.62,width);
+      float joint=fract(span+.5)-.5;
+      float edge=mix(.132,.064,hipCover);
+      float hollow=1.-smoothstep(.014,edge,abs(joint));
+      float rim=1.-smoothstep(.0,edge,abs(joint-edge));
+      float contrast=mix(1.,.78,hipCover);
+      diffuseColor.rgb*=mix(vec3(.87,.87,.86),vec3(.98,.97,.94),hipCover)
+                        *(1.+contrast*detail*(.14*rim-.38*hollow));
     `)
   }
 }
 export function roofFinish(m){
   if(!m.map||!m.normalMap)return
   const surface=m.userData.surface
+  if(m.name==='course'||m.name==='cap2_ceramic47')hipFinish(m,m.name!=='course')
   if(surface==='roll'||surface==='pan')tiles(m,surface==='roll')
   if(m.name==='ridge_lime44'&&m.roughnessMap&&m.metalnessMap)lime(m)
-}
-
-// The south plate and the oblique aerial both show a swept hip return
-// almost up to the underside of the balcony. Fit the last two stations
-// of the fourth hip. Its rise is a photographic estimate, not a survey datum.
-const seated=new WeakSet()
-const hipMaterials={44:'ridge_lime44',45:'course',47:'cap2_ceramic47'}
-export function seatHip(g,m){
-  const name=typeof m==='number'?hipMaterials[m]:m?.name
-  if(!name||!(name==='ridge_lime44'||name==='course'||name==='cap2_ceramic47')||seated.has(g))return
-  if(!g.boundingBox)g.computeBoundingBox()
-  if(g.boundingBox.max.y<41.7||g.boundingBox.min.y>41.85)return
-  seated.add(g)
-  const {position:p,normal:n,tangent:t}=g.attributes
-  const s=.38268343,c=.92387953
-  for(let i=0;i<p.count;i++){
-    const y=p.getY(i),x=p.getX(i),z=p.getZ(i)
-    const run=x*s+z*c-10.642
-    // Blend across the penultimate station too. In the overview a single
-    // coarse triangle spans both intervals of the last cover tile.
-    const lift=Math.abs(run)<.013&&y>41.73&&y<41.87 ? .39 :
-      Math.abs(run-.528)<.013&&y>41.47&&y<41.61 ? .165 : 0
-    if(!lift||Math.abs(x*c-z*s)>.16)continue
-    // Keep the lime bed and the bottom of the upright at their old level.
-    p.setY(i,y+lift)
-    if(n){
-      const a=n.getX(i)+.426*s*n.getY(i),b=n.getY(i),d=n.getZ(i)+.426*c*b
-      const len=Math.hypot(a,b,d)||1
-      n.setXYZ(i,a/len,b/len,d/len)
-    }
-    if(t){
-      const a=t.getX(i),d=t.getZ(i),b=t.getY(i)-.426*(s*a+c*d)
-      const len=Math.hypot(a,b,d)||1
-      t.setXYZ(i,a/len,b/len,d/len)
-    }
-  }
-  g.computeBoundingBox()
-  g.computeBoundingSphere()
 }
