@@ -823,8 +823,10 @@ body[data-ready=false] .folio-alignment .fo-to-view {display:none}
   .folio-alignment[data-camera=south] .fo-views {grid-template-columns:repeat(8,minmax(0,1fr))}
 }
 
-/* Compare one eave at a time. Marks sit on the photo, below the wipe. */
-.fo-tiles .fo-floors {grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Each side of the wipe has its own count and coordinate system. */
+.fo-tiles .fo-floors {grid-template-columns:repeat(8,minmax(0,1fr));font-size:13px}
+.fo-tiles .fo-floors button {padding-inline:0}
+.fo-tiles .fo-projected {color:#ffe0a5}
 .fo-tiles .fo-directions:has(:nth-child(6)) {grid-template-columns:repeat(6,minmax(0,1fr))}
 .fo-tiles .fo-directions button {padding-inline:0}
 .folio .fo-mark {

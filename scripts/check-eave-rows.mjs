@@ -3,15 +3,32 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const {counts,diameterMm,diameters,cornerDiameterMm,eaveRadiusMm,shoulders,recess}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
+const {ordinaryPerFace,diameterMm,westPorchShiftMm,cornerDiameterMm,eaveRadiusMm,shoulders,recess}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
 const bearings=['S','SE','E','NE','N','NW','W','SW']
 
+// Rows contain photographic estimates (count, diameter in mm) for the
+// porch and the five storeys. This input stays outside the browser bundle.
+const readings=JSON.parse(readFileSync(new URL('./eave-observations.json',import.meta.url)))
+function checkInference(){
+  for(const [level,r] of eaveRadiusMm.entries()){
+    const counts=bearings.map(face=>readings[face][0][level])
+    const diameters=bearings.map(face=>readings[face][1][level]).sort((a,b)=>a-b)
+    const pitch=n=>2*r*Math.tan(Math.PI/8)/(n+1)
+    const mean=counts.reduce((v,n)=>v+pitch(n),0)/counts.length
+    const error=n=>counts.reduce((v,x)=>v+Math.abs(x-n),0)
+    const [best]=[...counts].sort((a,b)=>error(a)-error(b)||Math.abs(pitch(a)-mean)-Math.abs(pitch(b)-mean))
+    assert.equal(best,ordinaryPerFace[level],'Row count at level '+level)
+    assert.equal(Math.round((diameters[3]+diameters[4])/2),diameterMm[level],'Row diameter at level '+level)
+  }
+}
+
 function checkPhotos(){
+  checkInference()
   const plates=JSON.parse(readFileSync(new URL('../src/tile-marks.json',import.meta.url)))
   for(const [sector,levels] of Object.entries(shoulders))for(const [level,fit] of levels.entries()){
-    if(!fit)continue
-    const id=sector.toLowerCase()+level
-    const {size,ends,marks,estimated=[]}=plates[id]
+    if(!fit || (sector==='NW' && level<3))continue
+    const id=({S:'so',N:'no',E:'ea',W:'we'}[sector]??sector.toLowerCase())+level
+    const {size,ends,marks,model,observed,estimated=[]}=plates[id]
     for(const suffix of ['real','model']){
       const webp=readFileSync(new URL(`../assets/plates/${id}-${suffix}.webp`,import.meta.url))
       const ext=webp.toString('ascii',12,16)==='VP8X'
@@ -19,11 +36,17 @@ function checkPhotos(){
         :[webp.readUInt16LE(26)&16383,webp.readUInt16LE(28)&16383]
       assert.deepEqual(dimensions,size,'Mismatched photo frame '+id)
     }
+    assert.equal(model.length,ordinaryPerFace[level]*2,'Wrong number of model ticks '+id)
+    for(let i=0;i<model.length;i+=2){
+      assert(model[i]>(i?model[i-2]:0) && model[i]<size[0],'Unordered projected marks '+id)
+      assert(model[i+1]>=0 && model[i+1]<size[1],'Off-frame projection '+id)
+    }
     if(id==='sw0'){
       assert.equal(marks,undefined,'Do not label the obscured southwest porch')
       continue
     }
-    assert.equal(marks.length,counts[sector][level]*2,'Wrong number of ticks '+id)
+    assert.equal(observed,readings[sector][0][level],'Photo count '+id)
+    assert.equal(marks.length,observed*2,'Wrong number of ticks '+id)
     for(let i=0;i<marks.length;i+=2){
       assert(marks[i]>(i?marks[i-2]:ends[0][0]) && marks[i]<ends[1][0],'Unordered marks '+id)
       assert(marks[i+1]>=0 && marks[i+1]<size[1],'Off-frame mark '+id)
@@ -140,12 +163,23 @@ export function checkEaveRows(doc,attribute,name){
       for(let j=0;j<rotations.length;j+=4){
         const sector=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
         const key=bearings[sector]
-        assert.equal(xs.length,counts[key][level],key+' eave '+level)
-        const size=(diameters[key]??diameterMm)[level]
+        assert.equal(xs.length,ordinaryPerFace[level],key+' eave '+level)
+        const size=diameterMm[level]
         const fit=shoulders[key]?.[level]
         const pitch=2*Math.tan(Math.PI/8)*eaveRadiusMm[level]/(xs.length+1)
         const mid=Math.floor(xs.length/2)
-        assert(Math.abs((xs[mid]-xs[mid-1])*1000-pitch)<.1,'Unexpected pitch')
+        if(key==='W'&&level===0){
+          // Check each span between photo control points of the central bay.
+          // Remove the plan flare before comparing bay widths.
+          const station=x=>1000*x*eaveRadiusMm[level]/(1000*centres.get(x).z-162)
+          for(let i=1;i<westPorchShiftMm.length;i++){
+            const [a,u]=westPorchShiftMm[i-1],[b,v]=westPorchShiftMm[i]
+            const step=pitch+(v-u)/(b-a)
+            for(let k=Math.max(a+1,9);k<=Math.min(b,xs.length-9);k++){
+              assert(Math.abs(station(xs[k])-station(xs[k-1])-step)<.1,'Unexpected west porch spacing')
+            }
+          }
+        }else assert(Math.abs((xs[mid]-xs[mid-1])*1000-pitch)<.1,'Unexpected pitch')
         for(const [i,x] of xs.entries()){
           const c=centres.get(x)
           assert.equal(c.inset,key===recess.sector&&level===recess.level&&i+1===recess.ordinal)

@@ -3,7 +3,7 @@ import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=tile47' : '?v=murals19')
+const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=tile48' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
@@ -53,16 +53,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   heading.textContent = title
   let cameras
   function savePosition() {
-    // A temporary full-photo view for counting should not hide the
-    // comparison on the next floor or after switching back from blending.
-    if (!blend && ticks && !ticks.hasAttribute('hidden') && slider.valueAsNumber === 100) return
     positions[Number(blend)] = slider.valueAsNumber
   }
   function switchCamera(id, selector) {
     if (id === angle.id) return
     savePosition()
     onCamera?.(id)
-    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame})
+    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame,
+      counting: ticks ? !ticks.hasAttribute('hidden') : state.counting})
     modal.querySelector(selector + ' [aria-pressed=true]')?.focus({preventScroll:true})
   }
   if (compare) {
@@ -78,7 +76,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     const camerasByGroup = [
       {id:'frames', label:'梁柱', title:'梁柱与斗栱'},
       {id:'eaves', label:'檐下', title:'檐下近照，按楼层切换'},
-      ...angles.map(a => a.id === 'nw' ? {id:'nw3', label:'瓦口', title:'各面瓦当与滴水'} : a)
+      ...angles.map(a => a.id === 'nw' ? {id:'se2', label:'瓦口', title:'各面瓦当与滴水'} : a)
     ]
     for (const item of camerasByGroup) {
       const btn = document.createElement('button')
@@ -86,10 +84,10 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
       btn.textContent = item.label
       btn.dataset.camera = item.id
       btn.title = item.title
-      btn.setAttribute('aria-pressed', item.id === 'frames' ? !!frame : item.id === 'eaves' ? !!floor : item.id === 'nw3' ? !!tile : item === angle)
+      btn.setAttribute('aria-pressed', item.id === 'frames' ? !!frame : item.id === 'eaves' ? !!floor : item.id === 'se2' ? !!tile || angle.id === 'nw' : item === angle)
       cameras.append(btn)
       on(btn, 'click', () => {
-        if (item.id === 'nw3' && tile) return
+        if (item.id === 'se2' && tile) return
         const matchingFloor = south && activeView > 0 ? eaves[activeView - 1]?.id : null
         const target = item.id === 'frames' ? lastFrame : item.id === 'eaves' ? matchingFloor || lastFloor : item.id
         switchCamera(target, '.fo-cameras')
@@ -104,9 +102,11 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
           <img class="fo-photo" draggable="false" alt="">
           ${tile?.marks ? tickGuide(tile) : ''}
           ${compare ? '<img class="fo-model" draggable="false" alt="同机位模型">' : ''}
+          ${tile?.marks ? tickGuide(tile,true) : ''}
         </div>
         ${compare ? `<div class="fo-rule"><span>‹ ›</span></div>
-          <span class="fo-tag">实景</span><span class="fo-tag fo-right">模型</span>
+          <span class="fo-tag">${tile?.observed ? `实景约 ${tile.observed} 枚` : '实景'}</span>
+          <span class="fo-tag fo-right">${tile?.count ? `模型 ${tile.count} 枚` : '模型'}</span>
           ${tile?.marks ? '<button type="button" class="fo-mark" aria-pressed="false">计数线</button>' : ''}
           <div class="fo-guide" hidden></div>` : ''}
       </div>
@@ -163,7 +163,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   const choices = [...root.querySelectorAll('.fo-pages button')]
   const modes = [...root.querySelectorAll('.fo-modes button')]
   const presets = [...root.querySelectorAll('.fo-views button')]
-  const ticks = $('.fo-ticks')
+  const ticks = $('.fo-original')
+  const modelTicks = $('.fo-projected')
   const guide = $('.fo-guide')
   const pointers = new Map()
   let activeView = 0
@@ -208,10 +209,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     left = Math.max(x, 0)
     span = Math.min(w, width)
     const pos = left + span * slider.valueAsNumber / 100
-    tags[0].hidden = !blend && pos < 65
-    tags[1].hidden = !blend && w - pos < 65
+    tags[0].hidden = !blend && pos < (tile?.observed ? 118 : 65)
+    tags[1].hidden = !blend && w - pos < (tile?.count ? 105 : 65)
     layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
     if (ticks) ticks.style.clipPath = blend ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
+    if (modelTicks) {
+      modelTicks.style.clipPath = layer.style.clipPath
+      modelTicks.toggleAttribute('hidden', blend || ticks.hasAttribute('hidden') || layer.style.visibility === 'hidden')
+    }
     layer.style.opacity = blend ? slider.valueAsNumber / 100 : 1
     rule.style.left = pos + 'px'
     rule.style.top = Math.max(0, y) + 'px'
@@ -267,7 +272,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title
     const metres = n => (Math.round(n * 100) / 100).toFixed(2)
     $('.fo-caption').textContent = values
-      ? `南面普通瓦当 ${tileRows.counts.S[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
+      ? `模型同层每面推排普通瓦当 ${tileRows.ordinaryPerFace[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
       : spot?.[5] || angle.caption
   }
   function zoom(value, point = {x: 0, y: 0}, move = point) {
@@ -390,16 +395,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     }))
     if (ticks) {
       const mark = $('.fo-mark')
+      if (state.counting) {
+        ticks.removeAttribute('hidden')
+        mark.setAttribute('aria-pressed',true)
+      }
       on(mark,'click', () => {
         const enabled = ticks.hasAttribute('hidden')
         ticks.toggleAttribute('hidden',!enabled)
         mark.setAttribute('aria-pressed',enabled)
-        if (enabled && !blend) {
-          positions[0] = slider.valueAsNumber
-          slider.value = 100
-        } else if (!enabled && !blend && slider.valueAsNumber === 100) {
-          slider.value = positions[0]
-        }
         render()
       })
     }
@@ -427,8 +430,9 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   }
   on(modal,'close', () => { if (!modal.open) dispose?.() })
   show(0)
-  if (compare && state.spot) {
-    const n = views.findIndex(view => view[6] === state.spot)
+  const initialSpot = state.spot || tile?.initialSpot
+  if (compare && initialSpot) {
+    const n = views.findIndex(view => view[6] === initialSpot)
     if (n > 0) { markView(n); render() }
   }
 }

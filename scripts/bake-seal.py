@@ -43,12 +43,14 @@ def lines(kind):
     # Four traces: two close-set returned strokes, the broader diagonal
     # relief at the angle, and the flatter rounded return on the hip cap.
     if kind == 0:
+        # South eave, second storey. The raised centre is continuous. Follow
+        # both hooks back towards the heart, leaving narrow open counters.
         paths = [
-            [(-.55,-.07,.04),(-.46,-.33,.089),(-.32,-.45,.087),(-.08,-.45,.08),(.11,-.51,.06)],
-            [(-.24,-.19,.054),(-.14,-.26,.089),(.1,-.22,.092),(.29,-.31,.051)],
-            [(-.49,.08,.038),(-.27,-.018,.092),(-.06,-.034,.094),(.15,-.002,.091),(.28,-.07,.048)],
-        ]
-        paths += [[(-u,-v,w) for u,v,w in p] for p in paths]
+            [(-.47,-.14,.038),(-.39,-.34,.070),(-.21,-.478,.073),(.04,-.48,.066),(.25,-.505,.042)],
+            [(-.20,-.246,.048),(-.067,-.29,.075),(.146,-.25,.074),(.314,-.291,.069),(.404,-.403,.034)],
+            [(-.57,.07,.042),(-.36,-.015,.079),(-.11,-.036,.084),(.154,-.006,.08),(.346,-.051,.061),(.459,-.144,.042)]]
+        paths += [[(-u,-v,w) for u,v,w in p] for p in paths[:2]]
+        paths.append([(-.436,.148,.05),(-.337,.042,.073),(-.08,-.008,.071),(.17,.031,.065),(.43,-.024,.054),(.536,-.116,.032)])
     elif kind == 2:
         paths = [
             [(-.45,-.25,.07),(-.37,-.44,.089),(-.16,-.5,.10),(.03,-.43,.06)],
@@ -66,6 +68,14 @@ def lines(kind):
             [(-.52,.2,.051),(-.32,.31,.084),(-.13,.37,.088),(.13,.31,.06),(.35,.37,.083),(.49,.28,.05)],
             [(-.29,.54,.04),(-.02,.47,.062),(.17,.55,.039)],
             [(.10,.16,.038),(.32,.155,.076),(.48,.09,.037)]]
+        # The smaller curls and notches survive on only part of the ring.
+        for angle in np.linspace(.18, 2*np.pi+.18, 12, endpoint=False):
+            ca,sa=np.cos(angle),np.sin(angle)
+            paths.append([((.546+u)*ca-v*sa,(.546+u)*sa+v*ca,w) for u,v,w in
+                [(-.101,-.030,.022),(-.050,-.109,.034),(.041,-.105,.037),
+                 (.073,-.011,.038),(.022,.038,.035),(-.022,.006,.025),(-.003,-.031,.019)]])
+        for u in np.linspace(-.22,.22,7):
+            paths.append([(u,.187,.017),(u*1.04,.217,.022),(u*1.07,.248,.016)])
     return np.maximum.reduce([stroke(p) for p in paths])
 
 
@@ -78,6 +88,12 @@ def bake(kind, source, centre, u, v):
     interior = smooth((.96-r)/.14)
     signal = blur(sample,.92)-blur(sample,5.2)
     signal = np.tanh(signal / np.std(signal[r<.75]) * .81) * interior
+    if kind == 0:
+        # Match the bead ring against another, less worn impression
+        # from the south row. Remove broad illumination before combining.
+        second = map_coordinates(source, [2424-2*x+30*y,1465+27*x-3*y], order=1)
+        residual = blur(second,1.15)-blur(second,5.6)
+        signal = .63*signal + .37*interior*np.tanh(residual/np.std(residual[r<.75]))
     rng = np.random.default_rng(74610+kind)
 
     def noise(s):
@@ -98,9 +114,9 @@ def bake(kind, source, centre, u, v):
     rim = np.exp(-((rho-.937)/.039)**2)+.91*np.exp(-((rho-.69)/.031)**2)
     bed = smooth((rho-.63)/.09)*smooth((1.01-rho)/.065)
     groove = np.exp(-((rho-.65)/.021)**2)
-    trace = (6.8,6.,6.9,4.5)[kind]*marks + (4.7,3.0,1.55,2.9)[kind]*bead
-    trace += rim*1.8 + 1.84*bed - .52*groove
-    relief = trace*(1-.59*age) + .92*signal + .21*flake + .09*fine - .47*pit
+    trace = (6.8,6.,6.9,4.5)[kind]*marks + (4.4,3.25,1.55,3.15)[kind]*bead
+    trace += rim*2.05 + 1.84*bed - .52*groove
+    relief = trace*(1-.44*age) + .80*signal + .15*flake + .06*fine - .32*pit
     # Scale gradients by physical texel pitch. Use the same height profile
     # for broad cavity darkening and the view-dependent highlights.
     dy,dx = np.gradient(blur(relief,.73),84./(.46*N))

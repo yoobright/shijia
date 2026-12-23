@@ -4,21 +4,25 @@ import {weatherField} from './weather.js'
 // Follow the rotation of the mesh, including GPU instancing and exploded
 // views. Ascending sector numbers run S, SE, E, NE, N, NW, W, SW.
 // Count only ordinary ends. The shared hip heads occupy two half bays.
-const {counts,diameterMm,cornerDiameterMm,diameters,shoulders}=eaves
+const {ordinaryPerFace,diameterMm,cornerDiameterMm,shoulders}=eaves
 const sectors=['S','SE','E','NE','N','NW','W','SW']
-const rows=sectors.flatMap(key=>counts[key])
-const rowSize=sectors.flatMap(key=>diameters[key]??diameterMm)
 // Each fit gives the inwards displacement at the two end rolls, in mm.
 // Use the same taper at the edge of the contact shadow as on the mesh.
-const endFit=sectors.map((key,i)=>!shoulders[key]?'':`
-    if(side==${i}) {
-      const vec4 shift[6]=vec4[6](${shoulders[key].map(q=>q?'vec4('+q.map(x=>x.toFixed(1)).join(',')+')':'vec4(0.)').join(',')});
-      vec4 d=shift[level];
-      offsets=p.x<0.?d.xy:d.zw;
-    }`).join('')
+const endFit=sectors.flatMap(key=>Array.from({length:6},(_,i)=>{
+  const q=shoulders[key]?.[i]
+  return q?'vec4('+q.map(x=>x.toFixed(1)).join(',')+')':'vec4(0.)'
+})).join(',')
+// At the western porch the rolls spread across the central bay. Invert
+// the same piecewise-linear offsets used by the 3D placement, in metres.
+const west=eaves.westPorchShiftMm
+const spread=west.slice(1).map(([j,v],i)=>{
+  const [a,u]=west[i]
+  if(v===u)return ''
+  return `correction+=${((v-u)*.001).toFixed(3)}*clamp((station-(${a}.0*pitch+${(u*.001).toFixed(3)}))/(${j-a}.0*pitch+${((v-u)*.001).toFixed(3)}),0.,1.);`
+}).join('\n').replaceAll('+-','-')
 const radii=values=>values.map(mm=>(mm*.0005).toFixed(5)).join(',')
 export const dripShadow=`
-  const int ordinary[48]=int[48](${rows.join(',')});
+  const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
   int eaveLevel(float h){
     return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
   }
@@ -31,16 +35,22 @@ export const dripShadow=`
   float dripContact(vec3 p,vec2 tower,float frontOffset){
     int side=eaveSide(p,tower);
     int level=eaveLevel(p.y);
-    float count=float(ordinary[side*6+level]+1);
+    float count=float(ordinary[level]+1);
     float pitch=.82842712*(p.z-frontOffset)/count;
     float grid=p.x/pitch;
     float along=max(.5*count-1.-abs(grid),0.);
-    vec2 offsets=vec2(0.);
-    ${endFit}
+    const vec4 shift[48]=vec4[48](${endFit});
+    vec4 d=shift[side*6+level];
+    vec2 offsets=p.x<0.?d.xy:d.zw;
     float shoulder=mix(offsets.x,offsets.y,min(along,1.));
     shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
     float offset=shoulder*(1.-smoothstep(1.,7.5,along));
     float bay=grid+sign(grid)*offset*.001/pitch+.5*mod(count,2.);
+    if(side==6 && level==0) {
+      float station=p.x+.5*(count-2.)*pitch,correction=0.;
+      ${spread}
+      bay-=correction/pitch;
+    }
     float fade=1.-smoothstep(.16,.54,fwidth(bay));
     float gap=abs(fract(bay+.5)-.5);
     return fade*(smoothstep(.18,.45,gap)-.28);
@@ -71,13 +81,13 @@ export function lipFinish(m){
       float fleck=stain(sampleAt*18.);
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
-        const float rowR[48]=float[48](${radii(rowSize)});
+        const float rowR[6]=float[6](${radii(diameterMm)});
         const float hipR[6]=float[6](${radii(cornerDiameterMm)});
         int level=eaveLevel(section.y);
         // The worn facing is in the space between the four regular seals.
         bool inset=length(vMapUv-.5)<.108;
         bool hip=!inset && vMapUv.x<.5 && vMapUv.y>.5;
-        float r=hip?hipR[level]:rowR[eaveSide(vLocalPoint,vTowerPoint.xz)*6+level];
+        float r=hip?hipR[level]:rowR[level];
         vec2 disc=inset?(vMapUv-.5)/.09375:(fract(vMapUv*2.)-.5)/.46;
         float radius=length(disc);
         vec2 centre=section-disc*vec2(1.,-1.)*r;

@@ -282,6 +282,11 @@ function merge({rows,material,chunk,underside,variant}){
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
     const packed=!exact&&(key==='NORMAL'||key==='TANGENT')
+    // Row variants share the LOD seam with the full rings. Limit the
+    // position error to 8 micrometres per axis, and the far normal error
+    // to 1/1024 per axis. Keep the independent close-up buffers untouched.
+    const rowLOD=variant&&!exact
+    const steps=rowLOD?512:2048
     const cols=packed?4:size
     const Type=packed?Int16Array:key==='COLOR_0'?Uint8Array:Float32Array
     const result=new Type(total*cols)
@@ -294,8 +299,9 @@ function merge({rows,material,chunk,underside,variant}){
         const id=exact?base+i:remap[base+i]
         if(id===undefined||id>=total)continue
         for(let c=0;c<size;c++){
-          const v=src[i*size+c]
-          result[id*cols+c]=packed?Math.max(-32767,Math.min(32767,Math.round(v*2048)*16)):v
+          const source=src[i*size+c]
+          const v=rowLOD&&key==='POSITION'?Math.round(source*65536)/65536:source
+          result[id*cols+c]=packed?Math.max(-32767,Math.min(32767,Math.round(v*steps)*(32768/steps))):v
           if(key==='POSITION'){
             min[c]=Math.min(min[c],v);max[c]=Math.max(max[c],v)
           }

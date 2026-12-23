@@ -1,17 +1,52 @@
-// Each crop keeps the same pinhole camera for the full slope. Points are in
-// the cropped photograph's pixel coordinates, without model reprojection.
+// Photo picks and projected model centres are stored independently in crop pixels.
 import rows from './eave-rows.json'
 import samples from './tile-marks.json'
 import {angles,photo} from './angles.js'
+import {eaveViews} from './eaves.js'
 
 const nw=angles.find(a=>a.id==='nw')
 const floors=['副阶','一层','二层','三层','四层','五层']
 const sources={
-  nw:['西北','北端','西端',photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg','by-sa','3.0',true)],
+  so:['南','西端','东端',photo('ScareCriterion12','应县木塔2020_(2).jpg','by-sa','4.0',true)],
+  se:['东南','南端','东端',photo('Yumeto','20250604_Ying_Xian_Muta_(080826).jpg','by-sa','4.0',true)],
+  ea:['东','南端','北端',photo('Yumeto','20250604_Ying_Xian_Muta_(081247).jpg','by-sa','4.0',true)],
   ne:['东北','东端','北端',photo('Yumeto','20250604_Ying_Xian_Muta_(081325).jpg','by-sa','4.0',true)],
+  no:['北','东端','西端',photo('Yumeto','20250604_Ying_Xian_Muta_(081622).jpg','by-sa','4.0',true)],
+  nw:['西北','北端','西端',photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg','by-sa','3.0',true)],
+  we:['西','北端','南端',photo('Yumeto','20250604_Ying_Xian_Muta_(081824).jpg','by-sa','4.0',true)],
   sw:['西南','西端','南端',photo('林高志','中國山西太原古蹟431.jpg','by-sa','4.0',true)]
 }
 const notes={
+  se0:'东端饰件遮挡局部，沿滴水的凹弧复核。',
+  se1:'两端与相邻坡面有重叠，南端前两垄较密。',
+  se2:'东端脊饰两边均有圆当，末片滴水在第四十枚和角瓦之间。',
+  se3:'东侧端部角瓦受到遮挡，结合东面照片复核。',
+  se4:'南端三枚间距收窄，高处纹饰难辨。',
+  se5:'南端首枚与角瓦相邻，约有 29 枚普通瓦当，端部可能差一枚。',
+  ea0:'南端角瓦与首枚普通瓦当之间可辨一片宽滴水，近中段数枚受高光影响。',
+  ea1:'两端先收密，角瓦与第一枚之间略宽。',
+  ea2:'北端脊饰在倒数两垄之间，末片滴水接到最外的角瓦。',
+  ea3:'南端第一枚受角饰遮挡，结合相邻东南面斜照读数。',
+  ea4:'南端反光，北端以角瓦前的凹弧为界。',
+  ea5:'北端两枚横向压缩，外径按中段轮廓估读。',
+  we0:'中段垄距较大，南侧逐渐收紧。沿两翼逐枚复点为 48 枚。',
+  we1:'北端与角饰有遮挡，南端滴水逐渐抬起，端部可能差一枚。',
+  we2:'结合 2013 年西面近照，沿滴水弧线核对约 40 枚，角饰遮挡处为估读。',
+  we3:'2013 年近照两角间可数 39 枚，2025 年仰视南端与角饰重叠，可能差一枚。',
+  we4:'结合 2013 年近照，核对北端滴水与角瓦的分界，端部可能差一枚。',
+  we5:'2013 年近照可辨 29 枚，仰视南端最后一道轮廓与角瓦重叠，合并计作角瓦。',
+  so0:'以南面正射图为准，两端参照 2008 年林高志正面照片。格线遮挡处估读，容许相差一枚。',
+  so1:'右端少量树枝遮挡，结合南面斜照复核。',
+  so2:'另以 2013 年近照复核，西侧边垄与角瓦重叠。',
+  so3:'角瓦至首枚的间距两端不一，参考 2013 年南立面近照。',
+  so4:'两端高光遮挡，结合南偏东仰视估排。',
+  so5:'转角处轮廓重合，结合仰视复核，可能相差一枚。',
+  no0:'沿两端角瓦至中央逐枚复核，东端抬起较明显，西端受亮光干扰。',
+  no1:'东北角下方可见首枚普通当面，西端与角瓦间隙较窄。',
+  no2:'东端起翘后数枚偏低，中段渐向西抬起，不宜按水平直线排瓦。',
+  no3:'东端第二垄与角饰重叠。另核北偏东斜照，可辨约 39 至 40 枚，暂取 39 枚。',
+  no4:'向西端追踪滴水下沿，结合北偏东机位校验两角，边缘可能差一枚。',
+  no5:'据天空衬出的筒瓦轮廓估排，东西两端与角瓦重叠，可能差一枚。',
   nw3:'北端角瓦受透视压缩，结合另一张西面近照核对。',
   nw4:'从北端数第九垄的当面有暗缺口，两侧滴水仍连续。',
   nw5:'北端与角瓦重叠，按同层另一角度估排。',
@@ -30,38 +65,46 @@ const notes={
 }
 const metric=(v)=>Number((v/10).toFixed(1))
 function view(id){
-  const face=id.slice(0,2),level=Number(id[2]),key=face.toUpperCase()
-  const [label,left,right,credit]=sources[face]
-  const {size,ends,marks,estimated}=samples[id]
-  const count=rows.counts[key][level]
-  const diameter=metric(rows.diameters[key][level])
+  const face=id.slice(0,2),level=Number(id[2])
+  const [label,left,right,source]=sources[face]
+  const credit=id==='so0'?angles.find(a=>a.id==='south').credit:source
+  const {size,ends,marks,estimated,observed,model}=samples[id]
+  const count=rows.ordinaryPerFace[level]
+  const diameter=metric(rows.diameterMm[level])
   const pitch=metric(2*Math.tan(Math.PI/8)*rows.eaveRadiusMm[level]/(count+1))
   const [[x0,y0],[x1,y1]]=ends
   const span=x1-x0
-  const caption=`每坡约 ${count} 枚，角瓦另计。外径约 ${diameter} 厘米，中段中心距约 ${pitch} 厘米。均据照片估算。`
-  const mid=marks?.[2*Math.floor(count/2)+1]??(y0+y1)/2
+  const caption=`模型同层每面推排 ${count} 枚，角瓦另计。外径约 ${diameter} 厘米，基准中心距约 ${pitch} 厘米。${level===5?"五层各面影像估读差异较大。":""}`
+  const mid=marks?.[2*Math.floor(observed/2)+1]??(y0+y1)/2
   const spots=[
     [left,x0+.085*span,y0,.31*span,.19*span,notes[id]+' 两枚圆当之间的凹弧为滴水。','left-end'],
     ['中段',(x0+x1)/2,mid,.38*span,.19*span,caption,'row'],
     [right,x1-.085*span,y1,.31*span,.19*span,notes[id]+' 最外一片滴水收在角瓦下方。','right-end']
   ]
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
-  return {id,face,level,marks,estimated,full:'整坡',size,spots,credit,direction:floors[level],
+  return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],
     title:label+'面 · '+floors[level],caption:caption+notes[id],
-    view:({'nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
+    view:({se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
 }
-export const tileViews=[{...nw,direction:'下三檐',face:'nw',level:0},...Object.keys(samples).map(view)]
+// The lower northwest eaves already have registered pairs. Reuse them,
+// keeping #compare/nw and #compare/nw2 available to existing links.
+const lowerNW=[nw,nw,eaveViews.find(a=>a.id==='nw2')].map((source,level)=>({
+  ...source,prefix:source.id,id:['nw-porch','nw-first','nw-second'][level],
+  title:'西北面 · '+floors[level],direction:floors[level],face:'nw',level,
+  count:rows.ordinaryPerFace[level],initialSpot:level===2?'row':nw.spots[level][6],
+  spots:level===2?source.spots:[nw.spots[level]],view:level===2?'nw-tile':undefined
+}))
+export const tileViews=[...lowerNW,...Object.keys(samples).map(view)]
 export function tileGroups(selected){
   return Object.entries(sources).map(([face,[label]])=>{
-    const target=tileViews.find(a=>a.face===face&&a.level===selected.level)??tileViews[0]
-    return {id:target.id,label:label+'面',face}
+    const target=tileViews.find(a=>a.face===face&&a.level===selected.level)
+    return {id:target.id,label,face}
   })
 }
 
-// Labels follow the photograph alone. Keep them out of the comparison
-// whenever the user drags the divider over to the model.
-export function tickGuide(angle){
-  const [w,h]=angle.size,marks=angle.marks
+// Use the same divider for the pictures and the two independent scales.
+export function tickGuide(angle,projected=false){
+  const [w,h]=angle.size,marks=projected?angle.model:angle.marks
   const pitch=w/(marks.length/2+1)*.84
   const elements=[]
   for(let j=0;j<marks.length;j+=2){
@@ -70,9 +113,9 @@ export function tickGuide(angle){
     const long=index===1||index===last||(index%5===0 && last-index>1)
     const sign=y>h-2.1*pitch?-1:1
     const length=long?1.25:.87
-    const dash=angle.estimated?.includes(x)?' stroke-dasharray="4 3"':''
+    const dash=!projected&&angle.estimated?.includes(x)?' stroke-dasharray="4 3"':''
     elements.push(`<path d="M${x} ${y+.42*pitch*sign} V${y+length*pitch*sign}"${dash}/>`)
     if(long)elements.push(`<text x="${x}" y="${y+1.83*pitch*sign}">${index}</text>`)
   }
-  return `<svg aria-hidden="true" hidden class="fo-ticks" viewBox="0 0 ${w} ${h}" stroke-width="${pitch*.085}" font-size="${pitch*.8}">${elements.join('')}</svg>`
+  return `<svg aria-hidden="true" hidden class="fo-ticks ${projected?'fo-projected':'fo-original'}" viewBox="0 0 ${w} ${h}" stroke-width="${pitch*.085}" font-size="${pitch*.8}">${elements.join('')}</svg>`
 }

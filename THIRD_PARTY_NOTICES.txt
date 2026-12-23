@@ -214,7 +214,8 @@ https://creativecommons.org/licenses/by-sa/3.0/
 © ScareCriterion12, 2020. CC BY-SA 4.0
 https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg
 https://creativecommons.org/licenses/by-sa/4.0/
-Four face details were rectified and normalized. Reconstructed worn lines,
+Four seal designs were rectified and normalized. A second impression
+from 12-54-46 at (1465, 2424) informs the worn bead ring. Restored lines,
 rims and beads contribute to the color, normal and roughness maps. These
 adapted textures and their mipmaps are provided under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
@@ -240,3 +241,47 @@ assets/plates/sw0 through sw5, -real.webp and -model.webp
 © 林高志, 2008. 中國山西太原古蹟431.jpg
 https://commons.wikimedia.org/wiki/File:中國山西太原古蹟431.jpg
 CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+Registered eaves on the southeast, east, west, south and north faces
+The reference images were cropped by eave and encoded as WebP. Each
+-real.webp crop, corresponding -model.webp comparison, image coordinates
+and interactive guide are provided under the licence of the cited source.
+Level 0 denotes the lower porch. Levels 1 through 5 denote the main eaves.
+
+assets/plates/se0 through se5, -real.webp and -model.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (080826).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(080826).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/ea0 through ea5, -real.webp and -model.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (081247).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/we0 through we5, -real.webp and -model.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (081824).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081824).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/so0-real.webp and so0-model.webp
+© Lu Shi et al., 2024. Buildings 14(5), 1472, Figure 7.
+Cropped and registered detail of the south elevation orthophoto.
+https://doi.org/10.3390/buildings14051472
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+assets/plates/so1 through so5, -real.webp and -model.webp
+© ScareCriterion12, 2020. 应县木塔2020 (2).jpg
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(2).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+assets/plates/no0 through no5, -real.webp and -model.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta (081622).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+South seal placement reference (no image distributed in this set)
+© Zhangzhugang, 2013. CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-44-29.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+Visible impressions on the second and third eaves are associated with
+the nearest model stations. The texture sources are credited above.
