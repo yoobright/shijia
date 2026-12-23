@@ -59,7 +59,9 @@ def rebuild(source, output):
         print(index, meshes[index]["name"], sum(len(p["indices"]) // 3 for p in parts))
 
     for level, i in enumerate([41, 63, 100, 144, 182, 220]):
-        write(i, ridge(level, arrays(meshes[i]["primitives"][0])))
+        sheet = next(m for m in reversed(meshes[:i]) if m["name"].endswith("·瓦面与望板"))
+        pan = next(p for p in sheet["primitives"] if p["material"] == 34)
+        write(i, ridge(level, arrays(meshes[i]["primitives"][0]), arrays(pan)))
         meshes[i]["extras"] = {"hip": level, "courses": courses[level], "rake": rakes[level]}
     # The round course at the foot of the hip is fired clay.
     trim, ceramic = g["materials"][46:48]

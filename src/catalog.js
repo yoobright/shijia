@@ -53,7 +53,7 @@ const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=roof51').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=roof51b').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve,wind
 function options(camera,distance,nearest){
@@ -1278,7 +1278,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=roof51')
+  const bytes=await unpack('assets/overview.glb.gz?v=roof51b')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)

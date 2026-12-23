@@ -171,7 +171,30 @@ def flashing(prim):
     return {k: new.reshape(-1, 1).astype("H") if k == "indices" else v[ids] for k, v in prim.items()}
 
 
-def ridge(level, original):
+def bedding_depth(sheet, run, widths, apron, level):
+    """Project the outside of the fillet onto the adjacent pan triangles."""
+    x, y, z = sheet["POSITION"].T.astype(float)
+    points = np.column_stack((s * x + c * z, y, c * x - s * z))
+    a, b, d = points[sheet["indices"].reshape(-1, 3)].transpose(1, 0, 2)
+    b, d = b - a, d - a
+    det = b[:, 0] * d[:, 2] - b[:, 2] * d[:, 0]
+    det[abs(det) < 1e-10] = np.nan
+    depth = []
+    for r, w in zip(run, widths):
+        x, z = r - a[:, 0], -w - a[:, 2]
+        u = (x * d[:, 2] - z * d[:, 0]) / det
+        v = (z * b[:, 0] - x * b[:, 2]) / det
+        within = (u >= -1e-5) & (v >= -1e-5) & (u + v <= 1.00001)
+        hits = (a[:, 1] + u * b[:, 1] + v * d[:, 1])[within]
+        # The half-round starter covers the last few centimetres beyond
+        # the field of tiles. Let the exposed bed die into its underside.
+        depth.append(max(0.117, apron(r) - hits.max() + 0.024) if hits.size else 0.136)
+    assert max(depth) < 0.29 and max(depth) > 0.14, (level, depth)
+    # Continue the mortar into the valley between samples, without a step.
+    return np.array([max(depth[max(0, i - 1) : i + 2]) for i in range(len(depth))])
+
+
+def ridge(level, original, sheet):
     rs, base, crown = np.array(stations[level]).T
     low, high = curve(rs, base), curve(rs, crown)
     root, tip = rs[0], rs[-1]
@@ -188,50 +211,46 @@ def ridge(level, original):
         u = np.clip((r - toe) / (ends[level] - toe), 0, 1)
         return low(r) + u * (terminal - low(ends[level]) - 0.06) - 0.03 * np.sin(pi * u)
 
-    for sign in [1, -1]:
-        section = [
-            (0.213, -0.129, 115),
-            (0.213, -0.043, 161),
-            (0.194, -0.008, 201),
-            (0.153, 0.052, 213),
-            (0, 0.066, 166),
-        ]
-        rows = []
-        for r in run:
-            f = max(0, (r - toe) / (ends[level] - toe))
-            w = 1 - 0.40 * f - 0.41 * f**9
-            rows.append(
-                [
-                    (r, apron(r) + y, sign * x * w, r / 1.56, (k * 0.054) / 1.17, col)
-                    for k, (x, y, col) in enumerate(section)
-                ]
+    f = np.maximum(0, (run - toe) / (ends[level] - toe))
+    widths = 0.213 * (1 - 0.40 * f - 0.41 * f**9)
+    depth = bedding_depth(sheet, run, widths, apron, level)
+
+    def section(i):
+        r = run[i]
+        # The two wings share the same seat, with a flared lower arris.
+        return [
+            (widths[i] * x, apron(r) + h, col)
+            for x, h, col in (
+                (1, -depth[i], 96),
+                (0.98, -0.088, 139),
+                (0.92, -0.025, 182),
+                (0.74, 0.051, 191),
+                (0, 0.069, 168),
             )
-        bed.patch(rows, sign < 0)
-    for r, f in [(root, 0), (ends[level], 1)]:
-        w = 1 - 0.81 * f
+        ]
+
+    for sign in [1, -1]:
         bed.patch(
             [
-                [(r, apron(r) + y, sign * x * w, sign * x * w / 0.78, -y / 0.78, col) for sign in [-1, 1]]
-                for x, y, col in section[:4]
+                [(r, y, sign * x, r / 1.56, (y - apron(r)) / 1.17, col) for x, y, col in section(i)]
+                for i, r in enumerate(run)
             ],
-            not f,
+            sign < 0,
         )
+    for i in [0, -1]:
+        rows = [
+            [(run[i], y, sign * x, sign * x / 0.78, -y / 0.78, col) for sign in [-1, 1]]
+            for x, y, col in section(i)
+        ]
+        bed.patch(rows[:-1], i == 0)
+        # One triangle closes the triangular crown of the end face.
+        n = len(bed.verts)
+        bed.verts.append(rows[-1][0])
+        bed.faces.append((n - 1, n - 2, n) if i == 0 else (n - 2, n - 1, n))
     bed.patch(
         [
-            [
-                (
-                    r,
-                    apron(r) - 0.129,
-                    sign
-                    * 0.213
-                    * (1 - 0.40 * (f := max(0, (r - toe) / (ends[level] - toe))) - 0.41 * f**9),
-                    r / 1.56,
-                    sign * 0.17,
-                    94,
-                )
-                for sign in [-1, 1]
-            ]
-            for r in run
+            [(r, apron(r) - depth[i], sign * widths[i], r / 1.56, sign * 0.17, 94) for sign in [-1, 1]]
+            for i, r in enumerate(run)
         ]
     )
     # Thin bands of overlapping clay. Each exposed edge projects beyond
@@ -253,7 +272,7 @@ def ridge(level, original):
             + 0.002 * sin(22 * f + level)
             + 0.0017 * sin(f * 37 + r * 7)
         ) * sign
-        start = low(x) + (0.107 if apex else 0.047)
+        start = low(x) + 0.033
         y = start + (high(x) - start) * f + 0.018 * f * (1 - f) * sin(9 * x + level + f * 20)
         return (
             x,
@@ -335,7 +354,7 @@ def ridge(level, original):
     if level >= 4:
         foot = [(x, y * (1.24 if apex else 1.18), col) for x, y, col in foot]
     for sign in [1, -1]:
-        rolls(roll, root, toe + 0.017, round((toe - root) / 0.40), foot, sign, False)
+        rolls(roll, root, toe - 0.004, round((toe - root) / 0.40), foot, sign, False)
     tile = [
         (0.124, -0.038, 103),
         (0.123, 0.009, 130),
@@ -367,6 +386,13 @@ def round_end(parts):
             for x, a, shade in [(r - 0.115, 0.079, 124), (r - 0.023, 0.081, 159), (r, 0.074, 136)]
         ]
     )
+    # Run the lower cover under the rounded stop, leaving the outer
+    # disc and the last two drip joints in their measured positions.
+    parts[0] = {k: v.copy() for k, v in parts[0].items()}
+    pos = parts[0]["POSITION"]
+    inner = pos[:, 0] * s + pos[:, 2] * c < 12.60
+    assert inner.any()
+    pos[inner] += np.array([-0.22 * s, 0.053, -0.22 * c])
     parts[0] = join(parts[0], collar.arrays())
     for j in (1, 2):
         copy = {k: v.copy() for k, v in parts[j].items()}
