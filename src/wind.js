@@ -1,4 +1,5 @@
-import {Matrix4,Vector3} from 'three'
+import {Vector3} from 'three'
+import {gusts} from './gust.js'
 import {createChime} from './chime.js'
 
 // One documented corner per roof. Camera targets are at the paired bells,
@@ -29,9 +30,6 @@ export function bellMenu(key){
   return {top:'屋顶',...opts,[id+'-close']:'近看',[id+'-mouth']:'仰看'}
 }
 
-// Smallest observed contact angle of either swing direction in the two
-// meshes, rounded down. The two bells no longer share one angular limit.
-const stops=[[.110,.087],[.115,.092],[.103,.112],[.111,.089],[.114,.090],[.095,.090]]
 // Under the roof the metal mainly reflects a band of daylight and the
 // warmer stone pavement. Evaluate that broad reflection without an HDRI.
 function eaveLight(shader){
@@ -60,74 +58,160 @@ function eaveLight(shader){
   shader.fragmentShader='varying vec2 vWorldWind;\n'+shader.fragmentShader
 }
 
-// Both clappers share a draw call, including the eight GPU rotations.
-// Rotate the original attributes rigidly about each pin, never the bell
-// shell. Switching LOD uses the rest pose of the incoming buffer.
-function pivotRig(geometry,pivots){
-  const {position,normal,tangent}=geometry.attributes
-  const parts=pivots.map(([x,y,z,a])=>({
-    pivot:new Vector3(x,y,z),axis:new Vector3(-Math.cos(a),0,Math.sin(a)),
-    rot:new Matrix4(),move:new Matrix4()
+// The leaf eye lies 293 mm below the crossbar pin before scaling. Values
+// correspond to the scale and turn of each casting in rebuild-bells.py.
+const scales=[.82,1.05,.80,1,.82,.99,.94,1.11,.82,1.005,.84,1]
+const turns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.07,.23,1.13,.11]
+
+function mountRig(material,pivots,angles,plaster){
+  const pins=new Float32Array(pivots.flat(2))
+  const hinges=new Float32Array(scales.flatMap((size,i)=>{
+    const a=pins[4*i+3]-Math.PI/4-turns[i]
+    return [.293*size,Math.cos(a),-Math.sin(a),((i>>1)*3%8)/8]
   }))
-  const vertices=Array.from({length:position.count},(_,i)=>{
-    const p=new Vector3().fromBufferAttribute(position,i)
-    const body=parts[Number(p.distanceToSquared(parts[0].pivot)>p.distanceToSquared(parts[1].pivot))]
-    return {body,p,n:new Vector3().fromBufferAttribute(normal,i),t:new Vector3().fromBufferAttribute(tangent,i)}
-  })
-  const v=new Vector3()
-  return angles=>{
-    parts.forEach(({pivot,axis,rot,move},index)=>{
-      rot.makeRotationAxis(axis,angles[index])
-      move.copy(rot).setPosition(v.copy(pivot).applyMatrix4(rot).negate().add(pivot))
-    })
-    vertices.forEach(({body,p,n,t},i)=>{
-      v.copy(p).applyMatrix4(body.move);position.setXYZ(i,v.x,v.y,v.z)
-      v.copy(n).applyMatrix4(body.rot);normal.setXYZ(i,v.x,v.y,v.z)
-      v.copy(t).applyMatrix4(body.rot);tangent.setXYZ(i,v.x,v.y,v.z)
-    })
-    position.needsUpdate=normal.needsUpdate=tangent.needsUpdate=true
+  material.onBeforeCompile=shader=>{
+    if(!plaster)eaveLight(shader)
+    shader.uniforms.windPins={value:pins}
+    shader.uniforms.windHinges={value:hinges}
+    shader.uniforms.windAngles={value:angles}
+    // Instance buffers get reordered by view and shadow culling. Read the
+    // rotation instead of gl_InstanceID, including on a newly streamed LOD.
+    shader.vertexShader=`
+      uniform vec4 windPins[12],windHinges[12],windAngles[48];
+      mat3 turnWind(vec3 u,float a){
+        float c=cos(a),s=sin(a);
+        return mat3(c)+outerProduct(u,u)*(1.-c)+s*mat3(
+          0.,u.z,-u.y, -u.z,0.,u.x, u.y,-u.x,0.);
+      }
+    `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      int floorID=0;
+      for(int j=1;j<6;j++)if(position.y>windPins[2*j].y-1.)floorID=j;
+      int corner=0;
+      #ifdef USE_INSTANCING
+        vec3 d=instanceMatrix[2].xyz;
+        corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
+      #endif
+      vec4 motion=windAngles[floorID*8+corner];
+      vec3 posed=position;
+      if(any(notEqual(motion,vec4(0.)))){
+        int k=floorID*2;
+        bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
+        int id=k+(inside?1:0);
+        vec4 pin=windPins[id],eye=windHinges[id];
+        mat3 rod=turnWind(vec3(-cos(pin.w),0.,sin(pin.w)),inside?motion.y:motion.x);
+        mat3 rotation=rod;
+        // The sail and rim share a UV island distinct from the bent wire.
+        // Use its hinge, leaving the metal wire and crossbar rigid.
+        if(uv.x-eye.w>.62 && position.y<pin.y-.93*eye.x){
+          float tilt=clamp(inside?motion.w:motion.z,-.63,.63);
+          vec3 hinge=pin.xyz-vec3(0.,eye.x,0.);
+          mat3 swing=turnWind(vec3(eye.y,0.,eye.z),-tilt)*turnWind(vec3(0.,1.,0.),tilt*.34);
+          posed=hinge+swing*(position-hinge);
+          rotation=rod*swing;
+        }
+        posed=pin.xyz+rod*(posed-pin.xyz);
+        objectNormal=rotation*objectNormal;
+        #ifdef USE_TANGENT
+          objectTangent=rotation*objectTangent;
+        #endif
+      }
+    `).replace('#include <begin_vertex>','vec3 transformed=posed;')
   }
+  material.customProgramCacheKey=()=>plaster?'chime-plain':'chime-metal'
 }
 
-const symbol='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>'
-const pause='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></svg>'
-export function windChimes(root,redraw){
+// Project the same hanger onto the screen for the stereo image and select
+// visible corners without making the audio clock depend on the frame rate.
+const yAxis=new Vector3(0,1,0)
+function listeners(looks,angles){
+  const points=[]
+  const seen=new Set()
+  for(const {mesh,original,plaster} of looks){
+    const {surface,pivots}=original.userData
+    if(!surface?.startsWith('wind'))continue
+    if(surface!=='windTongue'){original.onBeforeCompile=eaveLight;continue}
+    if(!seen.has(original)){
+      mountRig(original,pivots,angles,false)
+      mountRig(plaster,pivots,angles,true)
+      seen.add(original)
+    }
+    const level=pivots.findIndex(pair=>Math.abs(pair[0][1]-mesh.geometry.boundingBox.max.y)<.1)
+    for(let i=0;i<8;i++){
+      const pair=pivots[level].map(pin=>new Vector3().fromArray(pin).applyAxisAngle(yAxis,i*Math.PI/4))
+      points.push({index:level*8+i,level,mesh,pair})
+    }
+  }
+  return points
+}
+
+export function windChimes(looks,redraw,camera){
   const audio=createChime(),reduced=matchMedia('(prefers-reduced-motion:reduce)')
-  const moving=new Map(),rigs=new WeakMap()
-  root.traverse(node=>{
-    if(!node.isMesh)return
-    const material=node.material,{surface,pivots}=material.userData
-    if(!surface?.startsWith('wind'))return
-    material.onBeforeCompile=eaveLight
-    if(surface!=='windTongue')return
-    const y=node.geometry.boundingBox.max.y
-    const tier=pivots.findIndex(pair=>Math.abs(pair[0][1]-y)<.1)
-    if(tier>=0)moving.set(tier,{node,pivots:pivots[tier]})
-  })
-  let current,rig,key,playing=false,request=0,last=0,next=0
-  const button=document.createElement('button')
-  button.type='button';button.id='listen'
+  const angles=new Float32Array(48*4),points=listeners(looks,angles)
+  const button=document.getElementById('listen')
+  const bellIcon=button.querySelector('svg path')
+  const world=new Vector3(),screen=new Vector3()
+  let key,pattern,request=0,timer,playing=false,moving=false
+  function pick(avoid,other){
+    const cam=camera(),focus=bellLevel(key)
+    let best=Infinity,winner
+    for(const {index,mesh,level,pair} of points){
+      if(!mesh.visible||!mesh.count)continue
+      let visible=true
+      for(let p=mesh.parent;p;p=p.parent)if(!p.visible)visible=false
+      if(!visible)continue
+      for(let inner=0;inner<2;inner++){
+        if(index===avoid&&inner===other)continue
+        world.copy(pair[inner]).applyMatrix4(mesh.matrixWorld)
+        screen.copy(world).project(cam)
+        const distance=world.distanceTo(cam.position)
+        const outside=Math.max(0,Math.abs(screen.x)-1,Math.abs(screen.y)-1,Math.abs(screen.z)-1)
+        const score=(level===focus?-5:0)+4*outside+Math.min(3,distance*.055)+
+          (index===avoid&&focus===undefined?1:0)+.23*inner+Math.random()*(focus===undefined?2:.05)
+        if(score>=best)continue
+        best=score
+        winner={index,inner,pan:Math.max(-.84,Math.min(.84,screen.x*.78)),distance:Math.min(1,distance/96)}
+      }
+    }
+    return winner
+  }
   function label(){
     button.setAttribute('aria-pressed',String(playing))
-    button.title=playing?'停止风铃声':'听风铎声 · 合成拟音'
-    button.innerHTML=playing?pause+'停止':symbol+'听风'
+    button.title=playing?'停止循环播放风铃声':'循环播放风铃声'
+    button.setAttribute('aria-label',button.title)
   }
-  label()
-  const pair=[{omega:7.1},{omega:6.25}]
-  let clock=0
   function stop(){
     ++request
+    clearTimeout(timer)
+    pattern=null
+    bellIcon.style.transform=''
     audio.disable()
-    if(playing){playing=false;label()}
-    if(rig){rig([0,0]);rig=null;redraw()}
-    last=0
+    playing=false
+    label()
+    if(moving){angles.fill(0);moving=false;redraw(false,true)}
   }
-  function view(name){
-    if(key===name)return
-    stop()
-    key=name
-    current=moving.get(bellLevel(key))
-    button.disabled=!current
+  function tick(){
+    if(!audio.active){stop();return}
+    pattern.schedule(audio.now,pick,audio.strike)
+    // Give in-flight texture uploads the next free GPU slot. The regular
+    // camera and LOD draws still sample the audio clock during refinement.
+    if((moving||(!reduced.matches&&pattern.moving(audio.now)))&&document.body.dataset.detail!=='refining')
+      redraw(false,true)
+    timer=setTimeout(tick,bellView(key)?32:75)
+  }
+  function frame(){
+    if(!pattern)return false
+    moving=!reduced.matches&&pattern.pose(audio.now,angles)
+    if(!moving)angles.fill(0)
+    // At full-tower scale the sail travels less than a pixel. Let the
+    // toolbar bell follow the strongest current swing on the same clock.
+    let tilt=0
+    for(let i=2;i<angles.length;i+=4){
+      if(Math.abs(angles[i])>Math.abs(tilt))tilt=angles[i]
+      if(Math.abs(angles[i+1])>Math.abs(tilt))tilt=angles[i+1]
+    }
+    bellIcon.style.transform=tilt?'rotate('+Math.round(tilt*26)+'deg)':''
+    return moving
   }
   button.onclick=async()=>{
     if(playing){stop();return}
@@ -137,54 +221,19 @@ export function windChimes(root,redraw){
     if(id!==request)return
     if(!ok){
       stop()
-      button.textContent='声音不可用'
+      button.title='声音暂不可用，点击重试'
+      button.setAttribute('aria-label',button.title)
       return
     }
-    for(const b of pair)Object.assign(b,{theta:0,speed:0,due:Infinity})
-    next=clock=0
-    last=performance.now()
-    redraw()
+    pattern=gusts()
+    tick()
   }
-  // Semi-implicit pendulum steps keep the strike at the lip even at low
-  // frame rates. Limits are in radians, checked against the hollow shell.
-  function frame(time,flight){
-    if(!playing||!current||flight||!last)return false
-    if(!audio.active){stop();return false}
-    // Use simulation time for gusts so a dropped frame cannot trigger
-    // both mouths at once. Each impact is still driven by the contact test.
-    const dt=Math.max(0,Math.min(.18,(time-last)*.001))
-    last=time
-    clock+=dt
-    if(clock>=next){
-      const sign=Math.random()<.5?-1:1
-      pair[0].due=clock;pair[1].due=clock+.42+Math.random()*.45
-      for(const b of pair)b.impulse=sign*b.omega*(.142+.048*Math.random())
-      next=clock+3+Math.random()*3.2
-    }
-    const steps=Math.max(1,Math.ceil(dt*120)),h=dt/steps
-    pair.forEach((b,index)=>{
-      if(clock>=b.due){b.speed+=b.impulse;b.due=Infinity}
-      for(let i=0;i<steps;i++){
-        b.speed-=h*(b.omega**2*Math.sin(b.theta)+1.65*b.speed)
-        b.theta+=h*b.speed
-        const limit=stops[bellLevel(key)][index]
-        if(Math.abs(b.theta)>limit){
-          b.theta=Math.sign(b.theta)*limit
-          if(Math.abs(b.speed)>.05)audio.strike(index===0,Math.min(1,Math.abs(b.speed)*.9))
-          b.speed*=-.28
-        }
-      }
-    })
-    if(!reduced.matches){
-      const {node,pivots}=current,g=node.geometry
-      if(!rigs.has(g))rigs.set(g,pivotRig(g,pivots))
-      if(rig&&rig!==rigs.get(g))rig([0,0])
-      rig=rigs.get(g)
-      rig(pair.map(b=>b.theta))
-    }else if(rig){rig([0,0]);rig=null}
-    return true
-  }
+  label()
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
   window.addEventListener('pagehide',stop)
-  return {view,button,frame,stop}
+  function view(name){
+    if(bellLevel(name)!==bellLevel(key))pattern?.refocus(audio.now)
+    key=name
+  }
+  return {view,frame,stop}
 }

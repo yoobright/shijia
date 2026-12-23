@@ -257,28 +257,39 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
 /* Interior plates and captions form one scrolling page, also in portrait. */
 #modal.window-study iframe[src^="interior"]{height:min(780px,91dvh - 80px)}
 
-/* The chime is opt-in and lives next to the eave viewpoints. */
-#angles #listen{gap:5px;margin-left:4px;color:var(--red);border:1px solid #9e392942}
-#angles #listen svg{width:16px;height:16px}
-#angles #listen[aria-pressed=true]{background:var(--red);color:#fffaf0}
-#angles:has(#listen) button {padding-inline:clamp(6px,.92vw,12px)}
-#angles:has(#listen) button:nth-child(8){margin-left:6px}
-#angles:has(#listen) button:nth-child(8):before{
+/* Keep one continuous listening control in the same place in every view. */
+#listen .play,#listen .stop{fill:currentColor;stroke:none}
+#listen[aria-pressed=true] .play,#listen:not([aria-pressed=true]) .stop{display:none}
+#listen[aria-pressed=true]{color:var(--red)}
+#listen svg{overflow:visible}
+#listen svg path:first-child{transform-origin:9px 2px}
+@media(min-width:881px) and (max-width:1260px){
+  #tools{gap:clamp(10px,calc(9vw - 82px),26px)}
+  #wide{padding-left:12px}
+}
+@media(min-width:881px) and (max-width:1020px){
+  #tools :is(#draw,#photos) span{display:none}
+}
+@media(max-width:410px){#wide{display:none}}
+@media(max-width:345px){#tools{gap:2px}#tools button{width:23px}}
+#angles.bell-views button {padding-inline:clamp(6px,.92vw,12px)}
+#angles.bell-views button:nth-child(8){margin-left:6px}
+#angles.bell-views button:nth-child(8):before{
   content:"";width:1px;height:15px;background:var(--line);position:absolute;transform:translateX(-30px)
 }
 @media(max-width:620px){
-  #angles:has(#listen) button{padding-inline:5px}
-  #angles:has(#listen) button:nth-child(8):before{display:none}
+  #angles.bell-views button{padding-inline:5px}
+  #angles.bell-views button:nth-child(8):before{display:none}
 }
 @media(max-width:455px){
-  #dock:has(#listen) #angles:not([hidden]){
+  #dock:has(.bell-views) #angles:not([hidden]){
     display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;
     width:min(95vw,330px);max-width:calc(100vw - 16px);padding:4px
   }
-  #angles:has(#listen) button{grid-column:span 2;padding:3px 0;min-height:29px}
-  #angles:has(#listen) button:is(:first-child,:nth-child(n+8)){grid-column:span 3;grid-row:2;margin:0}
-  body:has(#angles #listen) #orientation{bottom:calc(190px + var(--safe))}
-  body:has(#angles #listen) #about{bottom:calc(205px + var(--safe))}
+  #angles.bell-views button{grid-column:span 2;padding:3px 0;min-height:29px}
+  #angles.bell-views button:is(:first-child,:nth-child(n+8)){grid-column:span 4;grid-row:2;margin:0}
+  body:has(#angles.bell-views) #orientation{bottom:calc(190px + var(--safe))}
+  body:has(#angles.bell-views) #about{bottom:calc(205px + var(--safe))}
 }
 .bell-index{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;max-width:480px;margin:0 auto 20px}
 .bell-index button{padding:7px 0;font:600 16px var(--serif);border-radius:6px}

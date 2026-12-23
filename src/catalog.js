@@ -651,7 +651,7 @@ function renderNav(){
     }
     menu.append(b)
   }
-  if(bells)menu.append(wind.button)
+  menu.classList.toggle('bell-views',bells)
 }
 function layout(){
   const w=innerWidth,h=innerHeight,narrow=w<=595&&h>w,short=h<=580&&w>h
@@ -845,8 +845,7 @@ function draw(time){
   chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
-  const sounding=wind.frame(time,flight)
-  if(sounding)requestDraw(false,true)
+  const sounding=wind.frame()
   renderer.render(world,cam)
   stream.drawn()
   if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
@@ -1268,7 +1267,7 @@ async function start(){
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
-  wind=windChimes(root,requestDraw)
+  wind=windChimes(looks,requestDraw,()=>cam)
   indexModel();makeRuler();bind()
   if(initialBuddha)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight

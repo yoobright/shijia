@@ -45,6 +45,7 @@ const glyphs={
  alignment:'M4 4h16v16H4z M12 2v20 M6 10l2 2-2 2m12-4-2 2 2 2',
  draw:'M3 4h18v16H3z M6 9h12v7H6z M9 6v12M15 6v12 M6 12h12',
  photos:'M3 6h15v15H3z M6 3h15v15 M3 17l5-5 4 4 2-2 4 4 M14 10a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
+ listen:'M9 2v2M2 16Q4 13 4.5 8.5C5 3 13 3 13.5 8.5Q14 13 16 16Q9 14 2 16ZM9 15v3.5M9 18.5l1.5 2L9 23l-1.5-2.5Z',
  day:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M12 4V1m0 19v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
  wide:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
  small:'M8 3v5H3m13-5v5h5M3 16h5v5m8 0v-5h5',
@@ -64,7 +65,11 @@ const glyphs={
 export const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+glyphs[name]+'"/></svg>'
 export function toolbar(){
   const button=([id,caption],label=true)=>'<button type="button" id="'+id+'" title="'+caption+'" aria-label="'+caption+'">'+icon(id)+(label?'<span>'+caption+'</span>':'')+'</button>'
-  document.getElementById('tools').innerHTML=[['alignment','实景叠合'],['draw','图纸对照'],['photos','图册'],['day','日照'],['wide','全屏']].map(pair=>button(pair,pair[0]!=='wide')).join('')
+  document.getElementById('tools').innerHTML=[['alignment','实景叠合'],['draw','图纸对照'],['photos','图册'],['day','日照'],['listen','风铃'],['wide','全屏']].map(pair=>button(pair,pair[0]!=='wide')).join('')
+  const listen=document.getElementById('listen')
+  listen.className='interactive'
+  listen.querySelector('svg').insertAdjacentHTML('beforeend',
+    '<path class="play" d="M18 6l6 4-6 4Z"/><path class="stop" d="M17.5 6h2v8h-2zM22 6h2v8h-2z"/>')
   document.getElementById('stack').innerHTML=[['layers','构件分层'],['pins','构件标注'],['rotate','自动旋转'],['home','恢复全景']].map(pair=>button(pair,false)).join('')
   document.querySelector('nav').innerHTML=[['main','全景'],['south','正面'],['east','侧面'],['top','屋顶'],['frame','梁柱'],['near','斗栱'],['section','塔内']].map(([name,title])=>'<button data-preset="'+name+'">'+icon(name)+title+'</button>').join('')
   document.getElementById('about').innerHTML=icon('about')+'<span>图录说明</span>'
