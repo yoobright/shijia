@@ -53,7 +53,7 @@ const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
 // The original archive remains available for explicit downloads only.
 function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=bell49').catch(e=>{loading=null;throw e})
+  return loading??=unpack('assets/yingxian.glb.gz?v=roof51').catch(e=>{loading=null;throw e})
 }
 let stream,dissolve,wind
 function options(camera,distance,nearest){
@@ -389,11 +389,17 @@ const roofViews={
   'ne-tile':['东北檐','二层 · 东北面与东面交角'],
   'sw-tile':['西南檐','三层 · 西南面与南面交角'],
   'nw-tile':['角瓦','二层 · 西北面与北面交角'],
-  'hip-ridge':['垂脊','四层 · 垂脊'],
+  'hip-porch':['副阶脊','副阶 · 脊端叠瓦'],
+  'hip-one':['一层脊','一层 · 压顶与长颈兽'],
   'hip-beast':['角兽','二层 · 脊兽与套兽'],
   'hip-head':['脊兽','二层 · 脊兽特写'],
   'hip-mask':['套兽','二层 · 角梁套兽特写'],
-  'hip-low':['卷尾','四层 · 南檐西端短颈脊兽']
+  'hip-three':['三层脊','三层 · 脊侧叠瓦与兽座'],
+  'hip-ridge':['垂脊','四层 · 垂脊'],
+  'hip-low':['卷尾','四层 · 南檐西端短颈脊兽'],
+  'hip-four-east':['短吻','四层 · 东檐南端套兽'],
+  'hip-five':['五层脊','五层 · 圆封头与牵链'],
+  'hip-glaze':['青釉','五层 · 西檐南端套兽']
 }
 const stoneViews={
   stone:['台基','上台 · 踏道与条石'],
@@ -426,6 +432,10 @@ const framedDetail=key=>bellView(key)||cofferView(key)||buddhaView(key)||steleVi
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const hipPhotos={
+  'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
+  'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
+}
 const studyPhotos={'se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
@@ -466,6 +476,12 @@ const details={
   'ne-tile':[15.017,23.108,-6.22,119,7,.78,1.38,23,2],
   'sw-tile':[-5.851,31.73,14.126,-30,6,.78,1.38,23,3],
   'nw-tile':[-6.22,23.121,-15.017,-152,7,.76,1.16,23,2],
+  'hip-porch':[-7.09,10.37,17.12,-99,9,1.68,2.24,23,1],
+  'hip-one':[-6.02,15.00,14.53,-91,11,1.72,2.1,23,1],
+  'hip-three':[-5.34,32.39,12.90,-96,8,1.84,2.5,23,3],
+  'hip-four-east':[13.51,40.03,5.595,116,6,.49,.52,23,4],
+  'hip-five':[-4.56,48.57,11.01,-62,13,1.38,2.33,25,5],
+  'hip-glaze':[-12.856,47.789,5.327,-29,6,.51,.59,22,5],
   'hip-ridge':[-4.81,40.89,11.62,-78,20,4.32,4.78,29,4],
   'hip-beast':[-6.07,23.54,14.67,-69,9,2.28,1.91,25,2],
   'hip-head':[-5.892,24.198,14.224,-72,4,.54,.43,22,2],
@@ -845,7 +861,7 @@ function draw(time){
   chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
   const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
-  const sounding=wind.frame()
+  const sounding=wind.frame(status)
   renderer.render(world,cam)
   stream.drawn()
   if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
@@ -1054,7 +1070,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|[bc][234]|porch|beam|corner|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
@@ -1153,10 +1169,10 @@ function route(keepOpen=false){
   if(['day','layers'].includes(key))panel(key)
 }
 let returnHash=''
-function openComparison(id){
+function openComparison(id,spot){
   returnHash=overlayRoute()?'':location.hash
-  history.replaceState(history.state,'',location.pathname+location.search+'#compare'+(id?'/'+id:''))
-  display('alignment',id)
+  cameraHash(id||'porch',spot)
+  display('alignment',id,spot)
 }
 function bindShared(){
   const modal=$('modal')
@@ -1164,6 +1180,7 @@ function bindShared(){
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')
     if(kind==='alignment')return openComparison(studyPhotos[preset])
     display(kind)
   }
@@ -1261,7 +1278,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=bell49')
+  const bytes=await unpack('assets/overview.glb.gz?v=roof51')
   root=(await loader.parseAsync(bytes,'')).scene
   prepareMaterials(root)
   world.add(root)

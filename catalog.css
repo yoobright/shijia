@@ -798,7 +798,7 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
 
 .fo-frame .fo-floors {grid-template-columns:repeat(4,minmax(0,1fr))}
 .folio-alignment .fo-to-view {display:inline-block;color:var(--red);white-space:nowrap}
-body[data-ready=false] .folio-alignment .fo-to-view {display:none}
+body[data-ready=false] .folio-alignment .fo-to-view,.folio-alignment .fo-to-view[hidden],.folio .fo-mark[hidden] {display:none}
 @media(max-width:765px),(max-height:630px) {
   .folio-alignment .fo-controls {grid-template-columns:minmax(0,1fr)}
   .folio-alignment .fo-modes {grid-column:1/-1}

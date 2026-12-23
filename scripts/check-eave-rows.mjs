@@ -57,7 +57,10 @@ function checkPhotos(){
 
 export function checkEaveRows(doc,attribute,name){
   if(name==='overview.glb')checkPhotos()
-  const seen=new Set(),hips=new Set()
+  const seen=new Set(),hips=new Set(),seals=new Set()
+  // A smaller round seal closes the fifth roof's upper roll. Only the
+  // outer disc, a metre further along the hip, meets the two drip tiles.
+  const sealAt=(x,y,z)=>Math.abs(y-48.521)<.001&&Math.abs(Math.hypot(x,z)-12.445)<.002
   const isInset=(uv,i)=>Math.abs(uv[2*i]-.5)+Math.abs(uv[2*i+1]-.5)<.001
   const centreAt=(uv,i)=>isInset(uv,i)||Math.abs(uv[2*i]%.5-.25)+Math.abs(uv[2*i+1]%.5-.25)<.001
   const levelAt=y=>[12,18,28,37,44,60].findIndex(h=>y<h)
@@ -70,7 +73,7 @@ export function checkEaveRows(doc,attribute,name){
     for(let i=0;i<uv.length/2;i++){
       if(!centreAt(uv,i)||isInset(uv,i)||uv[2*i]>.5||uv[2*i+1]<.5)continue
       const c=points.subarray(3*i,3*i+3)
-      terminals.set(levelAt(c[1]),c)
+      if(!sealAt(...c))terminals.set(levelAt(c[1]),c)
     }
   }
   assert.equal(terminals.size,6)
@@ -97,7 +100,7 @@ export function checkEaveRows(doc,attribute,name){
         const level=levelAt(y)
         assert.equal(uv[2*c]<.5&&uv[2*c+1]>.5,hip,'Wrong stamp cell')
         const z=points[3*c+2]
-        const count=centres.get(x)??{level,n:0,z,inset:isInset(uv,c)}
+        const count=centres.get(x)??{level,n:0,y,z,inset:isInset(uv,c)}
         assert.equal(count.level,level)
         count.n++
         centres.set(x,count)
@@ -113,12 +116,14 @@ export function checkEaveRows(doc,attribute,name){
         }
       }
       if(hip){
-        for(const {level,n,mm} of centres.values()){
+        for(const [x,{level,n,mm,y,z}] of centres){
+          const seal=sealAt(x,y,z)&&level===5
           assert.equal(n,16)
-          assert(Math.abs(mm-cornerDiameterMm[level])<.05,'Unexpected corner size')
+          assert(Math.abs(mm-cornerDiameterMm[level]*(seal ? .91 : 1))<.05,'Unexpected corner size')
           for(let j=0;j<rotations.length;j+=4){
             const angle=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
-            hips.add(level+'-'+angle)
+            if(seal)seals.add(angle)
+            else hips.add(level+'-'+angle)
           }
         }
         continue
@@ -203,6 +208,7 @@ export function checkEaveRows(doc,attribute,name){
       }
     }
   }
+  assert.equal(seals.size,8,'Missing fifth-roof roll seal')
   assert.equal(seen.size,48)
   assert.equal(hips.size,48)
   console.log(name,hips.size,'hip terminals,',seen.size,'slopes and',total,'ordinary tile ends')

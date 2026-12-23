@@ -34,8 +34,9 @@ for(const [i,[half,low,high,inner,outer]] of bounds.entries()){
   assert(max-min>64,`Invalid timber visibility range in band ${i}`)
 }
 console.log('timber lighting bands',bounds.length)
-// The coarse crest contains long triangles spanning several stations.
-// Check the actual indices after fitting, including those lost at full LOD.
+// Both products now contain the finished crest. Reapplying the old browser
+// shear would lift the seats away from the animals and invert the end tiles.
+// Check actual indexed surfaces and the plate-derived returns in each LOD.
 function checkHips(doc, attribute, name) {
   const levels = new Map()
   for (const mesh of doc.meshes) for (const p of mesh.primitives) {
@@ -48,6 +49,8 @@ function checkHips(doc, attribute, name) {
     seatSlope(byName, material)
     seatSlope(byId, p.extras?.mat ?? p.material)
     const fitted = byName.attributes.position
+    assert.deepEqual(vertices.array, fitted.array, name + ' repeated hip deformation')
+    byName.computeBoundingBox()
     for (const key of ['position', 'uv']) {
       assert.deepEqual(byId.attributes[key].array, byName.attributes[key].array)
       assert(byName.attributes[key].array.every(Number.isFinite))
@@ -60,15 +63,36 @@ function checkHips(doc, attribute, name) {
     }
     for (let i = 0; i < indices.length; i += 3) {
       const prev = normal(vertices, i)
-      if (prev.lengthSq() > 1e-18) {
-        assert(prev.dot(normal(fitted, i)) > 0, name + ' inverted hip face in ' + material.name)
-      }
+      assert(prev.lengthSq() > 1e-18, name + ' collapsed hip face in ' + material.name)
     }
     const level = [13, 19, 28, 37, 45, 55].findIndex(y => byName.boundingBox.max.y < y)
-    assert(level >= 0 && vertices.array.some((v, i) => Math.abs(v - fitted.array[i]) > .01))
+    assert(level >= 0)
+    if (material.name === 'course') {
+      const expectedEnd = [18.909, 16.355, 15.569, 14.672, 13.499, 12.405][level]
+      const expectedTop = [12.214, 16.395, 25.198, 33.872, 42.098, 53.815][level]
+      const courses = [6, 6, 7, 8, 3, 1][level]
+      let end = 0, top = -Infinity, seams = 0
+      for (const i of indices) {
+        const r = vertices.getX(i) * Math.sin(Math.PI / 8) + vertices.getZ(i) * Math.cos(Math.PI / 8)
+        end = Math.max(end, r)
+        top = Math.max(top, vertices.getY(i))
+        // The top and bottom charts have a different scale from the sides.
+        if (Math.abs(uv.getY(i) + .38) > .001) seams = Math.max(seams, -6 * uv.getY(i))
+      }
+      assert(Math.abs(end - expectedEnd) < .008, name + ' misplaced hip toe ' + level)
+      assert(Math.abs(top - expectedTop) < .008, name + ' misplaced hip crest ' + level)
+      assert(Math.abs(seams - courses) < .01, name + ' wrong masonry UVs ' + level)
+    }
     levels.set(level, (levels.get(level) || 0) + 1)
   }
   assert(levels.size === 6 && [...levels.values()].every(n => n === 3))
+  if (!doc.scenes[0].extras?.stream) {
+    for (const [label, count] of [['卷尾脊兽', 8], ['短吻套兽', 1], ['青釉套兽', 2], ['灰陶套兽', 6], ['八道铁链', 8]]) {
+      const mesh = doc.meshes.findIndex(m => m.name.endsWith(label))
+      assert(mesh >= 0 && doc.nodes.filter(n => n.mesh === mesh).length === count, label)
+    }
+    assert(!doc.meshes.some(m => m.name.startsWith('L5_') && m.name.includes('脊兽')))
+  }
   console.log(name, 'verified hip profiles on all six roofs')
 }
 

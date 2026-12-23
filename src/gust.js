@@ -3,6 +3,31 @@
 export const stops=[[.110,.087],[.115,.092],[.103,.112],[.111,.089],[.114,.090],[.095,.090]]
 const pitch=[1,.989,1.012,.984,1.008,1.021]
 
+// A travelling gust reaches the six roofs and the eight corners at different
+// times. Silent motion stays short of the rim. Only a scheduled impact can
+// take the crossbar to its physical limit. This field needs no AudioContext.
+export function breeze(time,angles,bodies,gain=1){
+  const {sin,cos}=Math
+  const bearing=.7+.48*sin(.21*time)
+  for(let corner=0;corner<8;corner++){
+    const exposure=cos(corner*Math.PI/4+Math.PI/8-bearing)
+    for(let tier=0;tier<6;tier++){
+      const pair=tier*8+corner
+      const front=time-exposure*(.87-.052*tier)-.19*tier
+      const air=gain*(.83+.15*exposure)*(.78+.19*sin(1.83*front)+.12*sin(3.14*front))
+      for(let side=0;side<2;side++){
+        const k=4*pair+side,t=front-.096*side
+        // The short chain and plate rock faster than the casting itself.
+        // Nearby leaves share a wind front but not a single pendulum phase.
+        const phase=(side?6.86:7.23)*t+.44*sin(2.15*t+tier)+.36*corner
+        angles[k]=air*stops[tier][side]*(.65*sin(phase)+.11*sin(4.94*t))
+        angles[k+2]=air*(.43*sin(phase+.41)+.075*sin(5.24*t+.56*tier))
+        bodies[2*pair+side]=air*(.027*sin(4.84*t+.28*tier)+.011*sin(phase-.72))
+      }
+    }
+  }
+}
+
 export function gusts(random=Math.random){
   let next=0,lead=null
   const queue=[],events=[]
@@ -53,31 +78,32 @@ export function gusts(random=Math.random){
     }
     while(events.length&&events[0].time<now-2.1)events.shift()
   }
-  function pose(time,angles){
-    angles.fill(0)
-    let moving=false
+  // Blend events in time order over the ambient motion. At contact the
+  // latest strike owns the rod, regardless of the phase of the prior gust.
+  function pose(time,angles,gain=1,fade=1){
+    let tilt=0
     for(const e of events){
       const t=time-e.time
-      if(t<-.2||t>2)continue
-      moving=true
+      if(t<-.2||t>=2)continue
       const i=e.index*4+e.inner
       const omega=e.inner?6.89:7.24
-      // Ease into contact, then a damped rebound. The leaf continues to
-      // turn on its own eye after the crossbar has struck the rim.
-      const stroke=t<0?Math.cos(t*Math.PI/.4)**2:Math.exp(-3.5*t)*Math.cos(omega*t)
       const limit=stops[e.index>>3][e.inner]
-      const rod=e.direction*stroke*limit
-      if(Math.abs(rod)>Math.abs(angles[i]))angles[i]=rod
-      const tail=t<0?stroke:Math.exp(-1.95*t)*Math.cos(omega*t-.09)
-      angles[i+2]+=e.direction*tail*(.21+.37*e.strength)
+      const dt=Math.max(0,t)
+      const attack=fade*(t<0?(1+t/.2)**2:1)
+      const rod=attack*Math.exp(-3.5*dt)
+      const sail=attack*Math.exp(-1.95*dt)*(1-.25*dt*dt)
+      angles[i]+=rod*(e.direction*limit*Math.cos(omega*dt)-angles[i])
+      angles[i+2]+=sail*(gain*e.direction*(.21+.37*e.strength)*Math.cos(omega*dt-.09)-angles[i+2])
+      // Let only audible strokes influence the toolbar instead of switching
+      // to an unrelated corner every time a different leaf swings further.
+      tilt+=sail*(angles[i+2]-tilt)
     }
-    return moving
+    return tilt
   }
-  const moving=time=>events.some(e=>time>=e.time-.2&&time<=e.time+2)
   // Retain the ringing tails and resolve the next gust at the new viewpoint.
   function refocus(now){
     queue.length=0
     next=Math.max(now+.23,(events.at(-1)?.time??0)+.46)
   }
-  return {schedule,pose,moving,refocus}
+  return {schedule,pose,refocus}
 }

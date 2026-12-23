@@ -1,9 +1,9 @@
-import {tileViews,tileGroups,tickGuide} from './tile-views.js'
+import {ridgeViews,tileViews,tileGroups,tickGuide} from './tile-views.js'
 import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
-const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=tile48' : '?v=murals19')
+const plateURL = file => 'assets/plates/' + file + (file.endsWith('-model.webp') ? '?v=roof51' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
@@ -58,8 +58,9 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   function switchCamera(id, selector) {
     if (id === angle.id) return
     savePosition()
-    onCamera?.(id)
-    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame,
+    const spot=views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
+    onCamera?.(id,spot)
+    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame,spot,
       counting: ticks ? !ticks.hasAttribute('hidden') : state.counting})
     modal.querySelector(selector + ' [aria-pressed=true]')?.focus({preventScroll:true})
   }
@@ -209,8 +210,9 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     left = Math.max(x, 0)
     span = Math.min(w, width)
     const pos = left + span * slider.valueAsNumber / 100
-    tags[0].hidden = !blend && pos < (tile?.observed ? 118 : 65)
-    tags[1].hidden = !blend && w - pos < (tile?.count ? 105 : 65)
+    const ridge=views[activeView]?.[6]==='ridge'
+    tags[0].hidden = !blend && pos < (!ridge && tile?.observed ? 118 : 65)
+    tags[1].hidden = !blend && w - pos < (!ridge && tile?.count ? 105 : 65)
     layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
     if (ticks) ticks.style.clipPath = blend ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
     if (modelTicks) {
@@ -250,7 +252,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     $('h3').textContent = title
     $('.fo-caption').textContent = caption
     $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
-    if (angle?.view) $('.fo-credit').insertAdjacentHTML('beforeend',` <a class="fo-to-view" href="#${angle.view}">三维近观 →</a>`)
+    if (angle?.view || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
+    if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
     scale = 1
     dx = dy = 0
@@ -269,6 +272,24 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     const spot = views[activeView]
     const level = activeView - 1
     const values = angle.measures?.[level]
+    const ridge=spot?.[6]==='ridge'
+    const dest=ridge?ridgeViews[tile.level]:angle.view
+    const link=$('.fo-to-view')
+    if (link) {
+      link.hidden=!dest
+      if (dest) link.href='#'+dest
+      else link.removeAttribute('href')
+    }
+    if (tile?.face==='nw') {
+      $('.fo-count').textContent=ridge ? '西北面 · '+tile.direction : '瓦口'
+      tags[0].textContent=!ridge&&tile.observed ? '实景约 '+tile.observed+' 枚' : '实景'
+      tags[1].textContent=!ridge&&tile.count ? '模型 '+tile.count+' 枚' : '模型'
+      if (ticks) {
+        const mark=$('.fo-mark')
+        mark.hidden=ridge
+        ticks.toggleAttribute('hidden',ridge||mark.getAttribute('aria-pressed')!=='true')
+      }
+    }
     $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title
     const metres = n => (Math.round(n * 100) / 100).toFixed(2)
     $('.fo-caption').textContent = values

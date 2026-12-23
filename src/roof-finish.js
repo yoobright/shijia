@@ -158,32 +158,31 @@ function lime(m){
     `)
   }
 }
-// The end of each hip is seen nearly head-on from the ground. Let the
-// mortar joints continue from the side onto the raking front. The rounded
-// cover has shorter, transverse laps instead of the horizontal bed joints.
-function hipFinish(m,cover){
+// The masonry UVs run from one exposed ledge to the next, including
+// the sloping end. The caps now have physical laps and their own shadows.
+function hipFinish(m){
   m.customProgramCacheKey=()=> 'hip-courses'
   m.onBeforeCompile=shader=>{
-    shader.uniforms.hipCover={value:cover?1:0}
-    shader.fragmentShader='uniform float hipCover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    weatherField(shader)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      float span=mix(vMapUv.y*6.,vMapUv.x*2.37,hipCover);
-      float width=fwidth(span);
-      float detail=1.-smoothstep(.20,.62,width);
+      vec2 q=vTowerPoint.xz+vTowerPoint.y*vec2(.37,-.49);
+      float worn=mottling(q*4.);
+      float deposit=stain(q*37.);
+      float span=vMapUv.y*6.+.035*deposit;
+      float detail=1.-smoothstep(.20,.62,fwidth(span));
       float joint=fract(span+.5)-.5;
-      float edge=mix(.132,.064,hipCover);
-      float hollow=1.-smoothstep(.014,edge,abs(joint));
-      float rim=1.-smoothstep(.0,edge,abs(joint-edge));
-      float contrast=mix(1.,.78,hipCover);
-      diffuseColor.rgb*=mix(vec3(.87,.87,.86),vec3(.98,.97,.94),hipCover)
-                        *(1.+contrast*detail*(.14*rim-.38*hollow));
+      float hollow=1.-smoothstep(.018,.155,abs(joint));
+      float rim=1.-smoothstep(.015,.14,abs(joint+.165));
+      diffuseColor.rgb*=vec3(1.035,1.012,.958)
+        *(1.+.30*worn+.16*deposit+detail*(.11*rim-.31*hollow));
     `)
   }
 }
 export function roofFinish(m){
   if(!m.map||!m.normalMap)return
   const surface=m.userData.surface
-  if(m.name==='course'||m.name==='cap2_ceramic47')hipFinish(m,m.name!=='course')
+  if(m.name==='course')hipFinish(m)
   if(surface==='roll'||surface==='pan')tiles(m,surface==='roll')
   if(m.name==='ridge_lime44'&&m.roughnessMap&&m.metalnessMap)lime(m)
 }

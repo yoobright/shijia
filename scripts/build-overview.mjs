@@ -13,7 +13,7 @@ await Promise.all([simplify.ready,encoder.ready])
 const [input,folder,output,mode]=process.argv.slice(2)
 const stream=mode==='--stream'
 let sid=0
-const finishes=[],soffits=[],tileVariants=[]
+const finishes=[],soffits=[],tileVariants=[],glazedMasks=[]
 assert(input&&folder&&output&&input!==output)
 const src=readFileSync(input)
 const n=src.readUInt32LE(12)
@@ -230,7 +230,9 @@ function reduce(name,prim,forced,refs){
     }
     // Crossing a hard seam on the bells can seal a piercing or collapse a link.
     const bell=surface?.startsWith('wind')
-    const flags=bell?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
+    // Keep the front and side charts separate. Reprojecting a single
+    // masonry vertex rotates a whole course when the near mesh arrives.
+    const flags=bell||mat==='course'?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
     const lock=bell?new Uint8Array(pos.length/3):null
     for(let pass=0;pass<4;pass++){
       const [r,d]=simplify.simplifyWithAttributes(ix,pos,3,attrs,5,[.003,.003,.003,.001,.001],
@@ -244,7 +246,7 @@ function reduce(name,prim,forced,refs){
   const counts=audits[label]??={source:0,placed:0,error:0}
   counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
   counts.error=Math.max(counts.error,err)
-  if(result.length!==raw.length){
+  if(result.length!==raw.length&&mat!=='course'){
     const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres,surface==='puzuo')
     counts.charts=(counts.charts||0)+fixes
   }
@@ -254,7 +256,7 @@ function reduce(name,prim,forced,refs){
 // Limit rounding to subtexel precision. Leave tiny charts unmodified
 // whenever it would alter the orientation or materially change the area.
 function roundUV(result,idx,material){
-  if(['photo','mural','seal','lion','beast','mask','ashlar','dais-steps'].includes(g.materials[material].extras.surface))return
+  if(['course','photo','mural','seal','lion','beast','mask','ashlar','dais-steps'].includes(g.materials[material].extras.surface))return
   if(g.materials[material].extras.surface?.startsWith('wind'))return
   const rounded=result.map(v=>Math.round(v*4096)/4096)
   function area(uv,k){
@@ -306,9 +308,12 @@ function merge({rows,material,chunk,underside,variant}){
   if(stream){
     // Append finish IDs last so adding a wall painting keeps previously cached
     // structural parts valid, including all the upper storeys.
-    const finish=underside||variant||rows.every(r=>r.finish)
+    // Give the extra pair of glazed sleeves their IDs after the existing
+    // tile rows so their independently cached chunks remain reusable.
+    const glazed=rows.every(r=>r.glazed)
+    const finish=glazed||underside||variant||rows.every(r=>r.finish)
     primitive.extras={sid:finish?null:sid++,chunk,sources:rows.map(r=>r.source)}
-    if(finish)(variant?tileVariants:underside?soffits:finishes).push(primitive.extras)
+    if(finish)(glazed?glazedMasks:variant?tileVariants:underside?soffits:finishes).push(primitive.extras)
   }
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
@@ -378,6 +383,7 @@ for(const parent of g.scenes[0].nodes){
 
       const mat=g.materials[p.material].extras.geometryMaterial
       const row=reduce(name,p,forced[mat],rot.length)
+      row.glazed=name.endsWith('·青釉套兽')
       row.finish=g.meshes[mesh].extras?.interiorFinish===true||p.extras?.interiorFinish===true
       // Pair the two platforms directly above one another in the same azimuthal sector.
       const sector=g.meshes[mesh].extras?.masonrySector
@@ -427,7 +433,7 @@ for(const parent of g.scenes[0].nodes){
     level.children.push(out.nodes.push(node)-1)
   }
 }
-for(const entry of [...finishes,...soffits,...tileVariants])entry.sid=sid++
+for(const entry of [...finishes,...soffits,...tileVariants,...glazedMasks])entry.sid=sid++
 out.buffers=[{byteLength:length}]
 const head=Buffer.from(JSON.stringify(out))
 const padded=(head.length+3)&~3

@@ -63,6 +63,17 @@ const notes={
   sw4:'沿圆当下方的明暗相间处复核间距，角端可能差一枚。',
   sw5:'角瓦与两旁的筒瓦略有重叠，端部可能差一枚。'
 }
+// Centres and crops in original plate pixels, shared by the photograph
+// and its projection. Leave the tile counts and measurement marks intact.
+export const ridgeViews=['hip-porch','hip-one','hip-beast','hip-three','hip-low','hip-five']
+const hips=[
+  ['脊端',565,1070,390,228,'副阶脊兽立在脊端，套兽则在瓦当下方。实拍中脚手架遮住了部分瓦口。','ridge'],
+  ['脊端',656,802,356,202,'沿左侧轮廓辨认脊兽和向外探出的套兽。压顶瓦向后接入屋面。','ridge'],
+  ['脊兽',304,378,548,274,'扇形冠饰下方可见张开的兽口。顺着兽座向右看，浅色叠瓦夹在两道灰瓦之间。','ridge'],
+  ['叠瓦',314,364,525,287,'脊座前缘略微倾斜，侧面薄瓦层层相叠，最上方的压顶瓦分段搭接。','ridge'],
+  ['卷尾',307,274,473,254,'四层脊兽身形低，头部仰起，背后有内卷的短尾。下方的筒瓦沿脊脚搭接。','ridge'],
+  ['牵链',473,347,594,292,'五层脊端以圆瓦封头。铁链从靠内的一段脊背引向塔刹，檐下仍有套兽。','ridge']
+]
 const metric=(v)=>Number((v/10).toFixed(1))
 function view(id){
   const face=id.slice(0,2),level=Number(id[2])
@@ -81,6 +92,7 @@ function view(id){
     ['中段',(x0+x1)/2,mid,.38*span,.19*span,caption,'row'],
     [right,x1-.085*span,y1,.31*span,.19*span,notes[id]+' 最外一片滴水收在角瓦下方。','right-end']
   ]
+  if(face==='nw')spots.push(hips[level])
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
   return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],
     title:label+'面 · '+floors[level],caption:caption+notes[id],
@@ -92,7 +104,7 @@ const lowerNW=[nw,nw,eaveViews.find(a=>a.id==='nw2')].map((source,level)=>({
   ...source,prefix:source.id,id:['nw-porch','nw-first','nw-second'][level],
   title:'西北面 · '+floors[level],direction:floors[level],face:'nw',level,
   count:rows.ordinaryPerFace[level],initialSpot:level===2?'row':nw.spots[level][6],
-  spots:level===2?source.spots:[nw.spots[level]],view:level===2?'nw-tile':undefined
+  spots:[...(level===2?source.spots:[nw.spots[level]]),hips[level]],view:level===2?'nw-tile':undefined
 }))
 export const tileViews=[...lowerNW,...Object.keys(samples).map(view)]
 export function tileGroups(selected){

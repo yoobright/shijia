@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {gusts} from './gust.js'
+import {gusts,breeze} from './gust.js'
 import {createChime} from './chime.js'
 
 // One documented corner per roof. Camera targets are at the paired bells,
@@ -63,7 +63,7 @@ function eaveLight(shader){
 const scales=[.82,1.05,.80,1,.82,.99,.94,1.11,.82,1.005,.84,1]
 const turns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.07,.23,1.13,.11]
 
-function mountRig(material,pivots,angles,plaster){
+function mountRig(material,pivots,angles,bodies,plaster,tongue){
   const pins=new Float32Array(pivots.flat(2))
   const hinges=new Float32Array(scales.flatMap((size,i)=>{
     const a=pins[4*i+3]-Math.PI/4-turns[i]
@@ -73,11 +73,14 @@ function mountRig(material,pivots,angles,plaster){
     if(!plaster)eaveLight(shader)
     shader.uniforms.windPins={value:pins}
     shader.uniforms.windHinges={value:hinges}
-    shader.uniforms.windAngles={value:angles}
+    shader.uniforms.windBodies={value:bodies}
+    if(tongue)shader.uniforms.windAngles={value:angles}
     // Instance buffers get reordered by view and shadow culling. Read the
     // rotation instead of gl_InstanceID, including on a newly streamed LOD.
     shader.vertexShader=`
-      uniform vec4 windPins[12],windHinges[12],windAngles[48];
+      uniform vec4 windPins[12],windHinges[12];
+      uniform vec2 windBodies[48];
+      ${tongue?'#define WIND_TONGUE\n uniform vec4 windAngles[48];':''}
       mat3 turnWind(vec3 u,float a){
         float c=cos(a),s=sin(a);
         return mat3(c)+outerProduct(u,u)*(1.-c)+s*mat3(
@@ -92,15 +95,22 @@ function mountRig(material,pivots,angles,plaster){
         vec3 d=instanceMatrix[2].xyz;
         corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
       #endif
-      vec4 motion=windAngles[floorID*8+corner];
+      int pairID=floorID*8+corner;
+      int k=floorID*2;
+      bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
+      int id=k+(inside?1:0);
+      vec4 pin=windPins[id],eye=windHinges[id];
+      // The top pad is 18 mm above the pin on the unscaled casting.
+      // Use one rigid transform for shell and clapper after local swings.
+      vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/.293),0.);
+      vec3 axis=vec3(-cos(pin.w),0.,sin(pin.w));
+      mat3 body=turnWind(axis,windBodies[pairID][inside?1:0]);
+      mat3 rotation=body;
       vec3 posed=position;
-      if(any(notEqual(motion,vec4(0.)))){
-        int k=floorID*2;
-        bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
-        int id=k+(inside?1:0);
-        vec4 pin=windPins[id],eye=windHinges[id];
-        mat3 rod=turnWind(vec3(-cos(pin.w),0.,sin(pin.w)),inside?motion.y:motion.x);
-        mat3 rotation=rod;
+      #ifdef WIND_TONGUE
+        vec4 motion=windAngles[pairID];
+        mat3 rod=turnWind(axis,inside?motion.y:motion.x);
+        rotation=body*rod;
         // The sail and rim share a UV island distinct from the bent wire.
         // Use its hinge, leaving the metal wire and crossbar rigid.
         if(uv.x-eye.w>.62 && position.y<pin.y-.93*eye.x){
@@ -108,34 +118,38 @@ function mountRig(material,pivots,angles,plaster){
           vec3 hinge=pin.xyz-vec3(0.,eye.x,0.);
           mat3 swing=turnWind(vec3(eye.y,0.,eye.z),-tilt)*turnWind(vec3(0.,1.,0.),tilt*.34);
           posed=hinge+swing*(position-hinge);
-          rotation=rod*swing;
+          rotation=rotation*swing;
         }
         posed=pin.xyz+rod*(posed-pin.xyz);
-        objectNormal=rotation*objectNormal;
-        #ifdef USE_TANGENT
-          objectTangent=rotation*objectTangent;
-        #endif
-      }
+      #endif
+      posed=bearing+body*(posed-bearing);
+      objectNormal=rotation*objectNormal;
+      #ifdef USE_TANGENT
+        objectTangent=rotation*objectTangent;
+      #endif
     `).replace('#include <begin_vertex>','vec3 transformed=posed;')
   }
-  material.customProgramCacheKey=()=>plaster?'chime-plain':'chime-metal'
+  material.customProgramCacheKey=()=>`chime-${tongue}-${plaster}`
 }
 
 // Project the same hanger onto the screen for the stereo image and select
 // visible corners without making the audio clock depend on the frame rate.
 const yAxis=new Vector3(0,1,0)
-function listeners(looks,angles){
+function listeners(looks,angles,bodies){
+  const pivots=looks.find(p=>p.original.userData.surface==='windTongue').original.userData.pivots
   const points=[]
   const seen=new Set()
   for(const {mesh,original,plaster} of looks){
-    const {surface,pivots}=original.userData
+    const {surface}=original.userData
     if(!surface?.startsWith('wind'))continue
-    if(surface!=='windTongue'){original.onBeforeCompile=eaveLight;continue}
+    if(surface==='windMount'){original.onBeforeCompile=eaveLight;continue}
+    const tongue=surface==='windTongue'
     if(!seen.has(original)){
-      mountRig(original,pivots,angles,false)
-      mountRig(plaster,pivots,angles,true)
+      mountRig(original,pivots,angles,bodies,false,tongue)
+      mountRig(plaster,pivots,angles,bodies,true,tongue)
       seen.add(original)
     }
+    if(!tongue)continue
     const level=pivots.findIndex(pair=>Math.abs(pair[0][1]-mesh.geometry.boundingBox.max.y)<.1)
     for(let i=0;i<8;i++){
       const pair=pivots[level].map(pin=>new Vector3().fromArray(pin).applyAxisAngle(yAxis,i*Math.PI/4))
@@ -147,19 +161,24 @@ function listeners(looks,angles){
 
 export function windChimes(looks,redraw,camera){
   const audio=createChime(),reduced=matchMedia('(prefers-reduced-motion:reduce)')
-  const angles=new Float32Array(48*4),points=listeners(looks,angles)
+  const angles=new Float32Array(48*4),bodies=new Float32Array(48*2)
+  const points=listeners(looks,angles,bodies)
   const button=document.getElementById('listen')
   const bellIcon=button.querySelector('svg path')
   const world=new Vector3(),screen=new Vector3()
-  let key,pattern,request=0,timer,playing=false,moving=false
+  const modal=document.getElementById('modal')
+  let key,pattern,request=0,timer,playing=false,delay=0,status
+  let release=null,requested=0
+  function shown(mesh){
+    if(!mesh.count)return false
+    for(let p=mesh;p;p=p.parent)if(!p.visible)return false
+    return true
+  }
   function pick(avoid,other){
     const cam=camera(),focus=bellLevel(key)
     let best=Infinity,winner
     for(const {index,mesh,level,pair} of points){
-      if(!mesh.visible||!mesh.count)continue
-      let visible=true
-      for(let p=mesh.parent;p;p=p.parent)if(!p.visible)visible=false
-      if(!visible)continue
+      if(!shown(mesh))continue
       for(let inner=0;inner<2;inner++){
         if(index===avoid&&inner===other)continue
         world.copy(pair[inner]).applyMatrix4(mesh.matrixWorld)
@@ -182,36 +201,75 @@ export function windChimes(looks,redraw,camera){
   }
   function stop(){
     ++request
-    clearTimeout(timer)
+    clearTimeout(timer);timer=0
+    release=pattern&&!document.hidden?{time:performance.now(),at:audio.now,pattern}:null
     pattern=null
     bellIcon.style.transform=''
     audio.disable()
     playing=false
     label()
-    if(moving){angles.fill(0);moving=false;redraw(false,true)}
+    redraw(false,true)
   }
   function tick(){
-    if(!audio.active){stop();return}
-    pattern.schedule(audio.now,pick,audio.strike)
-    // Give in-flight texture uploads the next free GPU slot. The regular
-    // camera and LOD draws still sample the audio clock during refinement.
-    if((moving||(!reduced.matches&&pattern.moving(audio.now)))&&document.body.dataset.detail!=='refining')
-      redraw(false,true)
-    timer=setTimeout(tick,bellView(key)?32:75)
-  }
-  function frame(){
-    if(!pattern)return false
-    moving=!reduced.matches&&pattern.pose(audio.now,angles)
-    if(!moving)angles.fill(0)
-    // At full-tower scale the sail travels less than a pixel. Let the
-    // toolbar bell follow the strongest current swing on the same clock.
-    let tilt=0
-    for(let i=2;i<angles.length;i+=4){
-      if(Math.abs(angles[i])>Math.abs(tilt))tilt=angles[i]
-      if(Math.abs(angles[i+1])>Math.abs(tilt))tilt=angles[i+1]
+    timer=0
+    if(document.hidden||modal.open||document.body.dataset.ready==='false')return
+    if(pattern){
+      if(!audio.active){stop();return}
+      pattern.schedule(audio.now,pick,audio.strike)
+      timer=setTimeout(tick,Math.min(85,delay||85))
     }
-    bellIcon.style.transform=tilt?'rotate('+Math.round(tilt*26)+'deg)':''
-    return moving
+    // Wait for the next draw rather than adding more work while geometry
+    // and textures are still transferring. Keep the audio timer independent.
+    if(delay&&document.body.dataset.detail!=='refining'){
+      if(!pattern)requested=performance.now()
+      redraw(false,true)
+    }
+  }
+  // Diameter on screen, not the selected preset: manual zoom and crops can
+  // reveal bells in any view. Never animate an off-screen or hidden roof.
+  function cadence(){
+    const cam=camera()
+    const pixels=innerHeight*cam.projectionMatrix.elements[5]*.12
+    let diameter=0
+    for(const {mesh,pair} of points){
+      if(!shown(mesh))continue
+      for(const pin of pair){
+        world.copy(pin).applyMatrix4(mesh.matrixWorld)
+        world.y-=.23
+        screen.copy(world).project(cam)
+        const size=pixels/(cam.isPerspectiveCamera?Math.max(.01,world.distanceTo(cam.position)):1)
+        if(screen.z< -1||screen.z>1||Math.abs(screen.x)>1+2*size/innerWidth||Math.abs(screen.y)>1+3*size/innerHeight)continue
+        diameter=Math.max(size,diameter)
+        if(diameter>25)return 33
+      }
+    }
+    if(!diameter)return 0
+    return diameter<4?180:diameter<12?72:48
+  }
+  function frame(detail=document.body.dataset.detail){
+    const changing=detail!==status
+    status=detail
+    const now=performance.now()
+    const gain=reduced.matches?(pattern ? .4 : 0):1
+    delay=gain?cadence():0
+    // A distant leaf moves barely a pixel. If a slow GPU took longer than
+    // the idle interval to accept our last draw, leave it more time next.
+    if(requested&&delay>=72&&!pattern)delay+=Math.min(1600,Math.max(0,now-requested-delay))
+    requested=0
+    breeze(now*.001,angles,bodies,gain)
+    const tilt=pattern?.pose(audio.now,angles,gain)
+    if(release){
+      const fade=Math.max(0,1-(now-release.time)/380)**2
+      if(!fade||!gain)release=null
+      else release.pattern.pose(release.at,angles,gain,fade)
+    }
+    if(delay&&!timer&&status!=='refining')timer=setTimeout(tick,delay)
+    // At tower scale a leaf may travel less than a pixel. During playback
+    // the toolbar follows the ringing clappers on the audio clock.
+    if(pattern&&!reduced.matches){
+      bellIcon.style.transform='rotate('+Math.round(tilt*26)+'deg)'
+    }
+    return !!delay&&!changing&&status!=='refining'
   }
   button.onclick=async()=>{
     if(playing){stop();return}
@@ -225,11 +283,16 @@ export function windChimes(looks,redraw,camera){
       button.setAttribute('aria-label',button.title)
       return
     }
+    clearTimeout(timer);release=null
     pattern=gusts()
+    redraw(false,true)
     tick()
   }
   label()
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+  const resume=()=>redraw(false,true)
+  reduced.addEventListener('change',()=>{bellIcon.style.transform='';resume()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else resume()})
+  window.addEventListener('pageshow',resume)
   window.addEventListener('pagehide',stop)
   function view(name){
     if(bellLevel(name)!==bellLevel(key))pattern?.refocus(audio.now)

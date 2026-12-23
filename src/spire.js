@@ -1,4 +1,3 @@
-import {seatHip,courseUV} from './hip-seat.js'
 import {weatherField} from './weather.js'
 
 // The export assigns a tile roughness atlas even to unpainted iron. These
@@ -64,57 +63,9 @@ export function spireFinish(m){
 const fitted=new WeakSet()
 // The stream stores the original glTF material number even when the
 // viewer is temporarily showing the neutral clay material.
-const tiles={34:'tile',36:'ridge',39:'cap',40:'cap2',44:'ridge_lime44',45:'course',46:'trim_lime46',47:'cap2_ceramic47'}
+const tiles={34:'tile',36:'ridge',39:'cap',40:'cap2'}
 const roofNames=new Set(Object.values(tiles))
 const baseNames=new Set(['stone_rock6','black','ridge'])
-
-// Distance along a fifth-roof hip, exported bed height, correction to
-// the raised crest (metres). The last column is a photo fit to the south
-// silhouette, checked against the aerial, not a change to the purlins.
-// Use only stations present in both levels of detail.
-const crest=[
-  [1.442,53.680,-.054],[3.814,52.018,-.041],[6.129,50.644,0],
-  [8.288,49.573,.058],[9.697,48.967,.066],[10.443,48.679,.056],
-  [11.198,48.457,0],[12.653,48.153,0]
-]
-function finishHip(p,n,t,uv,i,name,k){
-  const s=.38268343,c=.92387953
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-  const d=x*s+z*c,w=x*c-z*s
-  let j=1
-  while(j<crest.length-1&&d>crest[j][0])j++
-  const [a,h,l]=crest[j-1],[b,H,L]=crest[j]
-  const f=(d-a)/(b-a)
-  const high=y>h+(H-h)*f+.23
-  if(name==='course')courseUV(uv,i,d,w,y-h-(H-h)*f-.086)
-  // The lime bed and the narrow coping strip share one primitive.
-  // Keep the splayed foot seated. Recess both fillets against the course
-  // so that the ridge reads as a single rounded roll in grazing light.
-  const bed=name==='ridge_lime44'&&!high
-  const width=bed ? 1 : name==='trim_lime46' ? .87 : name==='ridge_lime44' ? .86 : .92
-  // Draw the free end back along the existing slope. At 12.25 m it
-  // still covers the chain eye and its shoe, centred at 12.10 m.
-  const tuck=!bed&&d>11.199 ? .18 : 0
-  const retreat=tuck*(d-11.198)
-  const run=Math.max(0,3.524-d*c)
-  const lift=(high?l+(L-l)*f:0)-k*run+.205*retreat
-  const dy=(high?(L-l)/(b-a):0)+(run>0?k*c:0)+.205*tuck
-  p.setXYZ(i,s*(d-retreat)+c*w*width,y+lift,c*(d-retreat)-s*w*width)
-  // Inverse transpose for normals, forward shear for the tangent frame.
-  if(n){
-    const u=n.getX(i),v=n.getY(i),w=n.getZ(i)
-    const along=(u*s+w*c-v*dy)/(1-tuck),across=(u*c-w*s)/width
-    const r=Math.hypot(along,v,across)||1
-    n.setXYZ(i,(along*s+across*c)/r,v/r,(along*c-across*s)/r)
-  }
-  if(t){
-    const u=t.getX(i),v=t.getY(i),w=t.getZ(i)
-    const along=u*s+w*c,across=(u*c-w*s)*width
-    const up=v+dy*along,forward=along*(1-tuck)
-    const r=Math.hypot(forward,up,across)||1
-    t.setXYZ(i,(forward*s+across*c)/r,up/r,(forward*c-across*s)/r)
-  }
-}
 
 // The south elevation and SW aerial put the bowl's belly about 7% wider
 // than the export. Fit an 85 mm radial offset with zero value and slope
@@ -157,7 +108,6 @@ function fitBowl(g,rib){
 export function seatSlope(g,m){
   if(m===52||m?.name==='iron')return fitBowl(g,false)
   if(m===54||m?.name==='bronze')return fitBowl(g,true)
-  seatHip(g,m)
   const name=typeof m==='number'?tiles[m]:m?.name
   if(!roofNames.has(name)||fitted.has(g))return
   if(!g.boundingBox)g.computeBoundingBox()
@@ -166,16 +116,10 @@ export function seatSlope(g,m){
   fitted.add(g)
   const {position:p,normal:n,tangent:t}=g.attributes
   // Keep the sheathing at 53.291 m and the first measured slope break
-  // untouched. Thin the cover bedding near the base to expose more
-  // of the opening. Apply that shear on the hip's axis, not across its width.
+  // untouched. The six hip profiles are already fitted in both GLBs.
   const slope=.193/(3.524-1.332)
-  const hip=name==='ridge_lime44'||name==='course'||name==='trim_lime46'||name==='cap2_ceramic47'
   const roll=name==='cap'||name==='cap2'
   for(let i=0;i<p.count;i++){
-    if(hip){
-      finishHip(p,n,t,g.attributes.uv,i,name,slope)
-      continue
-    }
     const run=3.524-p.getZ(i)
     if(run<=0||p.getY(i)<52.01||(name==='ridge'&&p.getY(i)<53.4))continue
     // Let the first cover tiles emerge from the bedding about 1.1 m
