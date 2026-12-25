@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitDrips} from './drip.js'
@@ -26,6 +27,10 @@ import {prepareWood} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
+
+// Initialize Vercel Web Analytics
+inject()
+
 toolbar()
 document.querySelector('nav').insertAdjacentHTML('beforeend',`
   <button type="button" data-preset="wood" title="近观木构、彩饰、窗棂、瓦面、台基、匾额与碑刻">

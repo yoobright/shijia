@@ -9,6 +9,7 @@
     "check:parts": "node scripts/check-parts.mjs"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "esbuild": "0.25.11",
     "fflate": "0.8.2",
     "meshoptimizer": "1.0.1",
