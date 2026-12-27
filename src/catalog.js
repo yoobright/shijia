@@ -1,3 +1,8 @@
+import {fitBearerContact} from './bearer-contact.js'
+import {fitFanSeat} from './fan-seat.js'
+import {fitRailBearings} from './rail-bearings.js'
+import {fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
+import {fitPostReturns} from './post-returns.js'
 import {panPass} from './roof-finish.js'
 import {fitPanBed} from './pan-bed.js'
 import {hipStudies} from './roof-tiles.js'
@@ -32,6 +37,7 @@ import {prepareWood} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
+import {windowHeads} from './eaves.js'
 
 // Initialize Vercel Web Analytics
 inject()
@@ -153,7 +159,14 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitInfill(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
     fitUpperCorners(node.geometry,node.material)
+    fitFanSeat(node.geometry,node.material)
+    fitPostReturns(node.geometry,node.material)
+    fitSharedSeats(node.geometry,node.material)
+    fitBalconySeats(node.geometry,node.material)
+    fitDeckBeams(node.geometry,node.material)
+    fitBearerContact(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
+    fitRailBearings(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
@@ -316,8 +329,8 @@ const groups={
   south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座',rail:'护栏'},
   east:{east:'东立面',west:'西立面'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',lotus:'砖刹座',bell:'风铃'},
-  frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',backbeam:'枋间残朱',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
+  frame:{frame:'副阶',shoulder:'柱肩',aisle:'廊内',beam:'柱头',joint:'转角'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',backbeam:'枋间残朱',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -419,11 +432,16 @@ const paintViews={
   'mural-sw':['西南面','五层 · 西南面灰底龙纹'],
   paint:['旧漆','二层 · 木构旧漆']
 }
+const headPlates=Object.fromEntries(Object.values(windowHeads).map(([plate,key])=>[key,plate]))
 const windowViews={
   'window-gate':['南门','一层 · 南面板门'],
   'back-gate':['北门','一层 · 北面板门'],
   window:['窗棂','二层 · 南面次间'],
   'window-north':['北门','二层 · 北面半开'],
+  'window-head2':['二层窗头','二层南面 · 西次间'],
+  'window-head':['三层窗头','三层东南面 · 上绦环板'],
+  'window-head4':['四层窗头','四层南面 · 西次间'],
+  'window-head5':['五层窗头','五层东面 · 北次间'],
   'window-door':['明间','三层 · 西面明间'],
   'window-side':['斜面','四层 · 东南四扇'],
   'window-west4':['七行','四层 · 西面次间'],
@@ -504,7 +522,7 @@ const hipPhotos={
 }
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
 const studyPhotos={
-  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -538,6 +556,9 @@ const details={
   'east-eave':[12.6,15.43,4.33,98.8,-27.88,7.6,8.5,14.32,1],
   soffit:[3.5,21.65,12.8,27,-16,8.9,8,32,2],
   frame:[15.24,8.10,2.23,74,-11,4.6,4,25,1],
+  tier5:[10.53,43.225,-.85,90,-31,1.15,1.9,26,5],
+  seat5:[9.83,42.83,0,90,-8,1.03,1.86,34,5],
+  shoulder:[15.215,7.818,2.226,86,-3,.73,1.13,26,1],
   aisle:[15.05,7.62,2.23,199,-24,4.35,3.25,53,1],
   beam:[9.88,46.18,1.82,78,-16,3.7,3.5,21,5],
   joint:[11.6,21.52,4.84,66,-19,4.8,3.95,25,2],
@@ -558,6 +579,10 @@ const details={
   'window-west':[-9.70,45.2,0,-91,-3,2.84,3.52,29,5],
   'window-sw':[-6.86,45.15,6.86,-45,-3,2.7,3.59,30,5],
   window:[3.341,19.754,11.145,13,6,3.06,2.49,27,2],
+  'window-head2':[-3.35,20.452,11.11,-12,-7,1.62,.96,25,2],
+  'window-head':[5.205,29.264,9.954,29,-8,.48,.62,24,3],
+  'window-head4':[-3.06,38.008,10.27,13,-6,1.43,.84,25,4],
+  'window-head5':[9.70,45.702,-2.916,87,-4,1.27,.83,25,5],
   'window-door':[-10.66,28.48,0,-81,7,3.42,4.28,29,3],
   'window-side':[7.24,37.26,7.24,38,6,3.41,4.18,27,4],
   'window-north':[0,19.74,-11.09,168,4,3.57,4.32,30,2],
@@ -722,7 +747,7 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=bellView(preset)?'风铎实拍':cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset))?'实景对照':'实景叠合'
+  const caption=bellView(preset)?'风铎实拍':cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset)&&!headPlates[preset])?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
@@ -1176,7 +1201,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|bearing|soffit|casement|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
@@ -1247,7 +1272,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=verm62&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=joinery70&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1285,7 +1310,11 @@ function bindShared(){
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
+    if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&preset==='tier5')return openComparison('e5','soffit')
+    if(kind==='alignment'&&preset==='seat5')return openComparison('e5','bearing')
+    if(kind==='alignment'&&preset==='shoulder')return openComparison('porch','shoulder')
     if(kind==='alignment'&&preset==='courses')return openComparison('so3','apron')
     if(kind==='alignment'&&preset==='channel')return openComparison('roofseat','bay')
     if(kind==='alignment'&&hipDetails[preset])return openComparison(hipDetails[preset],'right-end')

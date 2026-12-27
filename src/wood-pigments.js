@@ -1,3 +1,5 @@
+import {seatFinish} from './balcony-seats.js'
+import {settledWood} from './wood-dust.js'
 import {courses} from './infill-geometry.js'
 
 // Colour ratios below are linear, relative to the scanned stock. No light
@@ -80,27 +82,40 @@ const bracket=`
 `
 
 const screen=`
-  float raw=smoothstep(.16,.51,loss+.36*scuff+.19*pit);
-  vec3 stained=vec3(1.69,.798,.641);
-  vec3 fresh=vec3(1.51,.985,.574);
+  // Sheltered heads, exposed sill and old vertical water tracks.
+  // Vary the wash by storey and piece without following the sun.
+  float exposure=memberHeight<24.?.84:memberHeight<32.?.94:memberHeight<41.?.76:.88;
+  float weathered=exposure*(.56+.28*smoothstep(.08,1.8,vRebate.z)+.16*stock);
+  float streak=stain(vec2(48.*(vTowerPoint.x+.57*vTowerPoint.z),2.4*memberHeight));
+  float raw=smoothstep(.16,.51,loss+.36*scuff+.19*pit+.16*streak+.27*(weathered-.55));
+  vec3 stained=vec3(1.55,.856,.752);
+  vec3 fresh=vec3(1.36,.994,.773);
   vec3 wash;
   if(tag<2.5){
     // Side stiles retain the dark vermilion stain. Rails and shoulders
     // expose more unpainted wood across the joints.
-    wash=mix(stained,fresh*1.16,clamp(.15+.32*step(1.5,tag)+.53*raw+.36*bleach,0.,1.));
-    grainRough-=.06*clean;
+    wash=mix(stained,fresh,clamp(.18+.28*step(1.5,tag)+.43*raw+.36*bleach,0.,1.));
+    // The board over the lattice and the rail below it have similar
+    // midtones. Preserve the narrow return shadow at the upper edge.
+    if(vStock.y<-.0005)wash=mix(wash,fresh,.36);
+    float crown=smoothstep(.040,.050,vStock.w);
+    wash=mix(wash,vec3(1.27,1.02,.92),.19*raw+.18*crown);
+    grainRough+=.045*weathered-.06*clean-.064*crown;
   }else if(tag<4.5){
     float barePanel=tag>3.5?.28:.64;
-    wash=mix(stained,fresh,barePanel+.26*raw)*1.08;
+    wash=mix(stained,fresh,barePanel+.26*raw)*1.09;
+    if(tag<3.5)wash*=1.16;
     grainRough+=.05*raw;
-  }else if(tag<5.5){
-    wash=fresh*1.22;
   }else{
-    wash=mix(vec3(1.57,.898,.67),vec3(1.29,1.,.807),.35+.54*raw);
-    wash*=1.29+.085*stock;
+    wash=mix(vec3(1.48,.93,.768),vec3(1.21,1.,.87),.35+.54*raw);
+    wash*=1.14+.071*stock;
     grainRough+=.044;
   }
-  stockColour=mix(stockColour,valueWood*wash,.74);
+  wash*=1.+.13*weathered*(streak+.36*flank);
+  stockColour=mix(stockColour,valueWood*wash,.86);
+  // A split wider than a muntin reads as a painted stripe. Retain the
+  // longitudinal grain without carving large beam checks in the joinery.
+  grainAge.b*=tag>4.5?.25:tag<3.5?.46:.72;
 `
 
 const surround=`
@@ -185,6 +200,9 @@ const stackFinish=`
     float edge=min(plank,span-plank);
     float gap=1.-smoothstep(-.005-widthAA,.003+widthAA,edge);
     float tooth=.019*agePatch+.013*scuff+.009*pit+.012*threads;
+    // Only the upper lip of the fitted board protrudes into the 35 mm gap.
+    float upperLip=1.-smoothstep(.002,.025,abs(span-plank-.006+tooth*.6));
+    boardDust=.43*face*upperLip*detail;
     float rim=detail*(1.-smoothstep(.001,.013,abs(edge+tooth*.25-.004)));
     // Preserve the original grain and block contact. The base rush of
     // ochre shows at worn lips underneath a discontinuous red layer.
@@ -223,9 +241,11 @@ export function woodPigment(m){
   const s=m.userData.surface
   const role=roles.get(['porch','balustrade','puzuo'].includes(s)?s:m.name)
   if(!role)return {id:-1,code:''}
+  const dust=settledWood(m)
+  const sill=seatFinish(m)
   const ring=role===posts||role===natural||role===bracket
   const stack=m.name==='timber'||role===bracket
-  return {id:unique.indexOf(role)+(stack?'-courses':''),code:`
+  return {dust,id:unique.indexOf(role)+(sill?m.name:'')+(stack?'-courses':m.name==='red'?'-plate':''),code:`
     {
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:
@@ -233,8 +253,11 @@ export function woodPigment(m){
       float outerStock=${ring?'smoothstep(-1.1,-.34,vLocalPoint.z-wallRadius)':'1.'};
       float valueWood=dot(diffuseColor.rgb,vec3(.30,.56,.14));
       vec3 stockColour=diffuseColor.rgb;
+      float boardDust=0.;
       ${role}
       ${stack?stackFinish:''}
+      ${sill}
+      ${dust}
       diffuseColor.rgb=mix(diffuseColor.rgb,stockColour,outerStock);
       grainRough*=outerStock;
     }

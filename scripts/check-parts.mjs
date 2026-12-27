@@ -1,3 +1,6 @@
+import {checkBearerContact} from './check-bearer-contact.mjs'
+import {checkFanSeat} from './check-fan-seat.mjs'
+import {checkBalconySeats} from './check-balcony-seats.mjs'
 import {checkPanBed} from './check-pan-bed.mjs'
 import {checkTurns} from './check-wood-turns.mjs'
 import {checkUpperCorners} from './check-upper-corners.mjs'
@@ -169,6 +172,9 @@ function checkGeometry(glb, name, fullBells, drips) {
   checkPanBed(doc,attribute,name)
   checkLotus(doc,attribute,name)
   checkTurns(doc, attribute, name)
+  checkBalconySeats(doc, attribute, name)
+  checkFanSeat(doc, attribute, name)
+  checkBearerContact(doc, attribute, name)
   checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)
   checkUpperCorners(doc, attribute, name)

@@ -1,3 +1,4 @@
+import {powderLight} from './wood-dust.js'
 import {turnedMember} from './wood-turns.js'
 import {woodPigment} from './wood-pigments.js'
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
@@ -81,8 +82,10 @@ export async function prepareWood(){
   }
 }
 
-const varying='varying vec4 vSeason;\n'
-function woodVertex(surface,screen){
+const varying='varying vec4 vSeason;\nvarying float vDustUp;\n'
+function woodVertex(surface,name){
+  const leaf=/^(cedar_wood63|timber_wood64|edge_wood65)$/.test(name)
+  const screen=leaf||/^(post_red61|red_red62|postlit_red66)$/.test(name)
   const band=surface==='puzuo'?'1.-step(.75,uv.y)':surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
   // The porch atlas registers the base and capital along U. Bracket and
   // railing atlases have separate strips along V, including end grain.
@@ -111,11 +114,20 @@ function woodVertex(surface,screen){
     // U runs along each member. Subtract distance along the tangent
     // to recover the member's UV origin, independent of vertex order.
     vec2 metres=uv*repeatMetres;
+    ${leaf?`
+    // Keep one finish per piece through the roll, including hinged
+    // leaves. The local tangent changes at each station of a moulding.
+    bool upWood=member.x<1.5||member.x==4.||member.x==6.;
+    float origin=uv.x*2.26-(upWood?joinery.z:joinery.x);
+    if(member.x>2.5)origin-=.29*member.w;
+    `:`
     float origin=metres.x;
     #ifdef USE_TANGENT
       origin-=dot(position,tangent.xyz);
     #endif
+    `}
     float stock=sin(4.81*origin+dot(axis,vec2(13.23,5.17)));
+    vDustUp=normal.y;
     vSeason=vec4(metres+shift*3.71,stock,sideGrain);
   `
 }
@@ -197,10 +209,12 @@ function finish(surface,pigment,turns){
     `:''}
     ${tint}
     float grainRough=0.;
-    ${pigment}
+    ${pigment.dust?'float dustHeight=0.,dustCover=0.,dustCavity=0.,dustRound=0.,dustRise=0.; vec3 dustTone=vec3(0.);':''}
+    ${pigment.code}
     float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
     float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
     diffuseColor.rgb*=max(.33,1.+.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood);
+    ${pigment.dust?'diffuseColor.rgb=mix(diffuseColor.rgb,dustTone,dustCover);':''}
     diffuseColor.rgb*=1.-.79*checkWood;
   `
 }
@@ -230,7 +244,7 @@ export function seasonWood(m){
     mask??=grainMask(drawGrain())
     shader.uniforms.seasoning=mask
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
-      .replace('#include <uv_vertex>',woodVertex(surface,/^(post_red61|red_red62|cedar_wood63|timber_wood64|edge_wood65|postlit_red66)$/.test(m.name)))
+      .replace('#include <uv_vertex>',woodVertex(surface,m.name))
     // Reduce strong parallel colour bands on the curved arms, leaving
     // the dark end checks and the porch's local paint remnants intact.
     if(surface==='puzuo')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -241,7 +255,7 @@ export function seasonWood(m){
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
     `)
     shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader
-      .replace('#include <color_fragment>',finish(surface,pigment.code,turnedMember(m)))
+      .replace('#include <color_fragment>',finish(surface,pigment,turnedMember(m)))
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=clamp(roughnessFactor+grainRough+.09*silver+.17*checkWood-.035*stock,.46,1.);
@@ -250,6 +264,12 @@ export function seasonWood(m){
         #ifdef USE_NORMALMAP_TANGENTSPACE
           normal=normalize(normal+tbn[1]*((grainAge.a-.502)*.44*vSeason.w));
         #endif
+      `)
+    if(pigment.dust)shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_physical_fragment>',powderLight)
+      .replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        reflectedLight.indirectDiffuse*=1.-dustCavity;
       `)
   }
 }

@@ -1,3 +1,8 @@
+import {fitBearerContact} from './bearer-contact.js'
+import {fitFanSeat} from './fan-seat.js'
+import {fitRailBearings} from './rail-bearings.js'
+import {fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
+import {fitPostReturns} from './post-returns.js'
 import {fitPanBed} from './pan-bed.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
@@ -43,7 +48,14 @@ function decodePart(buffer,part){
     fitInfill(geom,mat)
     fitEntryDoors(geom,mat)
     fitUpperCorners(geom,mat)
+    fitFanSeat(geom,mat)
+    fitPostReturns(geom,mat)
+    fitSharedSeats(geom,mat)
+    fitBalconySeats(geom,mat)
+    fitDeckBeams(geom,mat)
+    fitBearerContact(geom,mat)
     fitGallery(geom,mat)
+    fitRailBearings(geom,mat)
     fitEaveBoards(geom,mat)
     fitDrips(geom,mat)
     if(!geom.boundingBox)geom.computeBoundingBox()

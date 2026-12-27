@@ -1,3 +1,4 @@
+import {verticesPerFrame,windowFrame} from './window-frame.js'
 import {BufferAttribute} from 'three'
 
 // Dimensions in metres. Work in the plane halfway up the tapered column
@@ -7,13 +8,13 @@ import {BufferAttribute} from 'three'
 // head clearance, upper rail assembly, stile including its inner fillet.
 const levels=[
   [18.195,21.102,11.2188504,11.037,2.116,2.081,18.422,20.700,
-    1.450,1.634,2.315,1.015,1.026,.989,.043,.227,.078],
+    1.450,1.634,2.315,1.015,1.026,.989,.043,.227,.079],
   [26.973,29.864,10.7601498,10.6585,1.9275,1.899,27.175,29.482,
-    1.454,1.318,1.965,.967,.944,.970,.049,.216,.080],
+    1.454,1.318,1.965,.967,.944,.970,.037,.228,.077],
   [35.699,38.575,10.2712716,10.2255,1.8905,1.8625,35.916,38.198,
-    1.325,1.280,1.917,.938,.932,.960,.046,.222,.079],
+    1.325,1.280,1.917,.938,.932,.960,.046,.222,.073],
   [43.550,46.313,9.7425588,9.638,1.8485,1.8245,43.737,45.941,
-    1.146,1.164,1.790,.846,.850,.932,.053,.234,.080]
+    1.146,1.164,1.790,.846,.850,.932,.053,.234,.069]
 ]
 const K=Math.SQRT2-1
 const names=['post_red61','red_red62','cedar_wood63','timber_wood64','edge_wood65','postlit_red66']
@@ -84,7 +85,7 @@ export function fitScreens(g,material){
   const r=(r0+r1)*.5,m=(m0+m1)*.5,centre=(r*K+m)*.5
   const outer=max.x>2.3,top=head-gap
   const ix=g.index.array
-  const {position:p,uv}=g.attributes
+  let {position:p,uv}=g.attributes
   // Within a member, UV seams can add vertices. The ordered face groups
   // survive both GLB packing and merging the fixed and hinged doors.
   // Keep one scratch buffer per mesh. The same vertex can occur in
@@ -122,14 +123,33 @@ export function fitScreens(g,material){
   const rib=skew?(floor===3?.095:.105):0
   const height=west?.902:outer?hs:skew?ha:hd
   const crown=top-cap,base=crown-height
-  const stile=!outer&&!skew?Math.min(.083,width*.168):jamb
+  // Each entry is a model fit, not a survey dimension. Keep the masonry
+  // opening and pivots fixed. Use adjacent lattice pitches as the scale:
+  // window, b3, window-west4, window-side, window-top, window-sw.
+  const doorway=!outer&&!skew
+  const stile=doorway?Math.min(.083,width*.168):west?.068:skew?[.079,.077,.074,.071][floor]:jamb
   const clear=width-2*stile
+  const bead=cap*[.100,.096,.102,.094][floor]
+  const headBottom=top-[.053,.052,.052,.055][floor]
+  const upper=doorway&&floor===1?.084:skew&&floor===3?.088:[.080,.081,.078,.079][floor]
+  const waistTop=base-[.078,.075,.073,.071][floor]
+  const waistBottom=waistTop-[.088,.094,.091,.086][floor]
+  const holes=[
+    [sill+[.090,.088,.087,.085][floor],waistBottom-[.070,.069,.067,.066][floor]],
+    [waistBottom,waistTop],[base,crown,true],[headBottom-upper,headBottom]
+  ]
+  // Top panel, waist and skirt. Seat each 2 mm behind the shoulder.
+  const panels=[holes[3],holes[1],holes[0]].map(([lo,hi])=>[lo-.002,hi+.002])
+  const panelFront=[[.021,.022,.019,.023][floor],[.017,.018,.017,.019][floor],.009]
+  const latticeWidth=pitch=>Math.min(.022,pitch*(west?.18:.19))
+  const latticeHeight=pitch=>Math.min(.021,pitch*.185)
   function place(dst,i,x,y,z){
     const t=(y-b)/(h-b),R=mix(r0,r1,t),M=mix(m0,m1,t),u=Math.abs(x)
     dst.setXYZ(i,Math.sign(x)*(u<=m?u*M/m:M+(u-m)*(R*K-M)/(r*K-m)),y,R+z)
   }
   // A recessed back to the dark joint above each pair of leaves. Copy
   // the box topology only, keeping the two visible cheeks of the reveal.
+  const curved=[]
   if(id===62){
     const opening=skew?pair+rib:door*.5
     for(let k=0;k<cursor;k++){
@@ -163,9 +183,21 @@ export function fitScreens(g,material){
     for(let j=0;j<headers.length;j++)for(let k=0;k<36;k++)indices.push(p.count+j*n+map.get(ix[k]))
     g.setIndex(indices)
   }else{
+    // The two short beads in the source lattice are replaced by the
+    // continuous inner moulding on material 63. Keep the draw batches.
+    const stock=g.attributes.color
+    let next=0
+    if(id===63){
+      const count=pieces.length/7*verticesPerFrame
+      for(const [key,a] of Object.entries(g.attributes)){
+        const data=new a.array.constructor(count*a.itemSize)
+        g.setAttribute(key,new BufferAttribute(data,a.itemSize,a.normalized))
+      }
+      ;({position:p,uv}=g.attributes)
+    }
     const attrs=new BufferAttribute(new Float32Array(p.count*4),4)
     const fields=new BufferAttribute(new Float32Array(p.count*4),4)
-    let keep=null
+    const keep=[]
     for(let start=0,leaf=0;start<pieces.length;leaf++){
       let end=start+(id===63?7:id===64?3:2),cols=1,rows=1
       if(id===65){
@@ -184,36 +216,74 @@ export function fitScreens(g,material){
       const offset=mid+Math.sign(x-mid)*width*.5
       const pin=pivot?sign*width*.5:0
       const seat=pivot?sign*width:offset
-      // Recut the mortised rails and recessed panels to the actual opening.
-      const rails=[[top-.053,top],[crown,crown+.067],[base-.067,base],
-        [base-.246,base-.177],[sill,sill+.090]]
-      const fieldsY=[[crown+.065,top-.051],[base-.179,base-.065],[sill+.088,base-.244]]
+      const point=(i,U,Y,Z)=>{
+        const dx=U-width*.5-pin
+        place(p,i,seat+dx*ca+(Z+.041)*sa,Y,-.041-dx*sa+(Z+.041)*ca)
+      }
+      if(id===63){
+        // The first source vertex can belong to a dark back return.
+        // Carry the mean of the exposed faces through both sides of a
+        // mitre instead. Use the leaf plane, including on hinged leaves.
+        const tones=[]
+        if(stock){
+          for(let j=0;j<7;j++){
+            const {first,last}=pieces[start+j]
+            let front=-Infinity,n=0
+            const rgb=[0,0,0]
+            for(let q=first;q<last;q++){
+              const k=verts[q],depth=sa*flatX[k]+ca*flatZ[k]
+              if(depth>front+.001){rgb.fill(0);n=0}
+              front=Math.max(front,depth)
+              if(depth<front-.001)continue
+              rgb[0]+=stock.getX(k);rgb[1]+=stock.getY(k);rgb[2]+=stock.getZ(k);n++
+            }
+            tones.push(rgb.map(c=>c/n))
+          }
+          for(let k=0;k<3;k++){
+            const average=tones.reduce((sum,rgb)=>sum+rgb[k],0)/tones.length
+            for(const rgb of tones)rgb[k]=mix(average,rgb[k],.32)
+          }
+        }
+        const vertex=(U,Y,Z,up,run,slope,wrap=0,above=1)=>{
+          const i=next++,j=up?Number(U>width*.5):2+holes.filter(([,hi])=>Y<hi).length
+          const seed=(j+1)*.381+floor*.247+id*.109+Math.abs(mid)*1.31+seat*.85+pin*.77
+          point(i,U,Y,Z)
+          if(stock){
+            g.attributes.color.setXYZ(i,...tones[j])
+            if(stock.itemSize===4)g.attributes.color.setW(i,stock.getW(ix[pieces[start+j].offset]))
+          }
+          attrs.setXYZW(i,U,width-U,Y-sill,top-Y)
+          fields.setXYZW(i,up?1:2,run,above,Z)
+          const along=up?Y-sill:U,cross=up?U:Y-sill
+          uv.setXY(i,seed%1+along/2.26,(seed*5.3)%1+(cross+wrap)/1.13)
+          if(slope!=null)curved.push([i,sa,ca,slope,up])
+          return i
+        }
+        const meeting=doorway?0:Math.sign(x-mid)
+        windowFrame({width,stile,sill,top,holes,bead,meeting,vertex,indices:keep})
+        start=end
+        continue
+      }
       for(let k=start;k<end;k++){
         const piece=pieces[k],j=k-start
         let X=0,W=clear+.002,lo=sill,hi=top,up=false,tag=0,pitch=0
-        if(id===63){
-          if(j<2){X=(j-.5)*(width-stile);W=stile;up=true;tag=1}
-          else{[lo,hi]=rails[j-2];tag=2}
-        }else if(id===64){
-          ;[lo,hi]=fieldsY[j]
+        if(id===64){
+          ;[lo,hi]=panels[j]
           up=j===2
           tag=up?4:3
         }else if(j<2){
-          lo=j?crown+.001:base-.019;hi=lo+.018;tag=5
+          continue
         }else if(j<=cols){
-          X=clear*((j-1)/cols-.5);W=Math.min(.0254,clear/cols*.215)
+          X=clear*((j-1)/cols-.5);W=latticeWidth(clear/cols)
           lo=base-.002;hi=crown+.002;up=true;tag=6;pitch=height/rows
         }else{
           const row=j-cols
-          if(row>=rows){
-            if(!keep)keep=Array.from(ix.subarray(0,piece.offset))
-            continue
-          }
+          if(row>=rows)continue
           W=clear+.004
-          const thickness=Math.min(.023,height/rows*.20)
+          const thickness=latticeHeight(height/rows)
           lo=base+height*row/rows-thickness*.5;hi=lo+thickness;tag=7;pitch=clear/cols
         }
-        if(keep)for(let q=piece.offset;q<piece.offset+piece.size;q++)keep.push(ix[q])
+        for(let q=piece.offset;q<piece.offset+piece.size;q++)keep.push(ix[q])
         let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity
         for(let q=piece.first;q<piece.last;q++){
           const i=verts[q],x=flatX[i],z=flatZ[i]
@@ -224,30 +294,40 @@ export function fitScreens(g,material){
         }
         // Match the vertical and horizontal lattice shoulders. Keep the
         // transverse members one millimetre back from the long muntins.
-        const depth=tag===6?.041:tag===7?.039:d-c
-        const face=tag===6?.021:tag===7?.020:tag===5?.047:tag===1?.039:tag===2?.040:.009
+        const depth=tag===6?.029:tag===7?.027:d-c
+        // Half-width of the crossing member, also used for the dust fan.
+        const shoulder=tag===6?latticeHeight(pitch)/2:latticeWidth(pitch)/2
+        const face=tag===6?.015:tag===7?.014:panelFront[j]
         const seed=(j+1)*.381+floor*.247+id*.109+Math.abs(mid)*1.31+seat*.85+pin*.77
         for(let q=piece.first;q<piece.last;q++){
-          const i=verts[q],u=flatX[i],v=p.getY(i),z=flatZ[i]
-          const U=W*(u-a)/(b-a),Y=(hi-lo)*(v-piece.y0)/(piece.y1-piece.y0)
-          const Z=face-depth+depth*(z-c)/(d-c),dx=U+X-W/2-pin
-          const x=seat+dx*ca+(Z+.041)*sa
-          const depthAt=-.041-dx*sa+(Z+.041)*ca
-          place(p,i,x,lo+Y,depthAt)
-          // The local cutting coordinates are stable across opening angles.
+          const i=verts[q]
+          const U=W*(flatX[i]-a)/(b-a),Z=face-depth+depth*(flatZ[i]-c)/(d-c)
+          const Y=(hi-lo)*(p.getY(i)-piece.y0)/(piece.y1-piece.y0)
+          point(i,U+X+(width-W)/2,lo+Y,Z)
           attrs.setXYZW(i,U,W-U,Y,hi-lo-Y)
-          fields.setXYZW(i,tag,pitch,head-lo-Y,depthAt)
+          fields.setXYZW(i,tag,pitch,shoulder,Z)
           const along=up?Y:U,cross=up?U:Y
           uv.setXY(i,seed%1+(along+.29*Z)/2.26,(seed*5.3)%1+(cross+.71*Z)/1.13)
         }
       }
       start=end
     }
-    if(keep)g.setIndex(keep)
+    if(id!==64)g.setIndex(keep)
     g.setAttribute('joinery',attrs)
     g.setAttribute('member',fields)
   }
   g.computeVertexNormals()
+  // Smooth only across each convex section. Account for the tilt of the
+  // wall and the hinge rotation before re-orthogonalising the grain.
+  const n=g.attributes.normal
+  for(const [i,sin,cos,slope,vertical] of curved){
+    const forward=Math.sqrt(1-slope*slope)
+    const x=sin*forward+(vertical?cos*slope:0)
+    const z=cos*forward-(vertical?sin*slope:0)
+    const y=(vertical?0:slope)+z*(r0-r1)/(h-b)
+    const k=1/Math.hypot(x,y,z)
+    n.setXYZ(i,k*x,k*y,k*z)
+  }
   g.computeTangents()
   g.computeBoundingBox()
   g.computeBoundingSphere()

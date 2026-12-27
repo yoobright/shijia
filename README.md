@@ -133,21 +133,45 @@ npm run check:stream
 
 ## 门窗与板扉
 
-从「材质 → 门窗」切换十个近景，或打开[门窗实景核对](windows.html)。左右对照附有拍摄者、原片和许可链接。嵌入三维页时只取当前机位的一对图片。
+从「材质 → 门窗」切换十四个近景，或打开[门窗实景核对](windows.html)。左右对照附有拍摄者、原片和许可链接。嵌入三维页时只取当前机位的一对图片。
 
 按 [Shi 等表 1、2](https://doi.org/10.3390/buildings14051472)和[李泽辉等柱脚数据](https://doi.org/10.12329/20969368.2021.02009)控制开间、标高和柱身侧脚。将格扇还原到各层柱高中点的水平截面，在同一立面内用格心、横板、门槛与柱间的照片比例估算分扇。调整后再按原柱网收分。下表列的是网页模型采用的尺寸，单位为毫米。门窗细部缺少逐扇实测值，表中数字不代表测量精度。
 
 |楼层|次间双扇合宽|斜面当心间每对合宽|正面明间四扇总宽|格心净高，依次为次间、斜面、明间|扇顶凹缝高度|
 |---|---:|---:|---:|---|---:|
 |二|1450|1634|2315|1015、1026、989|43|
-|三|1454|1318|1965|967、944、970|49|
+|三|1454|1318|1965|967、944、970|37|
 |四|1325，西面 1275|1280|1917|938（西面 902）、932、960|46|
 |五|1146|1164|1790|846、850、932|53|
 
 - 首层取南门与北门净口约 2.68 × 3.15 米和 2.36 × 3.22 米。自外向内看，南门左扇闭合、右扇内开约 86°，北门两扇内开约 88°。门扇开度取照片中的状态，门槛上方留 12 毫米间隙。二、三层北面保留半开姿态。
 - 按透空格眼计数。二层南面次间每扇五列九行，三层西面明间外侧每扇三列九行。四层西面次间每扇四列七行。对读 Zhangzhugang 的 [13-01-44](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg)、[13-06-23](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-23.jpg) 和 [13-10-29](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg)，四层西南当心间从左到右取 4×9、4×8、5×9、5×9。五层西南当心间取 4×7、4×8、4×8、4×8，西面明间外侧左 3×9、右 3×8。五层东面次间下缘受扶手遮挡，按可见棂距推排八行。视线被遮挡的其余部位沿用同层相近做法。
 - 木纹沿各自构件长度排列。横棂比竖棂退进 1 毫米，凹板、压条、交接处的暗缝与棱边磨损共用原有木纹贴图。首层板门另做竖缝、门簪、背面横带和门脚褪色。网页在总览和近景解码后应用修订，原始下载 GLB 保持不变。
-- `npm run check:parts` 分别检验两套网格的 32 个上层立面、256 扇、9626 处格眼，以及首层门扉和门槛的间隙。每套全塔增加 1246 个三角形，其中上层净增 948 个，首层增加 298 个。
+- [三层窗顶叠合](http://127.0.0.1:3000/#compare/b3/casement)取自 [Zhangzhugang 的东端转角照片](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-46-36.jpg)。从角柱右侧向下看，依次为扇顶的暗缝、上抹、浅凹板、下抹和贴近格心的圆压条。另对照[二层南面](assets/screens/window-real.webp)、[三层西面](assets/screens/window-door-real.webp)、[四层东南面](assets/screens/window-side-real.webp)和[五层东面](assets/screens/window-top-real.webp)，压条高度约占扇顶组合的十分之一。从同一扇上相邻竖棂的中心距估算边梃宽度，另以同一位置的扇顶至格心高估算上绦环板比例。两项都尽量避开透视缩短和逆光的影响。
+- [格扇截面](src/screens.js)按各层分别留出 18、17、20、16 毫米的上横板退深。[连续线脚](src/window-frame.js)分别沿上凹板、格心、腰板、裙板四周起线。竖梃的外带贯通，内侧弧面与横抹斜接。格心压条单独转角。可对照[三层东端](http://127.0.0.1:3000/#compare/b3/casement)、[四层东南面](windows.html#window-side)与[五层东面](windows.html#window-top)。横竖棂厚度分别为 27、29 毫米，侧看时前后各错开 1 毫米。外露线脚按等宽截面作 45° 斜接，角度和弧度来自照片推拟。无法由这些照片确定内部榫卯。
+- [窗顶近景](http://127.0.0.1:3000/#window-head)可切换日照观察弧面。按构件自身的裁口距离分配薄灰，集中在压条、横抹朝上的弧肩、凹板根部、横棂上面及榫接两侧。下弧和压紧的暗缝减弱积灰。浅色还可能来自旧漆及木材风化。复用木材纹理、粗糙度及微法线，不另取贴图。
+- `npm run check:parts` 核对两套网格的 32 个上层立面、256 扇和 9,626 处格眼，逐件检查四个洞口的连通性、转角闭合、圆弧法线、23° 与 87° 开扇的横板位置，并复核首层门扉和门槛的间隙。四圈共用一副框架。每扇框架由上一版的 228 面增至 276 面，两个窄板各增加三段弧面，共增加 12,288 个三角面。格心凹角只拆分法线。连同此前门窗校准，网页上层门窗每档较原始网格净增 39,860 个三角面，首层增加 298 个。
+
+### 二至五层窗头核对
+
+在[实景叠合](http://127.0.0.1:3000/#compare/b3/casement)中切换楼层，可直接查看该层窗头。各照片保留整幅图的相机配准，局部未单独拉伸或平移。下表为模型值，单位为毫米。上绦环板按露明板心计，窗头总高从扇顶量到格心上沿。
+
+|叠合机位|次间边梃|斜面当心间边梃|上抹头|上绦环板 / 窗头总高|腰板净高|
+|---|---:|---:|---:|---:|---:|
+|[二层南面西端](http://127.0.0.1:3000/#compare/b2/casement)|79|79|53|80 / 227|88|
+|[三层东南面](http://127.0.0.1:3000/#compare/b3/casement)|77|77|52|81 / 228，正面明间 84 / 228|94|
+|[四层南面](http://127.0.0.1:3000/#compare/b4/casement)|73，西面 68|74|52|78 / 222|91|
+|[五层东面](http://127.0.0.1:3000/#compare/e5/casement)|69|71|55|79 / 234，斜面当心间 88 / 234|86|
+
+- 正视相邻两扇，在同一高度量取跨中缝两侧最邻近竖棂的中心距 D，以每扇相邻竖棂的中心距 P 为尺。两侧扇型和分格相同时，单梃宽与 P 的比值约为 D / (2P) − 1。实景中[四层西面](assets/screens/window-west4-real.webp)约 0.54，[五层东面](assets/screens/window-top-real.webp)约 0.64，两处分别取 0.54、0.63。三层明间取西面可见扇的比例，五层斜面取西南面。遮挡处按同类扇推拟。
+- 上、腰两道绦环板周边的截面，从板心向外依次取七个进深值 25、27、40、48、50、46、39。以边梃正面为基准，弧顶凸出 11 毫米。短竖边与上下横抹用同一截面转角，板心、内沿、弧顶、梃面可在素模下区分。格心细线脚另做阴槽，槽底保留两个朝向的法线。96 对固定扇后缘接合，前肩各退 1.5 毫米。开扇仍依各自转轴校核。
+- 横竖棂宽按本扇格距计算，半搭处的积灰避开对方构件占用的宽度。线脚木纹按弧长展开，朝上的灰迹顺转角延入边梃并渐淡。照片不能单独确定积灰厚度、颜料残留或木材反射率，模型按朝向、遮挡和磨耗分布推拟。
+
+### 现存格扇的构造依据
+
+- [李铁英、秦慧敏《应县木塔现状结构残损分析及修缮探讨》](https://pubs.cstam.org.cn/data/article/em/preview/pdf/2005S130.pdf#page=9)（《工程力学》，2005 年增刊）第 207 页、210 页均提到夹泥墙拆改为格子门，年份分别写作 1935、1936 年。[中国文化遗产研究院项目组](https://www.thepaper.cn/newsDetail_forward_9636739)所引莫宗江 1950 年调查亦记载此事。现状参照[李豪邦、张鹏程的说明](https://www.thepaper.cn/newsDetail_forward_29048186)与门窗原照，按 20 世纪 30 年代改装以后的外观处理。
+- 故宫博物院[《槅扇》](https://www.dpm.org.cn/lemmas/243812.html)说明边梃、抹头、格心、绦环板及裙板的关系。[《格角》](https://www.dpm.org.cn/lemmas/240955.html)解释 45° 交接。按现状照片，格心上方另有一块窄板，横向抹头与竖边梃围出四个区域。外侧通长边梃保持连续，只有内侧线脚在角部转向。
+- 李诫[《营造法式》卷七·格子门](https://zh.wikisource.org/wiki/營造法式/第七卷#○格子門)的“四直方格眼”列桯广三分、子桯广一分二厘。模型把 0.4 作为相对宽度的参考上限，同时给相邻两圈间的抹头保留至少 6 毫米的平面。格心另设一道浅槽，围着棂格四边转折。该卷的“斜合四角”见于“四斜球文格眼”的子桯条，作构造参照。上述值为外观推拟，现场测绘资料仅用于约束开间和标高。
 
 ## 瓦口厚薄、筒瓦露宽与坡顶灰砖
 
@@ -426,3 +450,66 @@ npm run check:stream
 - [西北四层北端](http://127.0.0.1:3000/#compare/nw4/left-end)用 [Zhangzhugang 的西侧原片](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-10-29.jpg)及同日连拍核对。三至五层照片估读 38、35、31 枚。四层从北端数第九垄可见暗缺口，两侧滴水仍在。保留瓦垄，以原片局部校正颜色、法线和粗糙度，复用图集中央空位。照片无法确认缺口深度。其他高处无法辨读的细纹参考低层同类当面。
 - [东北二层](http://127.0.0.1:3000/#compare/ne2)以 [Yumeto 的东北面实拍](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081325).jpg)为主，结合东面与北面斜照判断两端转折。左右翼角分别估读，外两垄收密，往中段渐变回原有垄距。
 - [西南四层](http://127.0.0.1:3000/#compare/sw4)以 [林高志的西南面仰视](https://commons.wikimedia.org/wiki/File:中國山西太原古蹟431.jpg)为主，结合[斜侧近照](https://commons.wikimedia.org/wiki/File:应县木塔一层侧面特写.jpg)和[无脚手架的游记照片](https://www.meipian.cn/361g2hzj)判断端部。三层可能为 38 至 39 枚，四层可能为 35 至 36 枚，分别采用 38、36 枚。副阶被脚手架遮挡，影像估读 51 枚，可能差两枚，因此不绘制逐枚计数线。
+
+## 柱肩与接缝的薄灰
+
+进入「梁柱 → [柱肩](http://127.0.0.1:3000/#shoulder)」，点[实景叠合](http://127.0.0.1:3000/#compare/porch/shoulder)查看副阶东面左柱。再切回三维，打开「日照」，保持太阳高度和强度不变，转动方位角。向光面的颗粒应随光线明暗起伏，木缝与灰带的位置应保持固定。
+
+图录选取 9 张照片中的 30 处，分为 12 处圆柱收头、2 处枋端、8 处平座接缝和 8 处斗栱与叠枋交接点。同一张照片可用于核对不同构件。明一层柱头受遮挡，按邻层形态减弱推断，未计入表内。照片可以辨认灰痕的边缘和范围，无法确定成分、厚度和沉积时间。垂流白痕、钉头反光、磨亮的扶手和投影边界均未作为积灰依据。
+
+[木材表面材质](src/wood-dust.js)复用已有的纹理采样，按局部标高、构件朝向、榫接位置和板缝间距分配覆盖率。覆盖较厚处木纹反光减弱，粗糙度提高。细颗粒通过微法线响应实时光照，凹处略减环境光。远处逐渐淡出细节，薄灰本身不增加网格。该效果由网页材质生成，单独打开原始 GLB 时不可见。
+
+<details>
+<summary>逐项查看实拍、位置与判读依据</summary>
+
+括号内为图录实景图中裁框中心的像素坐标，原点在左上角。点击摄影者可查原片和许可。
+
+| 序号 | 构件 | 图录实景 | 摄影 | 实拍可见特征与局限 |
+| ---: | --- | --- | --- | --- |
+| 01 | 副阶南面东端角柱 | [e0 (652, 716)](assets/plates/e0-real.webp) | [Gisling](<https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG>) | 枋底下有一道浅灰半月弧，侧缘逐渐变窄。下方黑斑成因不明。 |
+| 02 | 副阶东面左檐柱 | [porch (172, 478)](assets/plates/porch-real.webp) | [Yumeto](<https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg>) | 柱肩顶有一小片灰白，转到柱身便暗下去。下部亮斑受直射光影响。 |
+| 03 | 副阶东面右檐柱 | [porch (840, 480)](assets/plates/porch-real.webp) | [Yumeto](<https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg>) | 柱头与枋底交界有窄灰弧，边缘参差。低处的明暗分界来自投影。 |
+| 04 | 二层东南转角柱 | [corner (504, 806)](assets/plates/corner-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 顶面灰白向两侧散开，仍见深褐木色。钉头和孤立白点不作积灰依据。 |
+| 05 | 二层东南面临角檐柱 | [e2 (274, 803)](assets/plates/e2-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 铁箍上方的圆肩有较宽的灰色弧带，边缘断续，可能夹有旧漆磨损。 |
+| 06 | 二层东面临角檐柱 | [e2 (1256, 794)](assets/plates/e2-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 枋下柱肩右侧浅灰更显，左侧较暗。侧光也会加大这处差别。 |
+| 07 | 二层转角枋左出头 | [e2 (694, 682)](assets/plates/e2-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 近栌斗处上棱灰淡。旁有鸽子，枋面白色竖痕可能是鸟迹。 |
+| 08 | 三层南面西端角柱 | [e3 (790, 814)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 弧顶向右渐浅，朱色仍可见。柱身竖向浅痕可能含漆损。 |
+| 09 | 三层西南面临角檐柱 | [e3 (500, 833)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 枋缝下的暖灰色只占圆肩上缘，向下很快融入淡朱色，受光影响难分。 |
+| 10 | 三层南面东端角柱 | [b3 (790, 830)](assets/plates/b3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-46-36.jpg>) | 两枋相交处下方略泛灰，弧形边缘很淡。中央亮带也可能来自光照。 |
+| 11 | 四层南面东端角柱 | [e4 (1317, 397)](assets/plates/e4-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg>) | 「金城」匾右侧柱顶仅有细灰弧，柱身红色明显。零星白点成因未明。 |
+| 12 | 四层南面东端转角枋 | [wing4 (771, 830)](assets/plates/wing4-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg>) | 栌斗下短枋上棱略浅，底面深暗。棱边磨损也可能使木色变浅。 |
+| 13 | 五层东面「觉海」匾右檐柱 | [e5 (1022, 362)](assets/plates/e5-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg>) | 枋下圆肩可见窄灰粉色边，右侧渐淡。钉帽亮点不计入灰痕。 |
+| 14 | 五层东面「觉海」匾左檐柱 | [beam (612, 728)](assets/plates/beam-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg>) | 弧顶呈柔和暖灰，向下过渡到旧朱色。枋上的白色流痕可能是鸟迹。 |
+| 15 | 三层西南面 · 短柱肩口 | [railphoto (520, 254)](assets/plates/railphoto-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg>) | 短柱的小横肩与下端有浅灰褐细边，圆扶手的磨亮处另作区分。 |
+| 16 | 三层西南面 · 栏板靠立梃处 | [railphoto (557, 404)](assets/plates/railphoto-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg>) | 立梃右侧的灰斑在板缝边变宽，向板心减淡，可能混有失漆痕迹。 |
+| 17 | 三层西南面 · 栏板横缝 | [railphoto (914, 408)](assets/plates/railphoto-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg>) | 浅灰断线紧贴暗缝，沿木纹延伸的浅色划痕不计入积灰。 |
+| 18 | 三层西南面 · 下槛与立梃脚 | [railphoto (1146, 442)](assets/plates/railphoto-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-52.jpg>) | 下槛上口的浅灰窄带在立梃脚旁略宽，边沿也有磨损。 |
+| 19 | 四层平座西端 · 望柱转角 | [e3 (792, 87)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 栏板上枋靠近望柱的一面偏灰，绕角后转淡，两面的受光也有差别。 |
+| 20 | 四层平座西端 · 短柱根与上枋 | [e3 (286, 92)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 灰褐细带沿上枋抵到短柱根，柱上部的大片浅色可能来自褪漆。 |
+| 21 | 四层平座南面 · 竖梃与下压条 | [e4 (1034, 619)](assets/plates/e4-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg>) | 竖梃下端旁有一小段灰米色细边，露木端面较亮，不按积灰处理。 |
+| 22 | 四层平座东端 · 望柱下的枋角 | [e4 (1320, 592)](assets/plates/e4-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg>) | 望柱下两道横木交接处有灰褐斑，压盖较薄，枋头略微出挑。 |
+| 23 | 副阶东面 · 补间横栱与短斗 | [porch (506, 302)](assets/plates/porch-real.webp) | [Yumeto](<https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081247).jpg>) | 横栱靠斗处可见断续灰褐边，檐下较暗，仅能辨识分布。 |
+| 24 | 二层东南转角 · 短斗斗口 | [corner (488, 554)](assets/plates/corner-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 出跳木两侧贴斗耳处有土灰细线，缝中的深色也受遮阴影响。 |
+| 25 | 二层东南转角 · 斜栱下叠木 | [corner (367, 603)](assets/plates/corner-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg>) | 下层木件上沿局部偏灰，色带在搭接处变宽，可能混有木材变色。 |
+| 26 | 三层南面西端 · 匾左侧短木 | [c3 (1164, 414)](assets/plates/c3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-28.jpg>) | 短木上沿有浅灰颗粒聚集，成分难辨，零星亮白点不作积灰依据。 |
+| 27 | 三层西南面 · 补间下跳横栱 | [e3 (282, 730)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 出跳木两侧的横栱有窄灰边，内侧较明显，暗缝可能受遮阴影响。 |
+| 28 | 四层平座西端 · 栌斗脚与叠枋 | [e3 (540, 346)](assets/plates/e3-real.webp) | [Zhangzhugang](<https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg>) | 斗脚旁横木上口可见断续土灰边，沿木纹开裂的暗线另作区分。 |
+| 29 | 五层东面 · 横栱上的斗口 | [beam (568, 344)](assets/plates/beam-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg>) | 出头脚下有灰褐窄边，邻近的白色垂流痕不作积灰依据。 |
+| 30 | 五层东面平座 · 栌斗旁横枋 | [e5 (682, 835)](assets/plates/e5-real.webp) | [ScareCriterion12](<https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg>) | 两侧短木根部有局部浅灰带，红底仍可辨，可能混有漆面风化。 |
+
+</details>
+
+### 实景中能看见的承托关系
+
+在「斗栱」里选[散斗承托](http://127.0.0.1:3000/#seat5)，打开[五层东面叠合](http://127.0.0.1:3000/#compare/e5/bearing)。对准当心间正中的出跳木，观察两侧散斗底下的横栱和背后的窄朱带。第 30 处另有 [e4 上缘](assets/plates/e4-real.webp)这一视角。
+
+- 第 1、4、7、8、10 至 12 处按角柱直径与照片出头比例重排[转角普拍枋](src/post-returns.js)，枋端贴邻面转折，保留四层削角。二至五层调整柱肩的弧高，柱径和顶标高不变。明一层和五层的枋端照片不足，保留原来的长度。
+- 第 18、19、21、22 处按 [e3](assets/plates/e3-real.webp)、[e4](assets/plates/e4-real.webp) 和[栏杆近照](assets/plates/railphoto-real.webp)补出[望柱旁的短柱、角枋头与薄盖](src/rail-bearings.js)。调整下压条与正身挑头的搭接，扶手中心线仍沿原位。
+- 第 25 处对读[角铺作](assets/plates/corner-real.webp)、[斜视](assets/plates/c2-real.webp)、[仰视](assets/plates/b2-real.webp)和 [Wang 等的参数化研究模型](https://doi.org/10.3390/buildings14082464)中的第 1851 号构件（从零编号）。[二明首跳斜栱上的两只承斗](src/fan-seat.js)按斜肩展开，合拢无横木承接的槽，保留原斗底和 179 毫米槽口。未为单张照片移动整组标高，叠合仍有竖向偏差。
+- 第 28、30 处按 [e3](assets/plates/e3-real.webp) 和 [e5](assets/plates/e5-real.webp)调整[平座横栱、通枋与背板](src/balcony-seats.js)。原模型散斗底前缘离轴 95 毫米，横栱前缘为 85.5 毫米。网页移至 118 毫米，横栱在斗脚前留出 23 毫米。降低通枋上口，保留后退的窄朱带。下方背板仍比枋面退进 57 毫米。将同类关系用于二至五层八个面，各层标高分别取自原模型。
+
+- [承枋近观](http://127.0.0.1:3000/#tier5)与[五层东面上部叠合](http://127.0.0.1:3000/#compare/e5/soffit)可复核另一处转折。以檐下的两道明暗为线索，检查了平座外枋和内衬。旧网格两道底面相差约 4 毫米，内衬挡住了退进的枋面。四层平座均合并重复的内衬，调整挑木下口。四、五层后排两只散斗的肩部原来相互穿入约 75 至 98 毫米，按图录 e3、e5 的可见轮廓合为共用支座。
+- 按每层实际铺作间距分排计算积灰。二至五层八个面，仅第一排每面六个斗脚，共 192 个位置。水平露台、靠斗脚和竖木两侧的角落留灰，压住的窄缝减灰并保留接触阴影。朝下的木底避开粉灰，局部灰层的粗糙度和微法线随实景光照设置参与渲染。
+- 第 1 至 6、8 至 10 处复核两档柱顶承托面积，修复简化模型二层柱头约 7.4 毫米的缝和副阶、三层部分柱顶的点、线接触。第 19、22 处按各层斜栱上口修整角枋头，消除穿插。第 26、29 处[合拢耍头下方约 15 毫米的缝](src/bearer-contact.js)。第 23、27 处内槽被遮挡，仅校核外部支承，保留槽内形状。
+
+尺寸均为模型参数，外露形状按照片推拟。隐蔽榫卯与沉积物厚度没有实测依据。网页在加载概览和流式近景时调整几何，独立 GLB 仍保留源网格。栏杆四层八面共增加 3,840 个三角面，合并内衬减少 384 个。消除重叠斗后，近景减少 2,112 个，概览减少 1,216 个。二明斜斗在近景另减少 128 个，合计近景净增 1,216 个，概览净增 2,240 个。未增加独立贴图、模型请求或绘制批次。运行 `npm run check:parts` 核对两档的斗脚支承、板端搭接、法线和纹理坐标。
