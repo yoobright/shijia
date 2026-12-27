@@ -1,4 +1,5 @@
 import {BufferAttribute} from 'three'
+import {sectionFor} from './tile-sections.js'
 
 // One detail lip has three separate strips (pan, face and folded return).
 // Spend the original 48 triangles on the visible contour. Keep the seats at
@@ -54,6 +55,42 @@ function scallop(g,base,offset,depth,stamp,strength){
   for(let j=0;j<strip.length;j++)index[offset+j]=base+strip[j]
 }
 
+// Stations on each of the four sides of the two folded edges, ordered
+// left to right. Bend before cutting petals so the fold is watertight.
+const tails=[0,3,5,7,9]
+const coarse=[[1,2,4,6,8],[10,13,15,17,19],[11,12,14,16,18],[20,22,24,25,27]]
+function bend(g,i,far,fit,weather,wing){
+  const {position:p,normal}=g.attributes
+  const half=far?2:4
+  const sag=(fit.hollow+6*weather)*(wing?.53:1)
+  const gauge=fit.thickness-3*weather
+  for(let j=1;j<2*half;j++){
+    const x=j/half-1,u=1-x*x
+    // Lower the valley and pinch the outer thirds of the return. The
+    // four shared seats stay fixed. Raise the buried tail just enough
+    // that the pan above laps the head without an exposed timber sliver.
+    const rear=i+(far?tails[j]:j)
+    const bearing=(.011+.0002*sag)*u*u
+    p.setY(rear,p.getY(rear)+bearing)
+    const fall=sag*u*(1.03-.03*u)
+    const thin=6.75*x*x*x*x*u*fit.relief
+    for(let k=0;k<4;k++){
+      const id=i+(far?coarse[k][j]:(k+1)*9+j)
+      const drop=k<2?fall:fall+gauge*u-thin
+      p.setY(id,p.getY(id)-drop*.001)
+      if(k===0||k===3){
+        // Tilt the normals of the waterway and underside by the extra
+        // fall along the overhang; preserve the hard edge on the die.
+        const slope=(sag*(2.06-.12*u)+(k===3?2*gauge+13.5*x*x*(2-3*x*x)*fit.relief:0))*x/132
+        const ny=normal.getY(id),nx=normal.getX(id)-ny*slope
+        const nz=normal.getZ(id)+ny*(k===0?(drop+1000*bearing)/189:drop/162)
+        const mag=Math.sqrt(nx*nx+ny*ny+nz*nz)
+        normal.setXYZ(id,nx/mag,ny/mag,nz/mag)
+      }
+    }
+  }
+}
+
 // Only the circular sleeves and the drips use this particular row layout.
 // Secondary ridge sleeves share the same material but have no drip apron.
 export function fitDrips(g,m){
@@ -67,7 +104,18 @@ export function fitDrips(g,m){
   const sleeve=far?16:32,apron=far?22:48,width=far?28:54
   const n=(g.index.count/3-apron)/(sleeve+apron)
   if(!Number.isInteger(n)||n<30||p.count!==n*(far?18:34)+(n+1)*width)return
+  const fit=sectionFor(n)
+  if(!fit)return
   const first=p.count-(n+1)*width
+  // On unstamped islands, x encodes the sleeve's two rings (.2–.8)
+  // and the folded underside (1). No extra buffer or normal heuristic.
+  // The exporter interleaves the rings identically on every sleeve.
+  // Classify the first one, then replicate its normalized byte chart.
+  const stride=far?18:34
+  const middle=.5*(p.getZ(0)+p.getZ(far?2:1))
+  for(let k=0;k<stride;k++)stamp.setX(k,p.getZ(k)>middle?.8:.2)
+  const rings=stamp.array.subarray(0,stride*3)
+  for(let i=stride;i<first;i+=stride)stamp.array.set(rings,i*3)
   const offset=Math.round(p.getX(first)*100)
   // 2020, photo (6). From the SE hip, the third complete SE trough
   // and the fifth on the east have distinct flowers. Elsewhere mix
@@ -85,14 +133,15 @@ export function fitDrips(g,m){
     const deep=clear||(!faint&&wear>.69)
     const strength=clear ? 1 : faint ? .46 : deep ? .81+.18*wear : .33+.61*wear
     const depth=clear?1:.75+.24*wear
+    bend(g,i,far,fit,wear-.5,slot===0||slot===n)
     if(far){
       // Packed order: five pairs on the face, five on the return.
       for(let k=0;k<5;k++){
-        const top=i+[10,13,15,17,19][k],bottom=i+[11,12,14,16,18][k]
+        const top=i+coarse[1][k],bottom=i+coarse[2][k]
         stamp.setXYZ(top,k*.25,0,strength)
         stamp.setXYZ(bottom,k*.25,1,strength)
         const d=deep?[0,.001,.0116,.001,0][k]*depth:0
-        if(d)for(const id of [bottom,i+[20,22,24,25,27][k]]){
+        if(d)for(const id of [bottom,i+coarse[3][k]]){
           p.setY(id,p.getY(id)-d)
           p.setZ(id,p.getZ(id)+d*.26)
         }
@@ -102,5 +151,6 @@ export function fitDrips(g,m){
     }else{
       for(let k=0;k<18;k++)stamp.setXYZ(i+18+k,(k%9)/8,Number(k>=9),strength)
     }
+    for(let k=far?20:deep?35:36;k<width;k++)stamp.array[(i+k)*3]=255
   }
 }

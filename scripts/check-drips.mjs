@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Vector3} from 'three'
 import {fitDrips} from '../src/drip.js'
+import {sectionFor} from '../src/tile-sections.js'
 
 // Check the actual two packed layouts. The front is separated from the
 // upper and lower strips for shading, but every joint must remain closed.
@@ -22,6 +23,14 @@ export function checkDrips(part,attribute,count,far){
   assert.equal(g.index.count,raw.length)
   assert.deepEqual(p.array.subarray(0,first*3),source.subarray(0,first*3),'Round seal moved')
   const point=k=>new Vector3().fromBufferAttribute(p,k)
+  const fit=sectionFor(count)
+  for(let j=0;j<first;j+=far?18:34){
+    const mid=.5*(p.getZ(j)+p.getZ(j+(far?2:1)))
+    for(let k=j;k<j+(far?18:34);k++){
+      assert.equal(chart.getX(k),p.getZ(k)>mid?.8:.2,'Sleeve chart')
+      assert.equal(chart.getZ(k),0)
+    }
+  }
   const impressions=[]
   for(let j=0;j<=count;j++){
     const base=first+j*size
@@ -43,7 +52,10 @@ export function checkDrips(part,attribute,count,far){
       if(chart.getZ(k)>0){
         edge.push(pt)
         if(chart.getX(k)===0||chart.getX(k)===1)anchors.add(pt)
-      }else matches.add(pt)
+      }else{
+        matches.add(pt)
+        assert.equal(chart.getX(k),+(k>=base+(far?20:edge.length===23?35:36)),'Collar on fold')
+      }
     }
     assert.equal(anchors.size,4)
     assert(edge.every(pt=>matches.has(pt)),'Detached drip return')
@@ -51,11 +63,22 @@ export function checkDrips(part,attribute,count,far){
     for(const k of before)assert(anchors.has(new Vector3().fromArray(source,3*(base+k)).toArray().join()),'Moved drip shoulder')
     const strength=chart.getZ(base+(far?10:18))
     assert(strength>0)
-    if(far){
-      assert.equal(edge.length,10)
-      const recessed=source[3*(base+14)+1]-p.getY(base+14)
-      assert.equal(recessed>.008,strength>.8)
-    }else assert.equal(edge.length,strength>.8?23:18)
+    const deep=strength>.8
+    assert.equal(edge.length,far?10:deep?23:18)
+    // Measure both folds at the centre against the uncut GLB. At the
+    // hip the last half-pan must still clear its inclined end support.
+    const top=base+(far?15:deep?15:22),bottom=base+(far?14:deep?26:31)
+    const hollow=1000*(source[3*(base+(far?15:22))+1]-p.getY(top))
+    const old=id=>source[3*(base+id)+1]
+    const centre=old(far?14:31)
+    // The two innermost petal stations straddle the axis at ±.067.
+    const beforePetal=deep&&!far?centre+.268*(old(30)-centre):centre
+    const fold=1000*(beforePetal-p.getY(bottom))-hollow
+    assert(Math.abs(hollow-fit.hollow*(j>=count-1?.53:1))<3.02,'Valley depth')
+    const petal=fold-fit.thickness
+    assert(deep?petal>7.9&&petal<13.15:Math.abs(petal)<1.53,'Unexpected centre thickness')
+    assert(p.getY(top)>p.getY(bottom)+.038,'Exposed centre closed')
+    for(const k of ids)assert(Math.abs(new Vector3().fromBufferAttribute(normal,k).length()-1)<.1,'Normal')
     impressions.push(strength)
   }
   assert(impressions.some(k=>k>.8)&&impressions.some(k=>k<.7),'Lost variation between drips')

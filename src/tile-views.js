@@ -92,6 +92,8 @@ function view(id){
     ['中段',(x0+x1)/2,mid,.38*span,.19*span,caption,'row'],
     [right,x1-.085*span,y1,.31*span,.19*span,notes[id]+' 最外一片滴水收在角瓦下方。','right-end']
   ]
+  if(id==='so3'||id==='so4')spots.push(['灰砖与筒瓦',size[0]*.48,mid-60,span*.61,span*.25,
+    '从瓦当向上看筒瓦与灰砖的分界。斜脊附近的垄身逐渐收短。瓦宽按当面直径和垄距推拟。','apron'])
   if(id==='se3')spots.push(['四层角',624,99,964,274,'三层瓦口上方是四层。看「壯觀」两侧的转角，斜栱逐跳向外伸出，横栱在第二跳斗上方。','bracket'])
   if(face==='nw')spots.push(hips[level])
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']

@@ -41,8 +41,8 @@ const profile=`
         float d=fract(bay)-.5;
         float away=1.-smoothstep(.77,1.,abs(position.x)/(.41421356*position.z));
         float seat=level==5?smoothstep(2.61,3.53,position.z):1.;
-        float depth=.011+.010*smoothstep(0.,.32,tileSize.w-position.z);
-        panY=panBed.x+(.011-depth*(1.-min(1.,arc*d*d)))*away*seat;
+        float depth=.013+.016*smoothstep(0.,.32,tileSize.w-position.z);
+        panY=panBed.x+(.013-depth*(1.-min(1.,arc*d*d)))*away*seat;
         if(d*d*arc<1.009)panTilt=2.*arc*d*depth*away*seat/tileSize.x;
       }
 `
@@ -159,7 +159,7 @@ function tiles(m,roll){
       // Reduce the roll-off only under the barrels, at the ridge and at
       // the mortar seat. Leave the centre open all the way to the drip.
       float channel=cover?0.:focused*(1.-edgeBlend);
-      float channelDepth=.011+.010*smoothstep(0.,.32,limits.y-limits.x-run-.21);
+      float channelDepth=.013+.016*smoothstep(0.,.32,limits.y-limits.x-run-.21);
       float channelSlope=-2.*vRoll.y*channelDepth*acrossLane/vRoll.z*channel*
         (1.-smoothstep(.248,.333,abs(acrossLane)))*(1.-.76*toHip);
       if(p.y>45.)channelSlope*=smoothstep(2.61,3.53,p.z);
@@ -233,6 +233,13 @@ function tiles(m,roll){
         // Keep the edge shape continuous over a physical lap. Its
         // driver is the piece ending here, on both sides of the joint.
         float wearEdge=smoothstep(-.31,.34,.64*chips+.53*mineral+.45*spacing+.28*ash);
+        // A wash follows the valley. On the convex cover it runs down
+        // either shoulder and leaves irregular patches on the crown.
+        float trail=smoothstep(-.16,.32,runoff+.50*ash+.31*chips);
+        float pocket=cover?shoulder:1.-smoothstep(.04,.24,abs(acrossLane+.018*rain));
+        float water=cut.z*pocket*resolve*(.29+.71*trail)*(.48+.52*apron);
+        float flake=cut.w*smoothstep(.10,.46,scatter+.62*trail-.35*iron-.26)
+                    *resolve*(cover?crown:.48*shoulder);
         float contact=(cover?.033:.051)+.029*chip+.026*wearEdge;
         trough=(1.-smoothstep(.016,contact+.054,abs(phase-.058)))*resolve;
         rimClay=(1.-smoothstep(.008,.074+.041*wearEdge,abs(phase+.061)))*resolve;
@@ -282,8 +289,13 @@ function tiles(m,roll){
         lapRise=(rimClay*(.21+.23*eroded)-.18*trough)*(cover?.80:1.18)*(.66+.46*wearEdge);
         // The small exposed earthen edge is rougher and its foot catches
         // less sky. Its visible height follows the viewing angle.
-        clay*=1.-lipWall*(.21+.19*lipFoot+.09*wearEdge);
-        lapRise+=lipWall*1.46;
+        float undercut=trough*(.11+.36*water+.12*cut.z);
+        // Keep the rolled edge and broken scale out of the protected seam.
+        clay=mix(clay,vec3(.228,.242,.248)*(1.+.26*pores+.44*chips),
+                 flake*(1.-trough)*(.36+.30*apron));
+        clay*=1.-vec3(.52,.43,.32)*water;
+        clay*=1.-undercut-lipWall*(.16+.24*lipFoot+.08*wearEdge);
+        lapRise=lapRise*(1.-.34*flake)+lipWall*(cover?.91:1.46);
         float crust=salt*(.12+.16*shoulder+.35*toHip+.18*lee)*(1.-.60*damp);
         clay=mix(clay,vec3(.529,.481,.381)*(1.+.29*chips+.24*pores),crust);
         clay*=1.-.26*wetJoint;
@@ -297,8 +309,8 @@ function tiles(m,roll){
       #include <color_fragment>
       float hipShade=toHip*(.59+.37*stainEdge);
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
-      float rollBase=smoothstep(.49,.995,abs(rollX));
-      float contact=cover ? .966-.375*rollBase : .812-.19*shoulder;
+      float rollBase=smoothstep(.76,.998,abs(rollX));
+      float contact=cover ? 1.005-.27*rollBase : .83-.27*shoulder;
       if(!cover)contact*=1.-.11*channel*(1.-smoothstep(.02,.19,abs(acrossLane)));
       contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
       // Along the lifted tips, baked corner values alternate between
@@ -358,7 +370,14 @@ function lime(m){
       // whole triangle. Only the five short roofs have a vertical band.
       vec3 p=position;
       ${slope}
-      if(p.y<45. && run<.56 && abs(normal.x)<.001 && normal.y>=-.001 && normal.z>=-.001){
+      // Horizontal coping and upright face have separate UV axes.
+      if(p.y<45. && run<.56 && normal.y>.999 && abs(normal.z)<.001){
+        vApron=vec3(.29,1.,-1.);
+        vMapUv=vec2(position.x/1.56,position.z/1.17);
+        vNormalMapUv=vMapUv;
+        vRoughnessMapUv=vMapUv;
+        vMetalnessMapUv=vMapUv;
+      }else if(p.y<45. && run<.56 && abs(normal.x)<.001 && normal.y>=-.001 && normal.z>.5){
         float y=position.y;
         vec4 band=y<13.?vec4(11.894,12.180, 5.,.205):
                   y<19.?vec4(15.720,16.430,12.,.280):
@@ -399,15 +418,21 @@ function lime(m){
     `).replace('#include <color_fragment>',`
       #include <color_fragment>
       float h=vApron.y;
-      // The plaster follows the upsweep of the hip. The top and bottom
-      // of the measured apron stay put. Ease out on the return itself.
       float joint=abs(abs(p.x)-.41421356*p.z);
-      float sweep=1.-smoothstep(0.,.47,joint);
-      float lift=.24*sweep*clamp(4.*h*(1.-h),0.,1.);
-      float row=(h-lift*.22)*vApron.z+.055*ash+.035*chalk;
-      float grooves=1.-smoothstep(.18,.61,fwidth(row));
+      // Reference every bed to its horizontal course, including at the
+      // octagon's corners. Increase density slightly below the coping.
+      float coursing=(h-.096*h*(1.-h))*vApron.z;
+      float row=coursing+.095*ash+.073*chalk+.082*chips+.05*pores;
+      float pixelRow=fwidth(coursing);
+      float grooves=1.-smoothstep(.31,.93,pixelRow);
       float relief=0.;
-      if(vApron.x>0.){
+      if(vApron.z<0.){
+        // Independent joints on the flat cap. Retain the same mineral
+        // patches around both edges without folding the upright courses.
+        float line=abs(fract(2.42*p.x+.018*chips+.5)-.5);
+        float groove=(1.-smoothstep(.005,.027,line))*(1.-smoothstep(.015,.058,fwidth(p.x)));
+        diffuseColor.rgb*=1.+.27*chips+.19*pores-.25*groove-.13*stainEdge;
+      }else if(vApron.z>0.){
         // The vertex occlusion has a hard step partway up each band.
         // Keep fine colour variation and recreate contact at the edges.
         float heel=1.-smoothstep(.06,.36,joint);
@@ -415,12 +440,18 @@ function lime(m){
         float head=smoothstep(.79,1.,h);
         float shade=(1.-.18*toe-.19*head)*(1.-.24*heel);
         float phase=fract(row+.5)-.5;
-        float cut=1.-smoothstep(.015,.119,abs(phase));
-        float lip=1.-smoothstep(.01,.130,abs(phase+.134));
-        float line=abs(fract(p.x*.94+.008*ash+.006*drip+.5)-.5);
-        float seam=(1.-smoothstep(.001,.009,line))*(1.-smoothstep(.005,.024,fwidth(p.x)));
-        grooves*=smoothstep(0.,.06,h)*(1.-smoothstep(.93,1.,h));
-        relief=grooves*(lip-cut)*.17;
+        float aa=min(.15,.42*pixelRow);
+        float cut=1.-smoothstep(.023,.148+aa,abs(phase));
+        float lip=1.-smoothstep(.016,.162+aa,abs(phase-.197));
+        // Stagger the short perpends; avoid a vertical line running from
+        // the coping all the way to the toes of the rolls.
+        float course=floor(row);
+        float brick=p.x*3.16+.50*mod(course,2.)+.124*sin(2.36*course)+.033*chalk;
+        float line=abs(fract(brick+.5)-.5);
+        float seam=(1.-smoothstep(.004,.031,line))*(1.-smoothstep(.007,.042,fwidth(p.x)));
+        seam*=smoothstep(.015,.15,abs(phase))*(.55+.38*drip);
+        grooves*=smoothstep(-.15,.015,h)*(1.-smoothstep(.965,1.,h));
+        relief=grooves*(.76*lip-cut)*.31;
         vec3 grain=sampledDiffuseColor.rgb-vec3(.52,.48,.41);
         // Residual salts vary across the pointing. Grey patches at the
         // toe follow the same narrow runs as the exposed flashing.
@@ -443,7 +474,13 @@ function lime(m){
         base*=1.-joinLime*(.21*stainEdge+.19*wetJoint);
         float intact=1.-.63*joinLime*salt;
         relief*=intact;
-        base*=1.+grooves*(.13*lip-.23*cut-.13*seam)*intact;
+        float slip=textureLod(firingField,(vec2(floor(brick),course+limits.x*31.)+.5)/256.,0.).r-.5;
+        // Lime blankets some butt joints. Retain the ridged, broken
+        // horizontal lip even where only a few courses resolve.
+        float filled=smoothstep(-.18,.34,.72*ash+.59*chips+.52*mineral);
+        base*=1.+grooves*((.33*lip-.51*cut)*(1.-.54*filled)
+                     -.32*seam*(1.-.87*filled)+.28*slip)*intact;
+        base*=1.+.21*chips+.16*pores-.13*stainEdge;
         diffuseColor.rgb=shade*mix(diffuseColor.rgb,base,.92);
       }
     `).replace('#include <roughnessmap_fragment>',`
@@ -457,10 +494,10 @@ function lime(m){
       // a narrow radius, preserving the flat shelf and the bed below.
       float roundEdge=1.-smoothstep(.001,.097,joint);
       float front=1.-smoothstep(.76,.97,abs(dot(apronN,up)));
-      if(vApron.x>0.){
+      if(vApron.z>0.){
         normal=mix(normal,apronN,.52*roundEdge);
         normal+=faceDirection*front*(vArris*(sign(p.x)*.40*roundEdge)
-                 +up*(.16*lift+.13*smoothstep(.82,1.,h)));
+                 +up*(.13*smoothstep(.82,1.,h)));
       }
       normal=normalize(normal+up*relief);
     `)

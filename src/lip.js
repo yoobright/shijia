@@ -1,3 +1,4 @@
+import {claySections} from './tile-sections.js'
 import {mineralField} from './roof-patina.js'
 import {flowerFinish} from './flower.js'
 import eaves from './eave-rows.json' with {type:'json'}
@@ -76,12 +77,10 @@ export function lipFinish(m){
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.lipPart={value:kind}
-    const vary='varying vec2 vLipSection;\nvarying vec3 vLipAxis;\n'
+    const vary='varying float vLipFacing;\nvarying vec3 vLipAxis;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      // Sleeve normals have a constant draught along the axis. Classify
-      // at vertices, so interpolated return normals cannot draw a streak.
-      vLipSection=vec2(normal.z,1.-smoothstep(.008,.021,abs(normal.z+.102)));
+      vLipFacing=normal.z;
       vec3 lipAxis=vec3(0.,0.,1.);
       #ifdef USE_INSTANCING
         lipAxis=mat3(instanceMatrix)*lipAxis;
@@ -91,7 +90,7 @@ export function lipFinish(m){
     shader.fragmentShader=vary+dripShadow+'uniform int lipPart;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 section=vLocalPoint.xy;
-      float vFacing=vLipSection.x;
+      float vFacing=vLipFacing;
       vec2 turn=vTowerPoint.xz*.46;
       vec2 sampleAt=section*vec2(2.7,4.8)+turn;
       float wash=stain(sampleAt)+.45*stain(sampleAt*4.1);
@@ -107,11 +106,16 @@ export function lipFinish(m){
       float dieFocus=1.-smoothstep(3.,14.,spanMm);
       float stampFocus=1.-smoothstep(9.,37.,spanMm);
       float shallow=0.;
+      ${claySections}
+      int level=eaveLevel(section.y);
+      vec2 ageing=sections[level].zw;
+      float loss=ageing.y*smoothstep(-.16,.38,.62*wash-.52*chips+.39*pores);
+      float socketDirt=ageing.x*(.53+.47*stainEdge);
+      float polishLoss=0.;
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
         const float rowR[6]=float[6](${radii(diameterMm)});
         const float hipR[6]=float[6](${radii(cornerDiameterMm)});
-        int level=eaveLevel(section.y);
         // The worn facing is in the space between the four regular seals.
         bool inset=length(vMapUv-.5)<.108;
         bool hip=!inset && vMapUv.x<.5 && vMapUv.y>.5;
@@ -125,7 +129,10 @@ export function lipFinish(m){
         float groove=dieFocus*(1.-smoothstep(.01,.061,abs(radius-.617)));
         // Raise the worn inner lip of the recessed ring. Its two flanks
         // have opposite slopes and the same footprint as the colour cut.
-        shallow=(radius-.617)*groove;
+        shallow=(radius-.617)*groove*(1.-.51*loss);
+        float bead=smoothstep(.61,.72,radius)*(1.-smoothstep(.85,.93,radius));
+        polishLoss=bead*loss*dieFocus;
+        float arris=dieFocus*(1.-smoothstep(.008,.047,abs(radius-.905+.024*chips)));
         float stainLine=smoothstep(.19,.81,disc.y+.28*wash);
         // Most faces retain the dark grey clay of the die recess. The
         // occasional cream fleck on the rim is material lost from the bed.
@@ -135,7 +142,12 @@ export function lipFinish(m){
         diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.965,.96),slate);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.521,.45),
                               rim*chalking*(hip?.46:.31)*(1.-.6*dieEdge));
-        tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge;
+        // The thin outer ring survives in islands. A few of the bead
+        // heads have lost their relief; the die centre remains legible.
+        diffuseColor.rgb*=1.+.36*arris*(1.-loss)-.38*groove*socketDirt
+                              -.36*socketDirt*stainLine-.21*dieEdge;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.335,.314,.268),.49*polishLoss);
+        tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge+.14*polishLoss;
       }else if(lipPart==1){
         ${kind===1?`
         // Stamp coordinates are absent on the cylinder collar and the
@@ -145,7 +157,13 @@ export function lipFinish(m){
         // The stamp has a separate island from the trough and return.
         // Fall back to their shared clay on both sides of each fold.
         float faceLip=stamped*smoothstep(0.,.145,min(vDrip.y,1.-vDrip.y));
-        sleeve=(1.-stamped)*vLipSection.y;
+        // Reserve the axial coordinate for actual sleeves. Do not let
+        // an oblique underside inherit a ring from the nearest collar.
+        float underside=(1.-stamped)*step(.95,vDrip.x);
+        sleeve=(1.-stamped)*step(.12,vDrip.x)-underside;
+        float collar=clamp((vDrip.x-.20)/.60,0.,1.);
+        float throat=1.-smoothstep(.05,.43,collar+.14*chips);
+        float collarLine=1.-smoothstep(.01,.126,abs(collar-.86+.04*fleck));
         float folded=stamped*smoothstep(.42,.98,vDrip.y+.17*fleck);
         float residue=smoothstep(-.20,.25,wash+.18*fleck);
         // The trough disappears behind both collars. Recess the last
@@ -156,7 +174,13 @@ export function lipFinish(m){
         diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),faceLip)
                           *(1.+.26*wash+.11*fleck);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.45,.39),faceLip*folded*residue*.39);
-        tooth+=faceLip*(.056*folded-.025);
+        // Unfired-looking breaks are limited to the lip and the underside.
+        // Keep both the relief and the deposits off the pan's rear edge.
+        diffuseColor.rgb*=1.-stampFocus*(sleeve*(.53*throat+.34*collarLine)*socketDirt
+                            +underside*(.17+.32*socketDirt)+.53*socket*faceLip*socketDirt);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.206,.194,.175),
+                              loss*folded*faceLip*(.21+.52*stainEdge));
+        tooth+=faceLip*(.056*folded-.025)+.054*underside+.074*throat*sleeve;
         `:''}
       }else if(lipPart==3){
         // Unglazed clay at the back of the circular end and below the drip.
@@ -195,7 +219,7 @@ export function lipFinish(m){
       #include <normal_fragment_maps>
       // The sleeve has a back-facing draught. The exposed throat is
       // worn nearly flush and catches less of the stamped map's relief.
-      normal=mix(normal,nonPerturbedNormal,.32*sleeve+.46*(1.-stampFocus)*dieEdge);
+      normal=mix(normal,nonPerturbedNormal,.32*sleeve+.46*(1.-stampFocus)*dieEdge+.74*polishLoss);
       normal=normalize(normal+radiusDir*((3.9*dieEdge+101.*shallow)*smoothstep(.98,.995,vFacing))
                       +vLipAxis*(.115*sleeve*faceDirection));
     `).replace('#include <roughnessmap_fragment>',`

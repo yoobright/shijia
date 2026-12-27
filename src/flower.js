@@ -98,7 +98,12 @@ export function flowerFinish(shader){
         vec3 stamp=textureGrad(earthenDie,coords,dieDx,dieDy).rgb;
         // The die fades into untooled clay where the side enters a
         // collar. Let its fine recesses survive where the flowers resolve.
-        float depth=relief*stampFocus;
+        // A narrow rolled fillet above the petal, with wear that
+        // continues from the turned-under face. Keep the two strongest
+        // photo impressions distinguishable even on heavily worn rims.
+        float line=vDrip.y-.165+.022*scuff;
+        float roll=side*stampFocus*(1.-smoothstep(.01,.102,abs(line)))*(1.-.74*loss);
+        float depth=relief*stampFocus*(1.18-.52*loss);
         roughnessFactor=clamp(roughnessFactor+depth*(.052-.113*stamp.b),.70,.985);
         vec2 slopes=(stamp.rg-vec2(128./255.))*1.92;
         #if defined(USE_NORMALMAP_TANGENTSPACE)
@@ -108,10 +113,10 @@ export function flowerFinish(shader){
           vec3 downDie=cross(normal,alongDie);
           downDie*=sign(dot(tbn[1],downDie));
           normal=normalize(normal+depth*(slopes.x*alongDie+slopes.y*downDie)
-            +downDie*(.31*bottomRoll-.39*topRoll));
+            +downDie*(.31*bottomRoll-.39*topRoll+6.4*line*roll));
         #endif
         // Lime caught on the high spots, darker shallow recesses.
-        diffuseColor.rgb*=1.+(1.-bevel)*(.17*side+.12*scuff)+depth*(.85*stamp.b-.32);
+        diffuseColor.rgb*=1.+(1.-bevel)*(.17*side+.12*scuff)+depth*(.85*stamp.b-.32)+roll*(.24-5.1*max(line,0.));
       }
     `)
 }

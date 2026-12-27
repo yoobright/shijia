@@ -5,6 +5,7 @@ import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
+import {fitRoof} from './roof-fit.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
@@ -142,6 +143,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   root.traverse(node=>{
     if(!node.isMesh)return
     node.material=fitSpire(node.geometry,node.material)
+    fitRoof(node.geometry,node.material)
     fitPanBed(node.geometry,node.material)
     if(node.material.userData.surface==='pan'){
       panDepth??=panPass(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}))
@@ -440,6 +442,8 @@ const roofViews={
   kiln4:['四层瓦面','四层 · 瓦肩与灰斑'],
   kiln:['五层瓦面','五层 · 筒瓦搭接与灰缝'],
   ...Object.fromEntries(Object.values(hipStudies).map(v=>[v.key,v.labels])),
+  courses:['灰砖横缝','三层 · 筒瓦与灰砖交接'],
+  rim:['瓦口侧看','二层 · 瓦当外圈与滴水折边'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
   petals:['花瓣滴水','二层 · 东南面滴水与飞椽'],
   ...edgeViews,
@@ -500,13 +504,15 @@ const hipPhotos={
 }
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
 const studyPhotos={
-  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
   ...edgeCameras,
   ...Object.fromEntries(Object.values(hipStudies).map(v=>[v.key,v.camera])),
-  petals:[14.036,22.742,6.888,69,-17,.68,1.09,9,2],
+  courses:[.13,33.36,10.92,10,2,1.12,1.82,23,3],
+  rim:[.11,22.785,14.62,-27,8,.461,.84,25,2],
+  petals:[14.036,22.742,6.888,70.18,-20.21,.68,1.09,9,2],
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
   gate:[0,6.4,14.3,8,2,8.2,13,35,1],
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
@@ -1280,6 +1286,7 @@ function bindShared(){
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&preset==='courses')return openComparison('so3','apron')
     if(kind==='alignment'&&preset==='channel')return openComparison('roofseat','bay')
     if(kind==='alignment'&&hipDetails[preset])return openComparison(hipDetails[preset],'right-end')
     if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')

@@ -19,9 +19,48 @@ function station(p,id,fit,offset){
   return x*(1-sweep/z)/fit.pitch+offset
 }
 
-// Use the existing slope rings. Between two barrel feet add four chords
-// across the clear width. A single hidden span joins adjacent channels.
-// The overview keeps the exported index buffer and the analytic normal.
+// On a shared eight-sided slope, a point beneath a cover on one face
+// can be in the open channel on another. Keep all exposed chords and
+// the first supporting point inside each foot, across all rotations.
+// The grid has eight stations per pitch and spans the full roof mouth.
+const grids=[]
+function coveredStations(level){
+  if(grids[level])return grids[level]
+  const count=rows.ordinaryPerFace[level]+1
+  const mm=eaves[level].pitch*1000
+  const grid=new Uint8Array(count*8+1)
+  for(let j=0;j<grid.length;j++){
+    const x=j/8-count/2
+    // Middle runs above the porch already share a full hidden span.
+    // Preserve the original contacts there instead of adding new ones.
+    if(level!==0&&Math.abs(x)<=.32*count&&Math.abs(x+count/2-Math.round(x+count/2))<.25)continue
+    const along=Math.max(0,count/2-1-Math.abs(x))
+    const end=x<0?0:2
+    const factor=clamp(along)+.21*ramp(1,2,along)
+    for(const side in rows.shoulders){
+      const fit=rows.shoulders[side][level]
+      const delta=fit[end]+factor*(fit[end+1]-fit[end])
+      let at=j/8+Math.sign(x)*delta*(1-ramp(1,7.5,along))/mm
+      if(level===0&&side==='W'){
+        const knots=rows.westPorchShiftMm
+        const pos=(x+count/2-1)*mm
+        for(let n=1;n<knots.length;n++){
+          const [a,u]=knots[n-1],[b,v]=knots[n]
+          at-=(v-u)*clamp((pos-a*mm-u)/((b-a)*mm+v-u))/mm
+        }
+      }
+      // The innermost 0.16 pitch is at least 25 mm inside the foot.
+      if(Math.abs(at-Math.round(at))>.16){
+        grid[j]=1
+        break
+      }
+    }
+  }
+  return grids[level]=grid
+}
+
+// Keep the original slope rings. Only the concave profile needs
+// extra samples. Individual overlaps belong to the ceramic atlas.
 export function fitPanBed(g,material){
   if((material!==34&&material?.userData?.surface!=='pan')||g.hasAttribute('panBed'))return
   const p=g.attributes.position
@@ -43,40 +82,47 @@ export function fitPanBed(g,material){
   const sorted=[...runs.entries()].sort(([a],[b])=>a-b).map(([,ids])=>
     ids.sort((a,b)=>p.getZ(a)-p.getZ(b)))
   if(sorted.length!==27||sorted.some(r=>r.length!==sections))throw Error('Unexpected pan stations')
-  const samples=[],indices=[],u=[]
-  let last
+  // Store interpolation records in flat arrays, without allocating a
+  // tuple for each sample. Reserve room for all exported breakpoints.
+  const grid=coveredStations(level),start=4*(rows.ordinaryPerFace[level]+1)-8*offset
+  const size=p.count+sections*grid.length
+  const left=new Uint16Array(size),right=new Uint16Array(size)
+  const weight=new Float64Array(size),u=new Float64Array(size)
+  const indices=[]
+  let count=0,last
   for(let j=0;j<sections;j++){
-    const begin=samples.length
+    const begin=count
+    let ua=station(p,sorted[0][j],fit,offset)
     for(let k=0;k<sorted.length;k++){
-      const a=sorted[k][j],ua=station(p,a,fit,offset)
-      samples.push([a,a,0])
-      u.push(ua)
+      const a=sorted[k][j]
+      left[count]=right[count]=a
+      u[count++]=ua
       if(k===sorted.length-1)continue
       const b=sorted[k+1][j],ub=station(p,b,fit,offset)
       for(let s=Math.ceil((ua+.006)*8);s/8<ub-.006;s++){
-        // The west porch moves by as much as 280 mm. A span hidden
-        // under a south roll can lie across an open channel in the west.
-        // Keep those samples on that tier and in the splayed outer runs.
-        const fan=Math.abs(s/8-offset)>.32*(rows.ordinaryPerFace[level]+1)
-        if(level!==0&&!fan&&Math.abs(s/8-Math.floor(s/8)-.5)>.25)continue
-        samples.push([a,b,(s/8-ua)/(ub-ua)])
-        u.push(s/8)
+        if(!grid[s+start])continue
+        const us=s/8
+        left[count]=a
+        right[count]=b
+        weight[count]=(us-ua)/(ub-ua)
+        u[count++]=us
       }
+      ua=ub
     }
     // Follow the same channel, even where an oblique hip cuts it short.
     if(j){
       let a=last,b=begin
-      while(a+1<begin||b+1<u.length){
-        const next=b+1===u.length||(a+1<begin&&u[a]+u[a+1]<u[b]+u[b+1])
+      while(a+1<begin||b+1<count){
+        const next=b+1===count||(a+1<begin&&u[a]+u[a+1]<u[b]+u[b+1])
         indices.push(a,b,next?++a:++b)
       }
     }
     last=begin
   }
   for(const [key,src] of Object.entries(g.attributes)){
-    const size=src.itemSize,out=new src.array.constructor(samples.length*size)
-    for(let i=0;i<samples.length;i++){
-      const [a,b,t]=samples[i]
+    const size=src.itemSize,out=new src.array.constructor(count*size)
+    for(let i=0;i<count;i++){
+      const a=left[i],b=right[i],t=weight[i]
       for(let j=0;j<size;j++){
         const x=src.array[a*size+j]
         out[i*size+j]=x+(src.array[b*size+j]-x)*t
@@ -85,8 +131,8 @@ export function fitPanBed(g,material){
     g.setAttribute(key,new BufferAttribute(out,size,src.normalized))
   }
   const {position,normal}=g.attributes
-  const bed=new BufferAttribute(new Float32Array(samples.length*2),2)
-  for(let i=0;i<samples.length;i++){
+  const bed=new BufferAttribute(new Float32Array(count*2),2)
+  for(let i=0;i<count;i++){
     // Retain the reference elevation and normal for the instanced
     // shoulders. In the material pass the west porch uses its own grid.
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
@@ -94,8 +140,8 @@ export function fitPanBed(g,material){
     const away=1-ramp(.77,1,Math.abs(x)/(octant*z))
     const toe=ramp(0,.32,fit.front-z)
     const seat=level===5?ramp(2.61,3.53,z):1
-    const depth=.011+.010*toe
-    const rise=(.011-depth*(1-Math.min(1,16*d*d)))*away*seat
+    const depth=.013+.016*toe
+    const rise=(.013-depth*(1-Math.min(1,16*d*d)))*away*seat
     const nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i)
     bed.setXY(i,y,nx)
     position.setY(i,y+rise)

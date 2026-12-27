@@ -1,6 +1,7 @@
 import {fitPanBed} from './pan-bed.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
+import {fitRoof} from './roof-fit.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards} from './eave-boards.js'
 import {fitGallery} from './gallery.js'
@@ -36,6 +37,7 @@ function decodePart(buffer,part){
     pos=(pos+3)&~3
     const mat=part.rows.get(sid).base.userData.mat
     seatSlope(geom,mat)
+    fitRoof(geom,mat)
     fitPanBed(geom,mat)
     fitPorch(geom,mat)
     fitInfill(geom,mat)

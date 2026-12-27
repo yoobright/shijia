@@ -1,3 +1,4 @@
+import {claySections} from './tile-sections.js'
 import {eaves} from './roof-tiles.js'
 
 // Radial stations in metres from scripts/ridges/profiles.py, including
@@ -74,19 +75,36 @@ export const lapUV=`
   firedUV.y+=shift*(cover?1.:1.-edgeBlend)*(1.-.3*toHip)/7.;
   float laneNo=mod(floor(lane),5.);
   float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
-  float firedRow=firedUV.y*7.+stagger+(cover?.10:-.21)*acrossLane*acrossLane;
+  // A softly arched, weathered leading edge across the trough.
+  // Carry the same offset into the colour, roughness and normal maps.
+  float curve=(cover?.10:-.21)*acrossLane*acrossLane;
+  if(!cover){
+    float bend=focused*(1.-edgeBlend)*(1.-toHip);
+    float bow=bend*((-.53+.38*laneDrift)*acrossLane*acrossLane
+                 +.012*chips+.018*mineral);
+    firedUV.y+=bow/7.;
+  }
+  float firedRow=firedUV.y*7.+stagger+curve;
   float lipWall=0.,lipFoot=0.,rowOffset=0.;
   // Intersect the viewing ray with a sloping tile and the short vertical
   // edge of the next course. Solve the sawtooth in one step without a
   // texture search. At a reverse angle, choose the nearer overhanging tile.
   float aa=clamp(.72*fwidth(firedRow),.002,.062);
-  if(!cover){
+  ${claySections}
+  int storey=int(floor(vFiredBay.y*.125+.01));
+  vec4 cut=sections[storey];
+  {
     vec3 n=normalize(vNormal);
     vec3 viewRay=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
-    vec3 down=normalize(cross(vAcross,n));
-    float lapLength=vLocalPoint.y>45.?.3474:.3016;
-    float rise=.014*focused*(1.-edgeBlend)*(1.-.85*toHip);
-    if(vLocalPoint.y>45.)rise*=smoothstep(2.61,3.53,vLocalPoint.z);
+    // The curved cover and the shorter pan have independent gauges.
+    // Suppress the cut at the buried foot, not at the UV island seam.
+    vec3 along=cross(vAcross,n);
+    vec3 down=along*inversesqrt(max(.001,dot(along,along)));
+    float lapLength=1.52/(7.*(cover?(storey==5?.468:.47):(storey==5?.625:.72)));
+    float reveal=cover?1.-smoothstep(.64,1.36,abs(vRoll.x)):1.-edgeBlend;
+    float rise=(cover?cut.y:cut.x)*focused*reveal*(1.-.90*toHip);
+    rise*=1.+.22*laneDrift-.23*cut.w*stainEdge;
+    if(storey==5)rise*=smoothstep(2.61,3.53,vLocalPoint.z);
     float advance=clamp(dot(down,viewRay)*rise/(max(.21,dot(n,viewRay))*lapLength),-.21,.21);
     float start=fract(firedRow-.5*advance);
     float ramp=(start+(start < -advance ? 1.:0.))/(1.-advance);
