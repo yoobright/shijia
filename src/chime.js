@@ -1,3 +1,5 @@
+import {bank,duration,gust,wrap} from './gust.js'
+
 // Modal synthesis. See the listening notes in README for the reference windows.
 // Frequencies (Hz), relative amplitude and approximate decay (seconds to -60 dB).
 // These are overlapping sets of partials from the 72–80 s and 0–25 s passages.
@@ -20,70 +22,105 @@ const profiles=[
   ]
 ]
 
-function voice(ctx,profile,hard){
-  const rate=24000,size=rate*2.5,dry=new Float32Array(size)
-  // Fixed phases for each casting. A harder contact excites the upper modes.
-  // Excitation of the rim starts as a broad, brief cluster. Its attack
-  // decays well before the dominant narrow bands in the recording.
-  const contact=Array.from({length:42},()=>[
-    1320+Math.random()*5600, .08+.19*Math.random(), .052+Math.random()*.23
+// Two excitations per profile, with additional low shell modes. One second
+// after contact the body still rings while the short iron click has gone.
+const body=[
+  [[562,.32,3.62],[819,.18,2.76],[1132,.17,3.05]],
+  [[496,.25,3.34],[731,.34,3.78],[1171,.13,3.08]],
+  [[384,.31,3.31],[785,.36,3.65],[887,.19,2.71]]
+]
+const rate=16000
+const excitation=strength=>Number(strength>.29)
+function voice(ctx,tone,hard,random){
+  const size=rate*2,buffer=ctx.createBuffer(1,size,rate)
+  const dry=buffer.getChannelData(0)
+  const contact=Array.from({length:35},()=>[
+    1260+random()*5300, .06+.17*random(), .047+random()*.19
   ])
-  for(const [hz,weight,tail] of [...profile,...contact]){
+  for(const [hz,weight,tail] of [...profiles[tone],...body[tone],...contact]){
     const w=2*Math.PI*hz/rate,d=Math.pow(.001,1/(rate*tail))
     const a=2*d*Math.cos(w),b=d*d,phase=hz*(hard ? .43 : .27)
-    const gain=weight*(hard?1:Math.min(1.1,2390/hz))
+    const gain=weight*Math.min(1.12,(hard?2290:1500)/hz)
     let x=gain*Math.sin(phase),y=gain*Math.sin(phase+w)*d
-    const end=Math.min(size,Math.ceil(rate*tail*1.3))
+    const end=Math.min(size,Math.ceil(rate*tail*1.2))
     for(let i=0;i<end;i++){
       dry[i]+=y
       const next=a*y-b*x
       x=y;y=next
     }
   }
-  // A short, irregular iron contact before the casting rings freely.
-  let prev=0,low=0
-  for(let i=0;i<rate*.065;i++){
-    const noise=2*Math.random()-1
-    low+=.55*(noise-low)
-    dry[i]+=(noise-prev+1.15*low)*Math.exp(-i/(hard?248:187))*(hard?1.42:.83)
-    prev=noise
+  // Short iron impact and unequal, diffuse returns from the eaves.
+  let low=0
+  for(let i=0;i<rate*.055;i++){
+    const noise=2*random()-1
+    low+=.52*(noise-low)
+    dry[i]+=(noise+.4*low)*Math.exp(-i/(hard?177:113))*(hard?1.35:.56)
   }
-  for(let i=0;i<rate*.03;i++){
-    dry[i]*=Math.min(1,i/(hard?17:37))
-    dry[size-1-i]*=i/(rate*.03)
+  for(let i=0;i<rate*.12;i++){
+    dry[i]*=Math.min(1,i/(hard?13:30))
+    dry[size-1-i]*=i/(rate*.12)
   }
-  const buffer=ctx.createBuffer(2,size,rate)
-  for(let side=0;side<2;side++){
-    const channel=buffer.getChannelData(side)
-    // Unequal returns from the soffit and surrounding timber. Diffuse later
-    // reflections stay quieter than the direct sound even between strikes.
-    const taps=side?[[.0081,.21],[.016,-.14],[.041,.12]]:[[.0054,.19],[.021,.15],[.035,-.11]]
-    for(let j=0;j<43;j++)taps.push([.035+j*.007+Math.random()*.006,(Math.random()-.5)*.22*Math.exp(-j*.058)])
-    channel.set(dry)
-    for(const [delay,level] of taps){
-      const lag=Math.round(delay*rate)
-      for(let i=lag;i<size;i++)channel[i]+=level*dry[i-lag]
-    }
-    for(let i=0;i<size;i++)channel[i]*=.072
+  const samples=dry.slice()
+  for(let k=0;k<25;k++){
+    const lag=Math.round(rate*(.005+k*.009+random()*.006))
+    const level=(k===0?.21:(random()-.5)*.36)*Math.exp(-k*.097)
+    for(let i=lag;i<size;i++)dry[i]+=level*samples[i-lag]
   }
+  for(let i=0;i<size;i++)dry[i]*=.137*Math.min(1,(size-i-1)/480)
   return buffer
 }
 
-// A quiet band of air follows the same gust, without a loop seam or a
-// background track. Remove DC and the harsh top of white noise.
-function air(ctx){
-  const rate=16000,buf=ctx.createBuffer(2,rate*4,rate)
-  for(let side=0;side<2;side++){
-    const y=buf.getChannelData(side)
-    let fast=0,slow=0
-    for(let i=0;i<y.length;i++){
-      const t=i/rate
-      fast+=.124*(2*Math.random()-1-fast)
-      slow+=.041*(fast-slow)
-      y[i]=(fast-slow)*Math.min(1,t*3)*(1-.25*t)**1.38*(.73+.17*Math.sin(6*t)+.10*Math.sin(11*t+side))
+// Pitch each casting once. Circular overlap-add includes tails from the
+// previous cycle even on the very first sample. No per-hit Web Audio nodes
+// are needed to sustain all 96 bells while geometry is being streamed.
+function mixBell(track,bell,voices){
+  const {contacts,rate:speed,tone}=bell
+  for(let hard=0;hard<2;hard++){
+    const source=voices[tone][hard].getChannelData(0)
+    const n=Math.floor((source.length-1)/speed),sound=new Float32Array(n)
+    for(let j=0;j<n;j++){
+      const p=j*speed,i=Math.floor(p)
+      sound[j]=source[i]+(source[i+1]-source[i])*(p-i)
+    }
+    for(const {time,strength} of contacts){
+      if(excitation(strength)!==hard)continue
+      const start=Math.round(time*rate),first=Math.min(n,track.length-start)
+      for(let j=0;j<first;j++)track[start+j]+=strength*sound[j]
+      for(let j=first;j<n;j++)track[j-first]+=strength*sound[j]
     }
   }
-  return buf
+}
+
+// Low, filtered air swells with the same travelling gust as the rods.
+function air(track,index,random){
+  // Wind energy is concentrated below 500 Hz. Filter at a quarter
+  // of the bell sample rate, then interpolate back to the main bus.
+  let fast=0,slow=0,last=0,seed=random()*2147483647|0
+  for(let start=0;start<track.length;start+=rate/8){
+    const level=.02*gust(start/rate,index)
+    for(let i=start;i<start+rate/8;i+=4){
+      seed=Math.imul(seed,1664525)+1013904223|0
+      fast+=.42*(seed/2147483648-fast)
+      slow+=.13*(fast-slow)
+      const v=(fast-slow)*level*Math.min(1,i/512,(track.length-i-4)/512)
+      const d=(v-last)*.25
+      track[i]=last+d
+      track[i+1]=last+2*d
+      track[i+2]=last+3*d
+      track[i+3]=last=v
+    }
+  }
+}
+
+function output(ctx){
+  // Soft knee leaves the quiet passages linear, with headroom even when
+  // a close pair strikes together and both are panned to the same side.
+  const guard=ctx.createWaveShaper()
+  guard.curve=Float32Array.from({length:2049},(_,i)=>.94*Math.tanh((i/1024-1)/.94))
+  const out=ctx.createGain()
+  out.gain.value=0
+  guard.connect(out).connect(ctx.destination)
+  return {guard,out}
 }
 
 export function createChime(){
@@ -96,10 +133,11 @@ export function createChime(){
     const {ctx,out}=old
     const close=()=>ctx.close().catch(()=>{})
     if(ctx.state!=='running'||!out)return close()
-    out.gain.setTargetAtTime(0,ctx.currentTime,.009)
-    setTimeout(close,80)
+    out.gain.cancelScheduledValues(ctx.currentTime)
+    out.gain.setTargetAtTime(0,ctx.currentTime,.012)
+    setTimeout(close,100)
   }
-  async function enable(){
+  async function enable(pattern){
     let s,timer
     try{
       const Audio=globalThis.AudioContext||globalThis.webkitAudioContext
@@ -109,41 +147,80 @@ export function createChime(){
       await Promise.race([ctx.resume(),new Promise(done=>{timer=setTimeout(done,2000)})])
       if(session!==s)return false
       if(ctx.state==='running'){
-        s.voices=profiles.map(p=>[voice(ctx,p,false),voice(ctx,p,true)])
-        s.air=air(ctx)
-        s.out=ctx.createGain()
-        s.out.connect(ctx.destination)
+        let seed=13071
+        const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+        const voices=profiles.map((_,tone)=>[voice(ctx,tone,false,random),voice(ctx,tone,true,random)])
+        const {out,guard}=output(ctx)
+        const groups=[]
+        // Prepare one half-ring at a time, yielding on slow devices.
+        let slice=performance.now()
+        for(let id=0;id<12;id++){
+          const source=ctx.createBufferSource(),level=ctx.createGain()
+          const buffer=ctx.createBuffer(1,duration*rate,rate),track=buffer.getChannelData(0)
+          const bells=pattern.bells.filter(b=>bank(b.index)===id)
+          air(track,bells[0].index,random)
+          for(const b of bells)mixBell(track,b,voices)
+          source.buffer=buffer
+          source.loop=true
+          level.gain.value=0
+          const pan=ctx.createStereoPanner?.()
+          source.connect(level)
+          if(pan)level.connect(pan).connect(guard)
+          else level.connect(guard)
+          groups.push({source,level,pan,bells})
+          if(performance.now()-slice>22){
+            await new Promise(done=>setTimeout(done,0))
+            if(session!==s)return false
+            slice=performance.now()
+          }
+        }
+        if(ctx.state!=='running'){disable();return false}
+        const start=ctx.currentTime+.025
+        Object.assign(s,{out,guard,groups,voices,start,through:0})
+        for(const {source} of groups)source.start(start)
+        out.gain.setTargetAtTime(1,start,.024)
         return true
       }
     }catch{}finally{clearTimeout(timer)}
     if(session===s)disable()
     return false
   }
-  function strike({tone,strength,rate,time,pan,distance,breath}){
+  function update(positions){
     if(!active())return
-    const {ctx,out,voices}=session
-    if(breath){
-      const flow=ctx.createBufferSource(),level=ctx.createGain()
-      flow.buffer=session.air
-      flow.playbackRate.value=.9+Math.random()*.22
-      level.gain.value=.023*strength
-      flow.connect(level).connect(out)
-      flow.start(Math.max(ctx.currentTime,time-.2))
+    const {ctx,start,groups,voices,guard,through}=session
+    const now=ctx.currentTime,from=Math.max(now-start,through),until=now-start+.23
+    for(const {bells,level,pan} of groups){
+      let count=0,direction=0,power=0
+      for(const {index,inner,tone,rate,contacts} of bells){
+        const pos=positions[2*index+inner]
+        if(!pos)continue
+        count++
+        direction+=pos.pan
+        power+=pos.gain
+        // At arm's length reinforce only the actual nearby rod. Its direct
+        // sound shares the very same onset and pitch as the distant field.
+        if(!pos.close)continue
+        for(const hit of contacts){
+          const when=from+wrap(hit.time-from)
+          if(when>=until)continue
+          const source=ctx.createBufferSource(),gain=ctx.createGain()
+          source.buffer=voices[tone][excitation(hit.strength)]
+          source.playbackRate.value=rate
+          gain.gain.value=pos.close*(.38+hit.strength)
+          source.connect(gain)
+          if(ctx.createStereoPanner){
+            const stereo=ctx.createStereoPanner()
+            stereo.pan.value=pos.pan
+            gain.connect(stereo).connect(guard)
+          }else gain.connect(guard)
+          source.start(start+when)
+        }
+      }
+      level.gain.setTargetAtTime(power/bells.length,now,.064)
+      if(pan&&count)pan.pan.setTargetAtTime(Math.max(-.92,Math.min(.92,1.46*direction/count)),now,.06)
     }
-    const hit=ctx.createBufferSource(),level=ctx.createGain(),filter=ctx.createBiquadFilter()
-    hit.buffer=voices[tone][Number(strength>.58)]
-    hit.playbackRate.value=rate
-    level.gain.value=strength*(.93-.38*distance)
-    filter.type='lowpass'
-    filter.Q.value=-2
-    filter.frequency.value=(5800+strength*5600)/(1+distance*1.35)
-    hit.connect(filter).connect(level)
-    if(ctx.createStereoPanner){
-      const panner=ctx.createStereoPanner()
-      panner.pan.value=pan
-      level.connect(panner).connect(out)
-    }else level.connect(out)
-    hit.start(time)
+    session.through=until
   }
-  return {enable,strike,disable,get active(){return active()},get now(){return session?.ctx.currentTime??0}}
+  return {enable,update,disable,get active(){return active()},
+    get now(){return session?.out?Math.max(0,session.ctx.currentTime-session.start):0}}
 }

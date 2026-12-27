@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {gusts,breeze} from './gust.js'
+import {gusts,breeze,duration} from './gust.js'
 import {createChime} from './chime.js'
 
 // One documented corner per roof. Camera targets are at the paired bells,
@@ -176,29 +176,30 @@ export function windChimes(looks,redraw,camera){
     for(let p=mesh;p;p=p.parent)if(!p.visible)return false
     return true
   }
-  function pick(avoid,other){
+  // Keep every displayed roof audible. The direction of a group follows
+  // its real bearings, including when the camera orbits at tower scale.
+  const positions=new Array(96)
+  function spatialMix(){
     const cam=camera(),focus=bellLevel(key)
-    let best=Infinity,winner
+    positions.fill(null)
     for(const {index,mesh,level,pair} of points){
       if(!shown(mesh))continue
       for(let inner=0;inner<2;inner++){
-        if(index===avoid&&inner===other)continue
         world.copy(pair[inner]).applyMatrix4(mesh.matrixWorld)
         screen.copy(world).project(cam)
         const distance=world.distanceTo(cam.position)
         const outside=Math.max(0,Math.abs(screen.x)-1,Math.abs(screen.y)-1,Math.abs(screen.z)-1)
-        const score=(level===focus?-5:0)+4*outside+Math.min(3,distance*.055)+
-          (index===avoid&&focus===undefined?1:0)+.23*inner+Math.random()*(focus===undefined?2:.05)
-        if(score>=best)continue
-        best=score
-        winner={index,inner,pan:Math.max(-.84,Math.min(.84,screen.x*.78)),distance:Math.min(1,distance/96)}
+        const close=Math.max(0,1-distance/5)/(1+outside*2)
+        const pan=Math.max(-.93,Math.min(.93,screen.x*1.75))
+        const gain=(focus===undefined?1:focus===level?1.12:.57)*(.85+.28/(1+distance/24))
+        positions[2*index+inner]={pan,gain,close}
       }
     }
-    return winner
+    audio.update(positions)
   }
   function label(){
     button.setAttribute('aria-pressed',String(playing))
-    button.title=playing?'停止循环播放风铃声':'循环播放风铃声'
+    button.title=playing?'停止循环播放风铃声':`循环播放六道檐的风铃声（${duration} 秒）`
     button.setAttribute('aria-label',button.title)
   }
   function stop(){
@@ -217,7 +218,7 @@ export function windChimes(looks,redraw,camera){
     if(document.hidden||modal.open||document.body.dataset.ready==='false')return
     if(pattern){
       if(!audio.active){stop();return}
-      pattern.schedule(audio.now,pick,audio.strike)
+      spatialMix()
       timer=setTimeout(tick,Math.min(85,delay||85))
     }
     // Wait for the next draw rather than adding more work while geometry
@@ -277,7 +278,8 @@ export function windChimes(looks,redraw,camera){
     if(playing){stop();return}
     const id=++request
     playing=true;label()
-    const ok=await audio.enable()
+    const score=gusts()
+    const ok=await audio.enable(score)
     if(id!==request)return
     if(!ok){
       stop()
@@ -286,7 +288,7 @@ export function windChimes(looks,redraw,camera){
       return
     }
     clearTimeout(timer);release=null
-    pattern=gusts()
+    pattern=score
     redraw(false,true)
     tick()
   }
@@ -296,9 +298,6 @@ export function windChimes(looks,redraw,camera){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else resume()})
   window.addEventListener('pageshow',resume)
   window.addEventListener('pagehide',stop)
-  function view(name){
-    if(bellLevel(name)!==bellLevel(key))pattern?.refocus(audio.now)
-    key=name
-  }
+  function view(name){key=name}
   return {view,frame,stop}
 }
