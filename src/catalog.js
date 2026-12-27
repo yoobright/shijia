@@ -70,7 +70,7 @@ const roofData=[
   [1,'副阶',9.035,17.785],[1,'一层',13.824,15.475],[2,'二层',22.570,14.59],
   [3,'三层',31.321,13.775],[4,'四层',39.603,12.995],[5,'五层',47.205,12.34]
 ]
-let loading=null,rotating=false,spread=0,flight=null,prevTime=0,ready=false
+let rotating=false,spread=0,flight=null,prevTime=0,ready=false
 let sun,sky,fill
 const finish=palette()
 const chamber=chamberLight(world)
@@ -78,10 +78,6 @@ const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
-// The original archive remains available for explicit downloads only.
-function modelBuffer(){
-  return loading??=unpack('assets/yingxian.glb.gz?v=roof51b').catch(e=>{loading=null;throw e})
-}
 let stream,dissolve,wind,chains
 function options(camera,distance,nearest){
   const heightAtUnit=2/camera.projectionMatrix.elements[5]
@@ -91,15 +87,6 @@ function options(camera,distance,nearest){
     ceiling:autoView&&cofferView(preset),
     nearest:camera.isPerspectiveCamera?Math.max(.01,nearest)*heightAtUnit:span,
     overview:autoView&&!details[preset]&&entries.every(e=>e.shown)}
-}
-async function download(){
-  try{
-    const blob=new Blob([await modelBuffer()],{type:'model/gltf-binary'})
-    const a=document.createElement('a')
-    a.href=URL.createObjectURL(blob)
-    a.download='Yingxian.glb';a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-  }catch{$('download').textContent='下载失败，请刷新重试'}
 }
 function setup(){
   const coarse=matchMedia('(pointer:coarse)').matches
@@ -1242,6 +1229,7 @@ function overlayRoute(){
   const match=/^(?:compare|alignment)(?:\/(roofseat|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|bearing|soffit|casement|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
+  if(hash==='tea')return {kind:'about',spot:'tea'}
   if(hash==='about'||hash==='draw')return {kind:hash}
   return null
 }
@@ -1303,7 +1291,14 @@ function display(kind,camera='porch',spot){
         event.preventDefault();dialog.close();selectPreset(link.hash.slice(1))
       }
     }
-    $('download').onclick=download
+    const tea=$('modalBody').querySelector('.tea')
+    tea.ontoggle=()=>{
+      if(!tea.open)return
+      const code=tea.querySelector('img')
+      if(!code.hasAttribute('src'))code.src=tea.querySelector('a').href
+      tea.scrollIntoView({block:'nearest'})
+    }
+    if(spot==='tea')tea.open=true
   }else openAlbum(kind,camera,cameraHash,{spot})
   $('modalBody').scrollTop=0
 }
@@ -1351,6 +1346,7 @@ function bindShared(){
   modal.onclose=()=>{
     if(!modal.open){
       $('modalBody').replaceChildren()
+      if(location.hash==='#tea')history.replaceState(history.state,'',location.pathname+location.search)
       if(overlayRoute()?.kind==='alignment')history.replaceState(history.state,'',location.pathname+location.search+returnHash)
       returnHash=''
     }
