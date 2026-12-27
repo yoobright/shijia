@@ -24,7 +24,8 @@ import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {createStream} from './stream.js'
-import {bindDaylight} from './daylight.js'
+import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
+import {moonlight} from './moonlight.js'
 import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight} from './wind.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -817,16 +818,19 @@ function layout(){
 function frameViewport(fit){
   let x=width/2,y=details[preset]&&!framedDetail(preset)?height/2:(height+fit.top-fit.bot)/2
   let scale=1
+  let skyWidth=width,skyHeight=height
   elevationLimit=width-225
   if(!$('sunPanel').hidden){
     const panel=$('float').getBoundingClientRect()
     if(matchMedia('(max-width:880px) and (orientation:portrait)').matches){
       const head=$('brand').getBoundingClientRect().bottom+10
       const free=Math.max(48,panel.top-head-12)
+      skyHeight=panel.top
       y=head+free*.5
       scale=Math.min(1,free/(details[preset]?height*.68:fit.coverHeight))
     }else{
       // Reserve the whole text beyond each elevation leader.
+      skyWidth=panel.left
       elevationLimit=panel.left-160
       const edge=panel.left-15
       const half=Math.min(width*.5,details[preset]?width*.32:fit.coverHeight*.41)
@@ -834,6 +838,7 @@ function frameViewport(fit){
       scale=Math.min(1,edge/(2*half))
     }
   }
+  moonViewport(skyWidth,skyHeight,x)
   const w=width*scale,h=height*scale
   cam.setViewOffset(w,h,w/2-x,h/2-y,width,height)
 }
@@ -1029,6 +1034,7 @@ function draw(time){
     if(ready)$('poster').hidden=$('loading').hidden=true
   })
   const bearing=controls.getAzimuthalAngle()
+  positionMoon(bearing)
   $('needle').setAttribute('transform','rotate('+T.MathUtils.radToDeg(bearing)+' 34 34)')
   const span=2*(cam===persp?controls.getDistance():1)/cam.projectionMatrix.elements[5]
   const meters=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100].filter(x=>x*height/span<=97).pop()||.01
@@ -1060,31 +1066,34 @@ function spin(on){
 // Keep photo studies in model coordinates (+X east, +Z south). Geographic
 // azimuth is clockwise from north, so east of south = 180° − azimuth.
 let resetSun
-const dayFill=vec(1,-3,5),moonFill=vec(-7,7,2)
-function setSun([bearing,altitude,power,cloud=0]=[38,30,100],night=0){
-  const a=rad(bearing),b=rad(altitude),grey=cloud/100
+function setSun([bearing,altitude,power,cloud=0]=[38,30,100],night=0,moon=null){
+  const grey=cloud/100
+  // The two direct beams never overlap during the twilight changeover.
+  // Reuse the shadow caster, including its close-up frustum and bias.
+  const lunar=moon?moonlight(moon,altitude,grey):0
+  const a=rad(lunar?180-moon.azimuth:bearing)
+  const b=rad(lunar?Math.max(.01,moon.apparentAltitude):altitude)
   const smooth=T.MathUtils.smoothstep
   const glow=1-smooth(altitude,6,35)
   const diffuse=smooth(altitude,-9,11)
   const direct=power*.01*Math.sqrt(smooth(altitude,-.833,9))
   const lightX=118*Math.sin(a)*Math.cos(b),lightZ=118*Math.cos(a)*Math.cos(b)
-  const changed=sun.position.x!==lightX||sun.position.z!==lightZ
+  const lightY=sun.target.position.y+118*Math.sin(b)
+  const changed=sun.position.x!==lightX||sun.position.z!==lightZ||sun.position.y!==lightY
   timberSky(grey)
-  bellDaylight.value=.12+.88*diffuse
-  sun.position.set(lightX,sun.target.position.y+118*Math.sin(b),lightZ)
+  bellDaylight.value=.065+.935*diffuse+.09*lunar
+  sun.position.set(lightX,lightY,lightZ)
   sun.color.setHex(0xffefda).lerp(new T.Color(0xffad63),glow).lerp(new T.Color(0xfff9ef),grey)
-  sun.intensity=(3.40-.69*glow)*direct*(1-.95*grey)
-  sun.shadow.radius=1.2+grey
+  if(lunar)sun.color.setHex(0xc4dbff).lerp(new T.Color(0xffdfae),1-smooth(moon.apparentAltitude,0,17))
+  sun.intensity=(3.40-.69*glow)*direct*(1-.95*grey)+1.06*lunar
+  sun.shadow.radius=(lunar?1.7:1.2)+grey
   sky.color.setHex(0xd6e8ff).lerp(new T.Color(0xf2f6ff),grey).lerp(new T.Color(0xa1c1ed),night)
   sky.groundColor.setHex(0xffecdb).lerp(new T.Color(0xdde4ee),grey*.68).lerp(new T.Color(0x8994b0),night)
-  sky.intensity=(1.81-.21*glow)*diffuse*(1+.66*grey)+.52*(1-diffuse)
-  fill.position.lerpVectors(dayFill,moonFill,night)
+  sky.intensity=(1.81-.21*glow)*diffuse*(1+.66*grey)+(.43+.14*lunar)*(1-diffuse)
   fill.color.setHex(0xfff4e3).lerp(new T.Color(0xffdfb1),glow).lerp(new T.Color(0xc6dcff),night)
-  fill.intensity=(.48-.08*grey)*(1-.24*glow)+night*(.31-.32*grey)
-  castPlane.material.opacity=.164*direct*(1-.91*grey)
-  // Cloud cover and moonlight do not move a solar shadow. Retain the
-  // material programs and consume at most one direction per draw.
-  requestDraw(changed&&direct>0)
+  fill.intensity=(.48-.08*grey)*(1-.24*glow)*(1-night)
+  castPlane.material.opacity=.164*direct*(1-.91*grey)+.235*lunar
+  requestDraw(changed&&sun.intensity>0)
 }
 let shadowLayout=''
 function syncLayers(){
@@ -1314,8 +1323,8 @@ function display(kind,camera='porch',spot){
 function route(keepOpen=false){
   const hash=location.hash.slice(1)
   const overlay=overlayRoute()
-  const solar=hash.match(/^daylight(?:\/([01]\d|2[0-3]):([0-5]\d))?$/)
-  if(solar?.[1])resetSun(Number(solar[1])*60+Number(solar[2]))
+  const solar=hash.match(/^daylight(?:\/(?:(\d{4}-\d\d-\d\d)\/)?([01]\d|2[0-3]):([0-5]\d))?$/)
+  if(solar?.[2])resetSun(Number(solar[2])*60+Number(solar[3]),solar[1])
   const key=overlay?.kind||(solar?'day':null)||({front:'south',brackets:'near',side:'east',layers:'layers',section:'section',wall:'wall-se'})[hash]||hash
   if(!keepOpen&&$('modal').open)$('modal').close()
   entries.forEach(e=>e.shown=true);spread=0;clay=key==='clay'
@@ -1383,7 +1392,7 @@ function bindShared(){
   new ResizeObserver(resize).observe(ui.main)
 }
 function bind(){
-  resetSun=bindDaylight((az,alt,grey,night)=>setSun([180-az,alt,100,grey*100],night))
+  resetSun=bindDaylight((az,alt,grey,night,moon)=>setSun([180-az,alt,100,grey*100],night,moon))
   bindLayers();bindPins();bindChoices()
   tabs.forEach(el=>el.onclick=()=>selectPreset(el.dataset.preset))
   for(const id of ['layers','day'])$(id).onclick=()=>panel($(id).getAttribute('aria-expanded')==='true'?'':id)

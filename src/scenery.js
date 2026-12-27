@@ -82,7 +82,6 @@ export function toolbar(){
   if(matchMedia('(pointer:coarse)').matches)document.getElementById('help').innerHTML='单指旋转<i></i>双指缩放与平移'
 }
 
-// A small transparent paper wash, generated only on the first evening.
 // A common noise field gives the disc and its passing wisps the same grain.
 function ink(seed){
   function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
@@ -96,16 +95,27 @@ function ink(seed){
   }
   return {sample,rand}
 }
-export function paintMoon(canvas){
-  if(canvas.dataset.painted)return
+// Reuse paper grain and the horizontal wisps as the phase changes. Only
+// the terminator rotates. At a given height the projected terminator is
+// (1 - 2k) times the half chord, so the bright fraction is exactly k.
+let lunarPaper
+const radius=58
+function moonPaper(){
   const {sample,rand}=ink(1056)
-  const {width:w,height:h}=canvas,c=canvas.getContext('2d')
-  const image=c.createImageData(w,h),pixels=image.data
-  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++){
+  const w=480,h=360
+  const layer=()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=w;canvas.height=h
+    return canvas.getContext('2d')
+  }
+  const disk=layer(),veil=layer()
+  const body=disk.createImageData(w,h),mist=veil.createImageData(w,h)
+  const pixels=body.data,fog=mist.data
+  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k+=4){
     const a=x-w/2,b=y-h/2,d=Math.hypot(a,b)
     const grain=rand()-.5
     const texture=sample(x/27,y/23)+.5*sample(x/8,y/7)+.3*sample(x/3,y/3)
-    const edge=d-58+.82*texture+.5*grain
+    const edge=d-radius+.82*texture+.5*grain
     const disc=Math.max(0,Math.min(1,.6-edge*.56))
     const halo=.24*Math.exp(-Math.max(0,edge)/26)*Math.max(0,1-d/180)
     const flow=b+5*sample(x/83,y/72)+2*sample(x/23,y/19)
@@ -113,14 +123,44 @@ export function paintMoon(canvas){
       +.82*Math.exp(-(((flow-36)/3.8)**2+((a+91)/84)**2))
       +.59*Math.exp(-(((flow+22)/4.5)**2+((a-106)/65)**2))
     const wash=haze*(.6+.68*sample(x/26,y/4)+.28*grain)
-    const tone=9*texture+11*grain
-    pixels[k++]=249+tone-41*wash
-    pixels[k++]=239+tone-27*wash
-    pixels[k++]=210+tone
-    pixels[k++]=255*(.96*disc+(1-disc)*(halo+.24*wash)+.044*texture*(disc+halo)-.32*wash*disc)
+    const tone=11*texture+11*grain
+    pixels[k]=fog[k]=249+tone-41*wash
+    pixels[k+1]=fog[k+1]=239+tone-27*wash
+    pixels[k+2]=fog[k+2]=210+tone
+    pixels[k+3]=255*disc*(.97+.044*texture-.32*wash)
+    fog[k+3]=255*(1-disc)*(halo+.24*wash+.044*texture*halo)
   }
-  c.putImageData(image,0,0)
-  canvas.dataset.painted='true'
+  disk.putImageData(body,0,0);veil.putImageData(mist,0,0)
+  return {disk:disk.canvas,veil:veil.canvas}
+}
+export function paintMoon(canvas,moon,background=false){
+  const {disk,veil}=lunarPaper??=moonPaper()
+  const {observedIllumination:k,tilt,apparentAltitude:h,semidiameter:r}=moon
+  const c=canvas.getContext('2d'),{width:w,height:t}=canvas
+  c.clearRect(0,0,w,t)
+  c.save()
+  c.translate(w/2,t/2)
+  const scale=background?1:w/(2*radius+2)
+  c.scale(scale,scale)
+  if(background){
+    // Clip the lower limb at the refracted horizon during rise and set.
+    if(h<r){
+      c.beginPath();c.rect(-240,-180,480,180+radius*h/r);c.clip()
+    }
+    c.globalAlpha=Math.sqrt(k)
+    c.drawImage(veil,-240,-180)
+  }
+  c.globalAlpha=1
+  const rotation=(tilt-90)*Math.PI/180
+  c.rotate(rotation)
+  const q=1-2*k
+  c.beginPath()
+  c.arc(0,0,radius,-Math.PI/2,Math.PI/2)
+  c.ellipse(0,0,Math.abs(q)*radius,radius,0,Math.PI/2,-Math.PI/2,q>0)
+  c.closePath();c.clip()
+  c.rotate(-rotation)
+  c.drawImage(disk,-240,-180)
+  c.restore()
 }
 
 export function paintHills(canvas){
