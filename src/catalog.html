@@ -7,7 +7,18 @@
 <meta name="theme-color" content="#e7e7df">
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/overview.glb.gz?v=roof51b" as="fetch" crossorigin="anonymous">
+<link rel="preload" href="catalog.js?v=@@version@@" as="script">
+<script>
+  // A photo, drawing or info link can be used without opening the 3D viewer.
+  if (!/^#(about|tea|gallery|photos|draw|compare|alignment)(\/|$)/.test(location.hash)) {
+    const model = document.createElement('link')
+    model.rel = 'preload'
+    model.as = 'fetch'
+    model.crossOrigin = 'anonymous'
+    model.href = 'assets/overview.glb.gz?v=roof51b'
+    document.head.append(model)
+  }
+</script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
 <link rel="stylesheet" href="catalog.css?v=@@version@@">
 </head>
@@ -37,7 +48,7 @@
         </g>
       </g>
     </svg>
-    正在加载模型
+    <span id="stage">正在载入木塔</span><span id="received" aria-hidden="true"></span>
   </span>
 </div>
 <header>

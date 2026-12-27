@@ -31,6 +31,20 @@ try {
   globalThis.fetch = async () => new Response(null, { status: 404 })
   await assert.rejects(unpack('missing'), /404/)
 
+  // Progress tracks received bytes, not inflated geometry size. A proxy
+  // may also have transparently decompressed the data before fetch().
+  for (const [payload,encoded] of [[packed,false],[raw,true]]) {
+    const headers={'content-length':String(packed.length)}
+    if(encoded)headers['content-encoding']='gzip'
+    globalThis.fetch=async()=>new Response(new ReadableStream({
+      start(s){s.enqueue(payload.subarray(0,1));s.enqueue(payload.subarray(1,2));s.enqueue(payload.subarray(2));s.close()}
+    }),{headers})
+    const counts=[]
+    const result=await unpack('tower',undefined,(n,total)=>counts.push([n,total]))
+    assert.deepEqual(Buffer.from(result),raw)
+    assert.deepEqual(counts,[1,2,payload.length].map(n=>[n,encoded?0:packed.length]))
+  }
+
   const controller = new AbortController()
   globalThis.fetch = async (_, { signal }) => new Response(new ReadableStream({
     start(source) {

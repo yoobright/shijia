@@ -9,11 +9,14 @@ import {eastPaint,eastURL} from '../src/infill.js'
 import {chamberLight,courtExposure,seatContact} from '../src/chamber.js'
 
 let worker,blocked=false,draws=0
-const requests=[],uploads=[],closed=[],probes=[]
+const requests=[],uploads=[],closed=[],probes=[],sentGeometry=[]
 globalThis.matchMedia=()=>({matches:true})
 globalThis.Worker=class {
   constructor(){worker=this}
-  postMessage({ticket,list}){if(ticket)probes.push({ticket,list:structuredClone(list)})}
+  postMessage({ticket,list,init}){
+    if(init)sentGeometry.push(...init.map(([id])=>id))
+    if(ticket)probes.push({ticket,list:structuredClone(list)})
+  }
   finish(visible){this.onmessage({data:{ticket:probes.at(-1).ticket,visible}})}
 }
 globalThis.fetch=async url=>{
@@ -75,17 +78,38 @@ stream.preload(camera(10),near)
 stream.preload(camera(20),near)
 assert.equal(meshes[0].count,2)
 assert.equal(probes.length,1)
+assert.deepEqual(sentGeometry,[0])
+const version=meshes[0].instanceMatrix.version
 stream.update(camera(0),{...near,flight:true})
+assert.equal(meshes[0].count,1)
+assert.equal(meshes[0].instanceMatrix.version,version)
+stream.update(camera(100),{...near,flight:true})
+assert.equal(meshes[0].instanceMatrix.version,version+1)
+assert.equal(meshes[0].instanceMatrix.array[12],100)
+meshes[0].onBeforeShadow()
+assert.equal(meshes[0].count,2)
+meshes[0].onAfterShadow()
 assert.equal(meshes[0].count,1)
 worker.finish([0])
 assert.equal(probes.length,2)
 assert.equal(probes[1].list[0][0],2)
+assert.deepEqual(sentGeometry,[0,2],'A superseded probe must not transfer its geometry')
 stream.motion()
 worker.finish([2])
 await until(()=>stream.quiet()&&draws>0)
 assert.equal(stream.update(camera(0),far),'overview')
 assert.deepEqual(meshes.map(m=>m.count),[2,2,2])
+assert.equal(meshes[0].instanceMatrix.array[12],0)
 assert.deepEqual(requests,[])
+
+// A late visibility reply cannot start an obsolete close-up download when
+// the traveller has already chosen the whole tower again.
+stream.preload(camera(10),near)
+assert.equal(stream.update(camera(0),{...far,flight:true}),'refining')
+worker.finish([1])
+await wait(0)
+assert.deepEqual(requests,[])
+assert.equal(stream.update(camera(0),far),'overview')
 
 // A late decode from another camera must neither block the new frame nor
 // upload a stale bitmap. Do not upload while a frame is still in progress.
@@ -170,6 +194,167 @@ assert(statue.color.equals(original))
 assert.equal(seatContact.value,0)
 assert(!shade.visible)
 console.log('Verified directional mural streaming, late statue, cutaway and indoor exposure')
+
+// With two mobile bitmap slots, two more downloads have to wait. Abandon
+// this flight before upload and return to it: keep all four compressed maps.
+{
+  const group=new Group(),level=new Group(),textures={}
+  group.add(level)
+  group.userData.stream={chunks:{},textures,murals:{}}
+  const names=['ink','dust','grain','stroke']
+  for(const [sid,name] of names.entries()){
+    const geometry=new BoxGeometry()
+    geometry.computeBoundingBox()
+    geometry.userData={sid,mat:name}
+    textures[name]={map:name}
+    level.add(new InstancedMesh(geometry,new MeshStandardMaterial({map:new Texture()}),1))
+  }
+  const original=globalThis.createImageBitmap,flush=gl.flush
+  let fences=0
+  gl.flush=()=>fences++
+  globalThis.createImageBitmap=async blob=>({width:256,height:256,url:await blob.text()})
+  const flow=createStream(group,renderer,null,()=>{})
+  const start=requests.length,prior=uploads.length
+  flow.preload(camera(0),cut)
+  await wait(10)
+  assert.equal(flow.update(camera(0),far),'overview')
+  assert.equal(uploads.length,prior)
+  assert.deepEqual(requests.slice(start),names)
+  assert.equal(flow.update(camera(0),cut),'refining')
+  await until(()=>uploads.length===prior+names.length)
+  assert.equal(flow.update(camera(0),cut),'full')
+  assert.deepEqual(requests.slice(start),names)
+  assert.deepEqual(uploads.slice(prior),names)
+  assert.equal(fences,2)
+  globalThis.createImageBitmap=original
+  gl.flush=flush
+  console.log('Verified interrupted prefetch, compressed waiting maps and batched small uploads')
+}
+
+// A stalled normal map used to delay every other visible improvement
+// indefinitely. Publish the completed colour map, then finish the pair.
+{
+  const group=new Group(),level=new Group(),geometry=new BoxGeometry()
+  geometry.computeBoundingBox()
+  geometry.userData={sid:0,mat:'trim'}
+  const slots={map:'trim-colour',normalMap:'trim-normal'}
+  group.userData.stream={chunks:{},textures:{trim:slots},murals:{}}
+  const baseNormal=new Texture()
+  const mat=new MeshStandardMaterial({map:new Texture(),normalMap:baseNormal})
+  group.add(level)
+  level.add(new InstancedMesh(geometry,mat,1))
+  const original=globalThis.createImageBitmap
+  let release,paints=0
+  const paused=new Promise(resolve=>{release=resolve})
+  globalThis.createImageBitmap=async blob=>{
+    const url=await blob.text()
+    if(url===slots.normalMap)await paused
+    return {width:256,height:256,url}
+  }
+  const flow=createStream(group,renderer,null,()=>paints++)
+  const draw=()=>flow.update(camera(0),cut)
+  assert.equal(draw(),'refining')
+  await until(()=>paints>0)
+  assert.equal(draw(),'refining')
+  assert.equal(mat.map.image.url,slots.map)
+  assert.equal(mat.normalMap,baseNormal)
+  release()
+  await until(()=>paints>1)
+  assert.equal(draw(),'full')
+  assert.equal(mat.normalMap.image.url,slots.normalMap)
+  globalThis.createImageBitmap=original
+  console.log('Verified bounded detail reveal during a stalled bitmap decode')
+}
+
+// Two triangles in distinct primitives of the same chunk. Simulate a costly
+// first primitive, then change the view before its sibling can be processed.
+{
+  const group=new Group(),level=new Group(),initial=[],tasks=[]
+  group.add(level)
+  group.userData.stream={chunks:{pair:'pair.bin'},textures:{},murals:{}}
+  const raw=new ArrayBuffer(8+132*2)
+  new Uint32Array(raw,0,2).set([0x31505859,2])
+  for(let sid=0;sid<2;sid++){
+    const offset=8+132*sid
+    new Uint32Array(raw,offset,4).set([sid,3,3,0])
+    new Float32Array(raw,offset+16,9).set([0,0,sid,1,0,sid,0,1,sid])
+    new Uint16Array(raw,offset+124,3).set([0,1,2])
+    const geometry=new BoxGeometry()
+    geometry.computeBoundingBox()
+    geometry.userData={sid,mat:999,chunk:'pair'}
+    initial.push(geometry)
+    level.add(new InstancedMesh(geometry,new MeshStandardMaterial(),1))
+  }
+  const scheduler=globalThis.scheduler
+  globalThis.scheduler={postTask:fn=>tasks.push(fn)}
+  let reads=0
+  const flow=createStream(group,renderer,async()=>{reads++;return raw.slice(0)},()=>{})
+  const draw=(opt=cut)=>flow.update(camera(0),opt)
+  assert.equal(draw(),'refining')
+  await until(()=>tasks.length)
+  let now=performance.now()
+  const saved=globalThis.performance
+  globalThis.performance={now:()=>now+=10}
+  try{tasks.shift()()}finally{globalThis.performance=saved}
+  assert.equal(tasks.length,1)
+  assert.equal(draw(),'refining')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,initial[i]))
+  assert.equal(draw(far),'overview')
+  tasks.shift()()
+  assert.equal(tasks.length,0)
+  if(scheduler)globalThis.scheduler=scheduler
+  else delete globalThis.scheduler
+  assert.equal(draw(),'refining')
+  await until(()=>draw()==='full')
+  assert.equal(reads,2)
+  const detail=level.children.map((mesh,i)=>{
+    assert.equal(mesh.geometry.index.count,3)
+    assert.equal(mesh.geometry.attributes.position.getZ(0),i)
+    return mesh.geometry
+  })
+  assert.equal(draw(far),'overview')
+  assert.equal(draw(),'full')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,detail[i]))
+  assert.equal(reads,2)
+
+  // Layer changes bypass the orbit throttle. Stopping the turn must also
+  // restore the stationary selection and its full occlusion test.
+  const spin={...cut,rotating:true}
+  draw(far)
+  level.visible=false
+  assert.equal(draw(spin),'full')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,initial[i]))
+  level.visible=true
+  assert.equal(draw(spin),'full')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,detail[i]))
+  assert.equal(draw(near),'refining')
+  worker.finish([0,1])
+  await until(()=>draw(near)==='full')
+
+  // An identical preloaded destination needs only one probe. Changing just
+  // the far plane can exclude both primitives and must invalidate the cache.
+  const count=probes.length,arrival=camera(0)
+  arrival.near=.03
+  arrival.updateProjectionMatrix()
+  flow.preload(arrival,near)
+  draw({...near,flight:true})
+  worker.finish([0,1])
+  await wait(0)
+  assert.equal(flow.update(arrival,near),'full')
+  assert.equal(probes.length,count+1)
+  arrival.far=2
+  arrival.updateProjectionMatrix()
+  assert.equal(flow.update(arrival,near),'refining')
+  assert.equal(probes.length,count+2)
+  worker.finish([])
+  await until(()=>flow.update(arrival,near)==='full')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,initial[i]))
+  assert.equal(draw(near),'full')
+  level.children.forEach((mesh,i)=>assert.equal(mesh.geometry,detail[i]))
+  assert.equal(reads,2)
+  console.log('Verified cooperative part fitting, cancelled work, atomic swaps and cached geometry')
+  console.log('Verified layer toggles during rotation, stop, destination reuse and clip invalidation')
+}
 
 // A single missing map was enough to leave the wind timer suspended forever.
 // Exercise two identical views so reconnect and re-entry can recover separately.

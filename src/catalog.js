@@ -28,6 +28,7 @@ import {createStream} from './stream.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
 import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight} from './wind.js'
+import {snapshot,travel} from './travel.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -78,7 +79,9 @@ const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
-let stream,dissolve,wind,chains
+let stream,dissolve,wind,chains,cutPending=false,transition
+const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
+const elevations=new Set(['south','north','east','west','section'])
 function options(camera,distance,nearest){
   const heightAtUnit=2/camera.projectionMatrix.elements[5]
   const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
@@ -132,12 +135,15 @@ function matStates(){
   }
   requestDraw(dirty)
 }
-function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
+// Keep the same traversal and material sharing across slices. Only the
+// tower has hundreds of meshes. A late sculpture is attached synchronously.
+function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   separateScreens(root)
   const plain=new Map()
   let panDepth
-  root.traverse(node=>{
-    if(!node.isMesh)return
+  const meshes=[]
+  root.traverse(node=>{if(node.isMesh)meshes.push(node)})
+  for(const node of meshes){
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)
     fitPanBed(node.geometry,node.material)
@@ -174,7 +180,10 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
       return plain.get(m)
     }
     looks.push({mesh:node,original:src,plaster:Array.isArray(src)?src.map(neutral):neutral(src),sectionable})
-  })
+    // The L0–L6 group carrying each mesh remains movable (layer spread).
+    if(!/^L[0-6](?:[^0-9]|$)/i.test(node.name))node.matrixAutoUpdate=false
+    yield node
+  }
 }
 function indexModel(){
   const cached=root.userData.framing
@@ -276,7 +285,8 @@ function indexModel(){
   }
   world.add(baseShadow,castPlane)
 }
-let elevationLimit=0
+let elevationLimit=0,guidesDirty=true
+const lastView=new T.Matrix4(),lastLens=new T.Matrix4()
 function updateRuler(){
   const use=!spread&&entries.every(e=>e.shown)&&!section&&cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
   ui.ruler.hidden=ui.elevations.hidden=!use
@@ -387,7 +397,7 @@ function mountBuddha(scene){
   // Attach after createStream has indexed the tower's own buffers. The L1
   // group owns the elevation change in the exploded view and all layer toggles.
   // Show the complete sculpture and lotus seat at every architectural cut depth.
-  prepareMaterials(scene,{keepClayColors:false,sectionable:false})
+  for(const mesh of prepareMaterials(scene,{keepClayColors:false,sectionable:false}))mesh.updateMatrix()
   entries.find(e=>e.i===1).nodes[0].add(scene)
   buddha=scene
   buddha.visible=!isolateChamber(preset)
@@ -689,7 +699,7 @@ function openChoices(anchor){
       option.append(label,name)
       option.onclick=()=>{
         closeChoices()
-        selectPreset(value,false)
+        selectPreset(value)
         $('angles').querySelector('[data-key="'+key+'"]').focus({preventScroll:true})
       }
       choiceItems.append(option)
@@ -807,6 +817,7 @@ function layout(){
 // Project into the space left beside (or above) the sun panel without
 // changing the inspected point, zoom, orbit or the shadow camera.
 function frameViewport(fit){
+  guidesDirty=true
   let x=width/2,y=details[preset]&&!framedDetail(preset)?height/2:(height+fit.top-fit.bot)/2
   let scale=1
   let skyWidth=width,skyHeight=height
@@ -841,14 +852,20 @@ function choose(camera){
   controls.zoomToCursor=true;controls.screenSpacePanning=true
   controls.minDistance=.55;controls.maxDistance=650;controls.maxZoom=50;controls.minZoom=.27
   controls.rotateSpeed=.73;controls.panSpeed=.9
-  controls.addEventListener('start',()=>{flight=null;spin(false);autoView=false})
+  controls.addEventListener('start',()=>{
+    transition?.skipTransition()
+    cutPending=false
+    if(flight){flight=null;stream.motion();requestDraw()}
+    spin(false);autoView=false
+  })
   controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion();requestDraw()}})
 }
 function focusCamera(animate=false){
   flight=null;changing=true
-  const old=cam,oldPos=cam?.position.clone(),oldFov=persp.fov,oldAim=controls?.target.clone()
+  const old=cam
+  const from=old&&animate&&!reducedMotion.matches?snapshot(cam,controls.target):null
   const detail=details[preset],visible=entries.filter(e=>e.shown)
-  const fit=layout(),elevation=['south','north','east','west','section'].includes(preset)
+  const fit=layout(),elevation=elevations.has(preset)
   choose(elevation?ortho:persp)
   controls.minDistance=stoneDetail(preset) ? .19 : roofDetail(preset)||bellView(preset) ? .24 : .55
   const bounds=new T.Box3()
@@ -888,9 +905,10 @@ function focusCamera(animate=false){
     }
     if(preset==='interior')dist=Math.min(dist,10.25)
   }else{
-    const points=boxes.filter(p=>p.entry.shown).map(({point})=>point)
+    const points=boxes.filter(p=>p.entry.shown)
     if(elevation){
-      const half=Math.max(...points.map(p=>Math.max(Math.abs(p.dot(side))*height/fit.w,Math.abs(p.y-center.y)*height/fit.h)))
+      let half=0
+      for(const {point:p} of points)half=Math.max(half,Math.abs(p.dot(side))*height/fit.w,Math.abs(p.y-center.y)*height/fit.h)
       Object.assign(cam,{left:-half*width/height,right:half*width/height,bottom:-half,top:half})
       dist=160
     }else{
@@ -901,39 +919,51 @@ function focusCamera(animate=false){
         const lens=1664/1394.95
         cam.fov=T.MathUtils.radToDeg(2*Math.atan(Math.tan(rad(9))*height/(fit.coverHeight*lens)))
       }
-      const tan=Math.tan(rad(cam.fov*.5))
+      const k=height/Math.tan(rad(cam.fov*.5)),delta=vec()
       for(let step=0;step<5;step++){
-        const projected=points.map(p=>p.clone().sub(center))
-        dist=Math.max(...projected.map(p=>p.dot(forward)+height/tan*Math.max(Math.abs(p.dot(up))/fit.h,Math.abs(p.dot(side))/fit.w)))
-        const ys=projected.map(p=>p.dot(up)/(dist-p.dot(forward)))
-        center.addScaledVector(up,(Math.max(...ys)+Math.min(...ys))*.5*dist)
+        dist=-Infinity
+        for(const {point} of points){
+          delta.subVectors(point,center)
+          dist=Math.max(dist,delta.dot(forward)+k*Math.max(Math.abs(delta.dot(up))/fit.h,Math.abs(delta.dot(side))/fit.w))
+        }
+        let lo=Infinity,hi=-Infinity
+        for(const {point} of points){
+          delta.subVectors(point,center)
+          const y=delta.dot(up)/(dist-delta.dot(forward))
+          lo=Math.min(lo,y);hi=Math.max(hi,y)
+        }
+        center.addScaledVector(up,(hi+lo)*.5*dist)
       }
     }
   }
   frameViewport(fit)
-  const offset=forward.multiplyScalar(dist)
-  if(animate&&old===cam&&cam===persp&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-    const a=new T.Spherical().setFromVector3(oldPos.sub(oldAim)),b=new T.Spherical().setFromVector3(offset)
-    b.theta=a.theta+Math.atan2(Math.sin(b.theta-a.theta),Math.cos(b.theta-a.theta))
-    const fov=cam.fov,start=performance.now()
-    if(detail){
-      const end=cam.clone()
-      end.position.copy(center).add(offset)
-      end.near=.03;end.far=500;end.lookAt(center);end.updateProjectionMatrix()
-      stream.preload(end,{...options(end,dist,dist),level:detail[8]})
-    }
-    flight=time=>{
-      const x=T.MathUtils.clamp((time-start)/740,0,1),t=(1-Math.cos(x*Math.PI))/2
-      controls.target.lerpVectors(oldAim,center,t)
-      cam.position.setFromSphericalCoords(T.MathUtils.lerp(a.radius,b.radius,t),T.MathUtils.lerp(a.phi,b.phi,t),T.MathUtils.lerp(a.theta,b.theta,t)).add(controls.target)
-      cam.fov=T.MathUtils.lerp(oldFov,fov,t)
-      if(x>=1)flight=null
-    }
-    flight(start)
-  }else{
-    cam.position.copy(center).add(offset);controls.target.copy(center)
-  }
+  cam.position.copy(center).addScaledVector(forward,dist)
+  controls.target.copy(center)
   cam.updateProjectionMatrix();controls.update()
+  if(from&&old===cam){
+    const to=snapshot(cam,center)
+    const move=travel(cam,controls.target,from,to)
+    if(move){
+      const end=cam.clone()
+      if(detail){
+        const nearest=clipDepth(end)
+        stream.preload(end,{...options(end,to.orbit.radius,nearest),level:detail[8],ceiling:cofferView(preset)})
+      }
+      cam.position.setFromSpherical(from.orbit).add(from.target)
+      controls.target.copy(from.target)
+      Object.assign(cam.view,from.view)
+      if(cam===persp)cam.fov=T.MathUtils.radToDeg(2*Math.atan(from.half/from.orbit.radius))
+      else Object.assign(cam,{top:from.half,bottom:-from.half,left:-from.half*width/height,right:from.half*width/height})
+      cam.updateProjectionMatrix();controls.update()
+      // Do not accumulate interpolation errors in the final inspection pose.
+      flight=time=>{
+        if(!move(time))return
+        cam.copy(end)
+        controls.target.copy(center)
+        flight=null
+      }
+    }
+  }
   changing=false;autoView=true
   document.body.dataset.detail='refining'
   requestDraw()
@@ -979,6 +1009,18 @@ function requestDraw(shadow=false,refine=false){
   if(shadow)renderer.shadowMap.needsUpdate=true
   if(!pending)pending=requestAnimationFrame(draw)
 }
+// Identical clipping for the predicted destination and its first real draw.
+// Near is part of the occlusion cache key, even at an identical bearing.
+const clipDirection=vec()
+function clipDepth(camera){
+  const direction=camera.getWorldDirection(clipDirection),d=camera.position.dot(direction)
+  let near=Infinity
+  for(const sample of boxes)if(sample.entry.shown)near=Math.min(near,sample.point.dot(direction)-d)
+  camera.near=Math.max(.03,near*.37)
+  camera.far=Math.max(250,camera.position.length()+170)
+  camera.updateProjectionMatrix()
+  return near
+}
 function draw(time){
   pending=0
   if(!cam||!ready)return
@@ -988,6 +1030,16 @@ function draw(time){
   // Submit only the most recent input when the GPU catches up. Never block
   // the main thread waiting for an old camera position to finish rendering.
   if(!stream.available()){requestDraw(false,true);return}
+  // Cross-fade discontinuous changes such as an exterior-to-interior cut.
+  // Capture only on request, never read back the WebGL surface on orbit.
+  if(cutPending){
+    cutPending=false
+    if(!flight&&!rotating&&!reducedMotion.matches&&document.startViewTransition){
+      const change=transition=document.startViewTransition(()=>draw(performance.now()))
+      change.finished.then(()=>{if(transition===change)transition=null})
+      return
+    }
+  }
   const elapsed=Math.max(0,Math.min(100,time-prevTime))
   prevTime=time
   if(flight||rotating){
@@ -1000,15 +1052,7 @@ function draw(time){
   }
   lookSouth=cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
   baseShadow.visible=castPlane.visible=entries[0].shown&&!section&&cam.position.y>ground+.01&&cam!==ortho
-  let nearest=1
-  if(cam===persp){
-    const direction=cam.getWorldDirection(vec()),d=cam.position.dot(direction)
-    let near=Infinity
-    for(const sample of boxes)if(sample.entry.shown)near=Math.min(near,sample.point.dot(direction)-d)
-    nearest=near
-    cam.near=Math.max(.03,near*.37);cam.far=Math.max(250,cam.position.length()+170)
-    cam.updateProjectionMatrix()
-  }
+  const nearest=cam===persp?clipDepth(cam):1
   if(!flight&&stream.quiet()&&!buddha&&(!autoView||buddhaScene))syncBuddha()
   detailShadows()
   const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
@@ -1026,21 +1070,34 @@ function draw(time){
   if(!$('poster').hidden)requestAnimationFrame(()=>{
     if(ready)$('poster').hidden=$('loading').hidden=true
   })
+  // Wind, light and streamed texture updates normally leave all of the
+  // projected UI in exactly the same place.
+  if(!guidesDirty&&lastView.equals(cam.matrixWorld)&&lastLens.equals(cam.projectionMatrix))return
+  const updateBounds=guidesDirty
+  guidesDirty=false
+  lastView.copy(cam.matrixWorld)
+  lastLens.copy(cam.projectionMatrix)
+  if(!$('points').hidden&&(updateBounds||!pinBounds))pinBounds={
+    limit:$('dock').getBoundingClientRect().top-13,head:$('brand').getBoundingClientRect().bottom+12
+  }
   const bearing=controls.getAzimuthalAngle()
   positionMoon(bearing)
   $('needle').setAttribute('transform','rotate('+T.MathUtils.radToDeg(bearing)+' 34 34)')
   const span=2*(cam===persp?controls.getDistance():1)/cam.projectionMatrix.elements[5]
   const meters=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100].filter(x=>x*height/span<=97).pop()||.01
-  $('ticks').style.width=meters*height/span+'px';$('length').textContent=meters+' m'
+  $('ticks').style.width=meters*height/span+'px'
+  if($('length').textContent!==meters+' m')$('length').textContent=meters+' m'
   document.body.classList.toggle('focus',!!details[preset]||span<Math.min(52,1.07*(entries.at(-1).bounds.max.y-entries[0].bounds.min.y))&&!autoView)
   updateRuler()
   if(!$('points').hidden)placePins()
 }
 function resize(){
   scenery()
+  const w=ui.main.clientWidth,h=ui.main.clientHeight
+  if(w<=0||h<=0)return
   const old=width/height
-  width=ui.main.clientWidth;height=ui.main.clientHeight
-  if(width<=0||height<=0||!ready){layout();return}
+  width=w;height=h
+  if(!ready){layout();return}
   renderer.setDrawingBufferSize(width,height,Math.min(devicePixelRatio||1,2))
   if(autoView)focusCamera()
   else{
@@ -1090,6 +1147,7 @@ function setSun([bearing,altitude,power,cloud=0]=[38,30,100],night=0,moon=null){
 }
 let shadowLayout=''
 function syncLayers(){
+  guidesDirty=true
   const count=entries.filter(e=>e.shown).length
   const extent=spread*3.15
   seatPorch(entries.find(e=>e.i===1).shown,extent)
@@ -1172,13 +1230,14 @@ function bindPins(){
   $('unpin').onclick=()=>$('note').hidden=true
 }
 function togglePins(on){
+  guidesDirty=true
   $('points').hidden=!on;active($('pins'),on);$('note').hidden=true
   requestDraw()
 }
+let pinBounds
 function placePins(){
   const yaw=controls.getAzimuthalAngle(),seen=[]
-  const limit=$('dock').getBoundingClientRect().top-13
-  const head=$('brand').getBoundingClientRect().bottom+12
+  const {limit,head}=pinBounds
   pinData.forEach(([i,name,y,r],j)=>{
     const b=pinData[j].el,e=entries[i],side=j%2?1:-1
     const a=yaw+side*.65,d=section?0:r
@@ -1200,9 +1259,11 @@ function panel(which=''){
   if(solar!==wasSolar&&cam){frameViewport(layout());requestDraw()}
 }
 function selectPreset(key,animate=true){
+  transition?.skipTransition()
+  cutPending=animate&&key!==preset&&document.body.dataset.ready==='true'
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
-  if(bellView(key)||bellView(preset))animate=false
+  if(bellView(key)||bellView(preset)||section!==(key==='section'))animate=false
   if(key==='aisle'||preset==='aisle'||isolateChamber(key)||isolateChamber(preset)||buddhaView(key)||buddhaView(preset)||doorway(key)||doorway(preset))animate=false
   preset=key
   if(details[key]){
@@ -1217,11 +1278,12 @@ function selectPreset(key,animate=true){
   }
   crop.constant=0
   renderNav();syncLayers();focusCamera(animate)
+  if(flight)cutPending=false
 }
 function reset(){
   togglePins(false)
   entries.forEach(e=>e.shown=true);spread=0;clay=false;section=false
-  resetSun();matStates();selectPreset('main',false)
+  resetSun();matStates();selectPreset('main')
   if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
 function overlayRoute(){
@@ -1346,8 +1408,8 @@ function bindShared(){
   modal.onclose=()=>{
     if(!modal.open){
       $('modalBody').replaceChildren()
-      if(location.hash==='#tea')history.replaceState(history.state,'',location.pathname+location.search)
-      if(overlayRoute()?.kind==='alignment')history.replaceState(history.state,'',location.pathname+location.search+returnHash)
+      const overlay=overlayRoute()
+      if(overlay)history.replaceState(history.state,'',location.pathname+location.search+(overlay.kind==='alignment'?returnHash:''))
       returnHash=''
     }
     requestDraw()
@@ -1371,7 +1433,10 @@ function bindShared(){
     catch{$('wide').hidden=true}
   }
   document.addEventListener('fullscreenchange',fullscreen)
-  new ResizeObserver(resize).observe(ui.main)
+  let resizeFrame
+  new ResizeObserver(()=>{
+    if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize()})
+  }).observe(ui.main)
 }
 function bind(){
   resetSun=bindDaylight((az,alt,grey,night,moon)=>setSun([180-az,alt,100,grey*100],night,moon))
@@ -1389,49 +1454,62 @@ function bind(){
 function fail(message){
   wind?.stop()
   ready=false;document.body.dataset.ready='false'
-  $('loading').hidden=false;$('loading').textContent=message+' 当前为静态图。'
+  const notice=$('loading'),retry=document.createElement('button')
+  retry.textContent='重新载入'
+  retry.onclick=()=>location.reload()
+  notice.hidden=false
+  notice.replaceChildren(message+' 当前为静态图。',retry)
   $('poster').hidden=false;$('points').hidden=true;ui.ruler.hidden=ui.elevations.hidden=true
   panel()
   const overlay=overlayRoute()
   if(!$('modal').open&&overlay)display(overlay.kind,overlay.camera,overlay.spot)
 }
-// Prime only the maps embedded in the first scene. Yield to input between
-// small batches rather than compiling and uploading everything on frame one.
-async function primeOverview(imagesReady){
-  // Issue program links during JPEG decode even without the KHR extension.
-  // Only use the polling API on devices that expose the completion flag.
-  const shaders=renderer.extensions.has('KHR_parallel_shader_compile')
-    ?renderer.compileAsync(world,persp):renderer.compile(world,persp)
-  const maps=new Set()
-  let batch=performance.now()
-  for(const {mesh,original} of looks){
-    for(const m of Array.isArray(original)?original:[original]){
-      if(turnedMember(m)){
-        maps.add(woodLookup(mesh.geometry))
-        if(performance.now()-batch>7){
-          if(window.scheduler?.yield)await window.scheduler.yield()
-          else await new Promise(resolve=>setTimeout(resolve,0))
-          batch=performance.now()
-        }
-      }
-      for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
-    }
-  }
-  await imagesReady()
+// Yield between complete members, never midway through a mesh mutation.
+const yieldInput=()=>window.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0))
+async function batches(items,visit){
   let start=performance.now()
-  for(const texture of maps){
-    renderer.initTexture(texture)
-    if(performance.now()-start<8)continue
-    if(window.scheduler?.yield)await window.scheduler.yield()
-    else await new Promise(resolve=>setTimeout(resolve,0))
+  for(const item of items){
+    visit(item)
+    if(performance.now()-start<7)continue
+    await yieldInput()
     start=performance.now()
   }
+}
+function stage(label){
+  if(!$('stage'))return
+  $('stage').textContent=label
+  $('received').textContent=''
+}
+function received(bytes,total){
+  const value=total&&bytes<=total?Math.floor(100*bytes/total)+'%':(bytes/1048576).toFixed(1)+' MB'
+  const el=$('received')
+  if(el&&el.textContent!==value)el.textContent=value
+}
+async function primeOverview(imagesReady,whole){
+  // Close-ups also need their wood tables, but must not compile every
+  // off-screen material or upload the whole texture library on entry.
+  const maps=new Set()
+  const shaders=whole&&(renderer.extensions.has('KHR_parallel_shader_compile')
+    ?renderer.compileAsync(world,persp):renderer.compile(world,persp))
+  await batches(looks,({mesh,original})=>{
+    for(const m of Array.isArray(original)?original:[original]){
+      if(turnedMember(m))maps.add(woodLookup(mesh.geometry))
+      if(whole)for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
+    }
+  })
+  await imagesReady()
+  if(whole)await batches(maps,t=>renderer.initTexture(t))
   await shaders
 }
 async function start(){
   layout();bindShared()
   const early=overlayRoute()
-  if(early)display(early.kind,early.camera,early.spot)
+  if(early){
+    display(early.kind,early.camera,early.spot)
+    // Reading a plate or the catalogue does not require any 3D resources.
+    // The same tab can still enter the model via a link inside the dialog.
+    while($('modal').open)await new Promise(done=>$('modal').addEventListener('close',done,{once:true}))
+  }
   if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
     fail('请启用 WebGL 2 以旋转模型。');return
   }
@@ -1443,21 +1521,28 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=roof51b')
+  const bytes=await unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
+  stage('正在装配木构')
+  await yieldInput()
   root=(await loader.parseAsync(bytes,'')).scene
+  await yieldInput()
+  await batches(prepareMaterials(root),mesh=>mesh.updateMatrix())
   await woodReady
-  prepareMaterials(root)
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
   chains=distantChains(root)
   wind=windChimes(looks,requestDraw,()=>cam)
   indexModel();makeRuler();bind()
-  if(initialBuddha)mountBuddha(await initialBuddha)
+  stage('正在铺设材质')
+  await yieldInput()
+  const whole=!details[startKey]&&startKey!=='section'&&startKey!=='clay'
+  await primeOverview(imagesReady,whole)
+  if(initialBuddha&&location.hash.slice(1)===startKey)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight
   renderer.setSize(width,height,false)
-  if(!startKey||startKey==='main')await primeOverview(imagesReady)
-  else await imagesReady()
+  stage('正在绘制光影')
+  await yieldInput()
   if(document.body.dataset.ready==='false')return // Context lost during startup.
   ready=true;route($('modal').open)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -1465,4 +1550,4 @@ async function start(){
     document.body.dataset.ready='true'
   }))
 }
-start().catch(err=>{console.error(err);fail('模型加载失败，请刷新重试。')})
+start().catch(err=>{console.error(err);fail('木塔模型未能载入。')})

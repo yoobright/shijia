@@ -29,7 +29,7 @@ export function closeAlbum() {
   dispose?.()
 }
 
-export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
+export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...state} = {}) {
   closeAlbum()
   const modal = document.querySelector('#modal')
   const body = modal.querySelector('#modalBody')
@@ -67,7 +67,9 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     savePosition()
     const spot=casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
     onCamera?.(id,spot)
-    openAlbum(kind, id, onCamera, {blend, positions, lastFloor, lastFrame,spot,
+    // Carry just the last displayed bitmap across rapid camera changes.
+    openAlbum(kind, id, onCamera, {previous: previous || (ready && bitmap),
+      blend, positions, lastFloor, lastFrame,spot,
       counting: ticks ? !ticks.hasAttribute('hidden') : state.counting})
     modal.querySelector(selector + ' [aria-pressed=true]')?.focus({preventScroll:true})
   }
@@ -145,7 +147,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
         </label></div>` :
         `<div role="group" class="fo-pages" aria-label="${title}选页" ${pages.length < 2 ? 'hidden' : ''}>
           ${pages.map(([file, name], i) => `<button type="button" aria-label="${name}" title="${name}">${photos ?
-            `<img src="${plateURL(file)}" alt="" draggable="false">` : `<span>${padded(i + 1)}</span>${name}`}</button>`).join('')}
+            `<img src="${plateURL(file)}" decoding="async" fetchpriority="${i ? 'low' : 'auto'}" alt="" draggable="false">` : `<span>${padded(i + 1)}</span>${name}`}</button>`).join('')}
         </div>`}
       <div class="fo-zoom" role="group" aria-label="缩放">
         <button type="button" aria-label="缩小">−</button>
@@ -161,12 +163,13 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   const $ = sel => root.querySelector(sel)
   const field = $('.fo-field')
   const bitmap = $('.fo-bitmap')
-  const main = $('.fo-photo')
+  let main = $('.fo-photo')
   const layer = $('.fo-model')
   const status = $('.fo-status')
   const tags = root.querySelectorAll('.fo-tag')
   const slider = $('.fo-range input')
   const rule = $('.fo-rule')
+  const output = $('.fo-range output')
   const [minus, fit, plus] = root.querySelectorAll('.fo-zoom button')
   const choices = [...root.querySelectorAll('.fo-pages button')]
   const modes = [...root.querySelectorAll('.fo-modes button')]
@@ -180,10 +183,29 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
   let page = 0, blend = state.blend ?? false, scale = 1, dx = 0, dy = 0
   let left = 0, span = 1, action = '', start = null
   const maxScale = 7
+  let ready = false, requested, animation = 0, layout = null, dividerX = 0
+  if (previous) {
+    previous.setAttribute('aria-hidden', 'true')
+    status.before(previous)
+  }
+
+  // Keep every gesture delta but update the DOM only once per frame.
+  // Moving the wipe alone never remeasures or resizes the pictures.
+  let needsLayout = false
+  function schedule(full = false) {
+    needsLayout ||= full
+    if (!animation) animation = requestAnimationFrame(() => {
+      animation = 0
+      if (needsLayout || !layout) render()
+      else wipe()
+      needsLayout = false
+    })
+  }
 
   // Both images share one transform. The dividing line follows the visible
   // portion of the plate so it remains reachable after panning and zooming.
   function render() {
+    if (!ready) return
     const w = field.clientWidth, h = field.clientHeight
     if (!w || !h) return
     const aspect = main.naturalWidth / main.naturalHeight || .75
@@ -209,52 +231,114 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     field.classList.toggle('fo-magnified', scale > 1)
     minus.disabled = scale <= 1
     plus.disabled = scale >= maxScale
-    fit.textContent = scale === 1 ? '适屏' : Math.round(scale * 100) + '%'
+    const label = scale === 1 ? '适屏' : Math.round(scale * 100) + '%'
+    if (fit.textContent !== label) fit.textContent = label
     if (!compare) return
     guide.hidden = !angle.measures?.[activeView - 1]
     field.classList.toggle('fo-local', activeView > 0)
     if (!guide.hidden) guide.style.top = (y + views[activeView][2] / angle.size[1] * height) + 'px'
     left = Math.max(x, 0)
     span = Math.min(w, width)
-    const pos = left + span * slider.valueAsNumber / 100
-    const detail = isTileDetail()
-    tags[0].hidden = !blend && pos < (!detail && tile?.observed ? 118 : 65)
-    tags[1].hidden = !blend && w - pos < (!detail && tile?.count ? 105 : 65)
-    layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
-    if (ticks) ticks.style.clipPath = blend ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
-    if (modelTicks) {
-      modelTicks.style.clipPath = layer.style.clipPath
-      modelTicks.toggleAttribute('hidden', blend || ticks.hasAttribute('hidden') || layer.style.visibility === 'hidden')
-    }
-    layer.style.opacity = blend ? slider.valueAsNumber / 100 : 1
-    rule.style.left = pos + 'px'
     rule.style.top = Math.max(0, y) + 'px'
     rule.style.height = Math.min(h, height) + 'px'
-    $('.fo-range output').textContent = slider.value + '%'
+    layout = {w, x, width}
+    wipe()
   }
 
-  function updateReady() {
-    const imgs = layer ? [main, layer] : [main]
-    const loaded = imgs.every(image => image.complete)
-    const failed = imgs.some(image => image.complete && !image.naturalWidth)
-    // Don't silently stretch a mismatched export onto the reference photo.
-    const mismatch = layer && loaded && !failed && Math.abs(
-      layer.naturalWidth / layer.naturalHeight / (main.naturalWidth / main.naturalHeight) - 1
-    ) > .002
-    status.textContent = failed ? '图像未能载入' : mismatch ? '两图比例不同，暂不叠合' : loaded ? '' : '正在载入…'
-    field.style.visibility = main.naturalWidth ? 'visible' : 'hidden'
+  function wipe() {
+    const {w, x, width} = layout
+    const pos = left + span * slider.valueAsNumber / 100
+    dividerX = pos
+    const detail = isTileDetail()
+    tags[0].hidden = !rule.hidden && !blend && pos < (!detail && tile?.observed ? 118 : 65)
+    tags[1].hidden = rule.hidden || !blend && w - pos < (!detail && tile?.count ? 105 : 65)
+    layer.style.clipPath = blend ? 'none' : 'inset(0 0 0 ' + (pos - x) + 'px)'
+    if (ticks) ticks.style.clipPath = blend || rule.hidden ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
+    if (modelTicks) {
+      modelTicks.style.clipPath = layer.style.clipPath
+      modelTicks.toggleAttribute('hidden', blend || ticks.hasAttribute('hidden') || rule.hidden)
+    }
+    layer.style.opacity = blend ? slider.valueAsNumber / 100 : 1
+    rule.style.transform = 'translateX(' + (pos - 1) + 'px)'
+    const value = slider.value + '%'
+    if (output.value !== value) output.value = value
+  }
+
+  async function decode(img, url) {
+    img.decoding = 'async'
+    if (!img.decode) return new Promise(resolve => {
+      img.onload = () => resolve(true)
+      img.onerror = () => resolve(false)
+      img.src = url
+    })
+    img.src = url
+    try {
+      await img.decode()
+      return true
+    } catch {
+      return img.complete && !!img.naturalWidth
+    }
+  }
+  async function load(file, title) {
+    // Decode the new page off-screen. Rapid turns may finish out of order.
+    const next = photos ? new Image() : main
+    requested = next
+    next.className = 'fo-photo'
+    next.draggable = false
+    next.alt = compare ? '佛宫寺释迦塔' + angle.title + (south ? '正射影像' : '实景') : title
+    status.textContent = '正在载入…'
+    field.style.visibility = ready ? 'visible' : 'hidden'
+    const real = decode(next, plateURL(file))
+    const model = layer && decode(layer, plateURL(fileFor('model')))
+    const loaded = await real
+    if (signal.signal.aborted || next !== requested) return
+    if (photos) {
+      main.replaceWith(next)
+      main = next
+    }
+    ready = loaded
     if (layer) {
       field.parentElement.classList.toggle('fo-wide', main.naturalWidth > main.naturalHeight * 1.2)
-      layer.style.visibility = loaded && !failed && !mismatch ? 'visible' : 'hidden'
-      rule.hidden = !loaded || failed || mismatch
+      layer.style.visibility = 'hidden'
+      rule.hidden = true
+    }
+    field.style.visibility = loaded ? 'visible' : 'hidden'
+    if (previous) {
+      previous.remove()
+      previous = null
+    }
+    if (!loaded) {
+      status.textContent = '图像未能载入'
+      return
     }
     render()
+    if (!layer) {
+      status.textContent = ''
+      return
+    }
+    const paired = await model
+    if (signal.signal.aborted) return
+    // Don't silently stretch a mismatched export onto the reference photo.
+    const mismatch = paired && Math.abs(
+      layer.naturalWidth / layer.naturalHeight / (main.naturalWidth / main.naturalHeight) - 1
+    ) > .002
+    status.textContent = !paired ? '图像未能载入' : mismatch ? '两图比例不同，暂不叠合' : ''
+    if (paired && !mismatch) {
+      layer.style.visibility = 'visible'
+      rule.hidden = false
+      if (layout) wipe()
+    }
   }
   function show(i) {
     page = (i + pages.length) % pages.length
     const [file, title, caption, credit] = pages[page]
-    main.alt = compare ? '佛宫寺释迦塔' + angle.title + (south ? '正射影像' : '实景') : title
-    main.src = plateURL(file)
+    scale = 1
+    dx = dy = 0
+    if (photos && requested === main && ready && main.getAttribute('src') === plateURL(file)) {
+      render()
+      return
+    }
+    load(file, title)
     $('.fo-count').textContent = compare ? (tile ? '瓦口' : frame ? '梁柱' : floor ? '檐下' : '塔身') : pages.length === 1 ? '测绘图' : padded(page + 1) + ' / ' + padded(pages.length)
     $('h3').textContent = title
     $('.fo-caption').textContent = caption
@@ -262,9 +346,6 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     if (angle?.view || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
     if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
-    scale = 1
-    dx = dy = 0
-    updateReady()
   }
 
   function markView(i) {
@@ -322,15 +403,16 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     dx = move.x + (dx - point.x) * k / scale
     dy = move.y + (dy - point.y) * k / scale
     scale = k
-    render()
+    schedule(true)
   }
   const local = e => {
     const box = field.getBoundingClientRect()
     return {x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2}
   }
   function divider(point) {
-    slider.value = Math.round(100 * (point.x + field.clientWidth / 2 - left) / Math.max(1, span))
-    render()
+    if (!layout) return
+    slider.value = Math.round(100 * (point.x + layout.w / 2 - left) / Math.max(1, span))
+    schedule()
   }
   function gesture() {
     const [a,b] = pointers.values()
@@ -344,7 +426,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     start = p
     if (pointers.size === 2) {
       action = 'pinch'
-    } else if (compare && !blend && (scale === 1 || Math.abs(p.x + field.clientWidth / 2 - parseFloat(rule.style.left)) < 24)) {
+    } else if (compare && layout && !rule.hidden && !blend && (scale === 1 || Math.abs(p.x + layout.w / 2 - dividerX) < 24)) {
       action = 'divide'
       divider(p)
     } else {
@@ -398,7 +480,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
       } else if (directions.length && e.target.closest('.fo-directions')) {
         const next = (directions.indexOf(angle) + dir + directions.length) % directions.length
         switchCamera(directions[next].id, '.fo-directions')
-      } else if (compare) { slider.value = slider.valueAsNumber + 2 * dir; render() }
+      } else if (compare) { slider.value = slider.valueAsNumber + 2 * dir; schedule() }
       else show(page + dir)
     } else return
     e.preventDefault()
@@ -419,7 +501,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
       dx = dy = 0
       render()
     }))
-    on(slider, 'input', render)
+    on(slider, 'input', () => schedule())
     function setMode(i) {
       blend = i === 1
       slider.value = positions[i]
@@ -447,7 +529,6 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
         render()
       })
     }
-    layer.src = plateURL(fileFor('model'))
     setMode(Number(blend))
   }
   if (photos) {
@@ -455,14 +536,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     on($('.fo-next'),'click', () => show(page + 1))
   }
   choices.forEach((btn,n) => on(btn,'click', () => show(n)))
-  for (const img of bitmap.querySelectorAll('img')) {
-    on(img,'load',updateReady)
-    on(img,'error',updateReady)
-  }
   const observer = new ResizeObserver(render)
   observer.observe(field)
   dispose = () => {
     observer.disconnect()
+    cancelAnimationFrame(animation)
+    for (const img of [requested, layer]) {
+      if (img && !img.complete) img.removeAttribute('src')
+    }
     signal.abort()
     pointers.clear()
     cameras?.remove()

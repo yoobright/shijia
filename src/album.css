@@ -86,6 +86,7 @@
 .folio .fo-rule {
   position:absolute;
   inset-block:0;
+  left:0;
   width:2px;
   transform:translateX(-1px);
   background:var(--red);
@@ -141,6 +142,10 @@
   color:var(--soft);
   font-size:13px;
 }
+.folio .fo-stage > .fo-bitmap + .fo-status:not(:empty) {
+  animation:fo-wait .14s step-end;
+}
+@keyframes fo-wait {from {opacity:0}}
 .folio .fo-side {display:flex;flex-direction:column;gap:15px;min-width:0}
 .folio .fo-count {
   color:var(--red);

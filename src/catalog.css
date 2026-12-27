@@ -34,7 +34,17 @@ body:has(#modal[open]) #loading{display:none}
   @keyframes chime{0%,100%{transform:rotate(-11deg)}50%{transform:rotate(11deg)}}
 }
 body:not([data-ready=true]) :is(.interactive,#view,#day){visibility:hidden}
-body:not([data-ready]) :is(#tools,#about){visibility:hidden}
+#received{font:500 13px/1.5 system-ui,sans-serif;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--soft)}
+#received:empty{display:none}
+#loading button{pointer-events:auto;color:var(--red);margin-left:10px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:420px){.load-note{gap:6px;letter-spacing:.06em}.load-note::before,.load-note::after{width:20px}}
+@media(prefers-reduced-motion:no-preference){
+  body[data-ready=true] #dock{animation:arrival .22s ease-out}
+  /* Keep the toolbar above the tower in both compositor snapshots. */
+  ::view-transition{pointer-events:none}
+  ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation-duration:.2s;animation-timing-function:ease-in-out}
+  @keyframes arrival{from{opacity:0;translate:0 5px}}
+}
 header,#orientation,#about,#stack,#dock,#note,#float{position:absolute}
 header{left:var(--pad);right:var(--pad);top:calc(clamp(24px,4.4vh,55px) + var(--top));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
 #tools,#brand,.row,#orientation,#help,.switch,nav,#angles{display:flex;align-items:center}
@@ -57,6 +67,14 @@ body:has(#float[hidden]) #stack button:hover:after{content:attr(aria-label);posi
 #dock{left:50%;bottom:calc(clamp(25px,3.8vh,48px) + var(--safe));transform:translateX(-50%);max-width:96%;pointer-events:none}
 nav,#angles{pointer-events:auto}
 nav{padding:6px;border-radius:15px;gap:3px}
+@media(min-width:596px){
+  /* Long secondary rows must not stretch the primary bar into the compass. */
+  nav{margin-inline:auto;width:max-content;max-width:100%}
+}
+@media(min-width:596px) and (max-width:835px){
+  #angles:has([data-key=corner4]) button{padding-inline:clamp(3px,calc((94vw - 503px)/22),13px)}
+}
+@media(min-width:881px) and (max-width:960px){#about span{display:none}}
 nav button{letter-spacing:.06em;border-radius:10px;height:44px;padding:0 16px;min-width:89px}
 nav button svg{width:22px;height:22px;stroke-width:1.6}
 nav button.on,.switch button.on{color:#fffaf0;background:var(--red);box-shadow:0 2px 5px #61211517}
@@ -176,9 +194,8 @@ nav button{flex:1;min-width:0;height:52px;padding:0 3px}#help{margin-top:9px;let
 #orientation{bottom:calc(123px + var(--safe))}
 #about{bottom:calc(138px + var(--safe))}
 }
-@media(max-width:450px) and (max-height:790px) and (orientation:portrait){
-#orientation{bottom:calc(112px + var(--safe))}
-#about{bottom:calc(127px + var(--safe))}
+@media(max-width:360px) and (orientation:portrait){
+body:has(#angles:not([hidden])) #orientation{bottom:calc(140px + var(--safe))}
 }
 @media(max-width:450px) and (orientation:portrait){
 #dock:has(#angles:not([hidden])) #angles{max-width:calc(100vw - 92px);justify-content:center;gap:0;padding:2px}
@@ -309,6 +326,6 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
   #angles:has([data-key=corner4]) button{padding:3px 1px;min-height:30px}
 }
 @media(max-width:595px) and (orientation:portrait){
-  body:has(#angles [data-key=corner4]) #orientation{bottom:calc(169px + var(--safe))}
-  body:has(#angles [data-key=corner4]) #about{bottom:calc(183px + var(--safe))}
+  body:has(#angles [data-key=corner4]) #orientation{bottom:calc(202px + var(--safe))}
+  body:has(#angles [data-key=corner4]) #about{bottom:calc(217px + var(--safe))}
 }

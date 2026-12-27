@@ -1,6 +1,8 @@
-// Only positions and indices are copied, once on the first close approach.
+// Copy only the rows entering an actual visibility query. The worker retains
+// its own positions and indices, so repeated views only transfer matrices.
 // If workers are unavailable, retain the oriented-frustum selection.
 export function visibility(rows){
+  const geometry=new Map(rows.map(({sid,base})=>[sid,base]))
   let worker,failed=false,seq=0,active,pending,timer
   function fallback(){
     failed=true
@@ -13,7 +15,17 @@ export function visibility(rows){
   function dispatch(query){
     active=query
     timer=setTimeout(fallback,3000)
-    try{worker.postMessage({ticket:query.ticket,list:query.list})}
+    try{
+      const init=[]
+      for(const [id] of query.list){
+        const g=geometry.get(id)
+        if(!g)continue
+        init.push([id,g.attributes.position.array,g.index.array])
+        geometry.delete(id)
+      }
+      if(init.length)worker.postMessage({init})
+      worker.postMessage({ticket:query.ticket,list:query.list})
+    }
     catch{fallback()}
   }
   return ()=>{
@@ -30,7 +42,6 @@ export function visibility(rows){
           active=null
           if(pending){dispatch(pending);pending=null}
         }
-        worker.postMessage({init:rows.map(({sid,base})=>[sid,base.attributes.position.array,base.index.array])})
       }catch{fallback();return Promise.resolve(null)}
     }
     const list=[]

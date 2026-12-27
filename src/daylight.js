@@ -128,8 +128,15 @@ function backdrop(minutes,events,height,grey,night,moon){
 export function bindDaylight(light){
   const date=$('sunDate'),year=$('sunYear'),time=$('sunTime'),cloud=$('cloud')
   const choices=document.querySelectorAll('#lighting button,#lunarEvents button')
-  let current='',events,yearStart
+  let current='',events,yearStart,inputFrame=0,queuedDay
+  // Calendar work includes an entire day of lunar positions. Sample only
+  // the last drag position before paint. Buttons and typed dates stay immediate.
+  function queueInput(){
+    if(inputFrame)return
+    inputFrame=requestAnimationFrame(()=>{inputFrame=0;update()})
+  }
   function calendar(value){
+    queuedDay=null
     const d=new Date(value+'T00:00:00Z'),y=d.getUTCFullYear()
     current=date.value=value
     yearStart=Date.UTC(y,0,1)
@@ -154,6 +161,12 @@ export function bindDaylight(light){
     }
   }
   function update(){
+    if(inputFrame){
+      cancelAnimationFrame(inputFrame)
+      inputFrame=0
+    }
+    if(queuedDay&&queuedDay!==current)calendar(queuedDay)
+    queuedDay=null
     const minutes=+time.value,grey=cloud.value/100
     const {altitude,azimuth}=solarPosition(current,minutes)
     const moon=lunarPosition(current,minutes)
@@ -171,8 +184,11 @@ export function bindDaylight(light){
   }
   date.oninput=()=>{if(date.validity.valid&&date.value!==current){calendar(date.value);update()}}
   date.onblur=()=>{date.value=current}
-  year.oninput=()=>{calendar(iso(new Date(yearStart+(year.value-1)*day)));update()}
-  time.oninput=cloud.oninput=update
+  year.oninput=()=>{
+    queuedDay=iso(new Date(yearStart+(year.value-1)*day))
+    queueInput()
+  }
+  time.oninput=cloud.oninput=queueInput
   $('moonTime').dataset.minute=1260
   for(const b of choices)b.onclick=()=>{time.value=b.dataset.minute;update()}
   for(const [name,amount] of Object.entries(weather)){
