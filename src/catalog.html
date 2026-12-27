@@ -16,7 +16,9 @@
     model.as = 'fetch'
     model.crossOrigin = 'anonymous'
     model.href = 'assets/overview.glb.gz?v=roof51b'
-    document.head.append(model)
+    const light = model.cloneNode()
+    light.href = 'assets/timber-light.bin.gz?v=shelter35'
+    document.head.append(model, light)
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">

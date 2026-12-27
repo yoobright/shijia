@@ -241,6 +241,14 @@ export function seasonWood(m){
       return
     }
     shader.uniforms.repeatMetres={value:nominalRepeatMetres}
+    if(pigment.seated!==undefined){
+      shader.uniforms.seatedWood={value:pigment.seated}
+      shader.fragmentShader='uniform bool seatedWood;\n'+shader.fragmentShader
+    }
+    if(pigment.plate!==undefined){
+      shader.uniforms.capPlateWood={value:pigment.plate}
+      shader.fragmentShader='uniform bool capPlateWood;\n'+shader.fragmentShader
+    }
     mask??=grainMask(drawGrain())
     shader.uniforms.seasoning=mask
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader

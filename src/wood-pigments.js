@@ -237,15 +237,29 @@ const roles=new Map([
 
 const unique=[...new Set(roles.values())]
 
+// The seat belongs to the material, not the current view or instance.
+// Keep one shader per kind of joinery. The uniform branch retains the
+// original course and sill computations, including their order on brackets.
+function seatProgram(name,withCourses,withoutSeat=''){
+  const fallback=withoutSeat?'else {'+withoutSeat+'}':''
+  const code=withCourses+'\nif (seatedWood) {\n'+seatFinish({name})+'\n} '+fallback
+  return {name,code}
+}
+const bracketSeats=seatProgram('timber_wood31',stackFinish)
+const beamSeats=seatProgram('timber_wood55','',stackFinish)
+const deckSeats=seatProgram('under','')
+
 export function woodPigment(m){
   const s=m.userData.surface
   const role=roles.get(['porch','balustrade','puzuo'].includes(s)?s:m.name)
   if(!role)return {id:-1,code:''}
   const dust=settledWood(m)
-  const sill=seatFinish(m)
   const ring=role===posts||role===natural||role===bracket
-  const stack=m.name==='timber'||role===bracket
-  return {dust,id:unique.indexOf(role)+(sill?m.name:'')+(stack?'-courses':m.name==='red'?'-plate':''),code:`
+  const seats=role===bracket?bracketSeats:
+    m.name==='timber'||m.name==='timber_wood55'?beamSeats:
+    m.name==='under'||m.name==='edge'?deckSeats:null
+  const id=unique.indexOf(role)+(seats?'-'+seats.name:'')
+  return {dust,id,seated:seats?m.name===seats.name:undefined,plate:role===posts?m.name==='red':undefined,code:`
     {
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:
@@ -255,8 +269,7 @@ export function woodPigment(m){
       vec3 stockColour=diffuseColor.rgb;
       float boardDust=0.;
       ${role}
-      ${stack?stackFinish:''}
-      ${sill}
+      ${seats?.code||''}
       ${dust}
       diffuseColor.rgb=mix(diffuseColor.rgb,stockColour,outerStock);
       grainRough*=outerStock;

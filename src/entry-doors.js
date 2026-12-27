@@ -195,12 +195,17 @@ export function fitEntryDoors(g,m){
 // The ambient timber atlas starts above the entrances. Attenuate only
 // bounced daylight with depth here, so low direct sun can still enter.
 export function entryDoorFinish(m){
-  const leaf=m.name==='dark',sill=m.name==='cedar',frame=m.name==='red'
+  const leaf=m.name==='dark',sill=m.name==='cedar',frame=m.name==='red'||m.name==='post'
   if(!(leaf||sill||frame)||!m.map||!m.vertexColors)return
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-entrance-'+m.name
+  m.customProgramCacheKey=()=>key+'-entrance-'+(frame?'frame':m.name)
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
+    // The post shares the painted-frame program but never the jamb wear.
+    if(frame){
+      shader.uniforms.gateFrame={value:m.name==='red'}
+      shader.fragmentShader='uniform bool gateFrame;\n'+shader.fragmentShader
+    }
     const finish=leaf?`
       // Joint faces and returns share the same exposure as the boards.
       float into=clamp((depth-.11)/(halfWidth-.013),0.,1.);
@@ -243,7 +248,7 @@ export function entryDoorFinish(m){
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float gateLight=1.;
-      if(vLocalPoint.y<7.35 && vLocalPoint.z>11.2 && abs(vLocalPoint.x)<1.92){
+      if(${frame?'gateFrame && ':''}vLocalPoint.y<7.35 && vLocalPoint.z>11.2 && abs(vLocalPoint.x)<1.92){
         bool south=vLocalPoint.z>13.;
         float ax=abs(vLocalPoint.x),halfWidth=south?1.34:1.18;
         float height=south?3.15:3.22;

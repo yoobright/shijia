@@ -16,10 +16,11 @@ export function spireFinish(m){
     m.metalness=.38
     m.roughness=.816
   }
-  m.customProgramCacheKey=()=> cover?'spire-rim':'spire-iron'
+  m.customProgramCacheKey=()=> 'spire-iron'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.oxide={value:cover?[.20,.184,.158]:[.127,.081,.056]}
+    shader.fragmentShader='uniform vec3 oxide;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 p=vTowerPoint;
       float relief=0.;
@@ -36,7 +37,6 @@ export function spireFinish(m){
         float shade=1.-smoothstep(.02,.47,1.-ring);
         if(p.y>58.75 && p.y<60.286)relief=shade;
         vec3 iron=diffuseColor.rgb;
-        vec3 oxide=${cover?'vec3(.20,.184,.158)':'vec3(.127,.081,.056)'};
         float grey=dot(iron,vec3(.27,.63,.10));
         vec3 base=mix(iron,grey*vec3(1.07,1.,.98),.36);
         diffuseColor.rgb=mix(base,oxide,weathering*.48)*(1.+.25*run+.21*casting+.095*pits);

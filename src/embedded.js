@@ -9,7 +9,7 @@ async function decode(blob,options){
   }
 }
 
-// For the overview loader only. Await the returned function after parseAsync
+// For self-contained tower and sculpture GLBs. Await the returned function after parseAsync
 // and before initTexture or render. Shader compilation can run during decode.
 export function embeddedJPEG(loader){
   const pending=[]
@@ -21,7 +21,7 @@ export function embeddedJPEG(loader){
       if(!textureLoader?.isImageBitmapLoader||!sourceCache)return
       const {source}=json.textures[index]
       const image=json.images?.[source]
-      if(image?.mimeType!=='image/jpeg'||sourceCache[source])return
+      if(!['image/jpeg','image/png'].includes(image?.mimeType)||sourceCache[source])return
       const view=json.bufferViews?.[image.bufferView]
       if(!view||view.extensions||json.buffers[view.buffer].uri)return
 

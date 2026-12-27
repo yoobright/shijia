@@ -109,10 +109,11 @@ function stepFinish(m){
 // The relief and the stone under it occupy different charts. Retain
 // carved features while matching their weathering across the seat.
 function carvedStone(m,lion){
-  m.customProgramCacheKey=()=>lion?'lion-limestone':'plinth-limestone'
+  m.customProgramCacheKey=()=> 'carved-limestone'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.uniforms.carvingWear={value:lion ? .08 : .18}
+    shader.fragmentShader='uniform float carvingWear;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       ${fracture}
       // Plinths, the octagonal platform and the three raised landings.
@@ -131,7 +132,7 @@ function carvedStone(m,lion){
       #include <normal_fragment_maps>
       // A shared stone-space slope breaks the tangent change at UV seams.
       vec3 spall=mat3(viewMatrix)*vec3(grainBed,schist,-grainBed*.63);
-      normal=normalize(mix(normal,nonPerturbedNormal,${lion?'.08':'.18'}*stoneDetail)
+      normal=normalize(mix(normal,nonPerturbedNormal,carvingWear*stoneDetail)
          +spall*(.125+.14*flake)*stoneDetail);
     `)
   }

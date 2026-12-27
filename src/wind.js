@@ -65,24 +65,34 @@ function eaveLight(shader){
 const scales=[.82,1.05,.80,1,.82,.99,.94,1.11,.82,1.005,.84,1]
 const turns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.07,.23,1.13,.11]
 
-function mountRig(material,pivots,angles,bodies,plaster,tongue){
+function windRig(pivots,angles,bodies){
   const pins=new Float32Array(pivots.flat(2))
   const hinges=new Float32Array(scales.flatMap((size,i)=>{
     const a=pins[4*i+3]-Math.PI/4-turns[i]
     return [.293*size,Math.cos(a),-Math.sin(a),((i>>1)*3%8)/8]
   }))
+  return {pins,hinges,angles,bodies}
+}
+
+// One vertex program serves a fixed hanger, a swinging shell and its
+// clapper. Three uploads only the uniforms used by each material, so a
+// static support needs neither pose arrays nor any rotation calculations.
+function mountRig(material,rig,plaster,part){
   material.onBeforeCompile=shader=>{
     if(!plaster)eaveLight(shader)
-    shader.uniforms.windPins={value:pins}
-    shader.uniforms.windHinges={value:hinges}
-    shader.uniforms.windBodies={value:bodies}
-    if(tongue)shader.uniforms.windAngles={value:angles}
+    shader.uniforms.windPart={value:part}
+    if(part!==0){
+      shader.uniforms.windPins={value:rig.pins}
+      shader.uniforms.windHinges={value:rig.hinges}
+      shader.uniforms.windBodies={value:rig.bodies}
+      if(part===2)shader.uniforms.windAngles={value:rig.angles}
+    }
     // Instance buffers get reordered by view and shadow culling. Read the
     // rotation instead of gl_InstanceID, including on a newly streamed LOD.
     shader.vertexShader=`
-      uniform vec4 windPins[12],windHinges[12];
+      uniform int windPart;
+      uniform vec4 windPins[12],windHinges[12],windAngles[48];
       uniform vec2 windBodies[48];
-      ${tongue?'#define WIND_TONGUE\n uniform vec4 windAngles[48];':''}
       mat3 turnWind(vec3 u,float a){
         float c=cos(a),s=sin(a);
         return mat3(c)+outerProduct(u,u)*(1.-c)+s*mat3(
@@ -90,48 +100,50 @@ function mountRig(material,pivots,angles,bodies,plaster,tongue){
       }
     `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
-      int floorID=0;
-      for(int j=1;j<6;j++)if(position.y>windPins[2*j].y-1.)floorID=j;
-      int corner=0;
-      #ifdef USE_INSTANCING
-        vec3 d=instanceMatrix[2].xyz;
-        corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
-      #endif
-      int pairID=floorID*8+corner;
-      int k=floorID*2;
-      bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
-      int id=k+(inside?1:0);
-      vec4 pin=windPins[id],eye=windHinges[id];
-      // The top pad is 18 mm above the pin on the unscaled casting.
-      // Use one rigid transform for shell and clapper after local swings.
-      vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/.293),0.);
-      vec3 axis=vec3(-cos(pin.w),0.,sin(pin.w));
-      mat3 body=turnWind(axis,windBodies[pairID][inside?1:0]);
-      mat3 rotation=body;
       vec3 posed=position;
-      #ifdef WIND_TONGUE
-        vec4 motion=windAngles[pairID];
-        mat3 rod=turnWind(axis,inside?motion.y:motion.x);
-        rotation=body*rod;
-        // The sail and rim share a UV island distinct from the bent wire.
-        // Use its hinge, leaving the metal wire and crossbar rigid.
-        if(uv.x-eye.w>.62 && position.y<pin.y-.93*eye.x){
-          float tilt=clamp(inside?motion.w:motion.z,-.63,.63);
-          vec3 hinge=pin.xyz-vec3(0.,eye.x,0.);
-          mat3 swing=turnWind(vec3(eye.y,0.,eye.z),-tilt)*turnWind(vec3(0.,1.,0.),tilt*.34);
-          posed=hinge+swing*(position-hinge);
-          rotation=rotation*swing;
+      if(windPart!=0){
+        int floorID=0;
+        for(int j=1;j<6;j++)if(position.y>windPins[2*j].y-1.)floorID=j;
+        int corner=0;
+        #ifdef USE_INSTANCING
+          vec3 d=instanceMatrix[2].xyz;
+          corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
+        #endif
+        int pairID=floorID*8+corner;
+        int k=floorID*2;
+        bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
+        int id=k+(inside?1:0);
+        vec4 pin=windPins[id],eye=windHinges[id];
+        // The top pad is 18 mm above the pin on the unscaled casting.
+        // Use one rigid transform for shell and clapper after local swings.
+        vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/.293),0.);
+        vec3 axis=vec3(-cos(pin.w),0.,sin(pin.w));
+        mat3 body=turnWind(axis,windBodies[pairID][inside?1:0]);
+        mat3 rotation=body;
+        if(windPart==2){
+          vec4 motion=windAngles[pairID];
+          mat3 rod=turnWind(axis,inside?motion.y:motion.x);
+          rotation=body*rod;
+          // The sail and rim share a UV island distinct from the bent wire.
+          // Use its hinge, leaving the metal wire and crossbar rigid.
+          if(uv.x-eye.w>.62 && position.y<pin.y-.93*eye.x){
+            float tilt=clamp(inside?motion.w:motion.z,-.63,.63);
+            vec3 hinge=pin.xyz-vec3(0.,eye.x,0.);
+            mat3 swing=turnWind(vec3(eye.y,0.,eye.z),-tilt)*turnWind(vec3(0.,1.,0.),tilt*.34);
+            posed=hinge+swing*(position-hinge);
+            rotation=rotation*swing;
+          }
+          posed=pin.xyz+rod*(posed-pin.xyz);
         }
-        posed=pin.xyz+rod*(posed-pin.xyz);
-      #endif
-      posed=bearing+body*(posed-bearing);
-      objectNormal=rotation*objectNormal;
-      #ifdef USE_TANGENT
-        objectTangent=rotation*objectTangent;
-      #endif
+        posed=bearing+body*(posed-bearing);
+        objectNormal=rotation*objectNormal;
+        #ifdef USE_TANGENT
+          objectTangent=rotation*objectTangent;
+        #endif
+      }
     `).replace('#include <begin_vertex>','vec3 transformed=posed;')
   }
-  material.customProgramCacheKey=()=>`chime-${tongue}-${plaster}`
+  material.customProgramCacheKey=()=>`chime-${plaster}`
 }
 
 // Project the same hanger onto the screen for the stereo image and select
@@ -139,19 +151,20 @@ function mountRig(material,pivots,angles,bodies,plaster,tongue){
 const yAxis=new Vector3(0,1,0)
 function listeners(looks,angles,bodies){
   const pivots=looks.find(p=>p.original.userData.surface==='windTongue').original.userData.pivots
+  const rig=windRig(pivots,angles,bodies)
   const points=[]
   const seen=new Set()
   for(const {mesh,original,plaster} of looks){
     const {surface}=original.userData
     if(!surface?.startsWith('wind'))continue
-    if(surface==='windMount'){original.onBeforeCompile=eaveLight;continue}
-    const tongue=surface==='windTongue'
+    const part=surface==='windMount'?0:surface==='windTongue'?2:1
     if(!seen.has(original)){
-      mountRig(original,pivots,angles,bodies,false,tongue)
-      mountRig(plaster,pivots,angles,bodies,true,tongue)
+      mountRig(original,rig,false,part)
+      // The bare hanger already uses the common static clay program.
+      if(part!==0)mountRig(plaster,rig,true,part)
       seen.add(original)
     }
-    if(!tongue)continue
+    if(part!==2)continue
     const level=pivots.findIndex(pair=>Math.abs(pair[0][1]-mesh.geometry.boundingBox.max.y)<.1)
     for(let i=0;i<8;i++){
       const pair=pivots[level].map(pin=>new Vector3().fromArray(pin).applyAxisAngle(yAxis,i*Math.PI/4))

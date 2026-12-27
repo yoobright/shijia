@@ -1,20 +1,21 @@
 // The bracket atlas breaks at end cuts and at the rolled underside of an arm.
-// A small, local lookup describes those breaks to the material. Nothing is
-// attached to the vertex buffers, and a streamed replacement gets its own map.
-import {DataTexture} from 'three'
+// Pass the exact eight correction bytes in one interleaved vertex stream.
+// This follows geometry swaps and disposal without a unique texture,
+// material clone and per-draw sampler update for each piece of timber.
+import {InterleavedBuffer,InterleavedBufferAttribute} from 'three'
 
-const maps=new WeakMap()
 export function turnedMember(m){
   return m?.vertexColors && m.map && (m.userData.surface==='puzuo' ||
     ['timber','timber_wood55','red','post'].includes(m.name))
 }
 
-// Two RGBA8 texels per existing vertex. First: normal and contact deltas at
+// Two four-byte attributes per existing vertex. First: normal and contact deltas at
 // shared edges. Second: isolated quad corner, mixed derivative and spans.
-export function turnTable(g){
+export function woodLookup(g){
+  if(g.attributes.woodBend)return g.attributes.woodBend.data
   const {position:p,normal:n,color:c}=g.attributes,idx=g.index
-  const count=p.count,rows=Math.ceil(count/128)
-  const data=new Uint8ClampedArray(1024*rows)
+  const count=p.count
+  const data=new Uint8ClampedArray(8*count)
   const ids=new Uint32Array(count),uses=new Uint16Array(count),sum=new Uint32Array(count)
   const corners=new Map()
   // Reversed edges are always in a short list starting at the same point.
@@ -93,7 +94,7 @@ export function turnTable(g){
   }
   const contact=i=>tone[i]+(data[i*8+3]-128)/255
   // Six bits each for two physical spans. Use the three spare pairs of
-  // bits for the signed projective correction, keeping two texels/vertex.
+  // bits for the signed projective correction, keeping eight bytes/vertex.
   const extent=x=>Math.max(1,Math.min(63,Math.round(33+4*Math.log2(x))))
   function corner(i,j,mask,delta,w,h,bias){
     const off=8*i
@@ -159,41 +160,26 @@ export function turnTable(g){
     const o=i*8
     data[o]=Math.min(254,((data[o]+(data[o]>=128?1:0))&254))|seam[i]
   }
-  const tex=new DataTexture(new Uint8Array(data.buffer),256,rows)
-  tex.needsUpdate=true
-  return tex
+  const buffer=new InterleavedBuffer(new Uint8Array(data.buffer),8)
+  g.setAttribute('woodBend',new InterleavedBufferAttribute(buffer,4,0))
+  g.setAttribute('woodChart',new InterleavedBufferAttribute(buffer,4,4))
+  return buffer
 }
 
 const varying='varying float vChartWeight;\nvarying float vRollWear;\nvarying vec4 vTurns;\nvarying vec4 vBoardEdge;\n'
-// The renderer may compile a program before the first draw. Keep the
-// uniform stable across level switches, replacing only its texture.
-export function woodLookup(g){
-  let texture=maps.get(g)
-  if(!texture){
-    texture=turnTable(g)
-    maps.set(g,texture)
-    g.addEventListener('dispose',()=>{texture.dispose();maps.delete(g)})
-  }
-  return texture
-}
 export function finishTurns(m){
   if(!turnedMember(m))return
-  const prior=m.onBeforeCompile,key=m.customProgramCacheKey(),table={value:null}
+  const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
   m.customProgramCacheKey=()=>key+'-turns'
-  m.onBeforeRender=(_r,_s,_c,g)=>{
-    table.value=woodLookup(g)
-  }
   m.onBeforeCompile=function(s,r){
     prior.call(this,s,r)
-    s.uniforms.turns=table
-    s.vertexShader=varying+'uniform highp sampler2D turns;\n'+s.vertexShader
+    s.vertexShader=varying+'attribute vec4 woodBend,woodChart;\n'+s.vertexShader
       .replace('#include <beginnormal_vertex>',`
         #include <beginnormal_vertex>
-        ivec2 slot=ivec2((gl_VertexID%128)*2,gl_VertexID/128);
-        vec4 bend=round(texelFetch(turns,slot,0)*255.)-128.;
+        vec4 bend=woodBend-128.;
         float uvBreak=mod(bend.r,2.);
         bend.r-=uvBreak;
-        vec4 panel=round(texelFetch(turns,slot+ivec2(1,0),0)*255.);
+        vec4 panel=woodChart;
         vRollWear=max(uvBreak,smoothstep(2.,19.,length(bend.rgb)));
         objectNormal=normalize(objectNormal+bend.rgb/127.);
         #ifdef USE_TANGENT

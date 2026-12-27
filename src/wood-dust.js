@@ -143,7 +143,8 @@ const casement=`
 
 export function settledWood(m){
   const {surface}=m.userData
-  const post=surface==='porch'||m.name==='post'||m.name==='red'
+  const painted=m.name==='post'||m.name==='red'
+  const post=surface==='porch'||painted
   const rail=surface==='balustrade'
   const bracket=surface==='puzuo'
   const windowLeaf=['cedar_wood63','timber_wood64','edge_wood65'].includes(m.name)
@@ -154,11 +155,13 @@ export function settledWood(m){
   // The diagonal facades almost coincide with the oblique projection
   // used on beams. Use the member cuts and local depth on a leaf so its
   // front, narrow return and upper face all have a nonzero sampling area.
+  const radialPlane='vTowerPoint.xz*(1.+.84*down/max(1.,length(vTowerPoint.xz)))'
+  const flatPlane='vTowerPoint.xz+memberHeight*vec2(.71,-.83)'
   const plane=windowLeaf
     ? 'vTowerPoint.xz+memberHeight*vec2(.73,-.87)'
-    :post&&m.name!=='red'
-    ? 'vTowerPoint.xz*(1.+.84*down/max(1.,length(vTowerPoint.xz)))'
-    : 'vTowerPoint.xz+memberHeight*vec2(.71,-.83)'
+    :painted ? `capPlateWood ? ${flatPlane} : ${radialPlane}`
+    :post ? radialPlane : flatPlane
+  const head=painted?`if (capPlateWood) {${capPlate}} else {${postTop}}`:postTop
   return `
     ${post?headLevel:''}
     vec2 dustPlane=${plane};
@@ -168,7 +171,7 @@ export function settledWood(m){
     float thinEdge=1.-smoothstep(.010,.060,fwidth(memberHeight));
     float powder=boardDust;
     float dustUp=vDustUp;
-    ${windowLeaf?casement:m.name==='red'?capPlate:post?postTop:rail?balcony:bracket?bearing:''}
+    ${windowLeaf?casement:post?head:rail?balcony:bracket?bearing:''}
     float mottled=clamp(.93+.62*fines+.33*bloom+.24*pit+.29*grains,.24,1.18);
     float settled=clamp(powder*mottled,0.,.89)*smoothstep(-.09,.0,dustUp);
     // Grey silt still receives the original contact, grain and all lighting.

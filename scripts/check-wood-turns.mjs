@@ -13,16 +13,18 @@ function centre(tri){
   g.setIndex(tri)
   const map=woodLookup(g)
   assert.equal(map,woodLookup(g))
-  const bytes=map.image.data
+  const bytes=map.array
   const [i,j]=tri.filter(k=>tri.indexOf(k)!==tri.lastIndexOf(k))
   const raw=(tone[i]+tone[j])/2
   const corrected=raw+.25*(bytes[i*8+5]-128)/63
   assert(Math.abs(corrected-tone.reduce((a,b)=>a+b,0)/4)<.0021)
   assert.equal(bytes[i*8+4]>>2,0,'A shared diagonal is not an exposed edge')
-  let released=false
-  map.addEventListener('dispose',()=>{released=true})
+  assert.equal(g.attributes.woodBend.data,map)
+  assert.equal(g.attributes.woodChart.data,map)
+  assert.equal(g.attributes.woodBend.offset,0)
+  assert.equal(g.attributes.woodChart.offset,4)
+  assert.equal(g.attributes.woodChart.normalized,false)
   g.dispose()
-  assert(released)
   return corrected
 }
 assert(Math.abs(centre([0,1,2,2,3,0])-centre([0,1,3,1,2,3]))<.0041)
@@ -41,7 +43,7 @@ function taper(tri,corners,depth=0){
   g.setAttribute('normal',new BufferAttribute(new Float32Array([0,0,1, 0,0,1, 0,0,1, 0,0,1]),3))
   g.setAttribute('color',new BufferAttribute(new Float32Array(tone.flatMap(x=>[x,x,x,1])),4))
   g.setIndex(tri)
-  const bytes=woodLookup(g).image.data
+  const bytes=woodLookup(g).array
   if(depth){
     assert.equal(bytes[6],0,'A folded pair is not a single board')
   }else{
@@ -71,7 +73,7 @@ function joint(shift,fold,shareEdge=true){
   const colours=[.25,.25,.25,.75,.75,.75].flatMap(t=>[t,t,t,1])
   g.setAttribute('color',new BufferAttribute(new Float32Array(colours),4))
   g.setIndex([0,1,2,3,4,5])
-  const {data}=woodLookup(g).image
+  const {array:data}=woodLookup(g)
   const mark=i=>data[i*8]&1
   assert.equal(mark(2)+mark(5),0)
   const result={marked:mark(0)+mark(1)+mark(3)+mark(4),contact:data[3]-128}
@@ -94,8 +96,11 @@ export function checkTurns(doc,attribute,name){
       g.setAttribute(key,new BufferAttribute(attribute(id),width,!!doc.accessors[id].normalized))
     }
     const before=[g.index,...Object.values(g.attributes)].map(a=>a.array.slice())
-    const {width,height,data}=woodLookup(g).image
-    assert(width===256&&width*height>=g.attributes.position.count*2)
+    const {array:data,stride,count}=woodLookup(g)
+    assert.equal(count,g.attributes.position.count)
+    assert.equal(stride,8)
+    assert.equal(data.byteLength,count*8)
+    assert.equal(g.attributes.woodChart.getW(count-1),data.at(-1))
     for(let i=0;i<g.attributes.position.count*8;i+=8){
       if(data[i+6]){
         corners++
@@ -105,7 +110,8 @@ export function checkTurns(doc,attribute,name){
       if(data[i]&1)splits++
       if((data[i]&254)!==128||data[i+1]!==128||data[i+2]!==128)bends++
     }
-    const after=[g.index,...Object.values(g.attributes)]
+    const after=[g.index,...Object.values(g.attributes).filter(a=>!a.isInterleavedBufferAttribute)]
+    assert.equal(after.length,before.length)
     after.forEach((a,j)=>assert.deepEqual(a.array,before[j],name+' edge lookup modified source'))
     g.dispose()
   }

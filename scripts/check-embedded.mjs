@@ -13,7 +13,7 @@ globalThis.self=globalThis
 const fetchResource=globalThis.fetch
 let fetches=0
 globalThis.fetch=(...args)=>{fetches++;return fetchResource(...args)}
-async function parse(fast){
+async function parse(fast,glb){
   const calls=[]
   let release
   const gate=fast?new Promise(r=>{release=r}):Promise.resolve()
@@ -42,10 +42,13 @@ async function parse(fast){
   })
   return {count:calls.length,bindings}
 }
-const standard=await parse(false)
-assert(standard.count>0 && standard.bindings.length>0)
-fetches=0
-const direct=await parse(true)
-assert.equal(fetches,0)
-assert.deepEqual(direct,standard)
-console.log('Matched',direct.count,'images and',direct.bindings.length,'texture bindings with zero blob fetches')
+const statue=readFileSync(new URL('../assets/buddha.glb',import.meta.url))
+for(const model of [glb,statue.buffer.slice(statue.byteOffset,statue.byteOffset+statue.byteLength)]){
+  const standard=await parse(false,model)
+  assert(standard.count>0 && standard.bindings.length>0)
+  fetches=0
+  const direct=await parse(true,model)
+  assert.equal(fetches,0)
+  assert.deepEqual(direct,standard)
+  console.log('Matched',direct.count,'images and',direct.bindings.length,'texture bindings with zero blob fetches')
+}

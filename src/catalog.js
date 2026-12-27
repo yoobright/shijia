@@ -24,6 +24,7 @@ import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
+import {deviceStats} from './device-stats.js'
 import {sectionPass} from './section.js'
 import {shareVertexLayout} from './shared-programs.js'
 import {createStream} from './stream.js'
@@ -81,7 +82,7 @@ const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
-let stream,updateSection,dissolve,wind,chains,cutPending=false,transition
+let chainStudy,stats,stream,updateSection,dissolve,wind,chains,cutPending=false,transition
 const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const elevations=new Set(['south','north','east','west','section'])
 function options(camera,distance,nearest){
@@ -96,6 +97,10 @@ function options(camera,distance,nearest){
 function setup(){
   const coarse=matchMedia('(pointer:coarse)').matches
   renderer=new T.WebGLRenderer({canvas:ui.canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+  // Query texture capabilities before shader work is queued. A first
+  // getExtension during upload otherwise drains all outstanding links.
+  renderer.capabilities.getMaxAnisotropy()
+  stats=deviceStats(renderer)
   renderer.setClearColor(0,0)
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1))
   renderer.shadowMap.enabled=true
@@ -153,9 +158,12 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
-    // Different local edge maps per draw. Scanned textures and compiled
-    // programs stay shared by the instances and by both detail levels.
-    if(node.material.userData.surface==='mural'||turnedMember(node.material))node.material=node.material.clone()
+    // Shared timber materials no longer get the late material IDs of
+    // the individual clones. Fill depth with opaque walls and roof pans
+    // before shading grain and dust on the beams behind them.
+    if(turnedMember(node.material))node.renderOrder=1
+    // Only the mural strips need per-draw texture bindings.
+    if(node.material.userData.surface==='mural')node.material=node.material.clone()
     const src=node.material
     const neutral=m=>{
       finish(m);chamber.register(m);m.clipShadows=sectionable
@@ -374,8 +382,11 @@ const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
 const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
 let buddha,buddhaTask,buddhaScene,buddhaRetry=0
 function loadBuddha(){
-  return buddhaTask??=new GLTFLoader().loadAsync('assets/buddha.glb?v=25')
-    .then(gltf=>{
+  if(buddhaTask)return buddhaTask
+  const loader=new GLTFLoader(),imagesReady=embeddedJPEG(loader)
+  return buddhaTask=loader.loadAsync('assets/buddha.glb?v=25')
+    .then(async gltf=>{
+      await imagesReady()
       buddhaScene=gltf.scene
       if(ready&&!flight&&stream.quiet()&&needsBuddha())mountBuddha(buddhaScene)
       return buddhaScene
@@ -387,12 +398,55 @@ function loadBuddha(){
       return null
     })
 }
-function mountBuddha(scene){
-  if(!scene||buddha)return
-  // Attach after createStream has indexed the tower's own buffers. The L1
-  // group owns the elevation change in the exploded view and all layer toggles.
-  // Show the complete sculpture and lotus seat at every architectural cut depth.
-  for(const mesh of prepareMaterials(scene,{keepClayColors:false,sectionable:false}))mesh.updateMatrix()
+// The statue alone contains 40 megapixels. Queue large uploads separately
+// after the first architectural cut, never inside the gesture's draw call.
+let staging=false,statueMaps
+async function mountBuddha(scene){
+  if(!scene||buddha||staging)return
+  staging=true
+  try{
+    if(!statueMaps){
+      statueMaps=new Set()
+      for(const mesh of prepareMaterials(scene,{keepClayColors:false,sectionable:false})){
+        mesh.updateMatrix()
+        collectMaps(mesh.material,statueMaps)
+      }
+    }
+    if(ready){
+      // If the user moves away, leave decoded resources ready for re-entry.
+      // A busy stream or an active gesture always has priority over staging.
+      const idle=()=>!flight&&stream.quiet()&&stream.available()
+      while(statueMaps.size){
+        await new Promise(requestAnimationFrame)
+        if(!needsBuddha())return
+        if(!idle())continue
+        const map=statueMaps.values().next().value
+        renderer.initTexture(map)
+        statueMaps.delete(map)
+        stream.drawn()
+        renderer.getContext().flush()
+      }
+      if(!clay&&renderer.extensions.has('KHR_parallel_shader_compile')){
+        await renderer.compileAsync(scene,cam,world)
+      }
+      while(!idle()){
+        if(!needsBuddha())return
+        await new Promise(requestAnimationFrame)
+      }
+      if(!needsBuddha())return
+      await batches(renderer.info.programs,program=>program.getUniforms())
+      if(!needsBuddha()||flight||!stream.quiet())return
+    }
+    attachStatue(scene)
+  }catch(error){
+    // If prewarming is unavailable, Three can still initialize on draw.
+    console.warn('佛像预加载未完成',error)
+    if(!buddha&&(!ready||needsBuddha()))attachStatue(scene)
+  }finally{staging=false}
+}
+function attachStatue(scene){
+  // Attach only after createStream has indexed the tower's own buffers.
+  // L1 owns the sculpture elevation and layer visibility at every cut.
   entries.find(e=>e.i===1).nodes[0].add(scene)
   buddha=scene
   buddha.visible=!isolateChamber(preset)
@@ -862,7 +916,7 @@ function choose(camera){
     if(flight){flight=null;stream.motion();requestDraw()}
     spin(false);autoView=false
   })
-  controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion();requestDraw()}})
+  controls.addEventListener('change',()=>{if(!changing){stats?.motion();autoView=false;stream.motion();requestDraw()}})
 }
 function focusCamera(animate=false,retargetAt){
   flight=null;changing=true
@@ -1067,6 +1121,13 @@ function draw(time){
   const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
   chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
   updateSection(cam,section)
+  // The first cut replaces the transparent chain silhouette with actual
+  // links. Resolve that program before drawing hundreds of opaque meshes.
+  if(section&&!clay&&chainStudy){
+    renderer.compile(chainStudy,cam,world)
+    for(const program of renderer.info.programs)program.getUniforms()
+    chainStudy=null
+  }
   const detail=stream.update(cam,options(cam,controls.getDistance(),nearest))
   // The section mesh can be on screen before its independently decoded
   // sculpture. Don't announce full detail (or start idle animation) yet.
@@ -1077,6 +1138,7 @@ function draw(time){
   const restore=chains(cam,renderer.domElement.height,clay||section)
   try{renderer.render(world,cam)}finally{restore?.()}
   stream.drawn()
+  stats?.frame(section,status,!!buddha?.visible)
   if(!waiting&&!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
   // Photo overlays can defer the first render. Keep the status with the
@@ -1512,21 +1574,38 @@ function received(bytes,total){
   const el=$('received')
   if(el&&el.textContent!==value)el.textContent=value
 }
+function collectMaps(material,maps){
+  for(const t of [material.map,material.normalMap,material.roughnessMap,material.metalnessMap]){
+    if(t)maps.add(t)
+  }
+}
 async function primeOverview(imagesReady,whole){
   // Close-ups also need their wood tables, but must not compile every
   // off-screen material or upload the whole texture library on entry.
   const maps=new Set()
-  const shaders=whole&&(renderer.extensions.has('KHR_parallel_shader_compile')
-    ?renderer.compileAsync(world,persp):renderer.compile(world,persp))
+  // The far chain is the last transparent draw. Compile that layout too,
+  // so its first uniform lookup cannot stall on the whole opaque pass.
+  let shaders
+  if(whole){
+    const restore=chains(persp,renderer.domElement.height,location.hash==='#section')
+    try{
+      shaders=renderer.extensions.has('KHR_parallel_shader_compile')
+        ?renderer.compileAsync(world,persp):renderer.compile(world,persp)
+    }finally{restore?.()}
+  }
   await batches(looks,({mesh,original})=>{
     for(const m of Array.isArray(original)?original:[original]){
-      if(turnedMember(m))maps.add(woodLookup(mesh.geometry))
-      if(whole)for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
+      if(turnedMember(m))woodLookup(mesh.geometry)
+      if(whole)collectMaps(m,maps)
     }
   })
   await imagesReady()
-  if(whole)await batches(maps,t=>renderer.initTexture(t))
   await shaders
+  if(whole)await batches(maps,t=>renderer.initTexture(t))
+  // Resolve shader locations before queuing any draws. On first use
+  // Three queries active attributes and uniforms, synchronizing the CPU
+  // with all previous draws if those calls are interleaved with rendering.
+  if(whole)await batches(renderer.info.programs,program=>program.getUniforms())
 }
 async function start(){
   layout();bindShared()
@@ -1537,19 +1616,19 @@ async function start(){
     // The same tab can still enter the model via a link inside the dialog.
     while($('modal').open)await new Promise(done=>$('modal').addEventListener('close',done,{once:true}))
   }
+  // Run network, inflate and grain generation in parallel with GL setup.
+  const overview=unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
+  const woodReady=prepareWood()
+  loadTimberLight(unpack).then(()=>requestDraw(false,true))
   if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
+    overview.catch(()=>{})
     fail('请启用 WebGL 2 以旋转模型。');return
   }
-  // Begin streaming and inflating as soon as WebGL availability is known.
-  // Reuse the preload, including when returning from an initial photo page.
-  const overview=unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
   setup()
   const loader=new GLTFLoader()
   const imagesReady=embeddedJPEG(loader)
-  const woodReady=prepareWood()
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
-  loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
   const bytes=await overview
   stage('正在装配木构')
@@ -1562,6 +1641,7 @@ async function start(){
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
   chains=distantChains(root)
+  chainStudy=looks.find(({mesh})=>mesh.geometry.userData.chunk==='L6-chains')?.mesh
   wind=windChimes(looks,requestDraw,()=>cam)
   updateSection=sectionPass(looks,crop)
   indexModel();makeRuler();bind()

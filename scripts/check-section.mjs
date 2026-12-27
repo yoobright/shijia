@@ -80,3 +80,11 @@ assert.equal(floor.children[1],other)
 assert.equal(floor.children[2],ring)
 assert.equal(floor.children.length,3)
 console.log('Verified identity draw, geometry, placement, material and sibling ordering')
+
+const separate=new Group()
+const solo=new Mesh(g,wood),clear=new Mesh(g,new MeshStandardMaterial({transparent:true}))
+clear.material.name='clear'
+separate.add(solo,clear)
+shareVertexLayout(separate)
+assert(separate.children[0].isInstancedMesh)
+assert.equal(separate.children[1],clear)

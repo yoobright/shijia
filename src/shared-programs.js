@@ -3,19 +3,18 @@ import {InstancedMesh} from 'three'
 // The GLB contains both individual members and eight-sided runs of the
 // same finish. Three otherwise compiles the entire finish twice (including
 // all the fragment work) just to add the optional vertex transform. Use
-// one identity instance on singletons that have an instanced counterpart.
+// one identity instance even for singletons with a different name: the
+// limestone and bronze finishes as well as the depth passes cross names.
 // Keep each original geometry, material, local matrix and group placement.
 export function shareVertexLayout(root){
-  const runs=new Set(),single=[]
+  const single=[]
   root.traverse(mesh=>{
     if(!mesh.parent||!mesh.isMesh||mesh.isSkinnedMesh||mesh.children.length||mesh.morphTargetInfluences)return
     const m=mesh.material
     if(!m.isMeshStandardMaterial||!m.name||m.transparent)return
-    if(mesh.isInstancedMesh)runs.add(m.name)
-    else single.push(mesh)
+    if(!mesh.isInstancedMesh)single.push(mesh)
   })
   for(const mesh of single){
-    if(!runs.has(mesh.material.name))continue
     const batch=new InstancedMesh(mesh.geometry,mesh.material,1)
     batch.visible=mesh.visible
     batch.layers.mask=mesh.layers.mask
