@@ -4,12 +4,13 @@ import { photo } from './angles.js'
 const east = number => photo('ScareCriterion12','应县木塔2020_('+number+').jpg','by-sa','4.0',true)
 export const frames = [
   {
-    id:'porch', label:'副阶', title:'副阶 · 柱与横枋', view:'frame', size:[1000,1000],
+    id:'porch', label:'副阶', title:'副阶 · 柱与横枋', view:'frame', infillView:'infill-wall', size:[1000,1000],
     caption:'沿东面两根圆柱看向柱顶，比较柱身粗细、横枋高度和两柱间的铺作。',
     credit:photo('Yumeto','20250604_Ying_Xian_Muta_(081247).jpg','by-sa','4.0',true),
     spots:[
       ['柱头',205,380,365,410,'看柱头如何接住横枋，栌斗又如何承托上方的栱。'],
       ['柱肩',170,453,222,159,'横枋下方的柱头有一弯浅灰，向柱身渐淡。模型按积灰推断这一层薄灰，柱身下方的明暗分界是投影。','shoulder'],
+      ['枋间',657,281,374,216,'从彩画向上看，两只小斗后面露出窄窄一段残朱，木枋下缘又压出一道暗影。','infill'],
       ['横枋',502,360,784,386,'沿横枋看向两端，比较柱顶与枋底相接的位置。'],
       ['补间',502,285,390,334,'以正中出跳的华栱为准，比较栌斗、左右横栱和栱眼壁彩画的交接位置。','bay']
     ]

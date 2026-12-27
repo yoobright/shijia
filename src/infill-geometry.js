@@ -7,23 +7,26 @@ import {BufferAttribute} from 'three'
 // leaves it behind the first continuous timber, especially on storey 5.
 export const courses=[
   //     base        r      rail   n   clear    face     cap (model)   paint survival (photo estimate)
-  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050,cap:1.25224,oxide:0,reveal:.082},
-  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040,cap:1.60236,oxide:0,reveal:.090},
-  {base:21.272,r:11.0370,rail:.427,n:3,h:.560, front:.010,cap:1.52546,oxide:0.97},
+  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050,cap:1.25224,oxide:0,reveal:.106,wall:.012},
+  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040,cap:1.60236,oxide:0,reveal:.093,wall:.008},
+  {base:21.272,r:11.0370,rail:.427,n:3,h:.560, front:.010,cap:1.52546,oxide:0,reveal:.099,wall:.004},
   {base:30.034,r:10.6585,rail:.395,n:4,h:.552, front:.045,cap:1.54278,oxide:0.81},
   {base:38.745,r:10.2255,rail:.421,n:3,h:.560, front:.010,cap:1.255,oxide:0.69},
   {base:46.483,r: 9.6380,rail:.510,n:2,h:.7351,front:.056,cap:1.0677,oxide:0.31}
 ]
 export const porchWall=courses[0]
+// The dark cap's return starts 15 mm below the stock board top.
+// Use one pitch for the actual cut, contact shadow and weathered lip.
+export const pitchOf=({cap,h,n,reveal})=>(cap+(reveal?-.015:.035)-h)/n
 const calibrated=new WeakSet()
 const near=(a,b)=>Math.abs(a-b)<.0001
 const K=Math.SQRT2-1
 const materials={timber:26,under:30,mud_mural33:33}
 
-// The two lower eaves show lime between the timbers. Keep the bearing
-// levels, the last cap and all cantilevers. Only the intermediate upper
-// edges recede, with the old joint filler set behind the plaster.
-function seatBoards(p,{base,r,rail,n,h,front,reveal}){
+// Three staggered planes: cap, exposed timber, and lime at the back.
+// Preserve the painted panel below and the outer cantilever bearings.
+function seatBoards(p,level){
+  const {base,r,rail,n,h,wall,reveal}=level
   const members=[]
   let bottom=Infinity,top=-Infinity
   for(let i=0;i<p.count;i++){
@@ -36,15 +39,15 @@ function seatBoards(p,{base,r,rail,n,h,front,reveal}){
     }else if(near(d,-.093)||near(d,.051))members.push(i)
   }
   if(!near(bottom,rail))return false
-  const step=(top+.035-rail)/n,delta=h-rail
+  const step=(top+.035-rail)/n,pitch=pitchOf(level)
   for(const i of members){
     const y=p.getY(i),edge=Math.round((y-base-rail)/step)
-    let fitted=y+delta*(1-edge/n)
-    if(reveal&&edge>0&&edge<n){
+    let fitted=reveal?y+h-rail+(pitch-step)*edge:y+(h-rail)*(1-edge/n)
+    if(reveal&&edge>0){
       const offset=y-base-rail-step*edge
       if(near(offset,-.035)||near(offset,-.038))fitted-=reveal-.035
       if(near(p.getZ(i)-r,.051)){
-        const z=r+front-.025
+        const z=r+wall-.018
         p.setZ(i,z)
         p.setX(i,Math.sign(p.getX(i))*z*K)
       }
@@ -71,9 +74,10 @@ function fillShoulders(g,{base,r,h}){
 // One continuous face behind the boards, in the existing mural draw.
 // Sample the plain lime return of both atlas layouts. Keep the painted
 // border and its UVs on the original lower panel, including the east bay.
-function exposeWall(g,{base,r,h,front,cap,n,reveal}){
-  const z=r+front,x=z*K,pitch=(cap+.035-h)/n
-  const lo=h+pitch-reveal-.012,hi=h+(n-1)*pitch+.012
+function exposeWall(g,level){
+  const {base,r,h,wall,n,reveal}=level
+  const z=r+wall,x=z*K,pitch=pitchOf(level)
+  const lo=h+pitch-reveal-.012,hi=h+n*pitch+.012
   const slots=[[-x,lo],[x,lo],[x,hi],[-x,hi]]
   appendFaces(g,base,z,slots,([u,y])=>[.5+.48*u/x,.968+(lo+hi-2*y)*.126/x],[.39,.37,.34])
 }
@@ -129,7 +133,14 @@ export function fitInfill(g,m){
       const old=base+(level===courses[5]?.785:.540)
       for(let i=0;i<p.count;i++){
         const d=p.getZ(i)-r
-        if(near(p.getY(i),old)&&(near(d,-.206)||near(d,-.090))&&near(Math.abs(p.getX(i)),(r+d)*K)){
+        if(!near(Math.abs(p.getX(i)),(r+d)*K))continue
+        // The old cap projected in front of the uppermost bay. Lift
+        // only its lower edge to the existing return. The smaller
+        // bearing blocks and the rail a full arm forward stay put.
+        if(level.reveal&&near(Math.abs(d),.115)&&near(p.getY(i),base+level.cap-.155)){
+          p.setY(i,base+level.cap-.015)
+          changed=true
+        }else if(near(p.getY(i),old)&&(near(d,-.206)||near(d,-.090))){
           p.setY(i,base+h-.001)
           changed=true
         }

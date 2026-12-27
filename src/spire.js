@@ -1,3 +1,5 @@
+import {fitIronwork} from './ironwork.js'
+import {ironFinish} from './piercing.js'
 import {fitLotus} from './lotus-geometry.js'
 import {weatherField} from './weather.js'
 
@@ -9,14 +11,16 @@ export function spireFinish(m){
   m.metalnessMap=m.roughnessMap=null
   m.roughness=.71
   m.metalness*=.8
-  if(m.name==='black')return
+  const crown=m.userData.ironwork
+  if(crown)ironFinish(m)
+  else if(m.name==='black')return
   const cover=m.userData.seat==='cover'
   if(cover){
     m.color.setRGB(.131,.126,.119)
     m.metalness=.38
     m.roughness=.816
   }
-  m.customProgramCacheKey=()=> 'spire-iron'
+  m.customProgramCacheKey=()=>crown?'spire-cutwork':'spire-iron'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.oxide={value:cover?[.20,.184,.158]:[.127,.081,.056]}
@@ -32,15 +36,27 @@ export function spireFinish(m){
         float pits,run;
         stains(q*41.,p.xz*14.6+p.y*vec2(.49,-.72),pits,run);
         weathering=clamp(.46+.62*casting+.26*run+.27*pits,0.,1.);
-        // The five rings at 304 mm centres shelter the collars below them.
-        float ring=fract((p.y-58.802)/.304);
-        float shade=1.-smoothstep(.02,.47,1.-ring);
-        if(p.y>58.75 && p.y<60.286)relief=shade;
+        ${crown?`
+        // Cast iron exposed at the shoulder and upper edges catches more
+        // sky. Preserve darker, rougher oxidation in the return faces.
+        float flecks,scale;
+        stains(q*191.,q*9.,flecks,scale);
+        float rust=smoothstep(-.38,.51,.72*casting+.52*scale+.32*run+.44*pits);
+        float lip=fract((p.y-58.802)/.304);
+        float height=p.y>58.77?lip:fract((p.y-57.549)/.204);
+        relief=smoothstep(.44,.73,height)*.33;
+        vec3 iron=mix(vec3(.19,.124,.083),vec3(.359,.166,.065),rust);
+        float rub=smoothstep(.09,.48,scale+.58*pits+.36*flecks);
+        iron=mix(iron,vec3(.467,.326,.182),rub*.54);
+        diffuseColor.rgb=iron*(1.+.45*scale+.23*run+.51*flecks+.28*pits);
+        diffuseColor.rgb*=gl_FrontFacing?1.:.22;
+        weathering=rust*.78-.45*rub;
+        `:`
         vec3 iron=diffuseColor.rgb;
         float grey=dot(iron,vec3(.27,.63,.10));
         vec3 base=mix(iron,grey*vec3(1.07,1.,.98),.36);
         diffuseColor.rgb=mix(base,oxide,weathering*.48)*(1.+.25*run+.21*casting+.095*pits);
-        diffuseColor.rgb*=1.-.23*relief;
+        `}
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -55,7 +71,7 @@ export function spireFinish(m){
           float sky=smoothstep(-.43,.76,dot(ray,hemisphereLights[0].direction));
           float grazing=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
           reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*
-            (.002+.013*sky+.020*grazing)*(.96-.43*weathering)*(1.-.61*relief);
+            ${crown?'(gl_FrontFacing?.004+.034*sky+.026*grazing:.001)':'(.002+.013*sky+.020*grazing)'}*(.96-.43*weathering)*(1.-.61*relief);
         }
       #endif
     `)
@@ -74,48 +90,9 @@ const tiles={34:'tile',36:'ridge',39:'cap',40:'cap2'}
 const roofNames=new Set(Object.values(tiles))
 const baseNames=new Set(['stone_rock6','black','ridge'])
 
-// The south elevation and SW aerial put the bowl's belly about 7% wider
-// than the export. Fit an 85 mm radial offset with zero value and slope
-// at both mouths. The original casting stations are common to both LODs.
-const belly=[56.750,56.990,57.246,57.520,57.750,57.985,58.234,58.454].map(y=>{
-  const u=(y-56.605)/2.053
-  return {y,dr:.085*16*u*u*(1-u)*(1-u),slope:.085*32*u*(1-u)*(1-2*u)/2.053}
-})
-function fitBowl(g,rib){
-  if(fitted.has(g))return
-  if(!g.boundingBox)g.computeBoundingBox()
-  const {min,max}=g.boundingBox
-  // Exclude the chains and lotus even where they overlap the vessel.
-  if(min.y<56.5||min.y>56.7||max.y<58.5)return
-  fitted.add(g)
-  const {position:p,normal:n}=g.attributes
-  for(let i=0;i<p.count;i++){
-    const y=p.getY(i)
-    if(y<56.72||y>58.48)continue
-    const ring=belly.find(station=>Math.abs(y-station.y)<.022)
-    if(!ring)continue
-    const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z)
-    // Translate each cross section together. Scaling the entire mesh
-    // would thicken the sixteen rods and pull the hoop edges apart.
-    const angle=rib?Math.round(Math.atan2(z,x)*8/Math.PI)*Math.PI/8:0
-    const a=rib?Math.cos(angle):x/r,b=rib?Math.sin(angle):z/r
-    p.setXYZ(i,x+a*ring.dr,y,z+b*ring.dr)
-    if(n){
-      const radial=a*n.getX(i)+b*n.getZ(i)
-      const across=(a*n.getZ(i)-b*n.getX(i))*(rib?1:r/(r+ring.dr))
-      const up=n.getY(i)-ring.slope*radial
-      const len=Math.hypot(radial,across,up)||1
-      n.setXYZ(i,(a*radial-b*across)/len,up/len,(b*radial+a*across)/len)
-    }
-  }
-  g.computeBoundingBox()
-  g.computeBoundingSphere()
-}
-
 export function seatSlope(g,m){
   if(fitLotus(g,m))return true
-  if(m===52||m?.name==='iron')return fitBowl(g,false)
-  if(m===54||m?.name==='bronze')return fitBowl(g,true)
+  if(fitIronwork(g,m))return
   const name=typeof m==='number'?tiles[m]:m?.name
   if(!roofNames.has(name)||fitted.has(g))return
   if(!g.boundingBox)g.computeBoundingBox()
@@ -198,6 +175,12 @@ function aperture(g,kind){
 // ridges are replaced when a close view is streamed.
 export function fitSpire(g,m){
   const lotus=seatSlope(g,m)
+  const role=fitIronwork(g,m)
+  if(role){
+    const copy=m.clone()
+    copy.userData.ironwork=role
+    return copy
+  }
   const drum=baseNames.has(m.name)&&aperture(g,m.name)
   if(!drum&&!lotus)return m
   // Primitive-local materials keep the chains, door hardware, roof ridges

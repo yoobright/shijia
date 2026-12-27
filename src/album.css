@@ -420,7 +420,7 @@
 .fo-cameras {
   display:flex;
   justify-content:center;
-  gap:clamp(17px,2.8vw,37px);
+  gap:clamp(12px,2.1vw,33px);
 }
 .fo-cameras button {
   position:relative;
@@ -462,13 +462,13 @@
   text-align:center;
   white-space:nowrap;
 }
-@media(max-width:765px) {
-  .fo-cameras {gap:12px}
+@media(max-width:825px) {
+  .fo-cameras {gap:8px}
   .fo-cameras button {min-width:43px;font-size:14px}
   .fo-cameras button[data-camera=air]:before {left:-6px}
   .folio-alignment .fo-stage.fo-wide {max-height:94cqw}
 }
-@media(max-width:590px) {
+@media(max-width:710px) {
   #modalHead:has(.fo-cameras) {grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
   #modalHead:has(.fo-cameras) #heading {font-size:17px}
   .fo-cameras {justify-content:space-between;gap:0}
@@ -481,7 +481,10 @@
   #modalHead:has(.fo-cameras) {grid-template-columns:minmax(0,1fr) auto;padding-block:7px}
   .fo-cameras {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
   .fo-cameras button {min-height:31px}
-  .fo-cameras button[data-camera=south] {grid-column:span 2}
+  /* Leave room for the second row of wall details and the 3D link. */
+  #modalBody .folio[data-camera=porch] .fo-stage,
+  #modalBody .folio[data-camera=e1] .fo-stage {max-height:clamp(150px,calc(91dvh - 457px),87cqw)}
+  #modalBody .folio[data-camera=ironwork] .fo-stage {max-height:clamp(165px,calc(91dvh - 418px),110cqw)}
   .fo-cameras button[data-camera=air] {margin-left:0}
   .fo-cameras button[data-camera=air]:before {display:none}
   .fo-cameras button[aria-pressed=true]:after {bottom:0}
@@ -496,7 +499,7 @@
   }
 }
 @media(max-width:350px) {
-  .fo-cameras button {font-size:13px;letter-spacing:0}
+  .fo-cameras button {font-size:13px;letter-spacing:0;padding-inline:0}
   #modalHead:has(.fo-cameras) {padding-inline:10px;gap:4px}
 }
 

@@ -1,4 +1,4 @@
-import {courses,porchWall} from './infill-geometry.js'
+import {courses,porchWall,pitchOf} from './infill-geometry.js'
 import {weatherField} from './weather.js'
 const halfWidth=(porchWall.r+porchWall.front)*(Math.SQRT2-1)
 import {SRGBColorSpace,Texture} from 'three'
@@ -13,11 +13,12 @@ export const eastURL='assets/murals/east-porch.webp?v=1'
 
 // Project the distance to the timber lips before the atlas UVs change
 // between the overview and the close-up. Ignore the painted panel below.
-const limeFaces=courses.filter(c=>c.reveal).map(({base,h,n,cap,reveal})=>{
-  const pitch=(cap+.035-h)/n
+const limeFaces=courses.filter(c=>c.reveal).map(level=>{
+  const {base,h,cap,reveal,n}=level
+  const pitch=pitchOf(level)
   return `
     if(normal.z>.98 && position.y>${base+h+.005} && position.y<${base+cap}){
-      vInfill=vec3((${base+h}-position.y)/${pitch},${reveal/pitch},2.);
+      vInfill=vec3((${base+h}-position.y)/${pitch},${reveal/pitch},${n}.);
     }`
 }).join('')
 
@@ -56,12 +57,22 @@ export function infillFinish(m){
         stains(p*vec2(6.,12.),p*59.,p*219.,plasterWear,grit,fines);
         float d=fract(vInfill.x)/vInfill.y;
         float edge=d+.11*plasterWear+.09*grit+.065*fines;
-        float contact=.53+.47*smoothstep(.0,.66,edge);
+        float contact=.39+.61*smoothstep(.0,.58,edge);
         contact*=1.-.36*smoothstep(.79,1.,edge);
         float dust=smoothstep(.60,.93,edge)*smoothstep(-.23,.38,plasterWear+.6*grit);
         vec3 lime=diffuseColor.rgb*vec3(.97,1.,1.08);
         lime*=.84+.44*plasterWear+.33*grit+.49*fines;
-        diffuseColor.rgb=contact*(lime+dust*vec3(.097,.089,.077));
+        // Ochre shows through the patchy red wash. The sheltered top
+        // opening retains more than the chalky base. Keep the field
+        // in building space even while the visible instances change.
+        float sheltered=1.-step(1.,vInfill.x+vInfill.z);
+        float bloom=stain(p*vec2(1.82,4.7));
+        float survival=bloom+.51*plasterWear+.39*grit+.24*fines;
+        float trace=smoothstep(-.37,.25,survival+.13*sheltered);
+        float pigment=vLocalPoint.y<11.?.43+.41*sheltered:vLocalPoint.y<16.?.40+.35*sheltered:.81+.11*sheltered;
+        vec3 redEarth=lime*vec3(1.22,.32,.33)+vec3(.092,.006,.003);
+        vec3 worn=mix(lime*.82,redEarth,pigment*(.18+.82*trace));
+        diffuseColor.rgb=contact*(worn+dust*vec3(.069,.063,.055));
       }else if(vInfill.z>.5){
         vec4 motif=texture2D(eastPaint,vInfill.xy);
         vec3 paint=max(vec3(.06),1.24*motif.rgb-.066);

@@ -144,7 +144,7 @@ npm run check:stream
 
 网页总览和按需载入的近景共用同一组调整。保持柱头、平座和上层承托标高，重排扶壁枋、背衬和彩画收口。原始 GLB 仍保留原始网格。
 
-从[枋间灰壁](https://shijia-ten.vercel.app/#infill-wall)斜看副阶瓦口上下两排铺作，或打开[东面实景叠合](https://shijia-ten.vercel.app/#compare/ea0)。[Yumeto 的东面原片](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_%28081247%29.jpg)可辨木构残朱、枋间明暗和下沿彩画。按枋间露灰的做法，副阶两道开口取 82 毫米，一层明檐三道取 90 毫米，灰面分别退至枋面后 27 和 37 毫米。材质范围和尺寸是外观推拟，未逐间实测。两排各八面共增加 32 个三角面，复用栱眼壁图集中的素灰区域。二至五层仍沿用原有残朱处理。
+从[枋间灰壁](https://shijia-ten.vercel.app/#infill-wall)对照[副阶实景](https://shijia-ten.vercel.app/#compare/porch/infill)和[一层明檐](https://shijia-ten.vercel.app/#compare/e1/infill)，再看[二层斗间](https://shijia-ten.vercel.app/#backbeam)和[二层南面龙纹上方的实景](https://shijia-ten.vercel.app/#compare/b2/infill)。[Yumeto 的东面原片](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_%28081247%29.jpg)中，两小斗之间可见一段有暗边的残朱，向两侧延伸时被斗栱遮断。按这个前后关系，副阶、一层明檐和二层明檐的上枋底口收至原有承托处，各道木枋之间分别留出约 106、93 和 99 毫米，灰壁面退入枋面后约 65、69 和 73 毫米。灰面上缘有压影，零星朱色在靠近上枋处较浓，下沿彩画独立保留。尺寸、灰壁材质及残色范围均据照片推拟，未逐间实测。三排共 24 面复用栱眼壁图集素灰区，共用 48 个三角面。三至五层沿用原有木枋残朱。
 
 ## 门窗与板扉
 
@@ -375,6 +375,7 @@ npm run check:stream
 - [东面副阶](http://127.0.0.1:3000/#compare/porch)与北面照片所见的残漆不同。以模型方位、柱脚高度和原有木纹方向估计退色，东面露木较多，北面保留较多旧朱。
 - [五层柱头](http://127.0.0.1:3000/#compare/beam)和[西南平座](http://127.0.0.1:3000/#compare/railphoto)可看柱枋交接、窗格和木枋端头。竖棂两端各计算一次到榫口的距离。窗后按横梁退入室内的深度衰减环境反光，窗洞保持透空。
 - [塔刹](http://127.0.0.1:3000/#finial)以[西南侧航拍](http://127.0.0.1:3000/#compare/air)为色调参考。砖刹座保留浅赭与青灰两种砖色。覆钵、相轮及链条用金属粗糙度与天空反射，氧化斑和雨痕为近景推拟。下方匾额挂件不套用塔刹风化分布。
+- [覆钵与五重相轮](https://shijia-ten.vercel.app/#ironwork)可切到[塔刹实景叠合](https://shijia-ten.vercel.app/#compare/ironwork)。塔刹分段标高参照 [Shi 等，2024，表 2](https://doi.org/10.3390/buildings14051472)。五道相轮之间的空隙、辐条和覆钵弧线参考 [Zhangzhugang 的仰拍](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)及[林高志的近照](https://commons.wikimedia.org/wiki/File:中國山西太原古蹟393.jpg)。叠合页使用前者局部，照片和裁图按 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 署名分享。花样分布、背面、连接件、旧铁色泽均为影像推拟。网页复用塔刹原有四组绘制，轮花、卷草和点孔共用一张本地生成的 512 像素方形纹理，素模和日照阴影使用相同的镂孔。
 
 这些效果共用网页已有的模型坐标、遮挡场和单通道纹理。两份 GLB 与近景分块的三角面、测绘标高和贴图分辨率均保持原样。首屏在支持 ImageBitmap 的浏览器直接解码内嵌 JPEG，编译着色器与解码可并行。首帧使用前会等全部内嵌图片就绪。禁用该接口时使用 Three.js 原有加载路径。
 

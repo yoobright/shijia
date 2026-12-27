@@ -8,7 +8,7 @@
     "check:solar": "node scripts/check-solar.mjs",
     "check:lunar": "node scripts/check-lunar.mjs",
     "check:wind": "node scripts/check-wind.mjs && node scripts/check-chime.mjs",
-    "check:parts": "node scripts/check-parts.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs"
+    "check:parts": "node scripts/check-parts.mjs && node scripts/check-finial.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

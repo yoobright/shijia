@@ -6,7 +6,7 @@ import {eaves, eaveViews, windowHeads} from './eaves.js'
 import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
-  /^(?:(?:ea|no|ne|we|se|sw|so|e)0|nw|porch)-model\.webp$/.test(file) ? '?v=infill82' :
+  /^(?:(?:(?:ea|no|ne|we|se|sw|so|e)[0-2]|nw2?|[bc]2|porch|ironwork)-model|finial)\.webp$/.test(file) ? '?v=crown83' :
   file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -19,7 +19,7 @@ const collection = {
     ['hero.webp', '南偏东全景', '首层副阶多出一道檐。沿塔身向上看，五层明层之间还藏着四层暗层。'],
     ['aerial.webp', '西北鸟瞰', '顶层八条脊在刹座下交会。其余五道檐沿八角形柱网逐层向外展开。'],
     ['eave.webp', '二层转角铺作', '观察转角处的斜栱、出挑的角梁，以及上下两层之间承托平座的铺作。'],
-    ['finial.webp', '塔刹与八道铁链', '覆钵之上叠置五重相轮。八条铁链从刹身向各条屋脊垂落，链节与垂度为造型推拟。']
+    ['finial.webp', '塔刹与八道铁链', '沿腰箍看覆钵的镂孔，再向上数五重相轮。八条铁链从刹身向各条屋脊垂落，链节与垂度为造型推拟。']
   ]]
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
@@ -344,7 +344,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('h3').textContent = title
     $('.fo-caption').textContent = caption
     $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
-    if (angle?.view || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
+    if (angle?.view || angle?.infillView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
     if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
   }
@@ -369,6 +369,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     const corner=spot?.[6]==='right-end'&&hipStudies[angle.id]
     const dest=corner?corner.key:ridge?ridgeViews[tile.level]:
       spot?.[6]==='casement'?headView:
+      spot?.[6]==='infill'?angle.infillView:
       angle.id==='e5'&&spot?.[6]==='soffit'?'tier5':
       angle.id==='e5'&&spot?.[6]==='bearing'?'seat5':
       angle.id==='porch'&&spot?.[6]==='shoulder'?'shoulder':

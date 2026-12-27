@@ -1,0 +1,189 @@
+import {BufferAttribute,Vector3} from 'three'
+
+// L6 has two layouts. In the resident mesh the crown and the bowl share
+// batches. In the source model the cap, bowl and upper jewels are separate.
+// Keep the measured seat and shaft endpoints, and both original upper LODs.
+const ids={iron:52,bronze:54,patina:53,black:68}
+const fitted=new WeakMap()
+const tau=2*Math.PI, bays=18, step=tau/bays
+const at=(a,y,r,t=0)=>[r*Math.sin(a)+t*Math.cos(a),y,r*Math.cos(a)-t*Math.sin(a)]
+const bands=Array.from({length:5},(_,i)=>[58.802+.304*i,1.08-.031*i])
+// Stations through the broad waist, then into the shoulder under the spokes.
+const vessel=[
+  [56.605,.982],[56.777,1.066],[56.968,1.14],[57.16,1.193],
+  [57.354,1.226],[57.549,1.238],[57.757,1.227],[57.964,1.193],
+  [58.164,1.134],[58.346,1.049],[58.502,.945],[58.626,.819]
+]
+const slope=vessel.map((_,i)=>{
+  const a=vessel[Math.max(i-1,0)],b=vessel[Math.min(i+1,vessel.length-1)]
+  return (b[1]-a[1])/(b[0]-a[0])
+})
+
+function mesh(g){
+  // The resident overview has two arcs per plate. The streamed close-up
+  // and full source model use four. Both share ribs, openings and UV seams.
+  const segments=bays*(g.userData.chunk==='L6-spire'?2:4)
+  const points=[],normal=[],uv=[],color=[],indices=[]
+  function add(p,n,u,v,tone){
+    points.push(...p)
+    normal.push(...n)
+    uv.push(u,v)
+    const c=Math.round(255*tone)
+    color.push(c,c,c,255)
+    return points.length/3-1
+  }
+  function quad(a,b,c,d){indices.push(a,b,d,b,c,d)}
+  // Join two rings with independent normals at a folded edge. The textures
+  // stop inside the atlas border so the mip filter cannot nick a seam.
+  function skin(lo,hi,panel,light,da,db){
+    const [y,r]=lo,[z,s]=hi,dy=z-y,dr=s-r
+    // Share vertices all the way around a plain rim. Only break the
+    // pierced surface where adjacent plates need independent atlas UVs.
+    const count=panel?bays:1,steps=segments/count
+    function direction(d){
+      const up=d===undefined?-dr:-d,radial=d===undefined?dy:1
+      const k=1/Math.hypot(up,radial)
+      return [up*k,radial*k]
+    }
+    const low=direction(da),high=direction(db)
+    for(let i=0;i<count;i++){
+      const j=panel?panel(i):0
+      const tone=light*(1-.045*(j%4))
+      const v=(Math.floor(j/2)+.5)/4
+      for(let k=0;k<=steps;k++){
+        const a=tau*(i*steps+k)/segments,u=((j%2)+.02+.96*k/steps)/2
+        const n=add(at(a,y,r),at(a,...low),u,v+.116,tone)
+        add(at(a,z,s),at(a,...high),u,v-.116,tone)
+        if(k)quad(n-2,n,n+1,n-1)
+      }
+    }
+  }
+  function facet(a,b,c,d,tone){
+    const n=new Vector3().subVectors(new Vector3(...b),new Vector3(...a))
+      .cross(new Vector3().subVectors(new Vector3(...c),new Vector3(...a))).normalize().toArray()
+    const i=add(a,n,0,0,tone)
+    add(b,n,1,0,tone);add(c,n,1,1,tone)
+    if(d){add(d,n,0,1,tone);quad(i,i+1,i+2,i+3)}
+    else indices.push(i,i+1,i+2)
+  }
+  // A thin square-section strap, radial stays and wrought cross ties.
+  function bar(p,q,w,tone){
+    const a=new Vector3(...p),b=new Vector3(...q),t=b.clone().sub(a).normalize()
+    const x=new Vector3(0,1,0)
+    if(Math.abs(t.y)>.95)x.set(1,0,0)
+    x.cross(t).setLength(w/2)
+    const y=t.clone().cross(x)
+    function ring(o){
+      return [x,y,x.clone().negate(),y.clone().negate()].map(v=>o.clone().add(v).toArray())
+    }
+    const u=ring(a),v=ring(b)
+    for(let i=0;i<4;i++){
+      const k=(i+1)%4
+      facet(u[i],u[k],v[k],v[i],tone)
+    }
+  }
+  function finish(){
+    for(const key of Object.keys(g.attributes))g.deleteAttribute(key)
+    g.setAttribute('position',new BufferAttribute(new Float32Array(points),3))
+    g.setAttribute('normal',new BufferAttribute(new Float32Array(normal),3))
+    g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
+    g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+    g.setIndex(indices)
+  }
+  return {skin,facet,bar,finish}
+}
+
+function panels(g){
+  const {skin,finish}=mesh(g)
+  // Rosettes under the canopy. Mixed diaper and scrolling cutwork below.
+  const motifs=[[5,4,3,5],[0,2,4,7],[3,6,0,7],[4,5,4,4],[4,2,5,1]]
+  bands.forEach(([y,r],i)=>{
+    skin([y,r],[y+.21,r-.007],k=>motifs[i][k%4],i===4?.75:.98)
+  })
+  const field=[6,2,1,0,3,6,7,0,3,2,1,5]
+  for(let i=0;i<vessel.length-1;i++){
+    skin(vessel[i],vessel[i+1],k=>field[(i*3+k*5+Math.floor(k/3))%field.length],
+      i===0?.69:i>8?.97:.91,slope[i],slope[i+1])
+  }
+  finish()
+}
+
+function frame(g){
+  const {skin,bar,facet,finish}=mesh(g)
+  function rim(y,r,h,w,tone){
+    const a=[y-h/2,r-w],b=[y-h/2,r],c=[y+h/2,r],d=[y+h/2,r-w]
+    skin(a,b,null,tone*.51);skin(b,c,null,tone);skin(c,d,null,tone)
+  }
+  // Hollow wheel edges and radial stays, with daylight all the way through
+  // the four gaps. No horizontal disk or opaque sleeve between bands.
+  skin([56.61,.111],[60.59,.099],null,.24)
+  bands.forEach(([y,r],i)=>{
+    rim(y+.004,r+.006,.016,.035,.79)
+    rim(y+.206,r,.014,.029,.91)
+    for(let j=0;j<9;j++){
+      const a=2*j*step
+      bar(at(a,y+.013,.09),at(a,y+.013,r-.013),.029,.47)
+      if(i===0)bar(at(a,y+.009,.38),at(a+step*2,y+.009,r-.014),.021,.41)
+      if(i<4)bar(at(a,y+.204,r-.019),at(a,y+.318,r-.047),.024,.55)
+      else bar(at(a,y+.19,r-.02),at(a,60.39,r-.02),.029,.68)
+      if(!i)bar(at(a,58.611,.782),at(a,y+.012,.851),.035,.61)
+    }
+  })
+  rim(60.337,1.017,.053,.045,.83)
+  rim(58.61,.839,.046,.071,.79)
+  rim(57.549,1.253,.051,.029,.95)
+  rim(56.684,1.04,.045,.048,.77)
+  // Narrow cast meridians, following the changing pitch of the shoulder.
+  for(let j=0;j<bays;j++){
+    const a=step*j
+    for(let i=1;i<vessel.length;i++){
+      const [y,r]=vessel[i-1],[z,s]=vessel[i]
+      const section=(h,r)=>[at(a,h,r-.003,-.024),at(a,h,r+.012,-.013),
+        at(a,h,r+.012,.013),at(a,h,r-.003,.024)]
+      const b=section(y,r),t=section(z,s)
+      for(let k=0;k<3;k++)facet(b[k],b[k+1],t[k+1],t[k],k===1?.97:.76)
+    }
+    // The cap overhangs the top band. Leaf points hang from the rim.
+    const u=at(a,60.356,1.019,-.126),v=at(a,60.356,1.019,.126)
+    const l=at(a,60.294,1.026,-.065),r=at(a,60.294,1.026,.065)
+    facet(l,r,v,u,.92)
+    facet(l,at(a,60.239,1.033),r,null,.88)
+  }
+  finish()
+}
+
+export function fitIronwork(g,m){
+  const id=typeof m==='number'?m:ids[m?.name]
+  if(!id)return
+  if(fitted.has(g))return fitted.get(g)
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=g.boundingBox
+  if(min.y<56.55||min.y>60.36||max.y<58.5||max.x<.98)return
+  let role
+  if(id===53){panels(g);role='pierced'}
+  else if(id===68){frame(g);role='stays'}
+  else{
+    // Keep the cap and all of the original crown above it. The drum, rods
+    // and old solid wheels are replaced by the other two existing batches.
+    const p=g.attributes.position,idx=g.index.array,keep=[]
+    for(let k=0;k<idx.length;k+=3){
+      const a=idx[k],b=idx[k+1],c=idx[k+2]
+      if(Math.min(p.getY(a),p.getY(b),p.getY(c))>=60.25)keep.push(a,b,c)
+    }
+    for(let i=0;i<p.count;i++){
+      const y=p.getY(i)
+      if(y<60.25||y>60.68)continue
+      const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z)
+      if(r>.14){
+        const s=1-.094*(r-.14)/r
+        p.setXYZ(i,x*s,y+Math.max(0,60.36-y)*.55,z*s)
+      }
+    }
+    g.setIndex(keep)
+    role='canopy'
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+  fitted.set(g,role)
+  return role
+}

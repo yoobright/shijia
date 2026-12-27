@@ -1,7 +1,7 @@
 import {turnedMember} from './wood-turns.js'
 import {seatFinish} from './balcony-seats.js'
 import {settledWood} from './wood-dust.js'
-import {courses} from './infill-geometry.js'
+import {courses,pitchOf} from './infill-geometry.js'
 
 // Colour ratios below are linear, relative to the scanned stock. No light
 // direction or exposure is sampled here. The original vertex contact term
@@ -176,8 +176,8 @@ const natural=`
 // finish on successive boards. Use the fitted, not original, course pitch.
 // Separate the shallow front, the inset 35 mm joint and the proud seats.
 // The same bay coordinates work in the compacted eight-way instances.
-const stackTable=courses.map(({base,h,cap,n,oxide})=>
-  `vec4(${(base+h).toFixed(5)},${((cap+.035-h)/n).toFixed(6)},${n}.,${oxide})`)
+const stackTable=courses.map((c)=>
+  `vec4(${(c.base+c.h).toFixed(5)},${pitchOf(c).toFixed(6)},${c.n}.,${c.oxide})`)
 const stackFinish=`
   vec4 course=${stackTable.map((data,i)=>i===5?data:`memberHeight<${[11,16,25,34,42][i]}.?${data}:`).join('\n    ')};
   float faceDepth=vLocalPoint.z-wallRadius;
@@ -195,16 +195,14 @@ const stackFinish=`
     float pitch=course.y;
     float row=clamp(floor(heightOnStack/pitch),0.,course.z-1.);
     float plank=heightOnStack-row*pitch;
-    // The weathered lip and its dust follow the shortened board, never
-    // the recessed wall. The top bearing still has the stock joint.
-    float joint=memberHeight<11.?${courses[0].reveal}:memberHeight<16.?${courses[1].reveal}:.035;
-    float span=pitch-(row<course.z-1.?joint:.035);
+    // Dust follows each cut timber lip, including the one under the cap.
+    float joint=memberHeight<11.?${courses[0].reveal}:memberHeight<16.?${courses[1].reveal}:memberHeight<25.?${courses[2].reveal}:.035;
+    float span=pitch-joint;
     float widthAA=min(.042,footprint);
     float detail=1.-smoothstep(.007,.04,footprint);
     float edge=min(plank,span-plank);
     float gap=1.-smoothstep(-.005-widthAA,.003+widthAA,edge);
     float tooth=.019*agePatch+.013*scuff+.009*pit+.012*threads;
-    // Only the upper lip of the fitted board protrudes into the 35 mm gap.
     float upperLip=1.-smoothstep(.002,.025,abs(span-plank-.006+tooth*.6));
     boardDust=.43*face*upperLip*detail;
     float rim=detail*(1.-smoothstep(.001,.013,abs(edge+tooth*.25-.004)));

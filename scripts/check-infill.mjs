@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute} from 'three'
-import {fitInfill,courses} from '../src/infill-geometry.js'
+import {fitInfill,courses,pitchOf} from '../src/infill-geometry.js'
 
 const near=(a,b)=>Math.abs(a-b)<.0001
 const K=Math.SQRT2-1
@@ -61,13 +61,14 @@ export function checkInfill(doc,attribute,name){
         assert(near(max.z,r+front),name+' plaster extent '+j)
         assert(near(max.x,(r+front)*K)&&near(-min.x,max.x))
         assert.deepEqual(uv.array.subarray(0,2*start),attribute(f.attributes.TEXCOORD_0))
-        assert.equal(extra,j<2?6:0)
-        if(j<2){
-          const {cap,n,h,oxide,reveal}=courses[j],pitch=(cap+.035-h)/n
+        assert.equal(extra,j<3?6:0)
+        if(j<3){
+          const {cap,wall,oxide,reveal}=courses[j],pitch=pitchOf(courses[j])
+          assert(near(wall,[.012,.008,.004][j])&&wall<front)
           assert.equal(oxide,0)
-          assert(p.getY(start)<top+pitch-reveal && max.y>top+(n-1)*pitch)
+          assert(p.getY(start)<top+pitch-reveal && max.y>base+cap-.015)
           for(let i=start;i<p.count;i++){
-            assert(near(p.getZ(i),r+front)&&near(Math.abs(p.getX(i)),max.x))
+            assert(near(p.getZ(i),r+wall)&&near(Math.abs(p.getX(i)),(r+wall)*K))
             // Plain lime in both the overview and the streamed 512px crop.
             const local=(uv.getY(i)*4096-3584)/512
             assert(local>.52&&local<.98)
@@ -91,22 +92,34 @@ export function checkInfill(doc,attribute,name){
       }
       if(!Number.isFinite(low))continue
       assert(near(low,top-(id===26?0:.001)),name+' lower edge '+id+' tier '+j+' '+low)
-      assert(near(high,original),name+' upper edge '+j)
+      const {cap,n,wall}=courses[j]
+      const pitch=pitchOf(courses[j]),gap=[.106,.093,.099][j]??.035
       if(id===26){
         row.boards+=count
-        const {cap,n,h}=courses[j]
-        const pitch=(cap+.035-h)/n
-        assert(near(base+cap,high),name+' stacked beam cap '+j)
+        assert(near(original,base+cap),name+' stock cap '+j)
+        assert(near(high,base+cap-(j<3?.015+gap:0)),name+' final timber below cap '+j)
         for(let k=0;k<n;k++){
-          const gap=j<2&&k<n-1?[.082,.090][j]:.035
           assert(edges.some(y=>near(y,top+pitch*k)))
           assert(edges.some(y=>near(y,top+pitch*(k+1)-gap)))
         }
-        if(j<2)for(let i=0;i<p.count;i++){
-          if(!near(input[3*i+2],r+.051)||p.getY(i)>=high-.004)continue
-          assert(p.getZ(i)<r+front-.02,name+' joint obscures the lime')
+        if(j<3)for(let i=0;i<p.count;i++){
+          if(!near(input[3*i+2],r+.051)||input[3*i+1]<top||input[3*i+1]>base+cap+.03)continue
+          assert(p.getZ(i)<r+wall-.01,name+' joint obscures the lime')
         }
-      }else row.backs+=count
+      }else{
+        row.backs+=count
+        assert(near(high,original),name+' upper edge '+j)
+        if(j<3){
+          // The top opening was hidden behind the deep forward cap
+          // even when all timber-to-wall distances passed.
+          let soffit=Infinity
+          for(let i=0;i<p.count;i++){
+            if(!near(p.getZ(i),r+.115)||!near(Math.abs(p.getX(i)),(r+.115)*K))continue
+            if(p.getY(i)>top&&p.getY(i)<base+cap+.1)soffit=Math.min(soffit,p.getY(i))
+          }
+          assert(near(soffit,base+cap-.015),name+' cap covers upper bay '+j)
+        }
+      }
     }
     const before=p.array.slice()
     fitInfill(g,m)
@@ -115,6 +128,6 @@ export function checkInfill(doc,attribute,name){
   }
   assert.deepEqual(results,targets.map(()=>({walls:3,planes:8,boards:8,backs:8})))
   assert.equal(faces,80)
-  assert.equal(wallFaces,32)
+  assert.equal(wallFaces,48)
   console.log(name,'verified infill bounds, upper boards and backing on 48 facades')
 }
