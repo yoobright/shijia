@@ -22,7 +22,7 @@ const spread=west.slice(1).map(([j,v],i)=>{
   return `correction+=${((v-u)*.001).toFixed(3)}*clamp((station-(${a}.0*pitch+${(u*.001).toFixed(3)}))/(${j-a}.0*pitch+${((v-u)*.001).toFixed(3)}),0.,1.);`
 }).join('\n').replaceAll('+-','-')
 const radii=values=>values.map(mm=>(mm*.0005).toFixed(5)).join(',')
-export const dripShadow=`
+export const eaveGrid=`
   const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
   int eaveLevel(float h){
     return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
@@ -33,25 +33,32 @@ export const dripShadow=`
       abs(rot.x)<.38?(rot.y>0.?2:6):
       rot.y>0.?(rot.x>0.?1:3):(rot.x>0.?7:5);
   }
-  float dripContact(vec3 p,vec2 tower,float frontOffset){
-    int side=eaveSide(p,tower);
-    int level=eaveLevel(p.y);
+  float tileBay(float x,int level,int side,float pitch){
     float count=float(ordinary[level]+1);
-    float pitch=.82842712*(p.z-frontOffset)/count;
-    float grid=p.x/pitch;
+    float grid=x/pitch;
     float along=max(.5*count-1.-abs(grid),0.);
     const vec4 shift[48]=vec4[48](${endFit});
     vec4 d=shift[side*6+level];
-    vec2 offsets=p.x<0.?d.xy:d.zw;
+    vec2 offsets=x<0.?d.xy:d.zw;
     float shoulder=mix(offsets.x,offsets.y,min(along,1.));
     shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
     float offset=shoulder*(1.-smoothstep(1.,7.5,along));
     float bay=grid+sign(grid)*offset*.001/pitch+.5*mod(count,2.);
     if(side==6 && level==0) {
-      float station=p.x+.5*(count-2.)*pitch,correction=0.;
+      float station=x+.5*(count-2.)*pitch,correction=0.;
       ${spread}
       bay-=correction/pitch;
     }
+    return bay;
+  }
+`
+export const dripShadow=eaveGrid+`
+  float dripContact(vec3 p,vec2 tower,float frontOffset){
+    int side=eaveSide(p,tower);
+    int level=eaveLevel(p.y);
+    float count=float(ordinary[level]+1);
+    float pitch=.82842712*(p.z-frontOffset)/count;
+    float bay=tileBay(p.x,level,side,pitch);
     float fade=1.-smoothstep(.16,.54,fwidth(bay));
     float gap=abs(fract(bay+.5)-.5);
     return fade*(smoothstep(.18,.45,gap)-.28);

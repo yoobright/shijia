@@ -136,6 +136,10 @@ npm run check:stream
 
 ## 斗间横枋、首层砖裙与砖刹座
 
+从「材质 → 瓦面」进入[副阶](https://shijia-ten.vercel.app/#kiln0)、[一层](https://shijia-ten.vercel.app/#kiln1)、[二层](https://shijia-ten.vercel.app/#kiln2)、[三层](https://shijia-ten.vercel.app/#kiln3)、[四层](https://shijia-ten.vercel.app/#kiln4)和[五层](https://shijia-ten.vercel.app/#kiln)近景。点「实景叠合」可查看对应楼层的照片。副阶取北面，一至五层取南面。
+
+六道檐的筒瓦和板瓦共用已有陶瓦贴图。按[每层的坡长和檐口位置](src/roof-tiles.js)调整搭接，板瓦接缝藏在筒瓦下面，翼角和西面副阶按[瓦当排布](src/eave-rows.json)修正。筒瓦沿坡约每 47 厘米一节，板瓦在副阶至四层约每 30 厘米一节，五层长坡约每 35 厘米一节。这些露明长度由照片和模型比例估算，灰背与遮挡部分存在不确定性。颜色、法线和粗糙度同步表现瓦鼻、缝底与表面灰粒，远处随屏幕分辨率淡化细节。调整在网页材质中生效，原始 GLB 保持不变。
+
 [顶瓦叠合](https://shijia-ten.vercel.app/#compare/roofseat)增加南面长焦机位。拖动分界线比较瓦片，或点「刹座」核对洞口与挑砌转角。原片来自 Zhangzhugang 在 2013 年拍摄的[南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg)与[西南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)。南面原图 5472 × 3648，从左上角 (1600, 0) 取 2500 × 1120，等比缩至 2000 × 896。以屋角、瓦口、座体转角等 10 个参照点估配透视，同组点重投影误差中位数约 11 像素。图像有倾斜和遮挡，不能据此量取单砖尺寸。
 
 下表列出本轮改动。编号按可核对的细节计算，同一个变化应用于多层或多个立面只计一次。

@@ -97,7 +97,7 @@ function view(id){
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
   return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],
     title:label+'面 · '+floors[level],caption:caption+notes[id],
-    view:({se3:'corner4',se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
+    view:({no0:'kiln0',so1:'kiln1',so2:'kiln2',so3:'kiln3',so4:'kiln4',se3:'corner4',se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
 }
 // The lower northwest eaves already have registered pairs. Reuse them,
 // keeping #compare/nw and #compare/nw2 available to existing links.

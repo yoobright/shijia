@@ -423,7 +423,12 @@ const windowViews={
 const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
-  kiln:['筒瓦搭接','五层 · 筒瓦搭接与灰缝'],
+  kiln0:['副阶瓦面','副阶 · 筒瓦与雨蚀带'],
+  kiln1:['一层瓦面','一层 · 板瓦搭接'],
+  kiln2:['二层瓦面','二层 · 瓦鼻与暗缝'],
+  kiln3:['三层瓦面','三层 · 筒瓦烧色'],
+  kiln4:['四层瓦面','四层 · 瓦肩与灰斑'],
+  kiln:['五层瓦面','五层 · 筒瓦搭接与灰缝'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
   petals:['花瓣滴水','二层 · 东南面滴水与飞椽'],
   ...edgeViews,
@@ -482,7 +487,8 @@ const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
-const studyPhotos={kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={
+  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -493,6 +499,11 @@ const details={
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
   rail:[-7.69,27.59,9.46,-13,-10,2.03,2.16,24,3],
   roof:[0,52.9,0,-27,26,27.8,30,30,5],
+  kiln0:[-.23,9.765,-16.755,187,26,1.82,2.18,34,1],
+  kiln1:[.23,14.53,14.445,7,26,1.82,2.18,34,1],
+  kiln2:[.23,23.29,13.56,7,26,1.82,2.18,34,2],
+  kiln3:[.23,32.02,12.745,7,26,1.82,2.18,34,3],
+  kiln4:[.23,40.34,11.965,7,26,1.82,2.18,34,4],
   kiln:[0,49.83,7.42,6,20,2.13,2.75,26,5],
   lotus:[0,54.86,0,-38,2,5.15,4.92,23,6],
   backbeam:[-3.32,21.977,11.147,-7,-8,1.59,2.26,38,2],

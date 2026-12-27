@@ -1,3 +1,4 @@
+import {checkRoofTiles} from './check-roof-tiles.mjs'
 // Verify the drawn vertices, not just the number of named nodes. A stamp
 // has one fan, with a split centre and a separate sleeve around the rim.
 import {checkDrips} from './check-drips.mjs'
@@ -57,6 +58,7 @@ function checkPhotos(){
 }
 
 export function checkEaveRows(doc,attribute,name,drips){
+  const checkSeams=checkRoofTiles(doc,attribute,name)
   if(name==='overview.glb')checkPhotos()
   const seen=new Set(),hips=new Set(),seals=new Set()
   // A smaller round seal closes the fifth roof's upper roll. Only the
@@ -172,6 +174,7 @@ export function checkEaveRows(doc,attribute,name,drips){
         const sector=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
         const key=bearings[sector]
         assert.equal(xs.length,ordinaryPerFace[level],key+' eave '+level)
+        checkSeams(level,key,xs)
         const size=diameterMm[level]
         const fit=shoulders[key]?.[level]
         const pitch=2*Math.tan(Math.PI/8)*eaveRadiusMm[level]/(xs.length+1)
