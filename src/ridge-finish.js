@@ -4,7 +4,7 @@ import {weatherField} from './weather.js'
 // the collar and belly on the sleeve atlas. Its relief reads as long grooves
 // when wrapped round the tail. Leave the scale and cheek islands intact.
 const scroll=`
-  float repair=step(.69,vMapUv.y)*step(vMapUv.y,.80);
+  float repair=smoothstep(.678,.706,vMapUv.y)*(1.-smoothstep(.783,.809,vMapUv.y));
   vec3 clay=vec3(.224,.238,.240);
 `
 
@@ -19,6 +19,10 @@ const seat=`
       vLocalPoint.y<28.?15.361:vLocalPoint.y<37.?14.462:13.310;
   vec2 foot=vec2(dot(vLocalPoint.xz,vec2(.38268343,.92387953))-atFoot,
                  dot(vLocalPoint.xz,vec2(.92387953,-.38268343)));
+  // The short end uses transverse UVs instead of the long face's radial U.
+  // Continue the fired grain across the two arrises of that return.
+  float returnEdge=1.-smoothstep(.009,.082,abs(foot.x));
+  repair=max(repair,.56*returnEdge);
   float contact=1.-smoothstep(.76,1.50,length(foot/vec2(.119,.083)));
   // The rolls sit over the lower edge, the cover laps the upper one.
   float rise=-vMapUv.y*(summit ? 6. : 2.);
@@ -28,7 +32,8 @@ const seat=`
 
 // Keep the octagonal flashing and its independent groove treatment.
 const bed=`
-  float repair=vApron.x>0. ? 0. : .69;
+  float haunch=abs(dot(vLocalPoint.xz,vec2(.92387953,-.38268343)));
+  float repair=vApron.x>0. ? 0. : mix(.69,.91,smoothstep(.13,.212,haunch));
   vec3 clay=diffuse*vec3(.441,.431,.407);
 `
 
@@ -62,6 +67,16 @@ function hipClay(m){
       float scale=stain((vTowerPoint.xy+vTowerPoint.z*vec2(.62,-.54))*61.);
       float bleed=smoothstep(.06,.43,wear+.49*scale);
       float flake=smoothstep(.09,.41,-scale-.4*wear);
+      // The rounded tile is unwrapped along the ridge, but the nose has
+      // a separate vertical chart. Transverse distance in metres crosses
+      // that seam, including the mirrored half of the foot roll.
+      float transverse=abs(dot(vLocalPoint.xz,vec2(.92387953,-.38268343)));
+      float nose=step(1.,vMapUv.y);
+      float edge=crownTile?smoothstep(.073,.123,transverse):smoothstep(.153,.203,transverse);
+      float bridge=.24+.29*edge+.17*nose;
+      vec3 body=mix(vec3(.36,.352,.328),vec3(.30,.312,.306),float(crownTile));
+      body*=1.+.28*wear+.23*scale;
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*body,bridge);
       if(crownTile){
         float streak=stain(vec2(station*3.61,vLocalPoint.y*.92));
         diffuseColor.rgb*=vec3(.978,1.017,1.026)*(1.+.24*streak+.29*wear);
@@ -71,7 +86,13 @@ function hipClay(m){
         diffuseColor.rgb*=1.-.17*flake;
       }`).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.07*bleed+.074*flake-(crownTile?.04:0.),.72,.97);
+      roughnessFactor=clamp(mix(roughnessFactor,.853,bridge)+.07*bleed+.074*flake-(crownTile?.04:0.),.72,.97);
+    `).replace('#include <normal_fragment_maps>',`
+      // Preserve the rounded profile and break the tangent-space texture
+      // discontinuity with a shared, fine-scale pitted normal.
+      vec3 clayNormal=normalize(normal+mat3(viewMatrix)*vec3(scale,wear,scale-wear)*.074);
+      #include <normal_fragment_maps>
+      normal=normalize(mix(normal,clayNormal,bridge));
     `)
   }
 }

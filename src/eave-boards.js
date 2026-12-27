@@ -94,19 +94,33 @@ export function fitEaveBoards(g,material){
   }
 }
 
+// The cut and its return have different UVs, tangents and materials. Anchor
+// the worn strip in the timber itself so both skins meet at the same fibre.
+const returnGrain=`
+    vec2 foldPoint=vTowerPoint.xz+vec2(.68,-1.17)*vLocalPoint.y;
+    float foldGrain=stain(foldPoint*95.);
+    float foldLoss=smoothstep(-.21,.36,foldGrain+.61*stain(foldPoint*23.));
+    vec3 foldWood=mix(vec3(.39,.351,.321),vec3(.281,.177,.104),foldLoss);
+    foldWood*=(.23+.77*smoothstep(.12,.65,vColor.g))*(1.+.33*foldGrain);
+`
 const cuts=`
-  // Keep the sheltered round rafter cuts unchanged. On the flat faces
-  // short radial checks break through a pale, vertically streaked surface.
+  // On the flat faces short radial checks break through a pale wash.
   vec2 cutUV=vMapUv*vec2(88.,93.)+vTowerPoint.xz;
   float grain=stain(cutUV*2.28),chip=stain(cutUV*.64)+grain*.31;
   if(vEavePart.z<.5){
     float roundEnd=step(.10,-tipNormal.y)*step(abs(tipNormal.x),.38245);
     // Round rafter hearts retain iron-brown fibres under the grey worn rim.
-    float core=1.-smoothstep(.12,.48,length(vMapUv-.47)+.072*chip);
+    // Each end occupies only part of the 44 cm sheet. Use the same
+    // pith and radial scale as the registered end checks in timber.js.
+    float radiusCut=length(vMapUv-.47)*7.2;
+    float core=1.-smoothstep(.24,.96,radiusCut+.072*chip);
+    wornBevel=-.0011*roundEnd*smoothstep(.71,.94,radiusCut+.053*chip)*
+      (1.-smoothstep(.13,.45,fwidth(radiusCut)));
     vec3 heart=mix(vec3(.71,.703,.675),vec3(.69,.58,.504),core);
     diffuseColor.rgb*=mix(vec3(1.),heart*(1.+.23*chip),roundEnd);
     roughnessFactor=mix(roughnessFactor,.945,roundEnd*(.42+.4*core));
   }else{
+    ${returnGrain}
     vec2 tip=vEavePart.xy;
     vec2 site=tip+vCutOrigin*vec2(2.5,1.4);
     float streak=stain(site*vec2(21.,5.));
@@ -129,18 +143,22 @@ const cuts=`
     float check=(1.-smoothstep(.002,.014+.21*px,joint))*smoothstep(.09,.36,-heart.y);
     float pit=1.-smoothstep(.004,.041,length(heart)+.023*grain);
     float nick=max(check*smoothstep(.39,.97,twist),pit*.74)*(.81+.19*wearCut);
-    cut*=1.-.47*rubbed-.13*rim;
+    cut*=1.-.29*rubbed-.09*rim;
     cut*=1.-detail*(.62*nick+.25*flake);
     // The grey coating on square ends flakes to a warmer split face.
     cut=mix(cut,cut*vec3(1.09,.911,.767),flake*(.5+.43*lossEdge));
     roughnessFactor=clamp(roughnessFactor+.09*nick+.095*flake-.042,.61,.985);
-    diffuseColor.rgb=cut;
+    float turn=(1.-smoothstep(.0,.079+.064*foldLoss,min(edge.x,edge.y)))*detail;
+    wornBevel=-.0025*turn*turn;
+    diffuseColor.rgb=mix(cut,foldWood,turn*.79);
+    roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
   }
 `
 const cheeks=`
   // The narrow bevel and the first part of the projecting rafter are
   // warm exposed timber, with a little grey carried around the cut.
   float along=vEavePart.x;
+  ${returnGrain}
   float exposed=smoothstep(.07,.68,along);
   float bevel=smoothstep(.967,1.,along+.008*scuff+.006*flank+.008*pit);
   vec3 wood=diffuseColor.rgb;
@@ -151,19 +169,36 @@ const cheeks=`
   vec3 bare=mix(wood,tone*vec3(1.59,.89,.54),.76)+amber;
   // Direct sunlight reaches the sloping lip, whereas the cheeks are
   // lit by warm roof bounce. Suppress a uniformly lit strip at the cut.
-  bare*=1.-.38*slope;
+  bare*=1.-.24*slope;
   float rub=smoothstep(.24,.88,bevel+.48*loss+.38*pit);
   vec3 ash=vec3(.44,.404,.375)*(.21+.79*smoothstep(.12,.65,vColor.g));
   bare=mix(bare,ash*(1.+.29*pit+.22*scuff),(.77-.26*low)*rub);
   float ribbon=smoothstep(.21,.47,flank+.23*threads+.14*scuff);
   bare*=mix(vec3(1.02,.986,.965),vec3(.89,.86,.825),ribbon);
+  // The side mark runs from .97 at the shoulder to 1 at the cut.
+  float turn=smoothstep(.971-.012*foldLoss,1.,along)*
+    (1.-smoothstep(.016,.068,fwidth(along)));
+  wornBevel=-.0025*turn*turn;
+  bare=mix(bare,foldWood,.79*turn);
   diffuseColor.rgb=mix(wood,bare,exposed);
   roughnessFactor=clamp(roughnessFactor+exposed*(.065*ribbon-.064*rub),.59,.995);
+  roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
 `
 function board(upper){
   return `
     vec2 q=vec2(vLocalPoint.x,vEavePart.x*vEavePart.y*.25);
     float depth=vEavePart.y*.25;
+    // Unfold the decorative grain across the upper and lower returns.
+    // Their vertical coordinate is constant, so a planar projection would
+    // drag one pixel of varnish across the entire thickness of the board.
+    float y=vLocalPoint.y;
+    int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
+    const float lipR[6]=float[6](${courses.map(([,r])=>r.toFixed(3)).join(',')});
+    // Front surfaces are 38.5 and 32.5 mm beyond the datum, with
+    // the upper board recessed 14 mm by the existing board fit.
+    float inset=max(0.,lipR[level]+${upper?'.0245':'.0325'}-vLocalPoint.z);
+    float bend=inset*abs(vTimberNormal.y);
+    q.y+=bend*sign(q.y-.5*depth);
     float fromTop=depth-q.y;
     vec2 seed=vTowerPoint.xz*.21+vLocalPoint.y;
     float wash=stain(q*vec2(7.,24.)+seed);
@@ -174,16 +209,18 @@ function board(upper){
     float visible=1.-smoothstep(.004,.022,px);
     // A narrow dark joint at the board seat, flecks on the exposed lip,
     // and occasional scarf lines. Fade the thin marks before subpixel size.
-    float foot=1.-smoothstep(.001,.015,q.y+.005*rub);
-    float head=1.-smoothstep(.001,.012,fromTop+.003*rub);
+    float foot=1.-smoothstep(.001,.015,abs(q.y)+.005*rub);
+    float head=1.-smoothstep(.001,.012,abs(fromTop)+.003*rub);
     float segment=q.x+.047*seed.x+${upper?'1.14':'1.89'}+vLocalPoint.y*.056;
     float seam=abs(mod(segment+.035*q.y+.0015*nick,2.73)-1.365);
     float splice=1.-smoothstep(.0005,.0026+px*.26,seam);
     float worn=smoothstep(.06,.58,rub+foot*.32);
-    float face=smoothstep(.51,.91,vTimberNormal.z);
+    float face=max(smoothstep(.51,.91,vTimberNormal.z),
+        abs(vTimberNormal.y)*(1.-smoothstep(.0,.014+.007*wash,bend)));
+    wornBevel=-.0024*visible*face*max(foot*foot,head*head)-.0009*splice*visible;
     float scrape=stain(q*vec2(11.,226.)+seed);
     float scab=smoothstep(.24,.68,rub+.49*scrape);
-    float chipped=1.-smoothstep(.001,.008,q.y+.004*nick+.008*wash);
+    float chipped=1.-smoothstep(.001,.008,abs(q.y)+.004*nick+.008*wash);
     float lum=dot(diffuseColor.rgb,vec3(.28,.58,.14));
     ${upper?`
     vec3 wood=mix(diffuseColor.rgb,lum*vec3(1.46,.90,.66),.34);
@@ -203,8 +240,6 @@ function board(upper){
     wood=mix(wood,lum*vec3(1.46,1.10,.836),worn*(.29+.67*chipped)*face);
     wood*=1.+.21*wash+.24*nick+.25*pore-.30*head+.24*scrape+.36*scab;
     // A few recessed fastening marks centre on the flying rafters.
-    float y=vLocalPoint.y;
-    int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
     const float stations[6]=float[6](${pitches.join(',')});
     float post=vLocalPoint.x/(.41421356*vLocalPoint.z)*stations[level]+(level==0?.5:0.);
     float strike=sin(2.46*floor(post+.5)+.39*seed.x+y*3.12);
@@ -212,7 +247,7 @@ function board(upper){
     float hole=1.-smoothstep(.002,.005+px*.21,length(pin)+.0015*pore);
     float trail=1.-smoothstep(.001,.0023+px*.21,abs(pin.x+.18*pin.y+.002*nick));
     trail*=smoothstep(-.008,.018,pin.y);
-    wood*=1.-visible*smoothstep(-.25,.72,strike)*(.80*hole+.73*trail);
+    wood*=1.-face*visible*smoothstep(-.25,.72,strike)*(.80*hole+.73*trail);
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
     `}
@@ -241,9 +276,19 @@ export function eaveBoardFinish(m){
         (m.name==='cedar'?'else if(vEavePart.x>.0){'+cheeks+'}':'')
     shader.fragmentShader=vary+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
+      float wornBevel=0.;
       {
         ${detail}
       }
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      // A shallow rolled edge in view-space normal only. Evaluate both
+      // directional derivatives outside the individual tip/board branches.
+      vec3 lipDx=-dFdx(vViewPosition),lipDy=-dFdy(vViewPosition);
+      vec3 lipU=cross(lipDy,normal),lipV=cross(normal,lipDx);
+      float lipDet=dot(lipDx,lipU);
+      vec3 lipSlope=(dFdx(wornBevel)*lipU+dFdy(wornBevel)*lipV)*sign(lipDet)/max(abs(lipDet),1e-10);
+      normal=normalize(normal-lipSlope*min(1.,.44/max(.00001,length(lipSlope))));
     `)
   }
 }

@@ -7,10 +7,21 @@ export function dadoFinish(m){
   if(m.name==='stone_rock6'){
     m.customProgramCacheKey=()=> 'dado-coping'
     m.onBeforeCompile=shader=>{
-      shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
-        #include <color_vertex>
-        if(abs(position.z-12.759)<.003&&position.y>4.37&&position.y<4.46)
-          vColor.rgb*=vec3(.35,.30,.28);
+      // A vertex tint on the two sides of this rim used to interpolate
+      // across the full 2.7 m return. Limit it to the exposed arris.
+      weatherField(shader)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float lipDepth=abs(vLocalPoint.z-12.7593);
+        float bandHeight=vLocalPoint.y-4.415;
+        float salt=stain(vTowerPoint.xz*22.+bandHeight*vec2(39.,-16.));
+        float band=(1.-smoothstep(.04,.045,abs(bandHeight)))*
+          (1.-smoothstep(.009,.086,lipDepth+.011*salt));
+        float edge=band*smoothstep(.015,.04,abs(bandHeight)+.006*salt);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.35,.30,.28)*(1.+.19*salt+.23*edge),band);
+      `).replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,clamp(roughnessFactor+.09*salt-.064,.56,1.),edge);
       `)
     }
     return
@@ -53,7 +64,9 @@ export function dadoFinish(m){
         vec2 seam=abs(fract(grid+.5)-.5);
         vec2 fade=1.-smoothstep(vec2(.08),vec2(.55),fw);
         vec2 joint=(1.-smoothstep(vec2(.009,.03),vec2(.054,.135),seam))*fade;
-        float mortar=gate*max(joint.x,joint.y);
+        // Exclude the stagger change at the horizontal bed. Previously
+        // the vertical grout jumped by half a brick in a single fragment.
+        float mortar=gate*mix(joint.x,joint.y,smoothstep(.0,.5,joint.y));
         vec3 clay=diffuseColor.rgb*vec3(2.23,1.97,1.77);
         clay*=1.+.20*gate+.40*salts+.16*flake;
         clay+=vec3(.036,.030,.025)*smoothstep(-.06,.50,salts+.35*flake)*dry;

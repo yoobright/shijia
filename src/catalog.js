@@ -1,4 +1,5 @@
 import { inject } from '@vercel/analytics'
+import {turnedMember,woodLookup} from './wood-turns.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitDrips} from './drip.js'
@@ -145,7 +146,9 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
-    if(node.material.userData.surface==='mural')node.material=node.material.clone()
+    // Different local edge maps per draw. Scanned textures and compiled
+    // programs stay shared by the instances and by both detail levels.
+    if(node.material.userData.surface==='mural'||turnedMember(node.material))node.material=node.material.clone()
     const src=node.material
     const neutral=m=>{
       finish(m);chamber.register(m);m.clipShadows=sectionable
@@ -1205,7 +1208,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=patina59&embed=1':'windows.html?v=patina59&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=returns60&embed=1':'windows.html?v=returns60&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1312,8 +1315,17 @@ async function primeOverview(imagesReady){
   const shaders=renderer.extensions.has('KHR_parallel_shader_compile')
     ?renderer.compileAsync(world,persp):renderer.compile(world,persp)
   const maps=new Set()
-  for(const {original} of looks){
+  let batch=performance.now()
+  for(const {mesh,original} of looks){
     for(const m of Array.isArray(original)?original:[original]){
+      if(turnedMember(m)){
+        maps.add(woodLookup(mesh.geometry))
+        if(performance.now()-batch>7){
+          if(window.scheduler?.yield)await window.scheduler.yield()
+          else await new Promise(resolve=>setTimeout(resolve,0))
+          batch=performance.now()
+        }
+      }
       for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap])if(t)maps.add(t)
     }
   }

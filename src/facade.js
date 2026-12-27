@@ -85,7 +85,10 @@ function windowWood(m){
       diffuseColor.rgb=mix(diffuseColor.rgb,redOxide*(.47*pigment+.056),.45);
       access*=mix(.62,1.,smoothstep(.0,.082,vRebate.z));
     `))
-    if(leaf)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    if(leaf)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.058*crease-.091*clean+.034*sideWood,.55,.985);
+    `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       // Derivatives in view space give the fillet a light-facing edge,
       // even on a hinged door. Fade the grooves once smaller than a pixel.
@@ -93,7 +96,8 @@ function windowWood(m){
       vec3 tx=cross(ay,normal),ty=cross(normal,ax);
       float detN=dot(ax,tx);
       vec3 filletSlope=(dFdx(bevel)*tx+dFdy(bevel)*ty)*sign(detN)/max(abs(detN),1e-10);
-      normal=normalize(normal-clamp(filletSlope,vec3(-.31),vec3(.31)));
+      // Limit the tilt, not its three camera-dependent components.
+      normal=normalize(normal-filletSlope*min(1.,.39/max(1e-6,length(filletSlope))));
     `)
     sheltered(shader)
   }
@@ -106,11 +110,18 @@ const woodDetail=`
   float tag=vStock.x,stepSize=max(vStock.y,.001);
   float depthWood=min(rim.x,rim.y);
   float scaleWood=max(fwidth(vCuts.x),fwidth(vCuts.z));
+  // On a return one cutting distance is zero all the way back, making the
+  // old edge mask bleach the entire cheek. The area ratio of the cutting
+  // plane to the real surface identifies the return on open doors too.
+  vec2 duWood=dFdx(vCuts.xz),dvWood=dFdy(vCuts.xz);
+  float areaWood=length(cross(dFdx(vLocalPoint),dFdy(vLocalPoint)));
+  float sideWood=1.-smoothstep(.09,.86,abs(duWood.x*dvWood.y-duWood.y*dvWood.x)/max(1e-12,areaWood));
   float detail=1.-smoothstep(.003,.013,scaleWood);
   float scratched=stain(vMapUv*vec2(85.,360.));
   float rub=stain(vMapUv*vec2(11.,68.));
   float edgeWood=depthWood+.0009*scratched;
-  float clean=(1.-smoothstep(.0002,.0045,edgeWood))*detail;
+  float radiusWood=tag>5.5?.0026:tag<2.5?.0056:.0045;
+  float clean=(1.-smoothstep(.0002,radiusWood,edgeWood))*detail*(1.-.78*sideWood);
   float bevel=-.0017*clean;
   float crease=0.;
   float bleach=clean*(.43+.63*scratched+.51*rub);
@@ -120,8 +131,9 @@ const woodDetail=`
     // Narrow scratched line parallel to the moulding, stopped at the rails.
     float fillet=tag<1.5?rim.x:rim.y;
     float line=fillet+.00055*rub;
-    float notch=(1.-smoothstep(.0005,.0027,abs(line-(tag<1.5?.019:.012))))*detail;
-    float bead=(1.-smoothstep(.0,.005,abs(line-(tag<1.5?.014:.007))))*detail;
+    float stopLine=smoothstep(.003,.017,tag<1.5?rim.y:rim.x)*(1.-sideWood);
+    float notch=(1.-smoothstep(.0005,.0027,abs(line-(tag<1.5?.019:.012))))*detail*stopLine;
+    float bead=(1.-smoothstep(.0,.005,abs(line-(tag<1.5?.014:.007))))*detail*stopLine;
     bevel+=.0016*bead-.0014*notch;
     crease=.42*notch;
     bleach+=.26*bead;
@@ -135,15 +147,16 @@ const woodDetail=`
     bevel-=.002*bead;
     if(tag>3.5){
       float spanWood=vCuts.x+vCuts.y;
-      float seam=abs(vCuts.x-spanWood*(.49+.036*sin(27.*spanWood))+.0013*scratched);
-      float joint=(1.-smoothstep(.0005,.0038,seam))*detail;
+      float offsetWood=vCuts.x-spanWood*(.49+.036*sin(27.*spanWood))+.0013*scratched;
+      float joint=(1.-smoothstep(.0005,.0038,abs(offsetWood)))*detail;
       crease+=.57*joint;
       bevel-=joint*.002;
-      timberShade*=mix(.95,1.08,smoothstep(-.002,.002,vCuts.x-.49*spanWood));
+      // Keep the slight plank-to-plank colour change inside the real join.
+      timberShade*=mix(.95,1.08,smoothstep(-.003-scaleWood,.003+scaleWood,offsetWood));
     }
     diffuseColor.rgb*=vec3(1.13,1.02,.96);
   }else if(tag<5.5){
-    float bead=1.-smoothstep(.001,.009,abs(vCuts.z-.009));
+    float bead=(1.-smoothstep(.001,.009,abs(vCuts.z-.009)))*(1.-sideWood)*detail;
     bevel+=.0026*bead;
     bleach+=.33*bead;
   }else{
@@ -151,7 +164,10 @@ const woodDetail=`
     float run=rise?vCuts.z-.002:vCuts.x-.002;
     float contact=abs(fract(run/stepSize+.5)-.5)*stepSize;
     float socket=1.-smoothstep(.010,.023,contact+.001*scratched);
-    float lap=1.-smoothstep(.0003,.0027,abs(contact-.011));
+    float lap=1.-smoothstep(.0003,.0027,abs(contact-.011+.001*scratched));
+    // A housed joint is sheltered from rubbing at the crossing.
+    bleach*=1.-.81*socket;
+    bevel*=1.-.59*socket;
     crease+=(rise?.16:.27)*lap*detail;
     bevel-=.0007*lap*detail;
     exposed=mix(.60,1.,smoothstep(.001,.029,rise?rim.y:rim.x))*(1.-(rise?.08:.24)*socket);
@@ -176,12 +192,13 @@ function porch(m){
       vec2 outward=normalize(vTowerPoint.xz);
       float east=smoothstep(.43,.97,outward.x);
       float front=smoothstep(14.97,15.30,vLocalPoint.z);
-      // Use the original circumferential coordinate for fine vertical grain.
-      // The larger flaked patches run continuously round the back of the post.
-      vec2 q=vec2(dot(vTowerPoint.xz,vec2(.64,1.)),h);
-      float flakes=mottling(q*vec2(13.,3.4));
-      float streak=stain(vec2(vMapUv.y*134.,h*1.25));
-      float fine=stain(vec2(vMapUv.y*429.,h*7.4));
+      // Circumferential UVs split at the back and at the taper. Project the
+      // paint wear along the shaft in two horizontal directions instead.
+      // This also avoids a stretched patch where one projection is tangent.
+      vec2 postPlane=vTowerPoint.xz;
+      float flakes=mottling(postPlane*12.+h*vec2(2.5,-2.1));
+      float streak=stain(postPlane*61.+h*vec2(.91,1.02));
+      float fine=stain(postPlane*194.+h*vec2(6.3,3.9));
       float age=.20*front+.57*east+.23*flakes+.17*streak+.07*fine;
       float bare=smoothstep(.25,.72,age);
       float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);

@@ -1,6 +1,50 @@
 import {masonryLight} from './dais.js'
 import {weatherField} from './weather.js'
 
+// Field in tower coordinates. The same weathering crosses UV islands and
+// continues down the face of a coping. The projections have different axes
+// so neither straight nor diagonal faces collapse to horizontal stripes.
+const fracture=`
+  vec3 outcrop=vTowerPoint;
+  vec2 rockUV=outcrop.xz+vec2(.78,-.49)*outcrop.y;
+  float schist=stain(vec2(outcrop.x-.37*outcrop.z,outcrop.y+.041*outcrop.z)*vec2(8.2,26.));
+  float grainBed=stain(rockUV*83.);
+  float chips=smoothstep(.18,.53,grainBed-.55*schist);
+  float stonePixel=length(fwidth(outcrop));
+  float stoneDetail=1.-smoothstep(.012,.065,stonePixel);
+`
+
+// Signed distance and outward direction of the actual paving boundary.
+// The lower outline is the union of a podium and four rectangular aprons.
+// Testing the union avoids a bevel along the *inside* of each landing.
+const perimeter=`
+  vec3 copingSide(vec2 point,vec2 extent){
+    vec2 d=abs(point)-extent;
+    return d.x>d.y?vec3(sign(point.x),0.,d.x):vec3(0.,sign(point.y),d.y);
+  }
+  vec3 copingRim(vec3 site,out float height){
+    vec2 xy=site.xz;
+    if(site.y<1.65){
+      height=1.64866;
+      vec3 base=copingSide(xy,vec2(20.30,19.90));
+      vec3 flank=copingSide(xy,vec2(24.85,6.90));
+      vec3 endSide=copingSide(xy,xy.y>0.?vec2(7.55,25.65):vec2(7.20,25.15));
+      if(flank.z<base.z)base=flank;
+      return endSide.z<base.z?endSide:base;
+    }
+    if(site.y<3.52&&max(abs(xy.x),abs(xy.y))>17.642){
+      bool southApron=xy.y>17.64;
+      height=southApron?3.375:3.240;
+      return copingSide(xy,southApron?vec2(4.66,24.):vec2(23.15,3.70));
+    }
+    height=3.635;
+    vec3 straight=copingSide(xy,vec2(17.62));
+    vec2 diagonal=sign(xy)*.70710678;
+    float d=dot(diagonal,xy)-17.62;
+    return d>straight.z?vec3(diagonal,d):straight;
+  }
+`
+
 // Distance to the inside corner of each existing riser. The south lower
 // stairs climb in -Z, upper stairs in local +/-X. Pitches in metres from
 // the mesh. Leave the sloping stringers and north threshold unstriped.
@@ -20,7 +64,8 @@ function stepFinish(m){
       vec2 at=vec2(run,p.y-(lower?0.:1.64866));
       float k=clamp(floor(at.x/pitch.x+.5),0.,9.);
       float edge=halfWidth-abs(across);
-      float stepMask=smoothstep(-.004,.005,edge)*step(-.015,run)*step(run,10.*pitch.x);
+      float stepMask=smoothstep(-.018,.018,edge)*smoothstep(-.025,.002,run)*
+        (1.-smoothstep(10.*pitch.x-.006,10.*pitch.x+.022,run));
       float joint=length(at-pitch*k);
       float recess=exp(-joint*21.)+.55*exp(-max(edge,0.)*12.);
       vec2 q=vTowerPoint.xz+p.y*vec2(-.64,.58);
@@ -28,9 +73,66 @@ function stepFinish(m){
       float path=1.-smoothstep(.16,.85,abs(across/halfWidth)+.13*stainBand);
       float wear=(.045*path-.49*recess)*stepMask;
       diffuseColor.rgb*=vec3(.949,.956,.964)*(1.+.16*stainBand+wear);
+      ${fracture}
+      // 10 wrapped 100 px tread strips and two 216 px sloping kerbs.
+      // The 50/54/58 rows meet on the two original narrow chamfers.
+      vec2 wrap=vMapUv*vec2(2240.,1024.);
+      float lipY=mod(wrap.y,100.)-54.;
+      float nose=(1.-step(1536.,wrap.x))*(1.-smoothstep(3.,11.+3.*path,abs(lipY)+2.*schist));
+      float sideU=mod(wrap.x-1536.,216.);
+      float railDist=abs(sideU-108.)-35.;
+      float kerb=step(1536.,wrap.x)*(1.-step(1968.,wrap.x))*
+        (1.-smoothstep(.35,7.,abs(railDist)+1.6*grainBed));
+      float struck=stoneDetail*max(nose,kerb);
+      diffuseColor.rgb*=1.+.085*schist+.06*grainBed+struck*(.095-.32*chips);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor-.09*stepMask*path+.05*stainBand,.69,1.);
+      roughnessFactor=clamp(roughnessFactor-.09*stepMask*path+.05*stainBand+
+        struck*(.14*chips-.082*path),.65,1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      #ifdef USE_NORMALMAP_TANGENTSPACE
+        // Rotate each side toward the shared normal at the arris. U
+        // increases across a kerb, V goes from the tread down the riser.
+        float rounded=stoneDetail*(1.-.22*chips);
+        if(nose*rounded>0.){
+          float fromUp=acos(clamp(dot(nonPerturbedNormal,viewMatrix[1].xyz),0.,1.));
+          float roll=clamp(.7854+.144*lipY,0.,1.5708);
+          normal=normalize(normal+rounded*nose*(roll-fromUp)*tbn[1]);
+        }
+        normal=normalize(normal+rounded*kerb*sign(108.-sideU)*sign(railDist)*.94*tbn[0]);
+      #endif
+    `)
+  }
+}
+
+// The relief and the stone under it occupy different charts. Retain
+// carved features while matching their weathering across the seat.
+function carvedStone(m,lion){
+  m.customProgramCacheKey=()=>lion?'lion-limestone':'plinth-limestone'
+  m.onBeforeCompile=shader=>{
+    weatherField(shader)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      ${fracture}
+      // Plinths, the octagonal platform and the three raised landings.
+      float bedHeight=vLocalPoint.z<20.?3.635:
+        vTowerPoint.z>20.?3.297:vTowerPoint.x>0.?3.235:3.119;
+      float above=vTowerPoint.y-bedHeight;
+      float skirt=1.-smoothstep(.001,.026,abs(above)+.006*schist);
+      float patina=stain(rockUV*5.7)+.35*schist;
+      float flake=stoneDetail*chips;
+      diffuseColor.rgb*=vec3(1.)+vec3(.18,.15,.116)*patina+.078*schist+.073*grainBed
+        -.124*flake-.108*skirt;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.083*flake+.05*skirt+.066*patina,.65,.99);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      // A shared stone-space slope breaks the tangent change at UV seams.
+      vec3 spall=mat3(viewMatrix)*vec3(grainBed,schist,-grainBed*.63);
+      normal=normalize(mix(normal,nonPerturbedNormal,${lion?'.08':'.18'}*stoneDetail)
+         +spall*(.125+.14*flake)*stoneDetail);
     `)
   }
 }
@@ -38,11 +140,13 @@ function stepFinish(m){
 // Both atlases hold a periodic detail sample with a filtering gutter.
 // Object-space coordinates keep the small tool marks steady under zoom.
 export function stoneFinish(m) {
+  if(['plinth','lion'].includes(m.userData.surface)&&m.map&&m.normalMap)
+    return carvedStone(m,m.userData.surface==='lion')
   if(m.userData.surface==='dais-steps')return stepFinish(m)
   const deck = m.userData.surface === 'dais-paving'
   if (!deck && m.userData.surface !== 'ashlar') return
   if (!m.map || !m.normalMap || !m.roughnessMap) return
-  const declarations = 'varying vec2 vGrain;\nvarying vec2 vDaisAxis;\n'
+  const declarations = 'varying vec2 vDaisAxis;\n'
   const size = deck ? 'vec2(3072.,2048.)' : 'vec2(4096.,3072.)'
   const origin = deck ? 'vec2(2848.,8.)' : 'vec2(10.)'
   m.customProgramCacheKey = () => deck ? 'coping-plan' : 'dressed-ashlar'
@@ -52,34 +156,33 @@ export function stoneFinish(m) {
       #include <uv_vertex>
       vDaisAxis = vec2(1., 0.);
       ${deck ? `
-      vGrain = vec2(position.x, -position.z);
       #ifdef USE_INSTANCING
         // All eight wedges share their topology. Read the actual matrix,
         // as the visible sector indices change with frustum culling.
         vec2 centre = vec2(2304.,768.);
         vec2 local = (uv * ${size} - centre) / 42.;
         vec3 rotated = mat3(instanceMatrix) * vec3(local.x, 0., -local.y);
-        vGrain = vec2(rotated.x,-rotated.z);
-        vec2 planUV = (centre + 42. * vGrain) / ${size};
+        vec2 planUV = (centre + 42. * vec2(rotated.x,-rotated.z)) / ${size};
         vMapUv = planUV;
         vNormalMapUv = planUV;
         vMetalnessMapUv = planUV;
         vRoughnessMapUv = planUV;
         vDaisAxis = vec2(instanceMatrix[0].x, -instanceMatrix[0].z);
       #endif
-      vGrain /= .52;
-      ` : `
-      vGrain = vec2(position.x + position.z, -position.y) / .42;
-      `}
+      ` : ''}
     `)
-    shader.fragmentShader = declarations + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.fragmentShader = perimeter + declarations + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
+      // Keep both texture axes across diagonal runs and instance seams.
+      vec2 vGrain = ${deck?'vec2(vTowerPoint.x,-vTowerPoint.z)/.52':
+        'vec2(vTowerPoint.x+.51*vTowerPoint.z,-vTowerPoint.y+.038*vTowerPoint.z)/.42'};
       vec2 grain = vGrain + .044 * sin(vGrain.yx * vec2(2.7,1.73) + vGrain * .81);
       vec2 dxStone = dFdx(grain) * 216.;
       vec2 dyStone = dFdy(grain) * 216.;
       float footprint = max(length(dxStone),length(dyStone)) * .65 + min(length(dxStone),length(dyStone)) * .35;
-      vec2 border = abs(fract(grain)-.5);
-      float detail = (1. - smoothstep(.477,.5,max(border.x,border.y))) * (1.-smoothstep(4.,13.,footprint)) * step(1024.,float(textureSize(map,0).x));
+      // Both micro tiles have wrap gutters. Avoid a fixed smooth border
+      // around each repeat, which showed as a grid of flat strips.
+      float detail = (1.-smoothstep(3.,7.,footprint)) * step(1024.,float(textureSize(map,0).x));
       vec2 grainSlope = vec2(0.);
       float grit = 0., marks = 0.;
       if (detail > 0.) {
@@ -96,6 +199,7 @@ export function stoneFinish(m) {
       }
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
+      ${fracture}
       float closeUp = (1.-smoothstep(.55,1.75,length(fwidth(vMapUv)*${size}))) *
         step(1024.,float(textureSize(roughnessMap,0).x));
       float joint = texelRoughness.r;
@@ -104,7 +208,7 @@ export function stoneFinish(m) {
       // Recover the centre line from its two gradients at grazing angles.
       diffuseColor.rgb *= 1. + detail * (.99*grit + .74*marks);
       vec2 flank = vec2(0.);
-      if(closeUp>0. && joint>.55) {
+      if(closeUp>0. && joint>.48) {
         vec2 px = .84 / ${size};
         flank.x = textureLod(roughnessMap,vRoughnessMapUv+vec2(px.x,0.),0.).r
                 - textureLod(roughnessMap,vRoughnessMapUv-vec2(px.x,0.),0.).r;
@@ -112,9 +216,10 @@ export function stoneFinish(m) {
                 - textureLod(roughnessMap,vRoughnessMapUv-vec2(0.,px.y),0.).r;
       }
       float groove = 1.-smoothstep(.063,.235,length(flank)+.33*marks+.25*grit);
-      float edge = smoothstep(.65,.81,joint);
+      float edge = smoothstep(.57,.84,joint);
       diffuseColor.rgb *= 1. - edge * (.064 + groove*.37) * closeUp;
-      grainSlope -= flank * edge * .34;
+      grainSlope -= flank * edge * .34*closeUp;
+      roughnessFactor+=.065*edge*closeUp;
       ` : `
       // Red tracks recessed mortar. Blue distinguishes the hand-cut
       // coping from the less regular rubble below the two header courses.
@@ -122,7 +227,25 @@ export function stoneFinish(m) {
       float seam = smoothstep(.376,.65,joint+.41*grit+.23*marks);
       diffuseColor.rgb *= 1. + detail * (1.28*grit + (.68+.83*cap)*marks)
         - closeUp * seam * (.35+grit*.41);
+      roughnessFactor+=closeUp*(.064*seam-.05*cap*(1.-seam));
       `}
+      // Outer lower apron and projecting rectangular landings. Follow
+      // each convex turn on both sides, skipping re-entrant abutments.
+      vec2 aStone=abs(outcrop.xz);
+      vec2 landing=aStone.x>20.4?vec2(24.862,6.912):
+        outcrop.z>0.?vec2(7.562,25.662):vec2(7.212,25.162);
+      float turnDist=min(length(aStone-landing),length(aStone-vec2(20.312,19.912)));
+      float turn=(1.-smoothstep(.002,.052,turnDist+.014*schist))*
+        (1.-step(1.65,outcrop.y))*stoneDetail;
+      float wornEdge=turn*(1.-smoothstep(.47,.82,joint));
+      float rimHeight;
+      vec3 boundary=copingRim(outcrop,rimHeight);
+      float rimSpan=length(vec2(boundary.z-.005,outcrop.y-rimHeight+.005));
+      float rim=stoneDetail*(1.-smoothstep(.005,.037+.011*schist,rimSpan));
+      diffuseColor.rgb*=1.+stoneDetail*(.076*schist+.072*grainBed-.081*chips)
+        +wornEdge*(.078-.24*chips)+rim*(.039-.23*chips+.20*schist);
+      roughnessFactor=clamp(roughnessFactor+.068*chips*stoneDetail-.045*wornEdge
+        +rim*(.087*chips-.054),.62,1.);
     `).replace('#include <normal_fragment_maps>', `
       #ifdef USE_NORMALMAP_TANGENTSPACE
         vec3 faceNormal = texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
@@ -130,6 +253,12 @@ export function stoneFinish(m) {
         faceNormal.xy += grainSlope * detail * ${deck ? '.66' : '.86'};
         faceNormal.xy = mat2(vDaisAxis.x,-vDaisAxis.y,vDaisAxis.y,vDaisAxis.x) * faceNormal.xy;
         normal = normalize(tbn*faceNormal);
+        ${deck?'':`
+        vec3 bisector=mat3(viewMatrix)*vec3(sign(outcrop.x),0.,sign(outcrop.z))*.70710678;
+        normal=normalize(normal+turn*(.85-.24*chips)*(bisector-nonPerturbedNormal));
+        `}
+        vec3 lipNormal=mat3(viewMatrix)*vec3(boundary.x,1.,boundary.y)*.70710678;
+        normal=normalize(mix(normal,lipNormal,rim*(.67-.18*chips)));
       #endif
     `)
   }

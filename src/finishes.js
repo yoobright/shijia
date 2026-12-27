@@ -1,3 +1,4 @@
+import {finishTurns} from './wood-turns.js'
 import {entryDoorFinish} from './entry-doors.js'
 import {eaveBoardFinish} from './eave-boards.js'
 import {ridgeFinish} from './ridge-finish.js'
@@ -30,6 +31,7 @@ export function palette(){
     seasonWood(m)
     entryDoorFinish(m)
     eaveBoardFinish(m)
+    finishTurns(m)
     for(const texture of new Set([m.map,m.normalMap,m.roughnessMap,m.metalnessMap])){
       if(texture)texture.anisotropy=4
     }

@@ -83,15 +83,28 @@ export function flowerFinish(shader){
         float side=1.-smoothstep(.337,.49,abs(coords.x-.5));
         float rim=smoothstep(.27,.42,abs(coords.y-.5));
         float strength=mix(vDrip.z,.60+.40*vDrip.z,rim);
-        float relief=side*strength*(1.-smoothstep(.065,.28,fwidth(coords.y)));
+        // Measure minification before displacing the stamp. The tiny random
+        // jitter must not make the relief pop along triangle diagonals.
+        float relief=side*strength*(1.-smoothstep(.065,.28,
+          max(fwidth(vDrip.y),4.*fwidth(vDrip.x))));
+        float topRoll=1.-smoothstep(.0,.123,vDrip.y);
+        float bottomRoll=smoothstep(.881,1.,vDrip.y);
+        float bevel=max(topRoll,bottomRoll);
+        relief*=1.-bevel;
         relief*=clamp(.97+.44*scuff+.16*wash,.28,1.);
         vec3 stamp=texture2D(earthenDie,coords).rgb;
         vec2 slopes=(stamp.rg-vec2(128./255.))*1.92;
         #if defined(USE_NORMALMAP_TANGENTSPACE)
-          normal=normalize(normal+relief*(slopes.x*tbn[0]+slopes.y*tbn[1]));
+          // The stamped strip has an uneven number of vertices along the
+          // two edges. Re-orthogonalise each tangent frame at the sample.
+          vec3 alongDie=normalize(tbn[0]-normal*dot(normal,tbn[0]));
+          vec3 downDie=cross(normal,alongDie);
+          downDie*=sign(dot(tbn[1],downDie));
+          normal=normalize(normal+relief*(slopes.x*alongDie+slopes.y*downDie)
+            +downDie*(.31*bottomRoll-.39*topRoll));
         #endif
         // Lime caught on the high spots, darker shallow recesses.
-        diffuseColor.rgb*=1.+.17*side+.12*scuff+relief*(.85*stamp.b-.32);
+        diffuseColor.rgb*=1.+(1.-bevel)*(.17*side+.12*scuff)+relief*(.85*stamp.b-.32);
       }
     `)
 }

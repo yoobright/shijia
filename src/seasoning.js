@@ -176,6 +176,12 @@ function finish(surface,pigment){
     vec4 grainAge=texture2D(seasoning,board/vec2(1.87,.739));
     float threads=grainAge.r-.502;
     float loss=.86*(grainAge.g-.502)+.42*flank+.58*bloom+.29*scuff+.16*stock+.18*threads+.64*agePatch;
+    ${surface==='puzuo'?`
+      // At a rolled joint a new face may start on a different atlas strip.
+      // Cross-fade the *wear*, not the contact colour or the knot detail.
+      stock=mix(stock,.72*bloom,.80*vRollWear);
+      loss=mix(loss,.78*bloom+.49*pit+.28*scuff,.63*vRollWear);
+    `:''}
     ${tint}
     float grainRough=0.;
     ${pigment}

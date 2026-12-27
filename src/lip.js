@@ -68,20 +68,30 @@ export function lipFinish(m){
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.lipPart={value:kind}
-    const vary='varying float vFacing;\n'
+    const vary='varying vec2 vLipSection;\nvarying vec3 vLipAxis;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vFacing=normal.z;
+      // Sleeve normals have a constant draught along the axis. Classify
+      // at vertices, so interpolated return normals cannot draw a streak.
+      vLipSection=vec2(normal.z,1.-smoothstep(.008,.021,abs(normal.z+.102)));
+      vec3 lipAxis=vec3(0.,0.,1.);
+      #ifdef USE_INSTANCING
+        lipAxis=mat3(instanceMatrix)*lipAxis;
+      #endif
+      vLipAxis=normalize(normalMatrix*lipAxis);
     `)
     shader.fragmentShader=vary+dripShadow+'uniform int lipPart;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 section=vLocalPoint.xy;
+      float vFacing=vLipSection.x;
       vec2 turn=vTowerPoint.xz*.46;
       vec2 sampleAt=section*vec2(2.7,4.8)+turn;
       float wash=stain(sampleAt)+.45*stain(sampleAt*4.1);
       float fleck=stain(sampleAt*18.);
       float chalking=smoothstep(-.14,.38,.61*wash+fleck);
       float tooth=.035*chalking+.045*wash;
+      float dieEdge=0.;
+      float sleeve=0.;
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
         const float rowR[6]=float[6](${radii(diameterMm)});
@@ -93,8 +103,9 @@ export function lipFinish(m){
         float r=hip?hipR[level]:rowR[level];
         vec2 disc=inset?(vMapUv-.5)/.09375:(fract(vMapUv*2.)-.5)/.46;
         float radius=length(disc);
+        dieEdge=smoothstep(.887,.999,radius+.012*fleck);
         vec2 centre=section-disc*vec2(1.,-1.)*r;
-        float firing=stain(centre*vec2(4.93,1.5)+turn);
+        float firing=mix(stain(centre*vec2(4.93,1.5)+turn),wash*.5,dieEdge);
         float rim=smoothstep(.76,1.,radius+.094*fleck+.07*wash);
         float groove=1.-smoothstep(.01,.061,abs(radius-.617));
         float stainLine=smoothstep(.19,.81,disc.y+.28*wash);
@@ -105,28 +116,43 @@ export function lipFinish(m){
         diffuseColor.rgb*=1.+.13*rim-.155*groove-.16*stainLine+.09*fleck;
         diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.965,.96),slate);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.521,.45),
-                              rim*chalking*(hip?.46:.31));
-        tooth+=.06*groove+.043*stainLine-.06*rim;
+                              rim*chalking*(hip?.46:.31)*(1.-.6*dieEdge));
+        tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge;
       }else if(lipPart==1){
         ${kind===1?`
         // Stamp coordinates are absent on the cylinder collar and the
         // folded return. Register the bleached lip in the same chart
         // as the flower on each drip, independently of vertex lighting.
         float stamped=step(.001,vDrip.z);
+        // The stamp has a separate island from the trough and return.
+        // Fall back to their shared clay on both sides of each fold.
+        float faceLip=stamped*smoothstep(0.,.145,min(vDrip.y,1.-vDrip.y));
+        sleeve=(1.-stamped)*vLipSection.y;
         float folded=stamped*smoothstep(.42,.98,vDrip.y+.17*fleck);
         float residue=smoothstep(-.20,.25,wash+.18*fleck);
-        diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),stamped)
+        diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),faceLip)
                           *(1.+.26*wash+.11*fleck);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.45,.39),folded*residue*.39);
-        tooth+=.056*folded-.025*stamped;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.45,.39),faceLip*folded*residue*.39);
+        tooth+=faceLip*(.056*folded-.025);
         `:''}
       }else if(lipPart==3){
         // Unglazed clay at the back of the circular end and below the drip.
         diffuseColor.rgb*=vec3(.926,.955,.948)*(1.+.315*wash+.13*fleck);
         tooth+=.073;
-      }else if(vFacing>.8){
-        diffuseColor.rgb*=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
+      }else{
+        vec3 closure=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
+        diffuseColor.rgb*=mix(vec3(1.),closure,smoothstep(.64,.956,vFacing));
       }
+      // An unglazed clay band runs around both the face and its sleeve.
+      // Use the same physical field through their unrelated UV charts.
+      float wrapClay=max(.56*dieEdge,.33*sleeve);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.338,.342,.329)*(1.+.28*wash+.19*fleck),wrapClay);
+    `).replace('#include <normal_fragment_maps>',`
+      // The die fan's perimeter normals incline slightly inwards. Reverse
+      // that lean in the last few millimetres to roll into the collar.
+      vec3 radiusDir=vLipAxis*dot(vLipAxis,normal)-normal;
+      #include <normal_fragment_maps>
+      normal=normalize(normal+radiusDir*(3.9*dieEdge*smoothstep(.98,.995,vFacing)));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);

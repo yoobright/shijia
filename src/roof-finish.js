@@ -24,7 +24,7 @@ function tiles(m,roll){
     weatherField(shader)
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
-    const axis='varying vec3 vAcross;\n'
+    const axis='varying vec3 vAcross;\nvarying float vShoulder;\n'
     shader.vertexShader=axis+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 axis=vec3(1.,0.,0.);
@@ -32,6 +32,7 @@ function tiles(m,roll){
         axis=mat3(instanceMatrix)*axis;
       #endif
       vAcross=normalize(normalMatrix*axis);
+      vShoulder=normal.x;
     `)
     shader.fragmentShader=axis+'uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -56,7 +57,10 @@ function tiles(m,roll){
       float laneNo=mod(floor(lane),5.);
       float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
       float row=vMapUv.y*7.+stagger+(cover?.10:-.21)*acrossLane*acrossLane;
-      float focused=1.-smoothstep(.16,.58,fwidth(row)+.43*fwidth(lane));
+      // The stagger changes at each atlas lane. Its derivative is a false
+      // discontinuity and used to leave a line through the pan at glancing angles.
+      float focused=1.-smoothstep(.16,.58,fwidth(vMapUv.y*7.)+.43*fwidth(lane));
+      float edgeBlend=smoothstep(.396,.50,abs(acrossLane));
       float joint=abs(fract(row+.5)-.5);
       // Approximate roll centre from the unwrapped half cylinder. Pan
       // lanes are flat UV islands and need no cylindrical correction.
@@ -64,12 +68,13 @@ function tiles(m,roll){
       vec2 batch=vec2(centre*9.3+slopeSeed,floor(row)+slopeSeed*.73);
       float fire=textureLod(firingField,(batch+.5)/256.,0.).r-.5;
       float iron=textureLod(firingField,(batch.yx+26.5)/256.,0.).r-.5;
-      float lapMask=focused*smoothstep(.018,.104,joint);
-      float ash=stain(vec2(centre*6.8,run*.5+slopeSeed));
+      float lapMask=focused*smoothstep(.018,.104,joint)*(1.-edgeBlend);
+      float ash=stain(vec2(mix(centre,p.x,edgeBlend)*6.8,run*.5+slopeSeed));
       float shoulder=smoothstep(.14,.365,abs(acrossLane))*focused;
       float silt=smoothstep(.03,.42,runoff+.36*patina+.26*ash);
-      float bloom=(1.-smoothstep(.012,.081,joint))*focused*
-          smoothstep(-.26,.32,iron+.49*rain);
+      // Row ID flips at the lap: let a single continuous deposit cross it.
+      float bloom=(1.-smoothstep(.012,.081,joint))*focused*(1.-edgeBlend)*
+          smoothstep(-.26,.32,.72*ash+.49*rain+.33*runoff);
       // A broad darker rain band is visible above the lip of the
       // porch roof, particularly on the west and north photographs.
       float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash);
@@ -118,6 +123,20 @@ function tiles(m,roll){
         clay=mix(clay,vec3(.418,.406,.378)*(1.+.36*wear-.14*root+.13*ash)+.25*residual,bedding*.86);
       }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
+    `).replace('#include <color_fragment>',`
+      // The baked occlusion on some broad pans varies from 112 to 255
+      // between neighbouring stations. Recover the contact envelope per
+      // fragment so it no longer follows the diagonals of those triangles.
+      vec3 ceramicBody=diffuseColor.rgb;
+      #include <color_fragment>
+      float hipGap=.41421356*p.z-abs(p.x);
+      float hipShade=1.-smoothstep(.12,.44,hipGap+.035*patina);
+      float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
+      float rollBase=smoothstep(.49,.995,abs(vShoulder));
+      float contact=cover ? .966-.375*rollBase : .775+.095*shoulder;
+      contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
+      diffuseColor.rgb=mix(diffuseColor.rgb,ceramicBody*contact,
+                           (cover?.54:.68)*(1.-.48*farView));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float polish=cover?.055*(focused-shoulder):0.;
@@ -197,7 +216,7 @@ function lime(m){
         float cut=1.-smoothstep(.015,.119,abs(phase));
         float lip=1.-smoothstep(.01,.130,abs(phase+.134));
         float line=abs(fract(p.x*.94+.008*ash+.006*drip+.5)-.5);
-        float seam=1.-smoothstep(.001,.009,line);
+        float seam=(1.-smoothstep(.001,.009,line))*(1.-smoothstep(.005,.024,fwidth(p.x)));
         grooves*=smoothstep(0.,.06,h)*(1.-smoothstep(.93,1.,h));
         relief=grooves*(lip-cut)*.17;
         vec3 grain=sampledDiffuseColor.rgb-vec3(.52,.48,.41);
@@ -205,7 +224,12 @@ function lime(m){
         // toe follow the same narrow runs as the exposed flashing.
         float salts=smoothstep(.08,.44,.56*ash+.43*chalk+.37*drip);
         float leached=smoothstep(-.08,.36,-drip+.42*ash)*(1.-smoothstep(.04,.63,h));
-        vec3 base=vApron.x*vec3(1.014,1.009,.981)+.32*grain;
+        // Carry the material around the octagonal arris with the shared
+        // tower-space mineral field, fading only the face-bound detail.
+        float turn=1.-smoothstep(.012,.22,joint+.018*chalk);
+        vec3 base=vApron.x*vec3(1.014,1.009,.981)+(.32-.22*turn)*grain;
+        drip=mix(drip,chalk,turn);
+        relief*=1.-.65*turn;
         base*=1.+.16*ash+.10*chalk+.15*drip;
         base=mix(base,vec3(.504,.475,.424),.29*salts);
         base*=1.-vec3(.218,.172,.135)*leached;
