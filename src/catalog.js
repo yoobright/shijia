@@ -286,6 +286,7 @@ function indexModel(){
   }
   world.add(baseShadow,castPlane)
 }
+let elevationLimit=0
 function updateRuler(){
   const use=!spread&&entries.every(e=>e.shown)&&!section&&cam===ortho&&Math.abs(cam.quaternion.x)+Math.abs(cam.quaternion.y)<.0001
   ui.ruler.hidden=ui.elevations.hidden=!use
@@ -299,7 +300,7 @@ function updateRuler(){
   ui.ruler.style.left=Math.max(leftGuard,Math.min(left,width-20))+'px'
   for(const {el,y,id,r} of labels){
     const top=y0-y*scale, start=x0+(r+1)*scale+6, end=x0+22.5*scale+8
-    el.hidden=!entries.some(e=>e.i===id&&e.shown)||scale<5||width<875||end>width-225||start<x0||start<20||top<18||top>height-16||top<88||top>height-100
+    el.hidden=!entries.some(e=>e.i===id&&e.shown)||scale<5||width<875||end>elevationLimit||start<x0||start<20||top<18||top>height-16||top<88||top>height-100
     if(!el.hidden){
       el.style.top=top+'px';el.style.left=start+'px'
       el.style.setProperty('--run',Math.max(10,end-start)+'px')
@@ -816,6 +817,7 @@ function layout(){
 function frameViewport(fit){
   let x=width/2,y=details[preset]&&!framedDetail(preset)?height/2:(height+fit.top-fit.bot)/2
   let scale=1
+  elevationLimit=width-225
   if(!$('sunPanel').hidden){
     const panel=$('float').getBoundingClientRect()
     if(matchMedia('(max-width:880px) and (orientation:portrait)').matches){
@@ -824,6 +826,8 @@ function frameViewport(fit){
       y=head+free*.5
       scale=Math.min(1,free/(details[preset]?height*.68:fit.coverHeight))
     }else{
+      // Reserve the whole text beyond each elevation leader.
+      elevationLimit=panel.left-160
       const edge=panel.left-15
       const half=Math.min(width*.5,details[preset]?width*.32:fit.coverHeight*.41)
       x=Math.max(edge/2,Math.min(x,edge-half))
