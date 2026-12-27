@@ -15,7 +15,7 @@ const { outputFiles } = await build({
   legalComments: 'none'
 })
 const js = outputFiles[0].text
-const css = read('src/catalog.css') + '\n' + read('src/album.css')
+const css = ['catalog','album','daylight'].map(key=>read('src/'+key+'.css')).join('\n')
 const worker = read('src/cover-worker.js')
 const version = createHash('sha256').update(js).update(css).update(worker).digest('hex').slice(0, 12)
 writeFileSync('catalog.js', js)

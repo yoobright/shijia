@@ -32,7 +32,9 @@ export function bellMenu(key){
 
 // Under the roof the metal mainly reflects a band of daylight and the
 // warmer stone pavement. Evaluate that broad reflection without an HDRI.
+export const bellDaylight={value:1}
 function eaveLight(shader){
+  shader.uniforms.bellDaylight=bellDaylight
   const at='#include <lights_fragment_maps>'
   shader.fragmentShader=shader.fragmentShader.replace(at,at+`
     vec3 horizon = inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
@@ -44,7 +46,7 @@ function eaveLight(shader){
     // Lit courtyard, dark soffit and narrow grazing reflections on the worn rim.
     float facing=clamp(dot(geometryViewDir,geometryNormal),0.,1.);
     float rim=pow(1.-facing,3.);
-    radiance += bounce*(0.12+0.88*openSky)*(1.+rim*.44)*smoothstep(0.10,0.64,vColor.r);
+    radiance += bellDaylight*bounce*(0.12+0.88*openSky)*(1.+rim*.44)*smoothstep(0.10,0.64,vColor.r);
     reflectedLight.indirectDiffuse*=mix(.68,1.0,smoothstep(.12,.65,vColor.r));
   `)
   shader.vertexShader='varying vec2 vWorldWind;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',`
@@ -55,7 +57,7 @@ function eaveLight(shader){
     #endif
     vWorldWind=(modelMatrix*support).xz;
   `)
-  shader.fragmentShader='varying vec2 vWorldWind;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float bellDaylight; varying vec2 vWorldWind;\n'+shader.fragmentShader
 }
 
 // The leaf eye lies 293 mm below the crossbar pin before scaling. Values

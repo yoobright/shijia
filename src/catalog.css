@@ -4,9 +4,6 @@
 [hidden]{display:none!important}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
 body{color:var(--ink);font:14px/1.55 "PingFang SC","Microsoft Yahei","Noto Sans CJK SC",sans-serif;background:linear-gradient(#e7e7df,#f6f2e8 45%,#f1ece0 72%,#eae4d8)}
-body[data-sky=cloudy]{background:linear-gradient(#d6dfe3,#f3f3ef 58%,#e7e6e1)}
-body[data-sky=veil]{background:linear-gradient(#e0e4e1,#f5f3ec 52%,#eae7df)}
-body[data-sky=warm]{background:linear-gradient(#e8d7c6,#fff0d8 61%,#ebe1d3)}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{font:600 18px/1.38 var(--serif);letter-spacing:.06em}
 h2{font-size:22px}
@@ -91,19 +88,12 @@ output{color:var(--soft);min-width:42px;text-align:right;font-variant-numeric:ta
 #rows .row{margin:0}
 #rows label{cursor:pointer;font-size:14px}
 #rows button{font-size:12px;color:var(--soft);min-height:30px;padding:0 6px}
-#rows button:hover,#rows button.on,#sunReset,#detail{color:var(--red)}
+#rows button:hover,#rows button.on,#detail{color:var(--red)}
 #layerPanel .adjust{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 #layerPanel .adjust button{font-size:13px;border:1px solid var(--line);border-radius:7px;flex:1;height:32px}
 .switch{border:1px solid var(--line);padding:3px;border-radius:9px;gap:2px;margin-bottom:9px}
 .switch button{font-size:13px;line-height:31px;flex:1;border-radius:6px}
-#weather .on{background:#655747}
-#sunMount{height:74px;background:linear-gradient(#f8dbb2,#ffedce);position:relative;border-radius:8px;overflow:hidden;margin-bottom:10px}
-#sunMount svg{position:relative;width:100%;height:100%}
-#sunDisc{position:absolute;transform:translate(-50%,50%);background:#fffbe9;box-shadow:0 0 20px #fff6bf;width:22px;height:22px;border-radius:50%}
-[data-sky=cloudy] #sunMount{background:linear-gradient(#b9c7d2,#e3e5e2)}
-[data-sky=veil] #sunMount{background:linear-gradient(#cdd6da,#fff1d8)}
-[data-sky=warm] #sunMount{background:linear-gradient(#ebb18d,#ffdaa1)}
-#sunReset,#detail{display:flex;margin:12px 0 0 auto;font-size:13px}
+#detail{display:flex;margin:12px 0 0 auto;font-size:13px}
 #points button{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);background:#fffbf3f0;padding:5px 10px;box-shadow:var(--shadow);border-radius:5px;font-size:13px;letter-spacing:.08em}
 #points button:before{content:'';height:7px;width:7px;border-radius:50%;background:var(--red)}
 #note{bottom:17vh;left:var(--pad);width:280px;padding:16px 20px}

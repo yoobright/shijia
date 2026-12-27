@@ -8,9 +8,6 @@ export function scenery(){
   land.width=w*ratio;land.height=h*ratio
   const c=land.getContext('2d')
   c.scale(ratio,ratio)
-  const glow=c.createRadialGradient(w*.54,h*.30,0,w*.54,h*.31,Math.max(w*.8,h*.58))
-  glow.addColorStop(0,'#fffdf4');glow.addColorStop(.56,'#f5f3e866');glow.addColorStop(1,'#dcddd200')
-  c.fillStyle=glow;c.fillRect(0,0,w,h)
   let seed=1056
   function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
   const noise=Array.from({length:8192},()=>rand()-.5)
@@ -83,4 +80,68 @@ export function toolbar(){
   document.querySelector('nav').innerHTML=[['main','全景'],['south','正面'],['east','侧面'],['top','屋顶'],['frame','梁柱'],['near','斗栱'],['section','塔内']].map(([name,title])=>'<button data-preset="'+name+'">'+icon(name)+title+'</button>').join('')
   document.getElementById('about').innerHTML=icon('about')+'<span>图录说明</span>'
   if(matchMedia('(pointer:coarse)').matches)document.getElementById('help').innerHTML='单指旋转<i></i>双指缩放与平移'
+}
+
+// A small transparent paper wash, generated only on the first evening.
+// A common noise field gives the disc and its passing wisps the same grain.
+function ink(seed){
+  function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
+  const field=Float32Array.from({length:16384},()=>rand()-.5)
+  const mix=(a,b,t)=>a+(b-a)*t*t*(3-2*t)
+  function sample(x,y){
+    const i=Math.floor(x),j=Math.floor(y)
+    const k=(i+127*j)&16383
+    const row=k=>mix(field[k&16383],field[(k+1)&16383],x-i)
+    return mix(row(k),row(k+127),y-j)
+  }
+  return {sample,rand}
+}
+export function paintMoon(canvas){
+  if(canvas.dataset.painted)return
+  const {sample,rand}=ink(1056)
+  const {width:w,height:h}=canvas,c=canvas.getContext('2d')
+  const image=c.createImageData(w,h),pixels=image.data
+  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=x-w/2,b=y-h/2,d=Math.hypot(a,b)
+    const grain=rand()-.5
+    const texture=sample(x/27,y/23)+.5*sample(x/8,y/7)+.3*sample(x/3,y/3)
+    const edge=d-58+.82*texture+.5*grain
+    const disc=Math.max(0,Math.min(1,.6-edge*.56))
+    const halo=.24*Math.exp(-Math.max(0,edge)/26)*Math.max(0,1-d/180)
+    const flow=b+5*sample(x/83,y/72)+2*sample(x/23,y/19)
+    const haze=Math.exp(-(((flow-26)/9)**2+((a+52)/102)**2))
+      +.82*Math.exp(-(((flow-36)/3.8)**2+((a+91)/84)**2))
+      +.59*Math.exp(-(((flow+22)/4.5)**2+((a-106)/65)**2))
+    const wash=haze*(.6+.68*sample(x/26,y/4)+.28*grain)
+    const tone=9*texture+11*grain
+    pixels[k++]=249+tone-41*wash
+    pixels[k++]=239+tone-27*wash
+    pixels[k++]=210+tone
+    pixels[k++]=255*(.96*disc+(1-disc)*(halo+.24*wash)+.044*texture*(disc+halo)-.32*wash*disc)
+  }
+  c.putImageData(image,0,0)
+  canvas.dataset.painted='true'
+}
+
+export function paintHills(canvas){
+  const {width:w,height:h}=canvas,c=canvas.getContext('2d')
+  const {sample,rand}=ink(650)
+  for(let i=0;i<4;i++){
+    const ink=c.createLinearGradient(0,h*.28,0,h)
+    ink.addColorStop(0,'#434b50');ink.addColorStop(1,'#777567')
+    c.fillStyle=ink;c.globalAlpha=.24+.075*i
+    c.beginPath();c.moveTo(0,h)
+    for(let x=0;x<=w;x++){
+      const u=x/w,v=1-(u-.68)**2
+      const ripple=.24*sample(u*5,7*i)+.082*sample(u*22,8*i)+.044*sample(u*57,9*i)
+      const y=.49+.114*i+.12*Math.cos(10*u+2.1*i)+ripple
+      c.lineTo(x,h*(y+(.22-v*.22)+.16*Math.max(0,1-2.2*u))+1.8*rand())
+    }
+    c.lineTo(w,h);c.closePath();c.fill()
+  }
+  c.globalAlpha=.58;c.strokeStyle='#444339';c.lineWidth=2.6;c.lineCap='round'
+  for(const [x,y,s] of [[672,78,14],[704,61,11],[745,66,9]]){
+    c.beginPath();c.moveTo(x-s,y-2);c.quadraticCurveTo(x-6,y-1,x,y+5)
+    c.quadraticCurveTo(x+3,y-4,x+s,y-6);c.stroke()
+  }
 }

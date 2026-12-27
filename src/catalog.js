@@ -24,7 +24,8 @@ import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {createStream} from './stream.js'
-import {bellView,bellCameras,bellLevel,bellMenu,windChimes} from './wind.js'
+import {bindDaylight} from './daylight.js'
+import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight} from './wind.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -290,7 +291,7 @@ function updateRuler(){
   ui.ruler.hidden=ui.elevations.hidden=!use
   if(!use)return
   const origin=vec(0,ground,0).project(cam)
-  const scale=height*cam.zoom/(cam.top-cam.bottom)
+  const scale=height*.5*cam.projectionMatrix.elements[5]
   const x0=(origin.x+1)*width/2
   const y0=(1-origin.y)*height/2
   const left=x0-25.15*unitScale*scale-14
@@ -810,8 +811,27 @@ function layout(){
   frame.coverHeight=1388*ratio
   return frame
 }
-function viewOffset(fit){
-  return details[preset]&&!framedDetail(preset)?0:(fit.bot-fit.top)*.5
+// Project into the space left beside (or above) the sun panel without
+// changing the inspected point, zoom, orbit or the shadow camera.
+function frameViewport(fit){
+  let x=width/2,y=details[preset]&&!framedDetail(preset)?height/2:(height+fit.top-fit.bot)/2
+  let scale=1
+  if(!$('sunPanel').hidden){
+    const panel=$('float').getBoundingClientRect()
+    if(matchMedia('(max-width:880px) and (orientation:portrait)').matches){
+      const head=$('brand').getBoundingClientRect().bottom+10
+      const free=Math.max(48,panel.top-head-12)
+      y=head+free*.5
+      scale=Math.min(1,free/(details[preset]?height*.68:fit.coverHeight))
+    }else{
+      const edge=panel.left-15
+      const half=Math.min(width*.5,details[preset]?width*.32:fit.coverHeight*.41)
+      x=Math.max(edge/2,Math.min(x,edge-half))
+      scale=Math.min(1,edge/(2*half))
+    }
+  }
+  const w=width*scale,h=height*scale
+  cam.setViewOffset(w,h,w/2-x,h/2-y,width,height)
 }
 function choose(camera){
   if(cam===camera)return
@@ -888,7 +908,7 @@ function focusCamera(animate=false){
       }
     }
   }
-  cam.setViewOffset(width,height,0,viewOffset(fit),width,height)
+  frameViewport(fit)
   const offset=forward.multiplyScalar(dist)
   if(animate&&old===cam&&cam===persp&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const a=new T.Spherical().setFromVector3(oldPos.sub(oldAim)),b=new T.Spherical().setFromVector3(offset)
@@ -1006,7 +1026,7 @@ function draw(time){
   })
   const bearing=controls.getAzimuthalAngle()
   $('needle').setAttribute('transform','rotate('+T.MathUtils.radToDeg(bearing)+' 34 34)')
-  const span=cam===persp?2*controls.getDistance()*Math.tan(rad(cam.fov/2)):(cam.top-cam.bottom)/cam.zoom
+  const span=2*(cam===persp?controls.getDistance():1)/cam.projectionMatrix.elements[5]
   const meters=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100].filter(x=>x*height/span<=97).pop()||.01
   $('ticks').style.width=meters*height/span+'px';$('length').textContent=meters+' m'
   document.body.classList.toggle('focus',!!details[preset]||span<Math.min(52,1.07*(entries.at(-1).bounds.max.y-entries[0].bounds.min.y))&&!autoView)
@@ -1023,7 +1043,7 @@ function resize(){
   else{
     if(cam===ortho){cam.left*=width/height/old;cam.right*=width/height/old}
     const fit=layout()
-    cam.setViewOffset(width,height,0,viewOffset(fit),width,height)
+    frameViewport(fit)
     requestDraw()
   }
 }
@@ -1033,39 +1053,34 @@ function spin(on){
   if(on){flight=null;prevTime=performance.now();requestDraw()}
   else requestDraw()
 }
-const lights={默认:[38,30,100],清晨:[77,12,86],正午:[0,72,108],黄昏:[-76,9,95]}
-const skies={晴朗:0,薄云:42,阴天:92}
-const inputIds=['bearing','altitude','power','cloud']
-function setSun([bearing,altitude,power,cloud=0]=lights.默认){
-  const a=rad(bearing),b=rad(altitude),grey=cloud/100,glow=1-T.MathUtils.smoothstep(altitude,6,35)
+// Keep photo studies in model coordinates (+X east, +Z south). Geographic
+// azimuth is clockwise from north, so east of south = 180° − azimuth.
+let resetSun
+const dayFill=vec(1,-3,5),moonFill=vec(-7,7,2)
+function setSun([bearing,altitude,power,cloud=0]=[38,30,100],night=0){
+  const a=rad(bearing),b=rad(altitude),grey=cloud/100
+  const smooth=T.MathUtils.smoothstep
+  const glow=1-smooth(altitude,6,35)
+  const diffuse=smooth(altitude,-9,11)
+  const direct=power*.01*Math.sqrt(smooth(altitude,-.833,9))
+  const lightX=118*Math.sin(a)*Math.cos(b),lightZ=118*Math.cos(a)*Math.cos(b)
+  const changed=sun.position.x!==lightX||sun.position.z!==lightZ
   timberSky(grey)
-  sun.position.set(118*Math.sin(a)*Math.cos(b),31+118*Math.sin(b),118*Math.cos(a)*Math.cos(b))
-  sun.color.setHex(0xffefda).lerp(new T.Color(0xffb16a),glow).lerp(new T.Color(0xfff9ef),grey)
-  sun.intensity=(3.40-.69*glow)*power*.01*(1-.95*grey);sun.shadow.radius=1.2+grey
-  sky.color.setHex(0xd6e8ff).lerp(new T.Color(0xf2f6ff),grey)
-  sky.groundColor.setHex(0xffecdb).lerp(new T.Color(0xdde4ee),grey*.68)
-  sky.intensity=(1.81-.21*glow)*(1+.66*grey)
-  fill.color.setHex(0xfff4e3).lerp(new T.Color(0xffe1c2),glow)
-  fill.intensity=(.48-.08*grey)*(1-.24*glow)
-  castPlane.material.opacity=.00164*power*(1-.91*grey)
-  document.body.dataset.sky=grey>.8?'cloudy':grey>.1?'veil':glow>.5?'warm':'clear'
-  $('sunDisc').style.cssText='left:'+(50+bearing*.24)+'%;bottom:'+(23+altitude*.73)+'%;opacity:'+((1-.6*grey)*Math.min(power/85,1))
-  const values=[bearing,altitude,power,cloud]
-  inputIds.forEach((name,i)=>{$(name).value=values[i];$(name).nextElementSibling.value=values[i]+(i<2?'°':'%')})
-  for(const b of $('lighting').children)active(b,lights[b.textContent].every((v,i)=>values[i]===v))
-  for(const b of $('weather').children)active(b,skies[b.textContent]===cloud)
-  requestDraw(true)
-}
-function bindSun(){
-  const settings=()=>inputIds.map(id=>+$(id).value)
-  for(const id of inputIds)$(id).oninput=()=>setSun(settings())
-  for(const [id,list] of [['lighting',lights],['weather',skies]])for(const [name,v] of Object.entries(list)){
-    const b=document.createElement('button');b.textContent=name
-    b.onclick=()=>setSun(id==='lighting'?[...v,+$('cloud').value]:[...settings().slice(0,3),v])
-    $(id).append(b)
-  }
-  $('sunReset').onclick=()=>setSun()
-  setSun()
+  bellDaylight.value=.12+.88*diffuse
+  sun.position.set(lightX,sun.target.position.y+118*Math.sin(b),lightZ)
+  sun.color.setHex(0xffefda).lerp(new T.Color(0xffad63),glow).lerp(new T.Color(0xfff9ef),grey)
+  sun.intensity=(3.40-.69*glow)*direct*(1-.95*grey)
+  sun.shadow.radius=1.2+grey
+  sky.color.setHex(0xd6e8ff).lerp(new T.Color(0xf2f6ff),grey).lerp(new T.Color(0xa1c1ed),night)
+  sky.groundColor.setHex(0xffecdb).lerp(new T.Color(0xdde4ee),grey*.68).lerp(new T.Color(0x8994b0),night)
+  sky.intensity=(1.81-.21*glow)*diffuse*(1+.66*grey)+.52*(1-diffuse)
+  fill.position.lerpVectors(dayFill,moonFill,night)
+  fill.color.setHex(0xfff4e3).lerp(new T.Color(0xffdfb1),glow).lerp(new T.Color(0xc6dcff),night)
+  fill.intensity=(.48-.08*grey)*(1-.24*glow)+night*(.31-.32*grey)
+  castPlane.material.opacity=.164*direct*(1-.91*grey)
+  // Cloud cover and moonlight do not move a solar shadow. Retain the
+  // material programs and consume at most one direction per draw.
+  requestDraw(changed&&direct>0)
 }
 let shadowLayout=''
 function syncLayers(){
@@ -1083,8 +1098,9 @@ function syncLayers(){
   }
   for(const p of boxes)p.point.y=p.baseY+extent*p.entry.i
   syncBuddha()
-  sun.target.position.y=31+extent*3
-  sun.position.y=31+extent*3+118*Math.sin(rad(+$('altitude').value))
+  const target=31+extent*3
+  sun.position.y+=target-sun.target.position.y
+  sun.target.position.y=target
   $('spread').value=Math.round(spread*100);$('spread').nextElementSibling.value=$('spread').value+'%'
   active($('clay'),clay);active($('cut'),section);$('offsetBox').hidden=!section
   $('offset').value=crop.constant;$('offset').nextElementSibling.value=crop.constant.toFixed(1)+' m'
@@ -1167,7 +1183,7 @@ function placePins(){
   })
 }
 function panel(which=''){
-  const solar=which==='day',layer=which==='layers'
+  const solar=which==='day',layer=which==='layers',wasSolar=!$('sunPanel').hidden
   $('float').hidden=!which;$('float').classList.toggle('solar',solar)
   $('panelTitle').textContent=solar?'日照':'构件分层'
   $('sunPanel').hidden=!solar;$('layerPanel').hidden=!layer
@@ -1175,6 +1191,7 @@ function panel(which=''){
   $('day').classList.toggle('on',solar)
   $('layers').classList.toggle('on',layer||clay||section||spread>0||entries.some(e=>!e.shown))
   if(which){$('float').scrollTop=0;$('note').hidden=true}
+  if(solar!==wasSolar&&cam){frameViewport(layout());requestDraw()}
 }
 function selectPreset(key,animate=true){
   panel();spin(false);$('note').hidden=true
@@ -1198,7 +1215,7 @@ function selectPreset(key,animate=true){
 function reset(){
   togglePins(false)
   entries.forEach(e=>e.shown=true);spread=0;clay=false;section=false
-  setSun();matStates();selectPreset('main',false)
+  resetSun();matStates();selectPreset('main',false)
   if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
 function overlayRoute(){
@@ -1293,7 +1310,9 @@ function display(kind,camera='porch',spot){
 function route(keepOpen=false){
   const hash=location.hash.slice(1)
   const overlay=overlayRoute()
-  const key=overlay?.kind||({front:'south',brackets:'near',side:'east',daylight:'day',layers:'layers',section:'section',wall:'wall-se'})[hash]||hash
+  const solar=hash.match(/^daylight(?:\/([01]\d|2[0-3]):([0-5]\d))?$/)
+  if(solar?.[1])resetSun(Number(solar[1])*60+Number(solar[2]))
+  const key=overlay?.kind||(solar?'day':null)||({front:'south',brackets:'near',side:'east',layers:'layers',section:'section',wall:'wall-se'})[hash]||hash
   if(!keepOpen&&$('modal').open)$('modal').close()
   entries.forEach(e=>e.shown=true);spread=0;clay=key==='clay'
   togglePins(false);matStates()
@@ -1360,7 +1379,8 @@ function bindShared(){
   new ResizeObserver(resize).observe(ui.main)
 }
 function bind(){
-  bindSun();bindLayers();bindPins();bindChoices()
+  resetSun=bindDaylight((az,alt,grey,night)=>setSun([180-az,alt,100,grey*100],night))
+  bindLayers();bindPins();bindChoices()
   tabs.forEach(el=>el.onclick=()=>selectPreset(el.dataset.preset))
   for(const id of ['layers','day'])$(id).onclick=()=>panel($(id).getAttribute('aria-expanded')==='true'?'':id)
   $('rotate').onclick=()=>{panel();spin(!rotating)}
