@@ -98,7 +98,7 @@ const screen=`
     // The board over the lattice and the rail below it have similar
     // midtones. Preserve the narrow return shadow at the upper edge.
     if(vStock.y<-.0005)wash=mix(wash,fresh,.36);
-    float crown=smoothstep(.040,.050,vStock.w);
+    float crown=smoothstep(.039,.044,vStock.w);
     wash=mix(wash,vec3(1.27,1.02,.92),.19*raw+.18*crown);
     grainRough+=.045*weathered-.06*clean-.064*crown;
   }else if(tag<4.5){

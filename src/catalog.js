@@ -438,6 +438,7 @@ const windowViews={
   'back-gate':['北门','一层 · 北面板门'],
   window:['窗棂','二层 · 南面次间'],
   'window-north':['北门','二层 · 北面半开'],
+  'window-waist':['腰板','二层南面 · 绦环板与裙板'],
   'window-head2':['二层窗头','二层南面 · 西次间'],
   'window-head':['三层窗头','三层东南面 · 上绦环板'],
   'window-head4':['四层窗头','四层南面 · 西次间'],
@@ -579,6 +580,7 @@ const details={
   'window-west':[-9.70,45.2,0,-91,-3,2.84,3.52,29,5],
   'window-sw':[-6.86,45.15,6.86,-45,-3,2.7,3.59,30,5],
   window:[3.341,19.754,11.145,13,6,3.06,2.49,27,2],
+  'window-waist':[3.123,19.23,11.19,14,6,.55,.62,32,2],
   'window-head2':[-3.35,20.452,11.11,-12,-7,1.62,.96,25,2],
   'window-head':[5.205,29.264,9.954,29,-8,.48,.62,24,3],
   'window-head4':[-3.06,38.008,10.27,13,-6,1.43,.84,25,4],
@@ -1272,7 +1274,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=joinery70&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=roll71&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1311,7 +1313,7 @@ function bindShared(){
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
-    if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)
     if(kind==='alignment'&&preset==='tier5')return openComparison('e5','soffit')
     if(kind==='alignment'&&preset==='seat5')return openComparison('e5','bearing')
     if(kind==='alignment'&&preset==='shoulder')return openComparison('porch','shoulder')

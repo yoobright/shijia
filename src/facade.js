@@ -107,7 +107,8 @@ function windowWood(m){
       float detN=dot(ax,tx);
       vec3 filletSlope=(dFdx(bevel)*tx+dFdy(bevel)*ty)*sign(detN)/max(abs(detN),1e-10);
       // Limit the tilt, not its three camera-dependent components.
-      normal=normalize(normal-filletSlope*min(1.,.39/max(1e-6,length(filletSlope))));
+      normal=normalize(normal-filletSlope*detail*(1.-sideWood)*
+        min(1.,.39/max(1e-6,length(filletSlope))));
     `)
     sheltered(shader)
   }
@@ -132,7 +133,9 @@ const woodDetail=`
   float edgeWood=depthWood+.0009*scratched;
   float radiusWood=tag>5.5?.0019:tag<2.5?.0045:.0035;
   float clean=(1.-smoothstep(.0002,radiusWood,edgeWood))*detail*(1.-.78*sideWood);
-  float bevel=-.0017*clean;
+  // Differentiate only a continuous height. Apply pixel/side masks
+  // afterwards, never differentiate fwidth or the projected face area.
+  float bevel=0.;
   float crease=0.;
   float bleach=clean*(.43+.63*scratched+.51*rub);
   float exposed=1.;
@@ -142,49 +145,30 @@ const woodDetail=`
   float atHead=1.-smoothstep(.105,.285,vRebate.z);
   access*=1.+.44*atHead*smoothstep(.0,.018,vStock.w);
   if(tag<2.5){
-    // Signed distance across the moulding. The horizontal and vertical
-    // cuts meet on the same mitre, even when a leaf pivots. Reserve the
-    // fine quirk for the foot of the roll, away from its rounded crest.
-    float profile=abs(vStock.y);
-    if(profile>.0005){
-      float foot=abs(profile-(vStock.y<0.?.012:.003));
-      float root=1.-smoothstep(.001,.005+min(.003,scaleWood),foot+.0005*scratched);
-      float lip=(1.-smoothstep(.001,.009,abs(profile-(vStock.y<0.?.021:.012))))*(1.-sideWood);
-      float quirk=root*(1.-sideWood)*smoothstep(.026,.034,vStock.w)*smoothstep(.0,.003,profile);
-      crease=quirk*(vStock.y<0.?.63:.32);
-      bevel-=.0014*quirk*detail;
-      bleach+=.12*lip;
-      exposed=mix(.65,1.,smoothstep(.012,.031,vStock.w));
-    }
-    // Bound the sky seen at the root by the actual recess depth.
-    // Keep the contact at the meeting stile out of the worn front face.
-    float cavity=(1.-smoothstep(.032,.040,vStock.w))*
-      (1.-smoothstep(.001,.011,abs(profile-.012)))*step(vStock.y,-.00001);
+    // The recessed fields meet one rolled arris. Its true normal
+    // determines the light band. Occlude only the lattice notch and
+    // the seam between leaves, leaving the flat land uninterrupted.
+    float root=1.-smoothstep(.030,.040,vStock.w);
+    float groove=1.-smoothstep(.001,.012,abs(vStock.y+.012));
     float seam=(1.-smoothstep(.001,.008,rim.x))*step(tag,1.5);
-    exposed*=(1.-.68*cavity)*(1.-.81*seam);
+    exposed=(1.-.74*root*groove)*(1.-.81*seam);
     timberShade=1.+.12*rub;
   }else if(tag<4.5){
-    // Narrow horizontal panels and the skirt sit back from the rails.
-    float shallow=(1.-step(3.5,tag))*smoothstep(.001,.017,vStock.w);
-    exposed=mix(.32,1.,smoothstep(.0,mix(.044,.017,shallow),vCuts.w))*
-      mix(.57,1.,smoothstep(.0,.015,min(rim.x,vCuts.z)));
-    // Short panel, narrow rebate. Leave the upper groove dark, but
-    // let reflected light reach the field below it.
-    float inner=(1.-smoothstep(.003,.012,abs(vCuts.w-.007)))*shallow;
-    float shoulderShadow=1.-smoothstep(.001,.012,rim.x);
-    exposed*=(1.-.32*inner)*(1.-.38*shoulderShadow*shallow);
-    timberShade+=shallow*.37;
-    // The rail catches a little earth at its junction with the panel.
-    // Avoid baking a black border just above that exposed surface.
-    exposed=mix(exposed,1.,.89*shallow*(1.-smoothstep(0.,.017,vCuts.z))*smoothstep(.002,.018,rim.x));
-    bevel-=.0014*inner*detail;
-    float bead=1.-smoothstep(.003,.012,edgeWood);
-    bevel-=.002*bead;
+    // The lip screens the sky over the top of the recessed panel.
+    // Allow reflected light across the field below it. No painted line
+    // on the wood or second bevel under the physical fillet.
+    float setback=max(.0,.039-vStock.w);
+    float overhead=1.-smoothstep(.002,.86*setback+.004,vCuts.w);
+    float jamb=1.-smoothstep(.001,.64*setback+.002,rim.x);
+    float foot=1.-smoothstep(.001,.36*setback+.002,vCuts.z);
+    exposed=(1.-.78*overhead)*(1.-.54*jamb)*(1.-.21*foot);
+    timberShade+=tag<3.5?.28:.0;
+    bleach=0.;
     if(tag>3.5){
       float spanWood=vCuts.x+vCuts.y;
       float offsetWood=vCuts.x-spanWood*(.49+.036*sin(27.*spanWood))+.0013*scratched;
-      float joint=(1.-smoothstep(.0005,.0038,abs(offsetWood)))*detail;
-      crease+=.57*joint;
+      float joint=1.-smoothstep(.0005,.0038,abs(offsetWood));
+      crease+=.57*joint*detail;
       bevel-=joint*.002;
       // Keep the slight plank-to-plank colour change inside the real join.
       timberShade*=mix(.95,1.08,smoothstep(-.003-scaleWood,.003+scaleWood,offsetWood));
@@ -199,13 +183,13 @@ const woodDetail=`
     float lap=1.-smoothstep(.0003,.0027,abs(contact-shoulder+.0006*scratched));
     // A housed joint is sheltered from rubbing at the crossing.
     bleach*=1.-.81*socket;
-    bevel*=1.-.59*socket;
+    bevel=-.0015*(1.-smoothstep(.0002,radiusWood,edgeWood))*(1.-.59*socket);
     // Only ease the two exposed arrises. Keep the lap shoulder square.
     float across=rise?rim.x:rim.y;
     float roll=1.-smoothstep(0.,.0031,across);
-    bevel-=.00063*roll*detail*(1.-sideWood)*(1.-socket);
+    bevel-=.00063*roll*(1.-socket);
     crease+=(rise?.16:.27)*lap*detail;
-    bevel-=.0007*lap*detail;
+    bevel-=.0007*lap;
     exposed=mix(.60,1.,smoothstep(.001,.029,rise?rim.y:rim.x))*(1.-(rise?.08:.24)*socket);
     timberShade=1.045-.32*sideWood;
   }

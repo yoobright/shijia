@@ -72,31 +72,27 @@ function fitted(g,m,attribute,part,removed){
 // A watertight frame with four through openings has Euler characteristic
 // 2 - 2*4. Weld physical corners only for the test, preserving the separate
 // grain charts where rails and stiles meet.
-const frameTriangles=276
+const frameTriangles=228
 const near=(a,b)=>Math.abs(a-b)<.00002
-const panelProfile=[.025,.027,.040,.048,.050,.046,.039]
-const sections=[
-  [.025,.038,.042,.039],panelProfile,[.026,.040,.0435,.032,.039],panelProfile
-]
+const gridProfile=[.026,.040,.0435,.030,.039]
 
 // Use directions in the actual hinged leaf, including the short vertical
 // runs. Opposed lights must pick out opposite flanks at the same mitre.
-function checkPanelRoll(arc,corner,right,up,forward){
-  assert(arc[1].u>0&&arc[1].u<arc.at(-1).u*.25,'missing narrow inner lip')
-  const rise=arc[4].p.clone().sub(arc[1].p).dot(forward)
-  const fall=arc[4].p.clone().sub(arc[6].p).dot(forward)
-  assert(rise>.018&&fall>.008,'missing physical panel crown')
-  for(const tag of [1,2]){
-    const direction=tag===1?right:up
-    const transverse=tag===1?up:right
-    const sign=(corner&tag)?-1:1
-    const response=arc.map(s=>{
-      const n=s.tags.get(tag).n
-      assert(Math.abs(n.dot(transverse))<.12,'rail and stile normals blended at mitre')
-      return sign*n.dot(direction)
-    })
-    assert(Math.max(...response.slice(1,4))>.4&&Math.min(...response.slice(5))<-.3,
-      'panel roll does not respond to opposite lights')
+function checkPanelRoll(arc,corner,right,up){
+  const rise=.039-arc[0].z,run=arc.at(-1).u
+  for(const [j,s] of arc.entries()){
+    const a=j*Math.PI/6
+    const dx=run*Math.sin(a),dz=rise*Math.cos(a)
+    assert(near(s.u,run*(1-Math.cos(a)))&&near(s.z,arc[0].z+rise*Math.sin(a)),
+      'panel reveal is not a single quarter ellipse')
+    // Check the slope independently on both sides of the mitre. Allow
+    // for the slight tilt of each storey's wall relative to vertical.
+    for(const tag of [1,2]){
+      const n=s.tags.get(tag).n,sign=(corner&tag)?-1:1
+      const response=sign*n.dot(tag===1?right:up)
+      assert(Math.abs(n.dot(tag===1?up:right))<.09,'rail and stile normals blended at mitre')
+      assert(Math.abs(response-dz/Math.hypot(dx,dz))<.08,'panel return lighting')
+    }
   }
 }
 
@@ -131,6 +127,8 @@ function checkFrame(cut,ids,points,{joinery,member,normal,color,uv}){
   const right=points[rear.find(k=>joinery.getY(k)<.0001&&joinery.getZ(k)<.0001)]
   const axis=right.clone().sub(left).normalize(),up=new Vector3(0,1,0)
   const forward=axis.clone().cross(up)
+  const head=points[rear.find(k=>joinery.getX(k)<.0001&&joinery.getW(k)<.0001)]
+  const plane=axis.clone().cross(head.clone().sub(left)).normalize()
   cut.angle=Math.atan2(axis.z,axis.x)*180/Math.PI
 
   // Read the four reveals from bottom to top. Every rounded profile
@@ -138,8 +136,8 @@ function checkFrame(cut,ids,points,{joinery,member,normal,color,uv}){
   cut.openings=[]
   let offset=0
   for(let i=0;i<4;i++){
-    const profile=sections[i]
-    const run=4*profile.length*6
+    const count=i===2?5:4
+    const run=4*count*6
     const rim=ids.subarray(offset,offset+run)
     offset+=run
     const rear=rim.filter(k=>member.getW(k)<0)
@@ -166,7 +164,7 @@ function checkFrame(cut,ids,points,{joinery,member,normal,color,uv}){
       if(!stations.has(id))stations.set(id,{u,z,p:points[k],tags:new Map()})
       const n=new Vector3().fromBufferAttribute(normal,k)
       const {tags}=stations.get(id)
-      const groove=i===2&&near(z,.032)
+      const groove=i===2&&near(z,gridProfile[3])
       if(tags.has(tag)){
         const alignment=n.dot(tags.get(tag).n)
         if(groove&&alignment<.999){
@@ -177,26 +175,35 @@ function checkFrame(cut,ids,points,{joinery,member,normal,color,uv}){
       }
       if(!tags.has(tag))tags.set(tag,{n,v:uv.getY(k)*1.13})
     }
+    let lip,margin
     for(const [corner,stations] of corners.entries()){
       const arc=[...stations.values()].filter(s=>s.z>0).sort((a,b)=>a.u-b.u)
-      assert.equal(arc.length,profile.length,'missing curved frame band')
-      assert(arc.every((s,j)=>near(s.z,profile[j])&&(!j||s.u>arc[j-1].u)),'frame bead section')
-      const margin=arc.at(-1).u
+      assert.equal(arc.length,count,'missing curved frame band')
+      assert(arc.every((s,j)=>!j||s.u>arc[j-1].u),'folded frame section')
+      lip??=arc[0].z
+      margin??=arc.at(-1).u
+      assert(near(arc[0].z,lip)&&near(arc.at(-1).u,margin),'uneven mitre')
       assert(margin<=.4*l+.00001,'bead exceeds subframe allowance')
       if(i){
-        const land=b+cut.box.min.y-cut.openings.at(-1).high-2*margin
+        const last=cut.openings.at(-1)
+        const land=b+cut.box.min.y-last.high-last.margin-margin
         assert(land>.00599,'adjacent rolls have consumed the rail')
       }
-      for(const s of arc)assert(s.tags.has(1)&&s.tags.has(2),'unpaired mitre')
-      if(i===2)assert.equal(arc[3].split?.size,2,'missing inner corner on rail or stile')
-      if(profile===panelProfile)checkPanelRoll(arc,corner,axis,up,forward)
-      const crest=arc.reduce((a,b)=>a.z>b.z?a:b)
-      assert(arc[0].z<arc.at(-1).z&&crest.z>arc.at(-1).z+.001,'missing raised bead')
+      for(const s of arc){
+        assert(s.tags.has(1)&&s.tags.has(2),'unpaired mitre')
+        const depth=s.p.clone().sub(arc[0].p).dot(plane)/plane.dot(forward)
+        assert(Math.abs(depth-(s.z-lip))<.0007,'profile differs from physical joinery')
+      }
+      if(i===2){
+        assert(arc.every((s,j)=>near(s.z,gridProfile[j])),'lattice bead section')
+        assert.equal(arc[3].split?.size,2,'missing inner corner on rail or stile')
+      }else checkPanelRoll(arc,corner,axis,up)
       for(const tag of [1,2]){
-        // The lattice has a second rising face beyond its groove.
-        const shoulder=i===2?arc.at(-2):arc.at(-1)
-        assert(arc[1].tags.get(tag).n.dot(shoulder.tags.get(tag).n)<.97,'flat moulding normal')
-        assert(crest.p.clone().sub(arc.at(-1).p).dot(crest.tags.get(tag).n)>.001,'flattened bead geometry')
+        assert(arc.at(-1).tags.get(tag).n.dot(plane)>.999,'shoulder not tangent to frame')
+        if(i===2){
+          assert(arc[1].tags.get(tag).n.dot(arc[3].tags.get(tag).n)<.97,'flat moulding normal')
+          assert(arc[2].p.clone().sub(arc[4].p).dot(arc[2].tags.get(tag).n)>.001,'flattened bead geometry')
+        }
         // V follows the actual length of each band, increasing toward
         // the right or the top. A fixed projected V once reversed here.
         const sign=(corner&tag)?1:-1
@@ -207,7 +214,7 @@ function checkFrame(cut,ids,points,{joinery,member,normal,color,uv}){
         }
       }
     }
-    cut.openings.push({width:r-l,low:b+cut.box.min.y,high:t+cut.box.min.y})
+    cut.openings.push({width:r-l,low:b+cut.box.min.y,high:t+cut.box.min.y,lip,margin})
   }
   const edge=top=>new Box3().setFromPoints(Array.from(rear.filter(k=>
     Math.abs(joinery.getZ(k)-(top?cut.height:0))<.0001),k=>points[k]))
@@ -298,6 +305,7 @@ function checkJoinery(frame,panels,{angle,vertical,across},floor,type,west,label
   assert(near(frame.box.max.y-upper.high,[53,52,52,55][i]/1000),label+' upper rail')
   assert(near(upper.high-upper.low,topPanel/1000),label+' upper panel opening')
   assert(near(waist.high-waist.low,[88,94,91,86][i]/1000),label+' waist panel opening')
+  const fronts=[[21,22,19,23][i],[17,18,17,19][i],9]
   const normal=new Vector3(-Math.sin(angle*Math.PI/180),0,Math.cos(angle*Math.PI/180))
   for(const [i,panel] of panels.entries()){
     const opening=frame.openings[[3,1,0][i]]
@@ -309,7 +317,8 @@ function checkJoinery(frame,panels,{angle,vertical,across},floor,type,west,label
     assert(Math.abs(panel.box.max.y-opening.high-.002)<.0001&&
       Math.abs(opening.low-panel.box.min.y-.002)<.0001,label+' panel not seated')
     assert(panel.back>frame.back&&panel.front<frame.front,label+' panel outside frame')
-    if(!i)assert(panel.front>.0189&&panel.front<.0231,label+' head panel rebate')
+    assert(near(panel.front,fronts[i]/1000)&&near(panel.front-panel.back,.033),label+' panel depth')
+    assert(near(opening.lip-panel.front,[.005,.007,.013][i]),label+' panel rebate')
   }
   const opening=frame.openings[2]
   const upright=vertical[0]

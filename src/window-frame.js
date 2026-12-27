@@ -5,9 +5,9 @@ const face=.039,back=-.038,arris=.005
 // Each of four sides has two return pairs and one pair per station.
 // Four openings, two lands (5 rails, 2 stiles), eight outside strips.
 // The four re-entrant grooves have two normals at each end.
-export const verticesPerFrame=4*(4*4+2*(4+7+5+7)+2)+2*44+64
+export const verticesPerFrame=4*(4*4+2*(4+4+5+4)+2)+2*44+64
 
-export function windowFrame({width,stile,sill,top,holes,bead,meeting=0,vertex,indices}){
+export function windowFrame({width,stile,sill,top,holes,panelFront,bead,meeting=0,vertex,indices}){
   // Yingzao Fashi VII, straight square lights: subframe 1.2 vs
   // frame 3. This is a proportion check, not a measured 1930s joint.
   // Keep at least 6 mm of plain rail between opposed quarter rounds.
@@ -15,19 +15,28 @@ export function windowFrame({width,stile,sill,top,holes,bead,meeting=0,vertex,in
   const margin=Math.min(stile*.4,(land-.006)*.5)
   const quad=(a,b,c,d)=>indices.push(a,b,c,a,c,d)
   const rect=(x,y,t)=>[[x,y],[width-x,y],[width-x,t],[x,t]]
-  // Each reveal leads into an ovolo. A narrower, higher bead turns the
-  // corner around the lattice independently of the panel above it.
+  // Roll the inside edge of the rail itself. A single quarter ellipse
+  // leads from the reveal into the flat face, without a second ridge.
+  // d = w(1-cos a), z = face - h(1-sin a). The normal follows dz/dd.
+  const eased=lip=>{
+    const h=face-lip
+    return [0,Math.PI/6,Math.PI/3,Math.PI/2].map((a,k)=>{
+      const sn=Math.sin(a),cs=Math.cos(a)
+      return [k===3?margin:margin*(1-cs),lip+h*sn,
+        k===3?0:h*cs/Math.hypot(margin*sn,h*cs)]
+    })
+  }
+  const [head,waist,skirt]=panelFront
+  const sections=[
+    eased(skirt+.013),eased(waist+.007),
+    // Only the lattice has a separate bead. Its foot is an inside
+    // corner, and the outside cheek flattens into the rail.
+    [[0,.026,.92],[.31*bead,.040,.61],[.63*bead,.0435,-.08],
+      [bead,.030,-.88],[margin,face,0]],
+    eased(head+.005)
+  ]
   for(const [i,[lo,hi,grid]] of holes.entries()){
-    // On the short panels, carry the whole raised section around the
-    // end. From the panel: a small fillet, a steep rise, the crown of
-    // the roll and a receding shoulder. Preserve the shallower skirt.
-    const section=grid?
-      [[0,.026,.92],[.31*bead,.040,.61],[.63*bead,.0435,-.08],
-        [bead,.032,-.88],[margin,face,.56]]:
-      i===0?[[0,.025,.95],[.30*margin,.038,.63],[.66*margin,.042,-.02],[margin,face,-.42]]:
-      [[0,.025,.43],[.12*margin,.027,.78],[.23*margin,.040,.93],
-        [.49*margin,.048,.52],[.67*margin,.050,-.03],[.87*margin,.046,-.75],
-        [margin,face,-.92]]
+    const section=sections[i]
     // Unroll the section from the flat land to the reveal. Projecting
     // depth onto a fixed UV axis reverses the grain on the falling flank.
     let arc=0

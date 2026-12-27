@@ -138,7 +138,7 @@ export function fitScreens(g,material){
     [sill+[.090,.088,.087,.085][floor],waistBottom-[.070,.069,.067,.066][floor]],
     [waistBottom,waistTop],[base,crown,true],[headBottom-upper,headBottom]
   ]
-  // Top panel, waist and skirt. Seat each 2 mm behind the shoulder.
+  // Top panel, waist and skirt. Overlap each opening by 2 mm at both ends.
   const panels=[holes[3],holes[1],holes[0]].map(([lo,hi])=>[lo-.002,hi+.002])
   const panelFront=[[.021,.022,.019,.023][floor],[.017,.018,.017,.019][floor],.009]
   const latticeWidth=pitch=>Math.min(.022,pitch*(west?.18:.19))
@@ -260,7 +260,7 @@ export function fitScreens(g,material){
           return i
         }
         const meeting=doorway?0:Math.sign(x-mid)
-        windowFrame({width,stile,sill,top,holes,bead,meeting,vertex,indices:keep})
+        windowFrame({width,stile,sill,top,holes,panelFront,bead,meeting,vertex,indices:keep})
         start=end
         continue
       }

@@ -107,18 +107,18 @@ const casement=`
     // each mitre. The third coordinate is measured from that opening.
     float rise=1.-smoothstep(.003,.036,abs(vStock.z+drift));
     float roll=smoothstep(.002,.009,abs(vStock.y));
-    dust=frontLip*max(.32*lip,.61*rise*roll);
+    dust=frontLip*max(.19*lip,.30*rise*roll);
   }else if(tag<2.5){
     // vCuts follows the whole frame. Dust lies on the upturned roll
     // and its little ledge. A vertical return does not inherit the band.
     float ledge=smoothstep(.035,.79,dustUp)*reach;
-    // The projecting crown is rubbed clean more often than the cove.
-    ledge*=1.-.45*smoothstep(.040,.050,vStock.w);
-    float bead=vStock.y<0.?.68:.92;
-    dust=bead*max(ledge,frontLip*lip*.52);
+    // A little loose powder at the inner foot. The broad highlight
+    // across the shoulder must survive even with no dust at all.
+    float pocket=1.-smoothstep(.023,.039,vStock.w);
+    dust=max(ledge*(.21+.29*pocket),frontLip*lip*.17);
   }else if(tag<4.5){
     // Powder pushed up against the back of a horizontal ledge.
-    dust=(.72+.39*junction)*bank*frontLip;
+    dust=(.21+.25*junction)*bank*frontLip;
   }else{
     bool upright=tag<6.5;
     float along=upright?vCuts.z-.002:vCuts.x-.002;

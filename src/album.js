@@ -6,7 +6,7 @@ import {eaves, eaveViews, windowHeads} from './eaves.js'
 import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
-  file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=joinery70' : '?v=murals19')
+  file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=roll71' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
