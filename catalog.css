@@ -915,9 +915,11 @@ body[data-ready=false] .folio-alignment .fo-to-view,.folio-alignment .fo-to-view
 .fo-ticks text {text-anchor:middle;dominant-baseline:central;fill:currentColor;stroke:#66301c;stroke-width:.17em;paint-order:stroke;font-weight:600}
 
 /* The wash, moon, ridges and paper grain all sit behind the WebGL canvas. */
-#wash,#moon{position:absolute;pointer-events:none}
-#wash{inset:0;background:radial-gradient(ellipse 78% 90% at 54% 31%,#fffdf4,#f5f3e866 56%,#dcddd200)}
-#moon{opacity:0;width:clamp(180px,39vmin,415px);height:auto;transform:translate(-50%,-50%)}
+#wash,#moon{pointer-events:none}
+#wash{position:absolute;inset:0;background:radial-gradient(ellipse 78% 90% at 54% 31%,#fffdf4,#f5f3e866 56%,#dcddd200)}
+/* Keep the halo outside the scrollable overflow when the moon nears the
+   edge. Otherwise mobile Chrome zooms the entire page after rotation. */
+#moon{position:fixed;opacity:0;width:clamp(180px,39vmin,415px);height:auto;transform:translate(-50%,-50%)}
 .by-night:not(.focus) :is(h1,#brand p,#tools,#about,#orientation,#help,#ruler,.datum,.datum b){color:#f7f0dc;text-shadow:0 1px 6px #1a253da8}
 .by-night:not(.focus) :is(#tools,#about) button:is(.on,:hover),.by-night:not(.focus) #about:hover,.by-night:not(.focus) .tick.major{color:#ffbd96}
 .by-night:not(.focus) :is(#ticks,#wide:before,.tick:after){border-color:#e6e3d4a1}
