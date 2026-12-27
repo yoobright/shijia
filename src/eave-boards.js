@@ -41,6 +41,24 @@ export function fitEaveBoards(g,material){
   const mark=new BufferAttribute(new Uint8Array(p.count*3),3,true)
   g.setAttribute('eavePart',mark)
   if(name==='end'){
+    // Hip end UV charts have different pith offsets on every floor.
+    // Use their own local extents, with no extra vertex channels.
+    const hips=new Map()
+    for(let i=0;i<p.count;i++)if(Math.abs(n.getX(i))>=.38245){
+      const level=courses.findIndex(([e])=>Math.abs(p.getY(i)-e)<1.)
+      if(!hips.has(level))hips.set(level,[])
+      hips.get(level).push(i)
+    }
+    for(const ids of hips.values()){
+      let u0=Infinity,v0=Infinity,u1=-Infinity,v1=-Infinity
+      for(const i of ids){
+        const u=uv.getX(i),v=uv.getY(i)
+        u0=Math.min(u0,u);u1=Math.max(u1,u)
+        v0=Math.min(v0,v);v1=Math.max(v1,v)
+      }
+      if(u1>u0&&v1>v0)for(const i of ids)
+        mark.setXY(i,(uv.getX(i)-u0)/(u1-u0),(uv.getY(i)-v0)/(v1-v0))
+    }
     if(fitTips(g,mark,courses,true)){
       g.computeBoundingBox()
       g.computeBoundingSphere()
@@ -57,6 +75,10 @@ export function fitEaveBoards(g,material){
   // the maximum chord error (14.6 mm vertically, 7.1 mm radially) behind
   // the lower edge only. The full rafters keep the close-fitting seat.
   const simplified=upper&&g.userData.sid!=null
+  // At a swept corner the outer edge can be 20 cm beyond the middle
+  // of the face. Measure the return at its own station, on each LOD.
+  const fronts=new Float32Array(stations.length*4)
+  const station=new Uint8Array(p.count)
   let changed=false
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -73,19 +95,41 @@ export function fitEaveBoards(g,material){
     const height=top?high:low
     const depth=z-(upper ? .014 : 0)-(simplified&&!top ? .009 : 0)
     p.setXYZ(i,ratio*K*depth,datum+height,depth)
+    const slot=j+stations.length*(Number(x<0)+2*Number(top))
+    station[i]=slot
+    fronts[slot]=Math.max(fronts[slot],depth)
     const a=Math.max(0,j-1),b=Math.min(stations.length-1,j+1)
     const slope=Math.sign(x)*(lift[b]-lift[a])*.001/((stations[b]-stations[a])*K*z)
     // Rebuild the tangent frame along the swept board for all PBR maps.
-    const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i)
+    // Average the pitch at the station on horizontal returns only.
+    // Keep the vertical arris, and don't average over an octagon corner.
+    let nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i)
+    if(Math.abs(ny)>.65){
+      const crossSlope=-ratio*K*slope
+      ny=Math.sign(ny)/Math.hypot(1,slope,crossSlope)
+      nx=-slope*ny
+      nz=-crossSlope*ny
+      n.setXYZ(i,nx,ny,nz)
+    }
     const dot=nx+slope*ny
     const tx=1.-dot*nx,ty=slope-dot*ny,tz=-dot*nz
     const length=Math.hypot(tx,ty,tz)
     t.setXYZW(i,tx/length,ty/length,tz/length,-1)
-    const across=Math.abs(ny)>.65?-Math.sign(ny)*(depth-r):
-      -Math.sign(nz)*height
-    uv.setXY(i,x/scale+e*.27,across*2/scale+e*.53)
-    mark.setXYZ(i,Number(top),(high-low)*4,1)
+    const paintHeight=upper&&!top ? .059 : height
+    uv.setXY(i,x/scale+e*.27,-Math.sign(nz)*paintHeight*2/scale+e*.53)
+    mark.setXYZ(i,Number(top),0,1)
     changed=true
+  }
+  for(let i=0;changed&&i<p.count;i++){
+    if(!mark.getZ(i))continue
+    const inset=Math.max(0,fronts[station[i]]-p.getZ(i))
+    // Store 0..125 mm in the existing byte. Both maps now share the
+    // bend, including the shortened apron on the coarse mesh.
+    mark.setY(i,Math.min(1,inset*8))
+    const ny=n.getY(i)
+    if(Math.abs(ny)<.65)continue
+    const h=mark.getX(i)?(upper?cover-.052:.062):(upper ? .059 : -.001)
+    uv.setY(i,-(h+Math.sign(ny)*inset)*2/scale+e*.53)
   }
   if(!upper&&fitTips(g,mark,courses,false))changed=true
   if(changed){
@@ -109,6 +153,14 @@ const cuts=`
   float grain=stain(cutUV*2.28),chip=stain(cutUV*.64)+grain*.31;
   if(vEavePart.z<.5){
     float roundEnd=step(.10,-tipNormal.y)*step(abs(tipNormal.x),.38245);
+    // The hip beam ends have their own broad, clipped corners. Reuse
+    // the two idle packing channels to register the sawn arrises.
+    vec2 hipEdge=min(vEavePart.xy,1.-vEavePart.xy);
+    float hip=step(.38245,abs(tipNormal.x));
+    float hipWear=hip*(1.-smoothstep(.008,.077,min(hipEdge.x,hipEdge.y)+chip*.023));
+    float hipFine=1.-smoothstep(.021,.19,fwidth(vMapUv.x)+fwidth(vMapUv.y));
+    diffuseColor.rgb*=1.+hipFine*(.17*hipWear+.12*hip*chip);
+    roughnessFactor=mix(roughnessFactor,.91,hipWear*hipFine);
     // Round rafter hearts retain iron-brown fibres under the grey worn rim.
     // Each end occupies only part of the 44 cm sheet. Use the same
     // pith and radial scale as the registered end checks in timber.js.
@@ -116,6 +168,7 @@ const cuts=`
     float core=1.-smoothstep(.24,.96,radiusCut+.072*chip);
     wornBevel=-.0011*roundEnd*smoothstep(.71,.94,radiusCut+.053*chip)*
       (1.-smoothstep(.13,.45,fwidth(radiusCut)));
+    wornBevel-=.0021*hipWear*hipWear*hipFine;
     vec3 heart=mix(vec3(.71,.703,.675),vec3(.69,.58,.504),core);
     diffuseColor.rgb*=mix(vec3(1.),heart*(1.+.23*chip),roundEnd);
     roughnessFactor=mix(roughnessFactor,.945,roundEnd*(.42+.4*core));
@@ -149,7 +202,10 @@ const cuts=`
     cut=mix(cut,cut*vec3(1.09,.911,.767),flake*(.5+.43*lossEdge));
     roughnessFactor=clamp(roughnessFactor+.09*nick+.095*flake-.042,.61,.985);
     float turn=(1.-smoothstep(.0,.079+.064*foldLoss,min(edge.x,edge.y)))*detail;
-    wornBevel=-.0025*turn*turn;
+    // The open fissure is recessed. Suppress roughness sparkle after
+    // the corresponding chip in the colour layer has faded.
+    wornBevel=-.0025*turn*turn-.0007*nick*detail;
+    roughnessFactor=mix(.867,roughnessFactor,detail);
     diffuseColor.rgb=mix(cut,foldWood,turn*.79);
     roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
   }
@@ -186,19 +242,15 @@ const cheeks=`
 `
 function board(upper){
   return `
-    vec2 q=vec2(vLocalPoint.x,vEavePart.x*vEavePart.y*.25);
-    float depth=vEavePart.y*.25;
     // Unfold the decorative grain across the upper and lower returns.
     // Their vertical coordinate is constant, so a planar projection would
     // drag one pixel of varnish across the entire thickness of the board.
     float y=vLocalPoint.y;
     int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
-    const float lipR[6]=float[6](${courses.map(([,r])=>r.toFixed(3)).join(',')});
-    // Front surfaces are 38.5 and 32.5 mm beyond the datum, with
-    // the upper board recessed 14 mm by the existing board fit.
-    float inset=max(0.,lipR[level]+${upper?'.0245':'.0325'}-vLocalPoint.z);
-    float bend=inset*abs(vTimberNormal.y);
-    q.y+=bend*sign(q.y-.5*depth);
+    const float heights[6]=float[6](${courses.map(([,r,h])=>(h-.111).toFixed(3)).join(',')});
+    float depth=${upper?'heights[level]':'.063'};
+    float bend=vEavePart.y*.125*step(.65,abs(vTimberNormal.y));
+    vec2 q=vec2(vLocalPoint.x,vEavePart.x*depth+bend*(2.*vEavePart.x-1.));
     float fromTop=depth-q.y;
     vec2 seed=vTowerPoint.xz*.21+vLocalPoint.y;
     float wash=stain(q*vec2(7.,24.)+seed);
@@ -211,9 +263,12 @@ function board(upper){
     // and occasional scarf lines. Fade the thin marks before subpixel size.
     float foot=1.-smoothstep(.001,.015,abs(q.y)+.005*rub);
     float head=1.-smoothstep(.001,.012,abs(fromTop)+.003*rub);
-    float segment=q.x+.047*seed.x+${upper?'1.14':'1.89'}+vLocalPoint.y*.056;
+    // Keep the scarf plane across the bend. A seed depending on height
+    // or a modulo on the width would shear it at steep viewing angles.
+    float segment=q.x+.047*(seed.x-vLocalPoint.y)+${upper?'1.14':'1.89'}+float(level)*.416;
     float seam=abs(mod(segment+.035*q.y+.0015*nick,2.73)-1.365);
-    float splice=1.-smoothstep(.0005,.0026+px*.26,seam);
+    float width=max(.0001,fwidth(segment+.035*q.y));
+    float splice=(1.-smoothstep(.0005,.0026+width*.26,seam))*min(1.,.003/width);
     float worn=smoothstep(.06,.58,rub+foot*.32);
     float face=max(smoothstep(.51,.91,vTimberNormal.z),
         abs(vTimberNormal.y)*(1.-smoothstep(.0,.014+.007*wash,bend)));
@@ -243,11 +298,14 @@ function board(upper){
     const float stations[6]=float[6](${pitches.join(',')});
     float post=vLocalPoint.x/(.41421356*vLocalPoint.z)*stations[level]+(level==0?.5:0.);
     float strike=sin(2.46*floor(post+.5)+.39*seed.x+y*3.12);
-    vec2 pin=vec2(.27*(fract(post+.5)-.5)-.005*strike,q.y-.034-.009*strike);
+    float pitch=.41421356*vLocalPoint.z/stations[level];
+    vec2 pin=vec2(pitch*(fract(post+.5)-.5)-.005*strike,q.y-.034-.009*strike);
     float hole=1.-smoothstep(.002,.005+px*.21,length(pin)+.0015*pore);
     float trail=1.-smoothstep(.001,.0023+px*.21,abs(pin.x+.18*pin.y+.002*nick));
     trail*=smoothstep(-.008,.018,pin.y);
-    wood*=1.-face*visible*smoothstep(-.25,.72,strike)*(.80*hole+.73*trail);
+    float fixing=face*visible*smoothstep(-.25,.72,strike);
+    wood*=1.-fixing*(.69*hole+.42*trail);
+    wornBevel-=.0014*fixing*hole;
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
     `}
@@ -270,6 +328,23 @@ export function eaveBoardFinish(m){
     const vary='varying vec3 vEavePart;\n'
     shader.vertexShader='attribute vec3 eavePart;\n'+vary+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vEavePart=eavePart;')
+    if(m.name==='end'){
+      // A fitted square cut's tangent varies over the two triangles.
+      // Freeze its pith on the flying-rafter grid before interpolation.
+      shader.vertexShader=shader.vertexShader.replace('vEavePart=eavePart;',`
+        vEavePart=eavePart;
+        if(eavePart.z>.5){
+          float y=position.y;
+          int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
+          const float steps[6]=float[6](${pitches.join(',')});
+          float cutIndex=floor(position.x/(.41421356*position.z)*steps[level]+(level==0?1.:.5));
+          vCutOrigin=.4131*cutIndex+1.731*float(level);
+          #ifdef USE_INSTANCING
+            vCutOrigin+=dot(instanceMatrix[2].xz,vec2(3.62,7.87));
+          #endif
+        }
+      `)
+    }
     const detail=m.name==='end'
       ? 'float wearCut=sin(vCutOrigin*13.8);'+cuts
       : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'+

@@ -92,6 +92,12 @@ export function lipFinish(m){
       float tooth=.035*chalking+.045*wash;
       float dieEdge=0.;
       float sleeve=0.;
+      // A millimetre-scale incised circle needs considerably more pixels
+      // than the face itself. Use physical derivatives across the seams.
+      float spanMm=1000.*length(fwidth(vLocalPoint));
+      float dieFocus=1.-smoothstep(3.,14.,spanMm);
+      float stampFocus=1.-smoothstep(9.,37.,spanMm);
+      float shallow=0.;
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
         const float rowR[6]=float[6](${radii(diameterMm)});
@@ -107,7 +113,10 @@ export function lipFinish(m){
         vec2 centre=section-disc*vec2(1.,-1.)*r;
         float firing=mix(stain(centre*vec2(4.93,1.5)+turn),wash*.5,dieEdge);
         float rim=smoothstep(.76,1.,radius+.094*fleck+.07*wash);
-        float groove=1.-smoothstep(.01,.061,abs(radius-.617));
+        float groove=dieFocus*(1.-smoothstep(.01,.061,abs(radius-.617)));
+        // Raise the worn inner lip of the recessed ring. Its two flanks
+        // have opposite slopes and the same footprint as the colour cut.
+        shallow=(radius-.617)*groove;
         float stainLine=smoothstep(.19,.81,disc.y+.28*wash);
         // Most faces retain the dark grey clay of the die recess. The
         // occasional cream fleck on the rim is material lost from the bed.
@@ -130,6 +139,11 @@ export function lipFinish(m){
         sleeve=(1.-stamped)*vLipSection.y;
         float folded=stamped*smoothstep(.42,.98,vDrip.y+.17*fleck);
         float residue=smoothstep(-.20,.25,wash+.18*fleck);
+        // The trough disappears behind both collars. Recess the last
+        // few cm of the relief, independent of the two mesh resolutions.
+        float socket=stamped*smoothstep(.275,.483,abs(vDrip.x-.5));
+        diffuseColor.rgb*=1.-.21*socket*faceLip*stampFocus;
+        tooth+=.054*socket*faceLip;
         diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),faceLip)
                           *(1.+.26*wash+.11*fleck);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.45,.39),faceLip*folded*residue*.39);
@@ -147,12 +161,28 @@ export function lipFinish(m){
       // Use the same physical field through their unrelated UV charts.
       float wrapClay=max(.56*dieEdge,.33*sleeve);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.338,.342,.329)*(1.+.28*wash+.19*fleck),wrapClay);
+    `).replace('#include <color_fragment>',`
+      vec3 bareClay=diffuseColor.rgb;
+      #include <color_fragment>
+      ${kind===1?`
+      // Across an irregular apron, the long diagonal can jump straight
+      // from a bright top corner to the occluded base of the next scallop.
+      // Hold the two joining edges fixed and ease only the intervening face.
+      float bowl=clamp(4.*vDrip.y*(1.-vDrip.y),0.,1.);
+      float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
+      float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
+      diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
+      `:''}
     `).replace('#include <normal_fragment_maps>',`
       // The die fan's perimeter normals incline slightly inwards. Reverse
       // that lean in the last few millimetres to roll into the collar.
       vec3 radiusDir=vLipAxis*dot(vLipAxis,normal)-normal;
       #include <normal_fragment_maps>
-      normal=normalize(normal+radiusDir*(3.9*dieEdge*smoothstep(.98,.995,vFacing)));
+      // The sleeve has a back-facing draught. The exposed throat is
+      // worn nearly flush and catches less of the stamped map's relief.
+      normal=mix(normal,nonPerturbedNormal,.32*sleeve+.46*(1.-stampFocus)*dieEdge);
+      normal=normalize(normal+radiusDir*((3.9*dieEdge+101.*shallow)*smoothstep(.98,.995,vFacing))
+                      +vLipAxis*(.115*sleeve*faceDirection));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);

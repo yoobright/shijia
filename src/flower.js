@@ -75,6 +75,9 @@ export function flowerFinish(shader){
   shader.fragmentShader='uniform sampler2D earthenDie;\n'+varying+shader.fragmentShader.replace(
     '#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
+      // The two flower rims and centre share a mip footprint, even on
+      // a shallow view of the yawed last two drips beside the hip.
+      vec2 dieDx=dFdx(vDrip.xy),dieDy=dFdy(vDrip.xy);
       if(vDrip.z>.01){
         // The separated side of a tile is always a full UV chart.
         vec2 field=vLocalPoint.xy*vec2(69.,98.)+turn;
@@ -92,7 +95,11 @@ export function flowerFinish(shader){
         float bevel=max(topRoll,bottomRoll);
         relief*=1.-bevel;
         relief*=clamp(.97+.44*scuff+.16*wash,.28,1.);
-        vec3 stamp=texture2D(earthenDie,coords).rgb;
+        vec3 stamp=textureGrad(earthenDie,coords,dieDx,dieDy).rgb;
+        // The die fades into untooled clay where the side enters a
+        // collar. Let its fine recesses survive where the flowers resolve.
+        float depth=relief*stampFocus;
+        roughnessFactor=clamp(roughnessFactor+depth*(.052-.113*stamp.b),.70,.985);
         vec2 slopes=(stamp.rg-vec2(128./255.))*1.92;
         #if defined(USE_NORMALMAP_TANGENTSPACE)
           // The stamped strip has an uneven number of vertices along the
@@ -100,11 +107,11 @@ export function flowerFinish(shader){
           vec3 alongDie=normalize(tbn[0]-normal*dot(normal,tbn[0]));
           vec3 downDie=cross(normal,alongDie);
           downDie*=sign(dot(tbn[1],downDie));
-          normal=normalize(normal+relief*(slopes.x*alongDie+slopes.y*downDie)
+          normal=normalize(normal+depth*(slopes.x*alongDie+slopes.y*downDie)
             +downDie*(.31*bottomRoll-.39*topRoll));
         #endif
         // Lime caught on the high spots, darker shallow recesses.
-        diffuseColor.rgb*=1.+(1.-bevel)*(.17*side+.12*scuff)+relief*(.85*stamp.b-.32);
+        diffuseColor.rgb*=1.+(1.-bevel)*(.17*side+.12*scuff)+depth*(.85*stamp.b-.32);
       }
     `)
 }

@@ -58,9 +58,10 @@ const bracket=`
   // Positions are in the unrotated bay. Keep the inner ring and its
   // painted ceilings untouched. Differentiate outer arms from wall arms.
   float reach=smoothstep(.13,1.40,vLocalPoint.z-wallRadius+.16*agePatch);
-  float atSeat=float((memberHeight>16.6&&memberHeight<18.2)||
-    (memberHeight>25.3&&memberHeight<26.97)||(memberHeight>34.1&&memberHeight<35.69)||
-    (memberHeight>42.1&&memberHeight<43.6));
+  // Worn balcony arms meet sheltered beams at different heights.
+  vec4 seatDist=abs(vec4(memberHeight+.055*agePatch)-vec4(17.4,26.135,34.895,42.85));
+  vec4 exposure=1.-smoothstep(vec4(.59,.65,.60,.54),vec4(.92,.98,.92,.87),seatDist);
+  float atSeat=dot(exposure,vec4(1.));
   float endWood=1.-vSeason.w;
   float fibres=smoothstep(-.14,.39,loss+.33*flank+.17*threads+.20*reach);
   float stainRed=smoothstep(.06,.50,.33*stock-.71*agePatch-.84*flank+.21*pit+.18*(1.-reach));
@@ -113,7 +114,10 @@ const posts=`
              memberHeight<34.?29.864:memberHeight<42.?38.575:46.313)-memberHeight;
   float beam=(1.-smoothstep(.31,.41,gap))*(1.-smoothstep(.082,.14,vLocalPoint.z-wallRadius));
   float nearJoint=1.-smoothstep(.01,.13,abs(gap)+.015*pit);
-  float plate=step(.002,-gap);
+  float plate=smoothstep(-.052,.049,-gap+.018*agePatch+.011*scuff);
+  // An exposed column head keeps its vertical streaks across the
+  // height of the bearing board. Only the beam takes the horizontal wash.
+  plate*=1.-smoothstep(.10,.20,vLocalPoint.z-wallRadius);
   vec3 redwood=mix(vec3(1.89,.719,.647),vec3(1.72,.763,.662),beam);
   vec3 barePost=mix(vec3(1.27,1.,.875),vec3(1.37,.986,.751),plate);
   vec3 surfaceWood=mix(redwood,barePost*1.33,stripped*(.70+.24*plate));

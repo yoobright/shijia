@@ -81,7 +81,11 @@ function refitFaces(g,touched,end,mark){
     // Blend the little soffit into the underside at the shoulder. Do
     // not smooth the visible end-grain break or the bearing above it.
     if(!end&&touched[i]&&mark.getX(i)<1&&a.y<-.62){
-      a.lerp(c.set(0,-1,-.08),.74).normalize()
+      // The flying rafters fan out at the corners. The lower cheek
+      // should roll back along its own fibre, not along the bay centre.
+      const tx=t.getX(i),tz=t.getZ(i)
+      const lean=.08/Math.max(.1,Math.hypot(tx,tz))
+      a.lerp(c.set(tx*lean,-1,tz*lean),.74).normalize()
     }
     n.setXYZ(i,a.x,a.y,a.z)
     b.fromBufferAttribute(t,i).projectOnPlane(a).normalize()

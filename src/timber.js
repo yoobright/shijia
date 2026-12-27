@@ -105,12 +105,13 @@ const paintJoint=`
       pt.y<24.?vec3(21.102,.350,11.122):pt.y<32.?vec3(29.864,.330,10.743):
       pt.y<41.?vec3(38.575,.325,10.311):vec3(46.313,.320,9.723);
     float gap=joint.x-pt.y;
-    float seam=1.-smoothstep(.0,.071,abs(gap));
+    float seam=1.-smoothstep(.0,.063,abs(gap));
     // A round post rises in front of the beam into the same height band.
     // Fade out the board response before the curved post surface.
-    float column=smoothstep(.002,.042,pt.z-joint.z);
+    float column=smoothstep(.002,.085,pt.z-joint.z);
     float beam=(1.-smoothstep(joint.y-.012,joint.y+.072,gap))*
-               (1.-column*smoothstep(-.008,.0,gap));
+               (1.-column*smoothstep(-.083,.032,gap));
+    seam*=1.-.94*column;
     float neck=1.-smoothstep(.0,.37,max(0.,gap));
     vec3 oldPost=pt.y>17.8?vec3(.955,.905,.939)*(1.-.15*neck):vec3(1.);
     diffuseColor.rgb*=mix(oldPost,vec3(1.055,1.07,1.10),beam)*(1.-.35*seam);
@@ -134,12 +135,15 @@ const bracketPaint=`
   diffuseColor.rgb*=pigment*(1.+.16*patches+.22*cut*cut);
   // The ground-storey porch has deep red sheltered rebates and bleached
   // end grain. Retain the original wood map, vary its finish in member space.
-  if(vLocalPoint.y<9.7 && vLocalPoint.z>14.){
+  float porchZone=(1.-smoothstep(9.48,9.85,vLocalPoint.y))*smoothstep(13.87,14.36,vLocalPoint.z);
+  if(porchZone>0.){
     float y=vLocalPoint.y;
     vec2 delta=vLocalPoint.xz-vec2(6.205955,14.9825);
     float u=dot(delta,vec2(.9238795,-.3826834));
     float corner=smoothstep(4.71,4.87,vLocalPoint.x);
-    float along=mix(vLocalPoint.x,u,corner);
+    // Rotate the grain about the shoulder without sliding it by the
+    // whole bay width as the mapping changes direction at the corner.
+    float along=mix(vLocalPoint.x-4.79,u+1.308,corner);
     float front=mix(n.z,dot(n.xz,vec2(.3826834,.9238795)),corner);
     float face=smoothstep(.42,.94,front);
     vec2 grain=vec2(along,y);
@@ -163,10 +167,10 @@ const bracketPaint=`
     // original atlas before their width drops below a screen pixel.
     float level=mix(y<8.52?8.359:8.682,y<8.54?8.347:8.823,corner);
     float drift=stain(vec2(along*5.,level*17.));
-    float line=y-level-.014*drift-.005*breaks-.017*along;
+    float line=y-level-.014*drift-.005*breaks-.017*mix(vLocalPoint.x,u,corner);
     float width=max(.001,fwidth(line));
     float crack=1.-smoothstep(.001,.006+width,abs(line));
-    float shoulder=abs(along);
+    float shoulder=mix(abs(vLocalPoint.x),abs(u),corner);
     float split=crack*smoothstep(.11,.42,shoulder)*(1.-smoothstep(.005,.023,width));
     wood*=1.-mix(.47,.78,corner)*split*face*smoothstep(-.3,.12,drift+.5*breaks);
     // Shade the mortises while keeping an amber rim on the exposed cuts.
@@ -183,7 +187,7 @@ const bracketPaint=`
     vec3 exposed=vec3(.245,.184,.144)*(1.+.55*patches+.68*breaks+.51*fleck);
     wood+=exposed*base*(.45+.55*face);
     wood*=mix(vec3(.87,.88,.94),vec3(1.02,.96,.84),corner);
-    diffuseColor.rgb=wood*(1.+.33*cutLight+cheek*.29);
+    diffuseColor.rgb=mix(diffuseColor.rgb,wood*(1.+.33*cutLight+cheek*.29),porchZone);
   }
 `
 // The square flying rafters are sun-bleached. The round ends behind
@@ -215,12 +219,16 @@ const eaveCuts=`
     float heart=1.-smoothstep(.06,.36,radius+.14*fibre+.12*wear);
     // Adjacent rafter cuts can have identical normals. Use the position
     // of the pith as well, so their radial checks do not repeat in unison.
-    float mark=fract(dot(tipNormal,vec3(67.32,21.7,113.41))+vCutOrigin);
+    float mark=fract(vCutOrigin+lower*dot(tipNormal,vec3(67.32,21.7,113.41)));
     float angle=mark*6.283185;
     vec2 along=vec2(cos(angle),sin(angle));
     float split=abs(dot(delta,along)+.29*fibre+.16*wear);
     float check=(1.-smoothstep(.012,.065+.36*pixel,split))*smoothstep(-.3,.39,dot(delta,vec2(-along.y,along.x)));
-    check*=.24+.76*fract(mark*17.37);
+    // Integrate hairline contrast over a pixel on the sloped round
+    // cuts, where a view from below compresses just one axis.
+    float footprint=fwidth(dot(delta,along));
+    check*=(.24+.76*fract(mark*17.37))*min(1.,.062/max(.001,footprint));
+    check*=1.-smoothstep(.74,1.08,radius+.09*fibre);
     float fray=smoothstep(.64,1.2,radius+.48*fibre);
     float loss=detail*(.26*fibre+.26*pore+.24*fray-.68*max(heart,check));
     vec3 aged=mix(vec3(1.10,.99,.91),vec3(.51,.38,.345),lower);

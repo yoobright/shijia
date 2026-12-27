@@ -24,7 +24,7 @@ function tiles(m,roll){
     weatherField(shader)
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
-    const axis='varying vec3 vAcross;\nvarying float vShoulder;\n'
+    const axis='varying vec3 vAcross;\nvarying vec2 vRoll;\n'
     shader.vertexShader=axis+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 axis=vec3(1.,0.,0.);
@@ -32,7 +32,17 @@ function tiles(m,roll){
         axis=mat3(instanceMatrix)*axis;
       #endif
       vAcross=normalize(normalMatrix*axis);
-      vShoulder=normal.x;
+      // Interpolate angle and axis position, not the X component of the
+      // normal. The prism sides cover unequal angles and the end rows
+      // bend sideways, so UV distance alone is not a circular coordinate.
+      // Six fitted roll radii, in metres. Recover the seven stations
+      // independently from the softened normals on the two low edges.
+      float yRoll=position.y;
+      float radiusRoll=yRoll<13.?.07293:yRoll<19.?.07215:yRoll<28.?.07177:
+                       yRoll<37.?.07264:yRoll<45.?.07138:.07560;
+      float nxRoll=abs(normal.x);
+      float chord=nxRoll>.90?1.:nxRoll>.65?.866025:nxRoll>.20?.50:0.;
+      vRoll=vec2(asin(clamp(normal.x,-1.,1.)), position.x-sign(normal.x)*radiusRoll*chord);
     `)
     shader.fragmentShader=axis+'uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -62,15 +72,24 @@ function tiles(m,roll){
       float focused=1.-smoothstep(.16,.58,fwidth(vMapUv.y*7.)+.43*fwidth(lane));
       float edgeBlend=smoothstep(.396,.50,abs(acrossLane));
       float joint=abs(fract(row+.5)-.5);
-      // Approximate roll centre from the unwrapped half cylinder. Pan
-      // lanes are flat UV islands and need no cylindrical correction.
-      float centre=p.x-(cover?.075*sin(acrossLane/.241):.288*acrossLane);
+      // Keep firing and the broken crown centred on the physical roll
+      // where the last few runs splay. Only pans use the flat atlas lanes.
+      float atlasAxis=p.x-.075*sin(acrossLane/.241);
+      float axisWeight=p.y>45.?.87:(p.y>19.&&p.y<28.)||p.y>37.?.21:.55;
+      float centre=cover?mix(atlasAxis,vRoll.y,axisWeight):p.x-.288*acrossLane;
+      float rollX=sin(vRoll.x);
+      float crown=1.-smoothstep(.13,.82,abs(vRoll.x+.062*runoff));
       vec2 batch=vec2(centre*9.3+slopeSeed,floor(row)+slopeSeed*.73);
       float fire=textureLod(firingField,(batch+.5)/256.,0.).r-.5;
       float iron=textureLod(firingField,(batch.yx+26.5)/256.,0.).r-.5;
       float lapMask=focused*smoothstep(.018,.104,joint)*(1.-edgeBlend);
       float ash=stain(vec2(mix(centre,p.x,edgeBlend)*6.8,run*.5+slopeSeed));
-      float shoulder=smoothstep(.14,.365,abs(acrossLane))*focused;
+      float shoulder=(cover?smoothstep(.46,1.29,abs(vRoll.x)):
+                          smoothstep(.14,.365,abs(acrossLane)))*focused;
+      // Very shallow concave channel between two rolls. Its tangent goes
+      // to zero under the covers, including clipped runs beside the hip.
+      float channel=cover?0.:focused*(1.-edgeBlend);
+      float channelSlope=-.54*acrossLane*channel;
       float silt=smoothstep(.03,.42,runoff+.36*patina+.26*ash);
       // Row ID flips at the lap: let a single continuous deposit cross it.
       float bloom=(1.-smoothstep(.012,.081,joint))*focused*(1.-edgeBlend)*
@@ -132,18 +151,34 @@ function tiles(m,roll){
       float hipGap=.41421356*p.z-abs(p.x);
       float hipShade=1.-smoothstep(.12,.44,hipGap+.035*patina);
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
-      float rollBase=smoothstep(.49,.995,abs(vShoulder));
+      float rollBase=smoothstep(.49,.995,abs(rollX));
       float contact=cover ? .966-.375*rollBase : .775+.095*shoulder;
       contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
+      // Along the lifted tips, baked corner values alternate between
+      // dark and light on opposite vertices of a single long roll.
+      float wing=smoothstep(.62,.96,abs(p.x)/(.41421356*p.z));
+      float replaceAO=cover?.61+.23*wing:.68+.15*wing;
       diffuseColor.rgb=mix(diffuseColor.rgb,ceramicBody*contact,
-                           (cover?.54:.68)*(1.-.48*farView));
+                           replaceAO*(1.-.48*farView));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      float polish=cover?.055*(focused-shoulder):0.;
+      // Break the polished streak on each crown at the overlap. The
+      // channel bottom has a duller streak where the water pools.
+      float polish=cover?.076*crown*lapMask*(1.+.54*rain):
+                         -.055*channel*(1.-smoothstep(.05,.30,abs(acrossLane)));
       roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
                              +.105*bloom+.064*silt+.06*lapMask*fire-polish,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
+      vec3 meshN=normal;
       #include <normal_fragment_maps>
+      vec3 slopeN=normalize(meshN-dot(meshN,vAcross)*vAcross);
+      vec3 roundN=cover ? slopeN*cos(vRoll.x)+vAcross*(rollX*faceDirection)
+                        : normalize(meshN+vAcross*channelSlope*faceDirection);
+      // Keep the fine clay detail. Damp its crosswise component where
+      // the derivatives turn nearly edge-on to the camera.
+      float grazing=1.-smoothstep(.04,.31,abs(dot(meshN,eye)));
+      vec3 reliefN=normal-meshN;
+      normal=normalize(roundN+reliefN*(1.-.45*grazing));
       float across=dot(normal,vAcross);
       normal=normalize(normal-vAcross*(across*.80*farView));
     `)
@@ -153,10 +188,15 @@ function lime(m){
   m.customProgramCacheKey=()=> 'roof-mortar'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    const collar='varying vec3 vApron;\n'
+    const collar='varying vec3 vApron;\nvarying vec3 vArris;\n'
     shader.fragmentShader=collar+shader.fragmentShader
     shader.vertexShader=collar+shader.vertexShader.replace('#include <uv_vertex>',`
       vApron=vec3(0.);
+      vec3 arrisAxis=vec3(1.,0.,0.);
+      #ifdef USE_INSTANCING
+        arrisAxis=mat3(instanceMatrix)*arrisAxis;
+      #endif
+      vArris=normalize(normalMatrix*arrisAxis);
       #include <uv_vertex>
       // Select just the octagonal flashing, excluding the diagonal bed.
       // Model ordinates in metres. Groove densities are photo estimates.
@@ -201,13 +241,17 @@ function lime(m){
     `).replace('#include <color_fragment>',`
       #include <color_fragment>
       float h=vApron.y;
-      float row=h*vApron.z+.055*ash+.035*chalk;
+      // The plaster follows the upsweep of the hip. The top and bottom
+      // of the measured apron stay put. Ease out on the return itself.
+      float joint=abs(abs(p.x)-.41421356*p.z);
+      float sweep=1.-smoothstep(0.,.47,joint);
+      float lift=.24*sweep*clamp(4.*h*(1.-h),0.,1.);
+      float row=(h-lift*.22)*vApron.z+.055*ash+.035*chalk;
       float grooves=1.-smoothstep(.18,.61,fwidth(row));
       float relief=0.;
       if(vApron.x>0.){
         // The vertex occlusion has a hard step partway up each band.
         // Keep fine colour variation and recreate contact at the edges.
-        float joint=abs(abs(p.x)-.41421356*p.z);
         float heel=1.-smoothstep(.06,.36,joint);
         float toe=1.-smoothstep(-.03,.16,h+.04*chalk);
         float head=smoothstep(.79,1.,h);
@@ -240,8 +284,19 @@ function lime(m){
       #include <roughnessmap_fragment>
       if(vApron.x>0.)roughnessFactor=clamp(.906+.071*chalk+.046*drip,.82,.977);
     `).replace('#include <normal_fragment_maps>',`
+      vec3 apronN=normal;
       #include <normal_fragment_maps>
-      normal=normalize(normal+mat3(viewMatrix)*vec3(0.,relief,0.));
+      vec3 up=mat3(viewMatrix)*vec3(0.,1.,0.);
+      // The two wall normals meet 45 degrees apart. Split that turn over
+      // a narrow radius, preserving the flat shelf and the bed below.
+      float roundEdge=1.-smoothstep(.001,.097,joint);
+      float front=1.-smoothstep(.76,.97,abs(dot(apronN,up)));
+      if(vApron.x>0.){
+        normal=mix(normal,apronN,.52*roundEdge);
+        normal+=faceDirection*front*(vArris*(sign(p.x)*.40*roundEdge)
+                 +up*(.16*lift+.13*smoothstep(.82,1.,h)));
+      }
+      normal=normalize(normal+up*relief);
     `)
   }
 }

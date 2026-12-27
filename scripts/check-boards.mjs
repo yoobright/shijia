@@ -6,6 +6,7 @@ import {fitEaveBoards} from '../src/eave-boards.js'
 // A simplified edge must not leave a gap, rotate the long grain or move
 // a bearing that shares the cedar material with the flying rafters.
 export function checkBoards(doc,attribute,name){
+  let returns=0
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
   const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),ends:0}))
   const stationAt=(x,z)=>Math.round(1000*x/z/Math.tan(Math.PI/8))
@@ -34,6 +35,20 @@ export function checkBoards(doc,attribute,name){
     fitEaveBoards(g,mat)
     const {position:p,normal:n,uv,tangent,eavePart:mark}=g.attributes
     const indices=g.index.array
+    if(mat!==38){
+      // A duplicated station at the front-to-soffit fold must have one
+      // paint coordinate, even if it has two different face normals.
+      const fronts=new Map()
+      const key=i=>[p.getX(i),p.getY(i),p.getZ(i)].join()
+      for(let i=0;i<p.count;i++){
+        if(mark.getZ(i)&&n.getZ(i)>.65)fronts.set(key(i),uv.getY(i))
+      }
+      for(let i=0;i<p.count;i++){
+        if(!mark.getZ(i)||Math.abs(n.getY(i))<=.65||!fronts.has(key(i)))continue
+        assert(Math.abs(uv.getY(i)-fronts.get(key(i)))<1e-5,name+' grain split at '+key(i))
+        returns++
+      }
+    }
     const isTip=i=>mat===38?mark.getZ(i):mat===28&&!mark.getZ(i)&&mark.getX(i)
     const face=(data,j)=>{
       const at=k=>new Vector3().fromArray(data,3*indices[j+k])
@@ -106,5 +121,6 @@ export function checkBoards(doc,attribute,name){
       }
     }
   }
-  console.log(name,'verified six edge profiles and flying-rafter counts')
+  assert(returns>0)
+  console.log(name,'verified six edge profiles and flying-rafter counts, aligned returns',returns)
 }

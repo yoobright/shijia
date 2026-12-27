@@ -1,3 +1,4 @@
+import {turnedMember} from './wood-turns.js'
 import {woodPigment} from './wood-pigments.js'
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {weatherField} from './weather.js'
@@ -159,7 +160,7 @@ const profiles=new Map([
   ['red', [paint,'(.29+.25*silver)']],
   ['porch', [porch,'.71']]
 ])
-function finish(surface,pigment){
+function finish(surface,pigment,turns){
   const [tint,fibre]=profiles.get(surface)
   return `
     #include <color_fragment>
@@ -176,11 +177,23 @@ function finish(surface,pigment){
     vec4 grainAge=texture2D(seasoning,board/vec2(1.87,.739));
     float threads=grainAge.r-.502;
     float loss=.86*(grainAge.g-.502)+.42*flank+.58*bloom+.29*scuff+.16*stock+.18*threads+.64*agePatch;
-    ${surface==='puzuo'?`
+    ${turns?`
       // At a rolled joint a new face may start on a different atlas strip.
       // Cross-fade the *wear*, not the contact colour or the knot detail.
-      stock=mix(stock,.72*bloom,.80*vRollWear);
-      loss=mix(loss,.78*bloom+.49*pit+.28*scuff,.63*vRollWear);
+      // Align new wear on the same piece in tower space. Avoid drawing
+      // a deep UV-aligned check right up to a cut or across a return.
+      float wrap=smoothstep(.08,.98,vRollWear);
+      vec2 returnUV=vec2(vTowerPoint.x+.57*vTowerPoint.z,vLocalPoint.y-.055*vTowerPoint.z);
+      float wrapFibre=stain(returnUV*vec2(4.8,83.));
+      stock=mix(stock,.72*bloom,.87*wrap);
+      flank=mix(flank,wrapFibre,.80*wrap);
+      agePatch=mix(agePatch,knot,.75*wrap);
+      pit=mix(pit,fork,.81*wrap);
+      scuff=mix(scuff,.51*wrapFibre+.49*fork,.74*wrap);
+      threads=mix(threads,wrapFibre,.66*wrap);
+      loss=mix(loss,.78*bloom+.49*pit+.28*scuff,.80*wrap);
+      grainAge.b*=1.-.89*max(wrap,edgeFibres);
+      grainAge.a=mix(grainAge.a,.502,.63*max(wrap,edgeFibres));
     `:''}
     ${tint}
     float grainRough=0.;
@@ -228,7 +241,7 @@ export function seasonWood(m){
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
     `)
     shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader
-      .replace('#include <color_fragment>',finish(surface,pigment.code))
+      .replace('#include <color_fragment>',finish(surface,pigment.code,turnedMember(m)))
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=clamp(roughnessFactor+grainRough+.09*silver+.17*checkWood-.035*stock,.46,1.);

@@ -25,9 +25,18 @@ const seat=`
   repair=max(repair,.56*returnEdge);
   float contact=1.-smoothstep(.76,1.50,length(foot/vec2(.119,.083)));
   // The rolls sit over the lower edge, the cover laps the upper one.
-  float rise=-vMapUv.y*(summit ? 6. : 2.);
+  // The stack has 6, 6, 7, 8, 3 and 1 courses. Its V coordinate is
+  // always one sixth per course. A fixed factor of 2 was putting the
+  // cap's contact halfway down the long lower stacks.
+  float courses=vLocalPoint.y<19.?6.:vLocalPoint.y<28.?7.:
+                vLocalPoint.y<37.?8.:summit?1.:3.;
+  float rise=-vMapUv.y*6./courses;
   float overlap=.28*smoothstep(.80,1.,rise)+.24*(1.-smoothstep(.27,.54,rise));
   clay*=1.-mix(overlap,.51*contact,vSeat);
+  // Keep the shallow beds legible even where the vertically stretched
+  // sheet is suppressed. Never print transverse grooves on the flat lid.
+  float pointing=(1.-vSeat)*detail;
+  clay*=1.+pointing*(.084*rim-.21*hollow);
 `
 
 // Keep the octagonal flashing and its independent groove treatment.
@@ -118,7 +127,14 @@ export function ridgeFinish(m){
       shader.fragmentShader=varying+shader.fragmentShader
     }
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <color_fragment>',type+grain+'\n#include <color_fragment>')
+      .replace('#include <color_fragment>',type+grain+(type===seat?`
+        // Replace the strip's diagonal vertex ramp with the shadow of
+        // the upper course. Preserve the contact of the horizontal seat.
+        vec3 mortarColour=diffuseColor.rgb;
+        #include <color_fragment>
+        float courseOcclusion=.777-.14*pointing*hollow-.067*overlap;
+        diffuseColor.rgb=mix(diffuseColor.rgb,mortarColour*courseOcclusion,.39*(1.-vSeat));
+      `:'\n#include <color_fragment>'))
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.849+.058*pits+.07*dust+.057*crust,repair);
@@ -129,6 +145,11 @@ export function ridgeFinish(m){
         vec3 firedNormal=normalize(normal+mat3(viewMatrix)*vec3(pits,chipped,dust)*.112);
         #include <normal_fragment_maps>
         normal=normalize(mix(normal,firedNormal,repair));
+        ${type===seat?`
+        // Lift just the surviving edges of the beds. Minification already
+        // fades both the mask and the corresponding colour.
+        normal=normalize(normal+mat3(viewMatrix)*vec3(0.,.105*pointing*(rim-hollow),0.));
+        `:''}
       `)
   }
 }
