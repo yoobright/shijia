@@ -48,12 +48,7 @@ const perimeter=`
 // Distance to the inside corner of each existing riser. The south lower
 // stairs climb in -Z, upper stairs in local +/-X. Pitches in metres from
 // the mesh. Leave the sloping stringers and north threshold unstriped.
-function stepFinish(m){
-  m.customProgramCacheKey=()=> 'stair-stone'
-  m.onBeforeCompile=shader=>{
-    weatherField(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
+const stairWear=`
       vec3 p=vLocalPoint;
       bool south=vTowerPoint.z>16.;
       bool lower=abs(p.x)>7.45;
@@ -73,7 +68,6 @@ function stepFinish(m){
       float path=1.-smoothstep(.16,.85,abs(across/halfWidth)+.13*stainBand);
       float wear=(.045*path-.49*recess)*stepMask;
       diffuseColor.rgb*=vec3(.949,.956,.964)*(1.+.16*stainBand+wear);
-      ${fracture}
       // 10 wrapped 100 px tread strips and two 216 px sloping kerbs.
       // The 50/54/58 rows meet on the two original narrow chamfers.
       vec2 wrap=vMapUv*vec2(2240.,1024.);
@@ -85,12 +79,8 @@ function stepFinish(m){
         (1.-smoothstep(.35,7.,abs(railDist)+1.6*grainBed));
       float struck=stoneDetail*max(nose,kerb);
       diffuseColor.rgb*=1.+.085*schist+.06*grainBed+struck*(.095-.32*chips);
-    `).replace('#include <roughnessmap_fragment>',`
-      #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor-.09*stepMask*path+.05*stainBand+
         struck*(.14*chips-.082*path),.65,1.);
-    `).replace('#include <normal_fragment_maps>',`
-      #include <normal_fragment_maps>
       #ifdef USE_NORMALMAP_TANGENTSPACE
         // Rotate each side toward the shared normal at the arris. U
         // increases across a kerb, V goes from the tread down the riser.
@@ -102,20 +92,11 @@ function stepFinish(m){
         }
         normal=normalize(normal+rounded*kerb*sign(108.-sideU)*sign(railDist)*.94*tbn[0]);
       #endif
-    `)
-  }
-}
+`
 
 // The relief and the stone under it occupy different charts. Retain
 // carved features while matching their weathering across the seat.
-function carvedStone(m,lion){
-  m.customProgramCacheKey=()=> 'carved-limestone'
-  m.onBeforeCompile=shader=>{
-    weatherField(shader)
-    shader.uniforms.carvingWear={value:lion ? .08 : .18}
-    shader.fragmentShader='uniform float carvingWear;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      ${fracture}
+const carvedWear=`
       // Plinths, the octagonal platform and the three raised landings.
       float bedHeight=vLocalPoint.z<20.?3.635:
         vTowerPoint.z>20.?3.297:vTowerPoint.x>0.?3.235:3.119;
@@ -125,16 +106,32 @@ function carvedStone(m,lion){
       float flake=stoneDetail*chips;
       diffuseColor.rgb*=vec3(1.)+vec3(.18,.15,.116)*patina+.078*schist+.073*grainBed
         -.124*flake-.108*skirt;
-    `).replace('#include <roughnessmap_fragment>',`
-      #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+.083*flake+.05*skirt+.066*patina,.65,.99);
-    `).replace('#include <normal_fragment_maps>',`
-      #include <normal_fragment_maps>
       // A shared stone-space slope breaks the tangent change at UV seams.
       vec3 spall=mat3(viewMatrix)*vec3(grainBed,schist,-grainBed*.63);
       normal=normalize(mix(normal,nonPerturbedNormal,carvingWear*stoneDetail)
          +spall*(.125+.14*flake)*stoneDetail);
-    `)
+`
+
+// Both finishes start with the same texture and fracture samples. Keep
+// the feature-specific lookups in a uniform branch, after normal mapping
+// and before any of the modified colours or slopes enter the lighting.
+function exposedStone(m){
+  m.customProgramCacheKey=()=> 'exposed-stone'
+  m.onBeforeCompile=shader=>{
+    weatherField(shader)
+    shader.uniforms.stairStone={value:m.userData.surface==='dais-steps'}
+    shader.uniforms.carvingWear={value:m.userData.surface==='lion' ? .08 : .18}
+    shader.fragmentShader='uniform bool stairStone;\nuniform float carvingWear;\n'+shader.fragmentShader
+      .replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        ${fracture}
+        if(stairStone){
+          ${stairWear}
+        }else{
+          ${carvedWear}
+        }
+      `)
   }
 }
 
@@ -142,8 +139,8 @@ function carvedStone(m,lion){
 // Object-space coordinates keep the small tool marks steady under zoom.
 export function stoneFinish(m) {
   if(['plinth','lion'].includes(m.userData.surface)&&m.map&&m.normalMap)
-    return carvedStone(m,m.userData.surface==='lion')
-  if(m.userData.surface==='dais-steps')return stepFinish(m)
+    return exposedStone(m)
+  if(m.userData.surface==='dais-steps')return exposedStone(m)
   const deck = m.userData.surface === 'dais-paving'
   if (!deck && m.userData.surface !== 'ashlar') return
   if (!m.map || !m.normalMap || !m.roughnessMap) return

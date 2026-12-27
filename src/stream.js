@@ -17,6 +17,7 @@ import {fitPorch} from './porch.js'
 import {eastPaint,eastURL} from './infill.js'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {visibility} from './visible.js'
+import {deckCull} from './deck-cull.js'
 // Keep the original instance transforms, materials and object hierarchy alive.
 // Files are decoded off the render path and bound only at a frame boundary.
 import {BufferAttribute,BufferGeometry,Frustum,FrontSide,Matrix4,Source,Vector3} from 'three'
@@ -258,6 +259,7 @@ export function createStream(root,renderer,unpack,redraw){
     }
   }
   const probe=visibility(rows)
+  const decks=deckCull(rows,views,rotations)
 
   const poseCache=new Map()
   let pose='',occlusion,probing=false,epoch=0,lastPaint=0,lastTurn=0,turnScene='',recull=false
@@ -655,8 +657,10 @@ export function createStream(root,renderer,unpack,redraw){
       if(!flight&&!near&&!previewing&&!pose&&!recull&&!wanted.size&&!section&&
         level===undefined&&Math.min(span,nearest)>=48){
         clearTimeout(timeout)
+        decks(options.intact?camera:null)
         return 'overview'
       }
+      decks(null)
       // Never carry a cropped set of instances into another camera pose.
       if(near||previewing||pose||recull||section||level!==undefined||(!overview&&Math.min(span,nearest)<48)){
         plan(camera,options,false,true)
@@ -689,8 +693,10 @@ export function createStream(root,renderer,unpack,redraw){
         trim()
         nextUpload()
       }
+      decks(options.intact?camera:null)
       return 'overview'
     }
+    decks(null)
     near=true
     const now=performance.now(),scene=sceneKey(options)
     // Only throttle the orbit itself. A layer, cut or finish change must

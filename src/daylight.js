@@ -1,7 +1,7 @@
 import {MathUtils} from 'three'
 import {solarDay,solarPosition} from './solar.js'
 import {lunarDay,lunarPosition} from './lunar.js'
-import {moonProjection,phaseName,moonlight} from './moonlight.js'
+import {moonProjection,moonVisibility,phaseName,moonlight} from './moonlight.js'
 import {paintMoon,paintHills} from './scenery.js'
 
 const {smoothstep,lerp,clamp}=MathUtils
@@ -82,24 +82,24 @@ function lunarCalendar(date){
   return {moonrise:rise,moonset:set,moonTransit:transit,watchMoon:watch}
 }
 const angles=(az,h)=>'方位 '+Math.round(az)%360+'°　高度 '+Math.round(h)+'°'
-function drawMoon(moon,grey,night){
-  const {observedIllumination:k,apparentAltitude:h,semidiameter:r}=moon
-  const visible=smoothstep(h+r,0,2*r)*smoothstep(k,.0005,.02)*(1-.87*grey)
+function drawMoon(moon,grey,solarHeight){
+  const {observedIllumination:k,apparentAltitude:h}=moon
+  const {disc,track}=moonVisibility(moon,solarHeight,grey)
   const canvas=$('moon'),mini=$('moonDisc'),icon=$('phaseIcon')
   paintMoon(icon,moon)
   $('moonInfo').textContent=phaseName(moon.phase)+' · '+(k*100).toFixed(1)+'%'
   $('moonInfo').title='月面受光比例'
   $('moonAngles').textContent=angles(moon.azimuth,h)
+  $('moonPath').style.opacity=track
+  canvas.style.opacity=mini.style.opacity=disc
+  canvas.hidden=mini.hidden=!disc
+  lastMoon=disc?moon:null
+  if(!disc)return
   const [x,y]=chartPoint(moon)
-  $('moonPath').style.opacity=night*.65
   mini.style.left=pct(x/300)
   mini.style.top=pct(y/100)
-  mini.style.opacity=night*visible
-  canvas.style.opacity=visible*(.18+.82*night)
-  lastMoon=visible?moon:null
-  if(!visible)return
   paintMoon(canvas,moon,true)
-  if(night)paintMoon(mini,moon)
+  paintMoon(mini,moon)
   positionMoon(direction,true)
 }
 
@@ -113,7 +113,7 @@ function backdrop(minutes,events,height,grey,night,moon){
   body.classList.toggle('by-night',isNight)
   body.dataset.sky=isNight?'night':grey>.8?'cloudy':grey>.1?'veil':height<18?'warm':'clear'
   const {sunrise,noon,sunset}=events
-  drawMoon(moon,grey,night)
+  drawMoon(moon,grey,height)
   mount.style.background='linear-gradient(165deg,'+start+','+end+')'
   const halfDay=minutes<=noon ? noon-sunrise : sunset-noon
   const transit=clamp(.5+.5*(minutes-noon)/halfDay,0,1)

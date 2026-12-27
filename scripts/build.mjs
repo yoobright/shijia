@@ -1,3 +1,6 @@
+import {packOverview} from './pack-overview.mjs'
+import {gunzipSync} from 'node:zlib'
+import {overviewLayouts} from './overview-layouts.mjs'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -6,10 +9,13 @@ import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = path => readFileSync(path, 'utf8')
+const glb=gunzipSync(readFileSync('assets/overview.glb.gz'))
+const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)))
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL('../src/', import.meta.url)),
   entryPoints: ['catalog.js'],
   bundle: true,
+  define: { OVERVIEW_LAYOUTS: JSON.stringify(overviewLayouts(manifest)) },
   minify: true,
   write: false,
   target: 'es2022',
@@ -26,7 +32,7 @@ writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', v
 
 // Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
 const pages = [
-  'index.html', 'corners.html', 'interior.html', 'murals.html',
+  'corners.html', 'interior.html', 'murals.html',
   'photoglyphs.html', 'plaques.html', 'windows.html'
 ]
 mkdirSync('public', { recursive: true })
@@ -48,3 +54,12 @@ cpSync('assets', 'public/assets', {
       !readFileSync(source).equals(readFileSync(target))
   }
 })
+
+// The tracked GitHub Pages entry keeps using the source GLB. The deployment
+// build also has a losslessly filtered variant with a content-addressed URL.
+const packed=packOverview(glb,manifest)
+const revision=createHash('sha256').update(packed).digest('hex').slice(0,12)
+writeFileSync('public/assets/overview.pack.gz',packed)
+writeFileSync('public/index.html',read('index.html').replace(
+  'assets/overview.glb.gz?v=roof51b','assets/overview.pack.gz?v='+revision
+))

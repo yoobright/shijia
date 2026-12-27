@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-model="assets/overview.glb.gz?v=roof51b">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,7 +15,7 @@
     model.rel = 'preload'
     model.as = 'fetch'
     model.crossOrigin = 'anonymous'
-    model.href = 'assets/overview.glb.gz?v=roof51b'
+    model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
     light.href = 'assets/timber-light.bin.gz?v=shelter35'
     document.head.append(model, light)

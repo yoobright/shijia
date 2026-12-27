@@ -69,8 +69,8 @@ const brick=`
   // Keep the sheltered brick immediately beneath each lip darker.
   float lip=1.-smoothstep(.003,.036,min(abs(z-1.16),abs(z-1.87)));
   clay*=1.-.26*lip;
-  float stoneHeight=detail*(.00072*speck+.0011*chip-.0026*bevel-.0013*joint);
-  float stoneRough=.865+.085*decay+.038*chip-.039*stainLine;
+  stoneHeight=detail*(.00072*speck+.0011*chip-.0026*bevel-.0013*joint);
+  stoneRough=.865+.085*decay+.038*chip-.039*stainLine;
   diffuseColor.rgb=clay;
 `
 
@@ -85,30 +85,35 @@ const relief=`
 `
 
 export function masonryFinish(m){
-  const wood=m.userData.seat==='closure'
-  const body=m.userData.seat==='corbel'
+  const closurePanel=m.userData.seat==='closure'
   m.map=m.normalMap=m.metalnessMap=m.roughnessMap=null
   m.metalness=0
   m.roughness=.9
-  m.customProgramCacheKey=()=> 'spire-'+m.userData.seat
+  m.customProgramCacheKey=()=> 'spire-seat'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',wood?closure:brick)
-    if(wood)return
-    // The small cup above the 56.25 m bearing belongs to the iron vessel.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
-      float roughnessFactor=stoneRough;
-    `).replace('#include <normal_fragment_maps>',relief)
-    if(body){
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-        float cup=step(56.2501,p.y);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.067,.045,.031)*(1.+.49*patina+.16*speck),cup);
-        stoneHeight*=1.-cup;
-        #include <color_fragment>
+    // Only the corbel reaches the iron cup at 56.25 m. Drum and corbel
+    // share the same masonry chart, while the shutter skips its samples.
+    shader.uniforms.closurePanel={value:closurePanel}
+    shader.fragmentShader='uniform bool closurePanel;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        float stoneHeight=0.,stoneRough=roughness,cup=0.;
+        if(closurePanel){
+          ${closure}
+        }else{
+          ${brick}
+          cup=step(56.2501,p.y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.067,.045,.031)*(1.+.49*patina+.16*speck),cup);
+          stoneHeight*=1.-cup;
+        }
+      `).replace('#include <roughnessmap_fragment>',`
+        float roughnessFactor=mix(stoneRough,.69,cup);
       `).replace('#include <metalnessmap_fragment>',`
         float metalnessFactor=.56*cup;
-        roughnessFactor=mix(roughnessFactor,.69,cup);
+      `).replace('#include <normal_fragment_maps>',`
+        if(!closurePanel){
+          ${relief}
+        }
       `)
-    }
   }
 }

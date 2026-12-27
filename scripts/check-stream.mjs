@@ -1,6 +1,9 @@
 // Exercise the scheduler with deliberately out-of-order network, bitmap and
 // visibility completions. No real GPU, external network or browser required.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {BufferGeometry,BufferAttribute,Quaternion} from 'three'
 import {setTimeout as wait} from 'node:timers/promises'
 import {BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,MeshStandardMaterial,OrthographicCamera,PerspectiveCamera,Texture} from 'three'
 import {createStream} from '../src/stream.js'
@@ -151,6 +154,79 @@ async function until(check,limit=200){
   const all=transforms.map((_,i)=>i)
   checkPasses(null,undefined,all,all)
   console.log('Verified moving cut bounds, rotated members, offscreen shadow casters and instance restoration')
+}
+
+// Check the eight actual deck wedges, without invoking any image decoders.
+{
+  const bytes=gunzipSync(readFileSync(new URL('../assets/overview.glb.gz',import.meta.url)))
+  const end=20+bytes.readUInt32LE(12),doc=JSON.parse(bytes.toString('utf8',20,end))
+  function values(id,size){
+    const a=doc.accessors[id],view=doc.bufferViews[a.bufferView]
+    const Type=a.componentType===5126?Float32Array:Uint16Array
+    return new Type(bytes.buffer,bytes.byteOffset+end+8+view.byteOffset,a.count*size)
+  }
+  const group=new Group(),levels=Array.from({length:6},()=>new Group())
+  group.add(...levels)
+  group.userData.stream={chunks:{},textures:{},murals:{}}
+  const ids=[214,319,443,563],floors=[]
+  for(const node of doc.nodes){
+    if(node.mesh===undefined)continue
+    const p=doc.meshes[node.mesh].primitives.find(p=>ids.includes(p.extras.sid))
+    if(!p)continue
+    const g=new BufferGeometry()
+    g.setAttribute('position',new BufferAttribute(values(p.attributes.POSITION,3),3))
+    g.setIndex(new BufferAttribute(values(p.indices,1),1))
+    g.userData=p.extras
+    g.computeBoundingBox()
+    const deck=new InstancedMesh(g,new MeshStandardMaterial(),8)
+    const q=values(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION,4)
+    for(let i=0;i<8;i++)deck.setMatrixAt(i,new Matrix4().makeRotationFromQuaternion(new Quaternion().fromArray(q,i*4)))
+    floors.push(deck)
+    levels[ids.indexOf(p.extras.sid)+2].add(deck)
+  }
+  assert.equal(floors.length,4)
+  function sample(z,y=25,surface='wood'){
+    const g=new BoxGeometry(.12,.12,.12).translate(0,y,z)
+    g.computeBoundingBox()
+    const pair=new InstancedMesh(g,new MeshStandardMaterial(),2)
+    pair.material.userData.surface=surface
+    pair.setMatrixAt(1,new Matrix4().makeRotationY(Math.PI))
+    levels[2].add(pair)
+    return pair
+  }
+  const pair=sample(11),middle=sample(0),touching=sample(0,26.9),bell=sample(0,25,'windTongue')
+  const flow=createStream(group,renderer,null,()=>{})
+  const cam=new PerspectiveCamera(35,1,.1,500)
+  const view={overview:true,intact:true,span:100,nearest:90}
+  function aim(x,y,z){
+    cam.position.set(x,y,z);cam.lookAt(0,28,0)
+    flow.update(cam,view)
+  }
+  aim(0,120,180)
+  assert.deepEqual([pair.count,middle.count,touching.count,bell.count],[1,0,2,2])
+  flow.shadowCasters(null)
+  middle.onBeforeShadow();assert.equal(middle.count,2)
+  middle.onAfterShadow();assert.equal(middle.count,0)
+  aim(0,120,-180)
+  assert.equal(pair.count,1)
+  assert.equal(pair.instanceMatrix.array[10],-1)
+  flow.update(cam,{...view,flight:true})
+  assert.equal(middle.count,2)
+  aim(0,120,180)
+  flow.update(cam,{...view,intact:false})
+  assert.equal(middle.count,2)
+  aim(180*Math.tan(Math.PI/8),120,180)
+  assert.equal(middle.count,2)
+  aim(0,120,180)
+  floors[0].visible=false
+  flow.update(cam,view)
+  assert.equal(middle.count,2)
+  floors[0].visible=true
+  aim(0,120,180)
+  cam.near=205
+  flow.update(cam,view)
+  assert.equal(middle.count,2)
+  console.log('Verified solid deck occlusion, opposite orbit, full shadow pass and fallback views')
 }
 
 // A destination probe must not crop the visible scene. Only the last queued

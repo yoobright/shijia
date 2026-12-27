@@ -1,3 +1,5 @@
+import {restoreOverview} from './transport.js'
+import {prelink} from './prelink.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
 import {fitRailBearings} from './rail-bearings.js'
@@ -90,6 +92,7 @@ function options(camera,distance,nearest){
   const span=heightAtUnit*(camera.isPerspectiveCamera?distance:1)
   return {section,rotating,offset:crop.constant,clay,distance,span,pixels:renderer.domElement.height,flight,
     level:autoView?details[preset]?.[8]:undefined,
+    intact:!section&&!spread&&entries.every(e=>e.shown),
     ceiling:autoView&&cofferView(preset),
     nearest:camera.isPerspectiveCamera?Math.max(.01,nearest)*heightAtUnit:span,
     overview:autoView&&!details[preset]&&entries.every(e=>e.shown)}
@@ -381,28 +384,49 @@ const exteriorDoor=key=>gateDetail(key)||key==='gate'
 const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
 const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
 let buddha,buddhaTask,buddhaScene,buddhaRetry=0
-function loadBuddha(){
+// Keep the sculpture outside L1 until the first view that needs it. A fast
+// connection may decode after the tower has been submitted, while the GPU
+// is still drawing. Explicit requests share the same promise and textures.
+function loadBuddha(background=false){
   if(buddhaTask)return buddhaTask
   const loader=new GLTFLoader(),imagesReady=embeddedJPEG(loader)
-  return buddhaTask=loader.loadAsync('assets/buddha.glb?v=25')
+  return buddhaTask=fetch('assets/buddha.glb?v=25',{priority:background?'low':'auto'})
+    .then(res=>{
+      if(!res.ok)throw Error('无法读取佛像 '+res.status)
+      return res.arrayBuffer()
+    })
+    .then(bytes=>loader.parseAsync(bytes,''))
     .then(async gltf=>{
       await imagesReady()
       buddhaScene=gltf.scene
-      if(ready&&!flight&&stream.quiet()&&needsBuddha())mountBuddha(buddhaScene)
+      if(ready&&(background||needsBuddha()))mountBuddha(buddhaScene,background)
       return buddhaScene
     })
     .catch(err=>{
-      buddhaTask=null;buddhaRetry=performance.now()+8000
+      buddhaTask=null;buddhaRetry=background&&!section?0:performance.now()+8000
       if(ready&&section)requestDraw(false,true)
       console.warn('无法读取首层佛像',err)
       return null
     })
 }
-// The statue alone contains 40 megapixels. Queue large uploads separately
-// after the first architectural cut, never inside the gesture's draw call.
-let staging=false,statueMaps
-async function mountBuddha(scene){
+let overviewMbps=0,staged=false,staging=false,statueMaps
+function anticipateSection(){
+  const link=navigator.connection
+  // The statue contains 40 megapixels. Do not speculate on metered, slow
+  // or low-memory devices. Without capability hints, wait for intent.
+  if(buddhaTask||!(navigator.deviceMemory>=8)||!link||link.saveData||
+     link.type==='cellular'||link.effectiveType!=='4g'||overviewMbps<12)return
+  const start=()=>{
+    if(!ready||buddhaTask||!autoView||flight||rotating||document.hidden||
+       $('modal').open||!stream.quiet()||!entries[1].shown||clay)return
+    loadBuddha(true)
+  }
+  if(window.requestIdleCallback)requestIdleCallback(start)
+  else setTimeout(start,250)
+}
+async function mountBuddha(scene,background=false){
   if(!scene||buddha||staging)return
+  if(staged){if(needsBuddha())attachStatue(scene);return}
   staging=true
   try{
     if(!statueMaps){
@@ -412,34 +436,34 @@ async function mountBuddha(scene){
         collectMaps(mesh.material,statueMaps)
       }
     }
-    if(ready){
-      // If the user moves away, leave decoded resources ready for re-entry.
-      // A busy stream or an active gesture always has priority over staging.
-      const idle=()=>!flight&&stream.quiet()&&stream.available()
-      while(statueMaps.size){
-        await new Promise(requestAnimationFrame)
-        if(!needsBuddha())return
-        if(!idle())continue
-        const map=statueMaps.values().next().value
-        renderer.initTexture(map)
-        statueMaps.delete(map)
-        stream.drawn()
-        renderer.getContext().flush()
-      }
-      if(!clay&&renderer.extensions.has('KHR_parallel_shader_compile')){
-        await renderer.compileAsync(scene,cam,world)
-      }
-      while(!idle()){
-        if(!needsBuddha())return
-        await new Promise(requestAnimationFrame)
-      }
-      if(!needsBuddha())return
-      await batches(renderer.info.programs,program=>program.getUniforms())
-      if(!needsBuddha()||flight||!stream.quiet())return
+    if(!ready){attachStatue(scene);return}
+    // Upload one atlas per idle GPU interval. Stop speculative work on
+    // navigation; foreground entry can resume at the first missing map.
+    const idle=()=>!flight&&stream.quiet()&&(!pending&&!rotating||needsBuddha())&&stream.available()
+    const allowed=()=>ready&&(needsBuddha()||background&&autoView&&!clay&&!rotating&&!flight&&!document.hidden)
+    const tick=()=>new Promise(requestAnimationFrame)
+    while(statueMaps.size){
+      await tick()
+      if(!allowed())return
+      if(!idle())continue
+      const map=statueMaps.values().next().value
+      renderer.initTexture(map)
+      statueMaps.delete(map)
+      stream.drawn()
+      renderer.getContext().flush()
     }
-    attachStatue(scene)
+    if(!clay&&renderer.extensions.has('KHR_parallel_shader_compile')){
+      await renderer.compileAsync(scene,cam,world)
+    }
+    while(!idle()){
+      if(!allowed())return
+      await tick()
+    }
+    if(!allowed())return
+    await batches(renderer.info.programs,program=>program.getUniforms())
+    staged=true
+    if(needsBuddha())attachStatue(scene)
   }catch(error){
-    // If prewarming is unavailable, Three can still initialize on draw.
     console.warn('佛像预加载未完成',error)
     if(!buddha&&(!ready||needsBuddha()))attachStatue(scene)
   }finally{staging=false}
@@ -1144,7 +1168,9 @@ function draw(time){
   // Photo overlays can defer the first render. Keep the status with the
   // poster until the first 3D frame, independent of later detail requests.
   if(!$('poster').hidden)requestAnimationFrame(()=>{
-    if(ready)$('poster').hidden=$('loading').hidden=true
+    if(!ready)return
+    $('poster').hidden=$('loading').hidden=true
+    if(status==='overview')anticipateSection()
   })
   // Wind, light and streamed texture updates normally leave all of the
   // projected UI in exactly the same place.
@@ -1524,8 +1550,7 @@ function bind(){
   resetSun=bindDaylight((az,alt,grey,night,moon)=>setSun([180-az,alt,100,grey*100],night,moon))
   bindLayers();bindPins();bindChoices()
   tabs.forEach(el=>el.onclick=()=>selectPreset(el.dataset.preset))
-  // Touch gives the large sculpture a head start without fetching it for
-  // exterior-only visitors. Its own visibility is still checked on arrival.
+  // Intent gives the statue a head start even on constrained connections.
   for(const el of [$('cut'),tabs.find(b=>b.dataset.preset==='section')]){
     el.addEventListener('pointerdown',e=>{
       if(e.isPrimary&&e.button===0&&!section&&!buddhaTask&&performance.now()>buddhaRetry)loadBuddha()
@@ -1617,7 +1642,12 @@ async function start(){
     while($('modal').open)await new Promise(done=>$('modal').addEventListener('close',done,{once:true}))
   }
   // Run network, inflate and grain generation in parallel with GL setup.
-  const overview=unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
+  const started=performance.now()
+  const modelURL=document.documentElement.dataset.model||'assets/overview.glb.gz?v=roof51b'
+  const overview=unpack(modelURL,undefined,(bytes,total)=>{
+    overviewMbps=.008*bytes/Math.max(1,performance.now()-started)
+    received(bytes,total)
+  })
   const woodReady=prepareWood()
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
@@ -1629,8 +1659,23 @@ async function start(){
   const imagesReady=embeddedJPEG(loader)
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
-  // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await overview
+  const whole=!details[startKey]&&startKey!=='clay'
+  // A short fetch uses real materials straight away. During a slow
+  // transfer we can spend the remaining network time linking in parallel.
+  // Never hold the parser for the timer or submit two competing compiles.
+  let release,timer
+  if(whole&&startKey!=='section'){
+    timer=setTimeout(async()=>{
+      await woodReady
+      if(!timer||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+      try{release=prelink(renderer,world,persp)}
+      catch(err){console.warn('材质将随模型一同加载',err)}
+    },2800)
+  }
+  let bytes
+  try{bytes=await overview}
+  finally{clearTimeout(timer);timer=0}
+  if(modelURL.includes('.pack.gz'))restoreOverview(bytes)
   stage('正在装配木构')
   await yieldInput()
   root=(await loader.parseAsync(bytes,'')).scene
@@ -1650,8 +1695,8 @@ async function start(){
   // A direct section link also draws a whole tower. Warm the correct
   // raster state before its first frame, in parallel with statue decoding.
   if(startKey==='section')updateSection(ortho,true)
-  const whole=!details[startKey]&&startKey!=='clay'
-  await primeOverview(imagesReady,whole)
+  try{await primeOverview(imagesReady,whole)}
+  finally{release?.()}
   if(initialBuddha&&location.hash.slice(1)===startKey)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight
   renderer.setSize(width,height,false)

@@ -25,7 +25,7 @@ const directional='getDirectionalLightInfo( directionalLight, directLight );'
 // The shared program has a view-space plane, just like Three's clipping
 // chunk. A zero normal disables the cut. Front/back raster culling still
 // follows material.side on every draw, including after returning outside.
-function prepare(m,plane){
+export function prepareSectionMaterial(m,plane){
   const key=m.customProgramCacheKey(),prior=m.onBeforeCompile
   m.customProgramCacheKey=()=>key+'-section'+(m.metalness===0?'-nonmetal':'')
   m.onBeforeCompile=function(s,r){
@@ -51,7 +51,7 @@ export function sectionPass(looks,crop){
   function register(m){
     if(sides.has(m))return
     sides.set(m,m.side)
-    prepare(m,plane)
+    prepareSectionMaterial(m,plane)
   }
   for(const {mesh,original,plaster,sectionable} of looks){
     if(!sectionable)continue

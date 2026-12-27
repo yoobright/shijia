@@ -39,7 +39,7 @@ const locate=cells.map(([x,low,high,z,end],i)=>
     halfWidth = ${x.toFixed(3)};
     cell = vec2(${i%5}.,${Math.floor(i/5)}.);
   }`).join('else ')
-const vary='varying vec3 vTimberPoint;\nvarying vec3 vTimberNormal;\n'
+const vary='varying vec3 vTimberNormal;\n'
 const sample=`
   uniform highp sampler3D shelter;
   uniform float diffuseSky;
@@ -98,7 +98,7 @@ const lighting=ShaderChunk.lights_fragment_begin.replace(directional,`
 // bearing board. The outer ring of posts stops below the projecting board.
 const paintJoint=`
   #include <map_fragment>
-  vec3 pt=vTimberPoint;
+  vec3 pt=vLocalPoint;
   if(pt.z>9.2){
     // Elevation, depth of the beam face in section, outer plane along Z.
     vec3 joint=pt.y<10.?vec3(7.842,.350,15.068):pt.y<15.?vec3(12.361,.360,11.623):
@@ -248,13 +248,13 @@ export function timberFinish(m){
   m.onBeforeCompile=shader=>{
     shader.uniforms.shelter=field
     shader.uniforms.diffuseSky=diffuseSky
+    // The weather field already carries the exact local vertex position.
+    weatherField(shader)
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vTimberPoint=position;
       vTimberNormal=normal;
     `)
     if(eave){
-      weatherField(shader)
       const cut='varying float vCutOrigin;\n'
       shader.vertexShader=cut+shader.vertexShader.replace('#include <uv_vertex>',`
         #include <uv_vertex>
@@ -270,13 +270,12 @@ export function timberFinish(m){
       shader.uniforms.fascia={value:m.name==='eave_red37'}
       shader.fragmentShader='uniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
     }else if(bracket){
-      weatherField(shader)
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',bracketPaint)
     }
     if(lacquer)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',paintJoint)
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
-        float openSky=timberLight(vTimberPoint,normalize(vTimberNormal),vColor.g);
+        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g);
         ${lacquer?'openSky=mix(1.,openSky,.58);':''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${lighting}

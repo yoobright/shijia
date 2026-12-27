@@ -73,7 +73,10 @@ export function lipFinish(m){
   if(!m.map||!m.vertexColors)return
   const kind=['trim','cap2_ceramic42','eave','cap_ceramic41'].indexOf(m.name)
   if(kind<0)return
-  m.customProgramCacheKey=()=> 'ceramic-lip'+(kind===1?'-drip':'')
+  // Only the folded drip has a die chart. Give every other lip a zero
+  // stamp weight without allocating or streaming an extra vertex buffer.
+  m.defaultAttributeValues={...m.defaultAttributeValues,dripFace:[0,0,0]}
+  m.customProgramCacheKey=()=> 'ceramic-lip'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.lipPart={value:kind}
@@ -149,7 +152,6 @@ export function lipFinish(m){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.335,.314,.268),.49*polishLoss);
         tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge+.14*polishLoss;
       }else if(lipPart==1){
-        ${kind===1?`
         // Stamp coordinates are absent on the cylinder collar and the
         // folded return. Register the bleached lip in the same chart
         // as the flower on each drip, independently of vertex lighting.
@@ -181,7 +183,6 @@ export function lipFinish(m){
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.206,.194,.175),
                               loss*folded*faceLip*(.21+.52*stainEdge));
         tooth+=faceLip*(.056*folded-.025)+.054*underside+.074*throat*sleeve;
-        `:''}
       }else if(lipPart==3){
         // Unglazed clay at the back of the circular end and below the drip.
         diffuseColor.rgb*=vec3(.926,.955,.948)*(1.+.315*wash+.13*fleck);
@@ -203,15 +204,15 @@ export function lipFinish(m){
     `).replace('#include <color_fragment>',`
       vec3 bareClay=diffuseColor.rgb;
       #include <color_fragment>
-      ${kind===1?`
-      // Across an irregular apron, the long diagonal can jump straight
-      // from a bright top corner to the occluded base of the next scallop.
-      // Hold the two joining edges fixed and ease only the intervening face.
-      float bowl=clamp(4.*vDrip.y*(1.-vDrip.y),0.,1.);
-      float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
-      float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
-      diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
-      `:''}
+      if(lipPart==1){
+        // Across an irregular apron, the long diagonal can jump straight
+        // from a bright top corner to the occluded base of the next scallop.
+        // Hold the two joining edges fixed and ease only the intervening face.
+        float bowl=clamp(4.*vDrip.y*(1.-vDrip.y),0.,1.);
+        float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
+        float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
+        diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
+      }
     `).replace('#include <normal_fragment_maps>',`
       // The die fan's perimeter normals incline slightly inwards. Reverse
       // that lean in the last few millimetres to roll into the collar.
@@ -226,6 +227,6 @@ export function lipFinish(m){
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);
     `)
-    if(kind===1)flowerFinish(shader)
+    flowerFinish(shader)
   }
 }

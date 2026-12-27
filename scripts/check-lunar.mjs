@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {lunarDay,lunarPosition} from '../src/lunar.js'
-import {moonlight,moonProjection,phaseName} from '../src/moonlight.js'
+import {solarDay,solarPosition} from '../src/solar.js'
+import {moonlight,moonProjection,moonVisibility,phaseName} from '../src/moonlight.js'
 
 // Independent, offline reference rows. All times are Beijing
 // minutes. USNO events are rounded, and sometimes absent on a civil date.
@@ -94,6 +95,28 @@ console.log('Verified USNO events, JPL Horizons lunar positions and phases, 731 
 // Dawn and moonset remove the lunar beam. The full Moon must be brighter
 // than a quarter Moon at the same distance and elevation.
 const full=lunarPosition('2026-10-25',1260)
+// At the default 10:00 the Moon is physically above Yingxian's horizon.
+// Neither sky view nor the lunar beam should show it until after sunset.
+const date='2026-08-16'
+const {sunrise,noon,sunset}=solarDay(date)
+assert(lunarPosition(date,600).apparentAltitude>0)
+for(const minute of [sunrise,600,noon,sunset]){
+  const moon=lunarPosition(date,minute)
+  const {altitude}=solarPosition(date,minute)
+  for(const cloud of [0,.42,.92]){
+    assert.deepEqual(moonVisibility(moon,altitude,cloud),{disc:0,track:0})
+    assert.equal(moonlight(moon,altitude,cloud),0)
+  }
+}
+const twilight=moonVisibility(full,-4,0)
+assert(twilight.disc>0&&twilight.disc<1)
+assert.deepEqual(moonVisibility(full,-12,0),{disc:1,track:.65})
+for(const minute of [1200,1260]){
+  const moon=lunarPosition(date,minute)
+  const {altitude}=solarPosition(date,minute)
+  assert.equal(moonVisibility(moon,altitude,0).disc>0,minute===1200)
+  assert.equal(moonlight(moon,altitude,0)>0,minute===1200)
+}
 const beam=moonlight(full,-12,0)
 assert(beam>0)
 assert.equal(moonlight(full,1,0),0)
