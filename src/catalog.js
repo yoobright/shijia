@@ -797,6 +797,14 @@ function layout(){
     top=Math.max(top,$('brand').getBoundingClientRect().bottom+10,$('tools').getBoundingClientRect().bottom+10)
     if(narrow&&h>w*1.8)bot=Math.max(bot,h-$('orientation').getBoundingClientRect().top+6)
   }
+  // On a phone the full-width section plinth must clear the compass.
+  // Shift the view up into the gap beside the toolbar before scaling it.
+  if(narrow&&elevations.has(preset)){
+    const clearance=Math.max(0,h-$('orientation').getBoundingClientRect().top+6-bot)
+    if($('stack').getBoundingClientRect().left>w*.5+12)
+      top=Math.max($('brand').getBoundingClientRect().bottom+10,top-clearance)
+    bot+=clearance
+  }
   const side=short?48:narrow?13:w<=880?56:Math.max(76,w*.07)
   document.body.style.setProperty('--pt',top+'px');document.body.style.setProperty('--pb',bot+'px')
   const frame={top,bot,w:Math.max(w*.5,w-2*side),h:Math.max(h*.35,h-bot-top)}
