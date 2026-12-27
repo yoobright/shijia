@@ -24,6 +24,8 @@ import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
+import {sectionPass} from './section.js'
+import {shareVertexLayout} from './shared-programs.js'
 import {createStream} from './stream.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
@@ -79,7 +81,7 @@ const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
 
-let stream,dissolve,wind,chains,cutPending=false,transition
+let stream,updateSection,dissolve,wind,chains,cutPending=false,transition
 const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const elevations=new Set(['south','north','east','west','section'])
 function options(camera,distance,nearest){
@@ -110,35 +112,19 @@ function setup(){
   Object.assign(sun.shadow.camera,{left:-40,right:40,bottom:-48,top:53,near:20,far:200})
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias=.042;sun.shadow.bias=-.000094
+  world.matrixAutoUpdate=false
   world.add(sky,fill,sun,sun.target)
   ui.canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();fail('显卡资源已释放，刷新可重试。')})
 }
-const materialSides=new WeakMap()
 function matStates(){
-  let dirty=false
-  const planes=section?[crop]:null
-  const set=new Set()
-  for(const {mesh,original,plaster,sectionable} of looks){
-    mesh.material=clay?plaster:original
-    if(!sectionable)continue
-    if(Array.isArray(mesh.material))mesh.material.forEach(m=>set.add(m))
-    else set.add(mesh.material)
-  }
-  for(const m of set){
-    if(Boolean(m.clippingPlanes)!==section){
-      dirty=true
-      if(section)materialSides.set(m,m.side)
-      m.side=section?T.DoubleSide:(materialSides.get(m)??T.FrontSide)
-      m.clippingPlanes=planes
-      m.needsUpdate=true
-    }
-  }
-  requestDraw(dirty)
+  for(const {mesh,original,plaster} of looks)mesh.material=clay?plaster:original
+  requestDraw()
 }
 // Keep the same traversal and material sharing across slices. Only the
 // tower has hundreds of meshes. A late sculpture is attached synchronously.
 function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   separateScreens(root)
+  if(sectionable)shareVertexLayout(root)
   const plain=new Map()
   let panDepth
   const meshes=[]
@@ -201,6 +187,10 @@ function indexModel(){
     }else obj.children.forEach(walk)
   }
   walk(root)
+  // Orbiting changes only the camera. Keep the cached world transforms
+  // down to the level groups, and dirty a subtree only on a real spread.
+  root.matrixAutoUpdate=false
+  for(const e of byLevel)for(const n of e.nodes)n.matrixAutoUpdate=false
   for(const level of byLevel)if(!level.bounds.isEmpty())entries.push(level)
   const allBox=new T.Box3()
   for(const e of entries)allBox.union(e.bounds)
@@ -385,9 +375,14 @@ const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||coff
 let buddha,buddhaTask,buddhaScene,buddhaRetry=0
 function loadBuddha(){
   return buddhaTask??=new GLTFLoader().loadAsync('assets/buddha.glb?v=25')
-    .then(gltf=>buddhaScene=gltf.scene)
+    .then(gltf=>{
+      buddhaScene=gltf.scene
+      if(ready&&!flight&&stream.quiet()&&needsBuddha())mountBuddha(buddhaScene)
+      return buddhaScene
+    })
     .catch(err=>{
       buddhaTask=null;buddhaRetry=performance.now()+8000
+      if(ready&&section)requestDraw(false,true)
       console.warn('无法读取首层佛像',err)
       return null
     })
@@ -419,9 +414,7 @@ function syncBuddha(){
     if(buddha.visible!==visible){buddha.visible=visible;requestDraw(true)}
   }else if(needsBuddha()){
     if(buddhaScene)mountBuddha(buddhaScene)
-    else if(!buddhaTask&&performance.now()>buddhaRetry)loadBuddha().then(scene=>{
-      if(scene&&needsBuddha()&&!flight&&stream.quiet())mountBuddha(scene)
-    })
+    else if(!buddhaTask&&performance.now()>buddhaRetry)loadBuddha()
   }
 }
 const paintViews={
@@ -853,14 +846,17 @@ function choose(camera){
   controls.minDistance=.55;controls.maxDistance=650;controls.maxZoom=50;controls.minZoom=.27
   controls.rotateSpeed=.73;controls.panSpeed=.9
   controls.addEventListener('start',()=>{
-    transition?.skipTransition()
+    if(transition){
+      transition.skipTransition();transition=null
+      requestDraw()
+    }
     cutPending=false
     if(flight){flight=null;stream.motion();requestDraw()}
     spin(false);autoView=false
   })
   controls.addEventListener('change',()=>{if(!changing){autoView=false;stream.motion();requestDraw()}})
 }
-function focusCamera(animate=false){
+function focusCamera(animate=false,retargetAt){
   flight=null;changing=true
   const old=cam
   const from=old&&animate&&!reducedMotion.matches?snapshot(cam,controls.target):null
@@ -942,7 +938,7 @@ function focusCamera(animate=false){
   cam.updateProjectionMatrix();controls.update()
   if(from&&old===cam){
     const to=snapshot(cam,center)
-    const move=travel(cam,controls.target,from,to)
+    const move=travel(cam,controls.target,from,to,retargetAt)
     if(move){
       const end=cam.clone()
       if(detail){
@@ -1035,7 +1031,12 @@ function draw(time){
   if(cutPending){
     cutPending=false
     if(!flight&&!rotating&&!reducedMotion.matches&&document.startViewTransition){
-      const change=transition=document.startViewTransition(()=>draw(performance.now()))
+      const change=transition=document.startViewTransition(()=>{
+        if(transition===change&&!pending)draw(performance.now())
+      })
+      // Skipping the capture (another tap or a viewport change) rejects
+      // ready even when the new camera was successfully installed.
+      change.ready.catch(()=>{})
       change.finished.then(()=>{if(transition===change)transition=null})
       return
     }
@@ -1057,13 +1058,18 @@ function draw(time){
   detailShadows()
   const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
   chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
-  const status=stream.update(cam,options(cam,controls.getDistance(),nearest))
-  if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null)
+  updateSection(cam,section)
+  const detail=stream.update(cam,options(cam,controls.getDistance(),nearest))
+  // The section mesh can be on screen before its independently decoded
+  // sculpture. Don't announce full detail (or start idle animation) yet.
+  const waiting=section&&!buddha&&needsBuddha()&&buddhaTask
+  const status=waiting&&detail==='full'?'refining':detail
+  if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null,section?crop.constant:Infinity)
   const sounding=wind.frame(status)
   const restore=chains(cam,renderer.domElement.height,clay||section)
   try{renderer.render(world,cam)}finally{restore?.()}
   stream.drawn()
-  if(!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
+  if(!waiting&&!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
   // Photo overlays can defer the first render. Keep the status with the
   // poster until the first 3D frame, independent of later detail requests.
@@ -1153,7 +1159,10 @@ function syncLayers(){
   seatPorch(entries.find(e=>e.i===1).shown,extent)
   for(const e of entries){
     const delta=extent*e.i
-    for(const n of e.nodes){n.visible=e.shown;n.position.y=delta}
+    for(const n of e.nodes){
+      n.visible=e.shown
+      if(n.position.y!==delta){n.position.y=delta;n.updateMatrix()}
+    }
     e.bounds.copy(e.initial).translate(vec(0,delta,0))
     e.check.checked=e.shown;e.check.disabled=count===1&&e.shown
     e.solo.textContent=count===1&&e.shown?'还原':'独显'
@@ -1258,9 +1267,12 @@ function panel(which=''){
   if(which){$('float').scrollTop=0;$('note').hidden=true}
   if(solar!==wasSolar&&cam){frameViewport(layout());requestDraw()}
 }
+let lastSelection=-Infinity
 function selectPreset(key,animate=true){
-  transition?.skipTransition()
-  cutPending=animate&&key!==preset&&document.body.dataset.ready==='true'
+  const now=performance.now(),rapid=animate&&now-lastSelection<320
+  lastSelection=animate?now:-Infinity
+  transition?.skipTransition();transition=null
+  cutPending=animate&&!rapid&&key!==preset&&document.body.dataset.ready==='true'
   panel();spin(false);$('note').hidden=true
   // Jump through the wall instead of animating through opaque geometry.
   if(bellView(key)||bellView(preset)||section!==(key==='section'))animate=false
@@ -1277,7 +1289,7 @@ function selectPreset(key,animate=true){
     matStates()
   }
   crop.constant=0
-  renderNav();syncLayers();focusCamera(animate)
+  renderNav();syncLayers();focusCamera(animate,rapid?now:undefined)
   if(flight)cutPending=false
 }
 function reset(){
@@ -1442,6 +1454,13 @@ function bind(){
   resetSun=bindDaylight((az,alt,grey,night,moon)=>setSun([180-az,alt,100,grey*100],night,moon))
   bindLayers();bindPins();bindChoices()
   tabs.forEach(el=>el.onclick=()=>selectPreset(el.dataset.preset))
+  // Touch gives the large sculpture a head start without fetching it for
+  // exterior-only visitors. Its own visibility is still checked on arrival.
+  for(const el of [$('cut'),tabs.find(b=>b.dataset.preset==='section')]){
+    el.addEventListener('pointerdown',e=>{
+      if(e.isPrimary&&e.button===0&&!section&&!buddhaTask&&performance.now()>buddhaRetry)loadBuddha()
+    })
+  }
   for(const id of ['layers','day'])$(id).onclick=()=>panel($(id).getAttribute('aria-expanded')==='true'?'':id)
   $('rotate').onclick=()=>{panel();spin(!rotating)}
   $('home').onclick=reset
@@ -1513,6 +1532,9 @@ async function start(){
   if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
     fail('请启用 WebGL 2 以旋转模型。');return
   }
+  // Begin streaming and inflating as soon as WebGL availability is known.
+  // Reuse the preload, including when returning from an initial photo page.
+  const overview=unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
   setup()
   const loader=new GLTFLoader()
   const imagesReady=embeddedJPEG(loader)
@@ -1521,7 +1543,7 @@ async function start(){
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   // Even a direct close-up starts with a complete, usable tower.
-  const bytes=await unpack('assets/overview.glb.gz?v=roof51b',undefined,received)
+  const bytes=await overview
   stage('正在装配木构')
   await yieldInput()
   root=(await loader.parseAsync(bytes,'')).scene
@@ -1533,10 +1555,14 @@ async function start(){
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
   chains=distantChains(root)
   wind=windChimes(looks,requestDraw,()=>cam)
+  updateSection=sectionPass(looks,crop)
   indexModel();makeRuler();bind()
   stage('正在铺设材质')
   await yieldInput()
-  const whole=!details[startKey]&&startKey!=='section'&&startKey!=='clay'
+  // A direct section link also draws a whole tower. Warm the correct
+  // raster state before its first frame, in parallel with statue decoding.
+  if(startKey==='section')updateSection(ortho,true)
+  const whole=!details[startKey]&&startKey!=='clay'
   await primeOverview(imagesReady,whole)
   if(initialBuddha&&location.hash.slice(1)===startKey)mountBuddha(await initialBuddha)
   width=innerWidth;height=innerHeight

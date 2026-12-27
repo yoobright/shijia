@@ -1,0 +1,81 @@
+import {DoubleSide,Plane,ShaderChunk,Vector4} from 'three'
+
+// Same PCF kernel and nearest-filtered depth map as Three's PCFShadowMap.
+// Keep one comparison inside the loop instead of emitting 17 copies of
+// the packed-depth decoder into every wood, stone and tile program.
+const shadow=ShaderChunk.shadowmap_pars_fragment.replace(
+  /#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?(?=#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \))/,
+  `#if defined( SHADOWMAP_TYPE_PCF )
+    const vec2 taps[17]=vec2[17](
+      vec2(-1,-1),vec2(0,-1),vec2(1,-1),
+      vec2(-.5,-.5),vec2(0,-.5),vec2(.5,-.5),
+      vec2(-1,0),vec2(-.5,0),vec2(0),vec2(.5,0),vec2(1,0),
+      vec2(-.5,.5),vec2(0,.5),vec2(.5,.5),
+      vec2(-1,1),vec2(0,1),vec2(1,1));
+    vec2 stride=(1./shadowMapSize)*shadowRadius;
+    shadow=0.;
+    for(int k=0;k<towerTaps;k++){
+      shadow+=texture2DCompare(shadowMap,shadowCoord.xy+taps[k]*stride,shadowCoord.z);
+    }
+    shadow*=1./17.;
+  `)
+const taps={value:17}
+const directional='getDirectionalLightInfo( directionalLight, directLight );'
+
+// The shared program has a view-space plane, just like Three's clipping
+// chunk. A zero normal disables the cut. Front/back raster culling still
+// follows material.side on every draw, including after returning outside.
+function prepare(m,plane){
+  const key=m.customProgramCacheKey(),prior=m.onBeforeCompile
+  m.customProgramCacheKey=()=>key+'-section'+(m.metalness===0?'-nonmetal':'')
+  m.onBeforeCompile=function(s,r){
+    prior.call(this,s,r)
+    s.doubleSided=true
+    s.uniforms.towerPlane=plane
+    s.uniforms.towerTaps=taps
+    s.fragmentShader='uniform vec4 towerPlane;\nuniform int towerTaps;\n'+s.fragmentShader
+      .replace('#include <clipping_planes_fragment>','if(dot(vViewPosition,towerPlane.xyz)>towerPlane.w) discard;')
+      .replace('#include <shadowmap_pars_fragment>',shadow)
+      .replace('#include <lights_fragment_begin>',ShaderChunk.lights_fragment_begin)
+      // RE_Direct_Physical multiplies by saturate(dot(N,L)). Back-lit
+      // wood receives the same bounce but needs no direct shadow sample.
+      .replace(directional,directional+'\n directLight.visible=dot(geometryNormal,directLight.direction)>0.;')
+    if(m.metalness===0)s.fragmentShader=s.fragmentShader.replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')
+  }
+}
+
+export function sectionPass(looks,crop){
+  const plane={value:new Vector4(0,0,0,1)},view=new Plane(),planes=[crop]
+  const sides=new Map()
+  let active=false
+  function register(m){
+    if(sides.has(m))return
+    sides.set(m,m.side)
+    prepare(m,plane)
+  }
+  for(const {mesh,original,plaster,sectionable} of looks){
+    if(!sectionable)continue
+    for(const material of [original,plaster]){
+      if(Array.isArray(material))material.forEach(register)
+      else register(material)
+    }
+    // Keep Three's native depth clipping for both standard and custom
+    // pan shadows. The previous callback selects the instance prefix.
+    const previous=mesh.onBeforeShadow
+    mesh.onBeforeShadow=function(renderer,object,camera,light,geometry,depth,group){
+      previous.call(this,renderer,object,camera,light,geometry,depth,group)
+      depth.clippingPlanes=active?planes:null
+    }
+  }
+  return function update(camera,cut){
+    if(cut!==active){
+      active=cut
+      for(const [m,side] of sides)m.side=cut?DoubleSide:side
+    }
+    if(!cut){plane.value.set(0,0,0,1);return}
+    camera.updateMatrixWorld()
+    view.copy(crop).applyMatrix4(camera.matrixWorldInverse)
+    const {x,y,z}=view.normal
+    plane.value.set(x,y,z,view.constant)
+  }
+}

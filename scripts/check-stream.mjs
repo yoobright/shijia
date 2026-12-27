@@ -2,7 +2,7 @@
 // visibility completions. No real GPU, external network or browser required.
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-import {BoxGeometry,Group,InstancedMesh,Matrix4,MeshStandardMaterial,PerspectiveCamera,Texture} from 'three'
+import {BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,MeshStandardMaterial,OrthographicCamera,PerspectiveCamera,Texture} from 'three'
 import {createStream} from '../src/stream.js'
 import {distantChains} from '../src/chain-lod.js'
 import {eastPaint,eastURL} from '../src/infill.js'
@@ -69,6 +69,88 @@ async function until(check,limit=200){
     await wait(10)
   }
   assert.fail('Timed out waiting for '+check)
+}
+
+// The first pinch has no previous near view, preset floor or destination.
+// Cull the transient camera immediately without starting a visibility probe
+// or loading detail. Return to the overview before the gesture settles.
+{
+  const saved=globalThis.performance
+  let now=1000
+  globalThis.performance={now:()=>now}
+  try{
+    assert.equal(stream.update(camera(0),far),'overview')
+    stream.motion()
+    const pinch={distance:4,pixels:720,span:3,nearest:1}
+    assert.equal(stream.update(camera(110),pinch),'refining')
+    assert.deepEqual(meshes.map(m=>m.count),[0,1,0])
+    assert.equal(wall.instanceMatrix.array[12],110)
+    assert.equal(stream.update(camera(10),pinch),'refining')
+    assert.equal(wall.instanceMatrix.array[12],10)
+    now+=1000
+    assert.equal(stream.update(camera(0),far),'overview')
+    assert.deepEqual(meshes.map(m=>m.count),[2,2,2])
+    assert.equal(probes.length,0)
+    assert.deepEqual(requests,[])
+  }finally{globalThis.performance=saved}
+  console.log('Verified first pinch culling, changing camera and overview restoration without streaming')
+}
+
+// The cut keeps Z <= offset. Asymmetric local bounds expose sign errors
+// in rotated instances. Two retained offscreen copies can cast shadows,
+// but only the nearer of those falls inside the local light frustum.
+{
+  const group=new Group(),level=new Group()
+  group.add(level)
+  group.userData.stream={chunks:{},textures:{},murals:{}}
+  const geometry=new BoxGeometry(2,3,.25).translate(.4,.9,0)
+  geometry.computeBoundingBox()
+  geometry.userData={sid:0,mat:'beam'}
+  const transforms=[
+    new Matrix4().makeTranslation(0,0,2),
+    new Matrix4().makeRotationY(Math.PI/2).setPosition(0,0,1),
+    new Matrix4().makeTranslation(0,0,-2),
+    new Matrix4().makeRotationX(-Math.PI/2).setPosition(0,0,2),
+    new Matrix4().makeTranslation(7,0,-1),
+    new Matrix4().makeTranslation(12,0,-1.5),
+    new Matrix4().makeTranslation(7,0,1.4),
+    new Matrix4().makeTranslation(0,0,.15) // within the padded edge of the cut
+  ]
+  const mesh=new InstancedMesh(geometry,new MeshStandardMaterial(),transforms.length)
+  transforms.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix))
+  level.add(mesh)
+  const initial=mesh.instanceMatrix.array.slice()
+  const flow=createStream(group,renderer,null,()=>{})
+  const view=new OrthographicCamera(-3,3,3,-3,.1,100)
+  view.position.z=8
+  const light=new DirectionalLight()
+  light.position.set(4,0,10)
+  light.target.position.set(4,0,0)
+  function prefix(ids){
+    assert.equal(mesh.count,ids.length)
+    for(const [i,id] of ids.entries()){
+      assert.deepEqual(mesh.instanceMatrix.array.subarray(16*i,16*i+16),initial.subarray(16*id,16*id+16))
+    }
+  }
+  function checkPasses(source,offset,visible,casters){
+    flow.shadowCasters(source,offset)
+    prefix(visible)
+    mesh.onBeforeShadow()
+    prefix(casters)
+    mesh.onAfterShadow()
+    prefix(visible)
+  }
+  assert.equal(flow.update(view,cut),'full')
+  checkPasses(null,0,[1,2,3,7],[1,2,3,7,4,5])
+  checkPasses(light,0,[1,2,3,7],[1,2,3,7,4])
+  assert.equal(flow.update(view,{...cut,offset:-1.8}),'full')
+  checkPasses(null,-1.8,[2],[2])
+  assert.equal(flow.update(view,{...cut,offset:3}),'full')
+  checkPasses(null,3,[0,1,2,3,7],[0,1,2,3,7,4,5,6])
+  assert.equal(flow.update(view,far),'overview')
+  const all=transforms.map((_,i)=>i)
+  checkPasses(null,undefined,all,all)
+  console.log('Verified moving cut bounds, rotated members, offscreen shadow casters and instance restoration')
 }
 
 // A destination probe must not crop the visible scene. Only the last queued

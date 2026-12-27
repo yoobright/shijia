@@ -10,7 +10,7 @@ export function snapshot(camera,target){
   return {orbit,half,target:target.clone(),view:{...camera.view}}
 }
 
-export function travel(camera,target,from,to){
+export function travel(camera,target,from,to,retargetAt){
   const a=from.orbit,b=to.orbit
   const turn=Math.atan2(Math.sin(b.theta-a.theta),Math.cos(b.theta-a.theta))
   const ratio=Math.log(to.half/from.half)
@@ -26,7 +26,10 @@ export function travel(camera,target,from,to){
   const pa=from.view,pb=to.view,position=new Vector3()
   const aspect=pb.width/pb.height
   const range=Math.log(b.radius/a.radius)
-  let start
+  // A burst of new destinations can arrive while the GPU still processes
+  // the previous pose. Count that wait only on a retargeted move, so the
+  // old itinerary cannot restart after the new trip should have ended.
+  let start=retargetAt
   return time=>{
     // Starting at the first *drawable* frame avoids skipping the flight
     // after an earlier GPU upload. Later frames use wall time, not a frame count.

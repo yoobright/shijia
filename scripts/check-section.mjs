@@ -1,0 +1,82 @@
+// Exercise both projection types without a GL context. The browser benchmark
+// separately checks program links, draw counts and image parity.
+import assert from 'node:assert/strict'
+import {BoxGeometry,DoubleSide,FrontSide,Group,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,OrthographicCamera,
+  PerspectiveCamera,Plane,ShaderLib,Vector3} from 'three'
+import {shareVertexLayout} from '../src/shared-programs.js'
+import {sectionPass} from '../src/section.js'
+
+const mesh=new Mesh(),original=new MeshStandardMaterial(),plaster=new MeshStandardMaterial()
+const crop=new Plane(new Vector3(0,0,-1),0)
+const statue=new Mesh()
+let count=0
+mesh.onBeforeShadow=()=>{count++}
+original.customProgramCacheKey=()=>'turns'
+original.onBeforeCompile=function(s){assert.equal(this,original);s.uniforms.grain={value:1}}
+const row={mesh,original,plaster,sectionable:true}
+const update=sectionPass([row,{...row,mesh:new Mesh()},{mesh:statue,sectionable:false}],crop)
+const shader=()=>({...ShaderLib.standard,uniforms:{}})
+const s=shader(),clay=shader()
+original.onBeforeCompile(s)
+plaster.onBeforeCompile(clay)
+assert.match(original.customProgramCacheKey(),/^turns-/)
+assert.equal(s.uniforms.grain.value,1)
+assert.equal(s.doubleSided,true)
+assert.equal(s.uniforms.towerPlane,clay.uniforms.towerPlane)
+assert.match(s.fragmentShader,/dot\(vViewPosition,towerPlane.xyz\)/)
+assert.match(s.fragmentShader,/vec2 taps\[17\]/)
+assert.match(s.fragmentShader,/directLight.visible=dot/)
+assert.equal(s.uniforms.towerTaps.value,17)
+const depth={}
+for(const camera of [new PerspectiveCamera(),new OrthographicCamera()]){
+  camera.position.set(61,11,-85)
+  camera.lookAt(0,30,0)
+  for(const cut of [false,true,true,false]){
+    crop.constant+=2.5
+    update(camera,cut)
+    for(const m of [original,plaster]){
+      assert.equal(m.side,cut?DoubleSide:FrontSide)
+      assert.equal(m.version,0)
+    }
+    const v=s.uniforms.towerPlane.value
+    for(const dz of [-2,-.001,.001,3]){
+      const p=new Vector3(2,40,crop.constant+dz).applyMatrix4(camera.matrixWorldInverse).negate()
+      assert.equal(p.dot(v)>v.w,cut&&dz>0)
+    }
+    mesh.onBeforeShadow(null,null,null,null,null,depth)
+    assert.deepEqual(depth.clippingPlanes,cut?[crop]:null)
+    assert.equal(statue.onBeforeShadow,Mesh.prototype.onBeforeShadow)
+  }
+}
+assert.equal(count,8)
+console.log('Verified shared section planes, side restoration, preserved finish and shadow callbacks')
+
+
+// A single use of a repeated finish gets only an identity transform,
+// including when it has a nontrivial local pose and an exploded parent.
+const floor=new Group(),wood=new MeshStandardMaterial(),g=new BoxGeometry()
+wood.name='bracket'
+const one=new Mesh(g,wood),other=new Mesh(),ring=new InstancedMesh(g,wood,8)
+one.position.set(4,3,10)
+one.rotation.y=.92
+one.scale.set(1.4,1.1,.9)
+one.userData.sid=52
+floor.position.y=7
+floor.add(one,other,ring)
+floor.updateMatrixWorld(true)
+const placement=one.matrixWorld.clone()
+shareVertexLayout(floor)
+floor.updateMatrixWorld(true)
+const [copy]=floor.children
+assert(copy.isInstancedMesh)
+assert.equal(copy.geometry,g)
+assert.equal(copy.material,wood)
+assert.equal(copy.userData.sid,52)
+assert.equal(copy.count,1)
+const matrix=new Matrix4()
+copy.getMatrixAt(0,matrix)
+assert(copy.matrixWorld.clone().multiply(matrix).equals(placement))
+assert.equal(floor.children[1],other)
+assert.equal(floor.children[2],ring)
+assert.equal(floor.children.length,3)
+console.log('Verified identity draw, geometry, placement, material and sibling ordering')

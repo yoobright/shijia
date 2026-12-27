@@ -15,6 +15,7 @@ import {seatSlope} from './spire.js'
 import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
 import {eastPaint,eastURL} from './infill.js'
+import {turnedMember,woodLookup} from './wood-turns.js'
 import {visibility} from './visible.js'
 // Keep the original instance transforms, materials and object hierarchy alive.
 // Files are decoded off the render path and bound only at a frame boundary.
@@ -64,6 +65,7 @@ function* decodePart(buffer,part){
     fitDrips(geom,mat)
     if(!geom.boundingBox)geom.computeBoundingBox()
     if(!geom.boundingSphere)geom.computeBoundingSphere()
+    if(turnedMember(part.rows.get(sid).material))woodLookup(geom)
     geometries.set(sid,geom)
     if(i+1<count)yield
   }
@@ -133,6 +135,14 @@ function rotations(row,mask,casters=row.casters){
   if(dirty)target.needsUpdate=true
 }
 
+// Lowest possible world Z of the padded local bounds. The camera and
+// the light must agree on which side of a movable cut remains solid.
+function beyondCut(instance,bounds,offset){
+  const z=instance.transform.elements,{min,max}=bounds
+  return z[14]+z[2]*(z[2]<0?max.x:min.x)+z[6]*(z[6]<0?max.y:min.y)+
+    z[10]*(z[10]<0?max.z:min.z)>offset
+}
+
 export function createStream(root,renderer,unpack,redraw){
   const {chunks,textures,murals}=root.userData.stream
   const walls=[]
@@ -175,7 +185,7 @@ export function createStream(root,renderer,unpack,redraw){
         }
         instances.push(byTransform.get(key))
       }
-      const row={mesh,base,bounds,instances,original,count,sid,level,index,mask:(1<<count)-1,
+      const row={mesh,material:mesh.material,base,bounds,instances,original,count,sid,level,index,mask:(1<<count)-1,
         files:maps(mesh.material,murals[sid]?.slots||textures[mat]),surface:mesh.material.userData.surface}
       if(murals[sid]){
         // Three caches geometry uploads per frame, including shadow passes.
@@ -219,7 +229,7 @@ export function createStream(root,renderer,unpack,redraw){
   })
   // A close-up uses a small shadow camera. A single bounding sphere around
   // eight facades would otherwise submit the entire ring for one bracket.
-  function shadowCasters(light){
+  function shadowCasters(light,offset=Infinity){
     if(light){
       light.updateMatrixWorld()
       light.target.updateMatrixWorld()
@@ -235,11 +245,13 @@ export function createStream(root,renderer,unpack,redraw){
     for(const row of rows){
       if(!row.original)continue
       let casters=-1
-      if(light){
+      if(light||offset!==Infinity){
         casters=0
         const bounds=row.mesh.geometry===row.base?row.bounds:row.mesh.geometry.boundingBox
         for(let i=0;i<row.instances.length;i++){
-          if(row.instances[i].sun.intersectsBox(bounds))casters|=1<<i
+          const v=row.instances[i]
+          if(offset!==Infinity&&beyondCut(v,row.bounds,offset))continue
+          if(!light||v.sun.intersectsBox(bounds))casters|=1<<i
         }
       }
       rotations(row,row.mask,casters)
@@ -546,6 +558,7 @@ export function createStream(root,renderer,unpack,redraw){
       for(let j=0;j<instances.length;j++){
         const v=instances[j]
         if(!v.frustum.intersectsBox(bounds))continue
+        if(section&&beyondCut(v,bounds,offset))continue
         mask|=1<<j
         if(onlyCull||(!part&&(clay||!files.length)))continue
         const paired=row.paired&&row.index===level
@@ -556,11 +569,6 @@ export function createStream(root,renderer,unpack,redraw){
           m[6]*(m[6]<0?bounds.min.y:bounds.max.y)-
           m[10]*(m[10]<0?bounds.min.z:bounds.max.z)):1
         if(depth>farLimit)continue
-        if(section){
-          const z=v.transform.elements
-          const minZ=z[14]+z[2]*(z[2]<0?bounds.max.x:bounds.min.x)+z[10]*(z[10]<0?bounds.max.z:bounds.min.z)
-          if(minZ>offset)continue
-        }
         const priority=(focus?Math.abs(row.index-level)*15:0)+depth/Math.max(1,distance)
         // A fitted orthographic section spans the whole tower. Only load
         // its detailed joinery when zoomed in or at high pixel density.
@@ -641,14 +649,23 @@ export function createStream(root,renderer,unpack,redraw){
       recull=true
     }
     if(flight||!quiet()){
+      // A far orbit already has the complete resident model. No matching
+      // detail or layout change is pending, so its last gesture frame also
+      // serves as the settled frame. Avoid re-drawing it 115 ms later.
+      if(!flight&&!near&&!previewing&&!pose&&!recull&&!wanted.size&&!section&&
+        level===undefined&&Math.min(span,nearest)>=48){
+        clearTimeout(timeout)
+        return 'overview'
+      }
       // Never carry a cropped set of instances into another camera pose.
-      if(near||previewing||pose||recull){
+      if(near||previewing||pose||recull||section||level!==undefined||(!overview&&Math.min(span,nearest)<48)){
         plan(camera,options,false,true)
         recull=true
       }
       if(!flight)previewing=false
       return 'refining'
     }
+    clearTimeout(timeout)
     previewing=false
     const limit=near?48:38
     const close=section||level!==undefined||(!overview&&Math.min(span,nearest)<limit)
