@@ -1,3 +1,4 @@
+import {hipStudies} from './roof-tiles.js'
 import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {fitEntryDoors} from './entry-doors.js'
@@ -429,6 +430,7 @@ const roofViews={
   kiln3:['三层瓦面','三层 · 筒瓦烧色'],
   kiln4:['四层瓦面','四层 · 瓦肩与灰斑'],
   kiln:['五层瓦面','五层 · 筒瓦搭接与灰缝'],
+  ...Object.fromEntries(Object.values(hipStudies).map(v=>[v.key,v.labels])),
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
   petals:['花瓣滴水','二层 · 东南面滴水与飞椽'],
   ...edgeViews,
@@ -487,12 +489,14 @@ const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
+const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
 const studyPhotos={
   kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
   ...edgeCameras,
+  ...Object.fromEntries(Object.values(hipStudies).map(v=>[v.key,v.camera])),
   petals:[14.036,22.742,6.888,69,-17,.68,1.09,9,2],
   // subject x,y,z, bearing and elevation, frame height and width at subject, fov, related group
   gate:[0,6.4,14.3,8,2,8.2,13,35,1],
@@ -1266,6 +1270,7 @@ function bindShared(){
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&hipDetails[preset])return openComparison(hipDetails[preset],'right-end')
     if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')
     if(kind==='alignment')return openComparison(studyPhotos[preset],preset==='lotus'?'spire':undefined)
     display(kind)

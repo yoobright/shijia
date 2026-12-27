@@ -1,3 +1,4 @@
+import {mineralField,hipFoot,lapUV} from './roof-patina.js'
 import {eaveGrid} from './lip.js'
 import {slope,tileRegistration} from './roof-tiles.js'
 import {weatherField} from './weather.js'
@@ -8,22 +9,20 @@ function tiles(m,roll){
   // colour jumps within that tile sheet, then allow runs to weather together.
   m.customProgramCacheKey=()=> 'roof-tiles'
   m.onBeforeCompile=shader=>{
-    // Both finishes share one program. Only covers have tileGain.x > 1.
-    // Keep the grey body of the clay even where the reference photograph
-    // has a hot specular streak or blue sky reflected in an open channel.
+    shader.uniforms.tileCover={value:roll}
     shader.uniforms.tileBase={value:roll?[.319,.322,.320]:[.268,.280,.284]}
     shader.uniforms.tileGain={value:roll?[1.018,.85]:[1.,1.19]}
     weatherField(shader)
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
-    const axis='varying vec3 vAcross;\nvarying vec4 vRoll;\n'
-    shader.vertexShader=axis+eaveGrid+'uniform vec2 tileGain;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+    const axis='varying vec3 vAcross;\nvarying vec4 vRoll;\nvarying vec2 vFiredBay;\nuniform bool tileCover;\n'
+    shader.vertexShader=axis+eaveGrid+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       vec4 tileSize,exposure;
       vec2 hip;
       int level;
       ${tileRegistration}
-      bool barrel=tileGain.x>1.;
+
       float nx=abs(normal.x);
       float chord=nx>.90?1.:nx>.65?.866025:nx>.20?.50:0.;
       float lane=position.x-sign(normal.x)*tileSize.y*chord;
@@ -31,27 +30,29 @@ function tiles(m,roll){
 
       // Keep the five atlas lanes centred between actual rolls. An odd
       // number of rolls puts an axis, not a watercourse, on the centreline.
-      if(!barrel){
-        // Undo the plan splay of the swept wing before fitting the side's
-        // end offsets. Use orientation so exploded translations do not
-        // displace the western porch's asymmetric group of runs.
-        vec3 ray=position;
-        #ifdef USE_INSTANCING
-          ray=mat3(instanceMatrix)*ray;
-        #endif
-        int side=eaveSide(position,(mat3(modelMatrix)*ray).xz);
-        float tip=clamp(2.*abs(position.x)/(.41421356*position.z)-1.,0.,1.);
-        float k=clamp(1.-(tileSize.w-position.z)/hip.x,0.,1.);
-        float sweep=hip.y*tip*tip*tip*tip*k*k*(1.+.78*(1.-k));
-        float x=position.x*(1.-sweep/position.z);
-        vMapUv.x=tileBay(x,level,side,tileSize.x)*.2;
-      }
+      // Undo the plan splay of the swept wing before fitting the side's
+      // end offsets. Use orientation so exploded translations do not
+      // displace the western porch's asymmetric group of runs.
+      vec3 ray=position;
+      #ifdef USE_INSTANCING
+        ray=mat3(instanceMatrix)*ray;
+      #endif
+      int side=eaveSide(position,(mat3(modelMatrix)*ray).xz);
+      float tip=clamp(2.*abs(position.x)/(.41421356*position.z)-1.,0.,1.);
+      float k=clamp(1.-(tileSize.w-position.z)/hip.x,0.,1.);
+      float sweep=hip.y*tip*tip*tip*tip*k*k*(1.+.78*(1.-k));
+      float x=(tileCover?lane:position.x)*(1.-sweep/position.z);
+      // One bay number for both shoulders and the crown. The atlas alone
+      // repeats after five columns and cannot identify an individual tile.
+      float bay=tileBay(x,level,side,tileSize.x);
+      vFiredBay=vec2(bay,float(8*level+side));
+      if(!tileCover) vMapUv.x=bay*.2;
       // Preserve the modelled offsets on covers. Register pan noses at
       // the eave independently of cropping and of the LOD's last vertex.
-      float drift=barrel?sin(lane*13.6)*.039:sin(position.x*6.5)*.017;
+      float drift=tileCover?sin(lane*13.6)*.039:sin(position.x*6.5)*.017;
       float distanceUp=(tileSize.z-vMapUv.y)*1.52/exposure.z;
-      float origin=barrel?tileSize.z:(floor(tileSize.z*7.)+.84)/7.;
-      vMapUv.y=origin+(vMapUv.y-tileSize.z)*(barrel?exposure.x:exposure.y)
+      float origin=tileCover?tileSize.z:(floor(tileSize.z*7.)+.84)/7.;
+      vMapUv.y=origin+(vMapUv.y-tileSize.z)*(tileCover?exposure.x:exposure.y)
                  +drift*(.46+.74*smoothstep(.08,.98,distanceUp));
       #ifdef USE_NORMALMAP
         vNormalMapUv=vMapUv;
@@ -72,6 +73,9 @@ function tiles(m,roll){
     `)
     shader.fragmentShader=axis+'uniform vec3 tileBase;\nuniform vec2 tileGain;\n'+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      ${mineralField}
+      ${hipFoot}
+      ${lapUV}
       #include <map_fragment>
       vec3 p=vLocalPoint;
       ${slope}
@@ -87,16 +91,9 @@ function tiles(m,roll){
       // Recover the existing five lanes and seven laps from the clay
       // sheet. Keep the kiln colours in register with the height map.
       // A physical row number stops the 7-course pattern repeating.
-      bool cover=tileGain.x>1.;
-      float lane=vMapUv.x*5.;
-      float acrossLane=fract(lane)-.5;
       float laneNo=mod(floor(lane),5.);
       float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
       float row=vMapUv.y*7.+stagger+(cover?.10:-.21)*acrossLane*acrossLane;
-      // The stagger changes at each atlas lane. Its derivative is a false
-      // discontinuity and used to leave a line through the pan at glancing angles.
-      float focused=1.-smoothstep(.16,.58,fwidth(vMapUv.y*7.)+.43*fwidth(lane));
-      float edgeBlend=smoothstep(.396,.50,abs(acrossLane));
       float joint=abs(fract(row+.5)-.5);
       // Keep firing and the broken crown centred on the physical roll
       // where the last few runs splay. Only pans use the flat atlas lanes.
@@ -105,10 +102,12 @@ function tiles(m,roll){
       float centre=cover?mix(atlasAxis,vRoll.y,axisWeight):p.x-vRoll.z*acrossLane;
       float rollX=sin(vRoll.x);
       float crown=1.-smoothstep(.13,.82,abs(vRoll.x+.062*runoff));
-      vec2 batch=vec2(centre*9.3+slopeSeed,floor(row)+slopeSeed*.73);
+      // Sample at texel centres. Bilinear filtering across adjacent
+      // cells was averaging unrelated firings into one continuous tint.
+      vec2 batch=kilnKey+floor(row)*vec2(17.,31.)+vec2(29.,43.);
       float fire=textureLod(firingField,(batch+.5)/256.,0.).r-.5;
       float iron=textureLod(firingField,(batch.yx+26.5)/256.,0.).r-.5;
-      float lapMask=focused*smoothstep(.018,.104,joint)*(1.-edgeBlend);
+      float lapMask=focused*smoothstep(.008,.067,joint)*(1.-edgeBlend)*(1.-.61*toHip);
       float ash=stain(vec2(mix(centre,p.x,edgeBlend)*6.8,run*.5+slopeSeed));
       float shoulder=(cover?smoothstep(.46,1.29,abs(vRoll.x)):
                           smoothstep(.14,.365,abs(acrossLane)))*focused;
@@ -122,8 +121,9 @@ function tiles(m,roll){
           smoothstep(-.26,.32,.72*ash+.49*rain+.33*runoff);
       // A broad darker rain band is visible above the lip of the
       // porch roof, particularly on the west and north photographs.
-      float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash);
-      float damp=apron*(p.y<13. ? .31 : .084);
+      float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash+.32*mineral);
+      float porchRun=stain(vec2(p.x*1.69+slopeSeed,run*.55));
+      float damp=apron*(p.y<13. ? .30+.21*porchRun : .084+.058*porchRun);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -143,7 +143,7 @@ function tiles(m,roll){
       // Warm iron-rich refirings among smoke-grey pieces. Runoff
       // collects on the shoulder and in the pan below, whereas the
       // exposed crowns pick up a narrow, broken mineral crust.
-      clay*=1.+.24*ash+lapMask*(.42*fire+vec3(.28,.075,-.16)*iron);
+      clay*=1.+.24*ash;
       clay*=mix(vec3(1.),vec3(.83,.90,.94),silt*(cover?shoulder:.96));
       clay=mix(clay,vec3(.548,.515,.445),bloom*(cover?.31:.18));
       clay*=mix(vec3(1.),vec3(.84,.955,1.02),damp*2.65);
@@ -170,24 +170,28 @@ function tiles(m,roll){
       // The same contact profile follows each physical course at all six
       // eaves. Retain a cooler, rain-washed apron on the lower roofs.
       float rimClay,trough,frost,pocks,lapRise;
+      float grit=stain((q+p.y*vec2(-.43,.56))*380.);
       {
         float warm=vRoll.w;
-        float pore=stain(q*107.);
-        float chip=stain(q*32.);
+        float chip=chips;
+        float pore=pores;
         float limeSpot=stain(q*6.5);
-        float phase=fract(row+.5+.018*chip+.011*pore+.043*limeSpot)-.5;
+        float phase=fract(row+.5+.028*chip+.013*pore+.048*limeSpot)-.5;
         float toBed=step(45.,p.y)*(1.-smoothstep(.44,1.29,run+.12*patina+.14*ash));
-        float resolve=focused*(1.-.85*toBed)*(1.-farView)*(cover?1.:1.-edgeBlend);
+        float resolve=focused*(1.-.85*toBed)*(1.-farView)*(cover?1.:1.-edgeBlend)*(1.-.52*toHip);
         float scatter=.58*chip+.33*pore+.50*limeSpot+.36*rain+.44*ash;
         // A blunt upper surface, thin exposed edge and deeper recess
         // on the downhill side. The courses arc across the pan.
-        float contact=(cover?.042:.069)+.018*chip;
+        // Keep the edge shape continuous over a physical lap. Its
+        // driver is the piece ending here, on both sides of the joint.
+        float wearEdge=smoothstep(-.31,.34,.64*chips+.53*mineral+.45*spacing+.28*ash);
+        float contact=(cover?.033:.051)+.029*chip+.026*wearEdge;
         trough=(1.-smoothstep(.016,contact+.054,abs(phase-.058)))*resolve;
-        rimClay=(1.-smoothstep(.012,.104,abs(phase+.061)))*resolve;
+        rimClay=(1.-smoothstep(.008,.074+.041*wearEdge,abs(phase+.061)))*resolve;
         float eroded=smoothstep(-.39,.24,scatter-.35*iron);
         float frostLine=smoothstep(-.12,.36,scatter+.36*rimClay+.27*shoulder);
         frost=frostLine*(.19+.46*rimClay+.28*eroded)*resolve*(.70+.30*warm-.72*damp);
-        pocks=smoothstep(.21,.51,pore+.45*chip)*resolve;
+        pocks=smoothstep(.222,.50,pore+.51*chip+.56*grit)*resolve;
         float dusty=smoothstep(-.29,.48,.62*limeSpot+.57*patina-.37*iron+.25*rain);
         vec3 sandy=mix(vec3(.396,.371,.325),vec3(.607,.472,.304),dusty);
         vec3 grey=mix(vec3(.264,.281,.287),vec3(.458,.430,.377),dusty);
@@ -195,10 +199,20 @@ function tiles(m,roll){
         float chalk=(cover?.42:.39)*(.48+.72*eroded)*(1.-.56*toBed);
         chalk*=mix(.56,1.,warm)*(1.-damp);
         clay=mix(clay,sandy+.35*residual,clamp(chalk+.075,0.,.84));
-        float oxide=smoothstep(-.22,.29,.84*iron+.34*ash+.19*limeSpot);
-        vec3 firing=mix(vec3(.87,.89,.93),vec3(1.17,1.018,.84),oxide);
-        clay*=mix(vec3(1.),firing,(.52+.36*warm)*lapMask);
-        clay*=1.+.21*chip+.141*pore-.29*pocks+.168*limeSpot+.27*fire*lapMask;
+        // Smoke-grey replacement tiles and iron-rich older clay. Most of
+        // the difference is chromatic. Keep lighting out of the albedo.
+        vec3 tint=vec3(.316,.025,-.336)*iron*(.84+.36*warm);
+        float charcoal=smoothstep(.29,.49,-fire-.21*iron);
+        float kilnSkin=.35*fire-.225*charcoal;
+        clay*=1.+lapMask*(tint+kilnSkin);
+        float spall=smoothstep(.19,.53,grit-.48*pore+.48*chip)*resolve;
+        clay*=1.+.166*chip+.157*pore-.36*pocks+.143*limeSpot
+                  +resolve*(.19*grit+.22*spall);
+        // Water streaks collect in groups of neighbouring channels, then
+        // dry in broken patches where the lime meets the exposed run.
+        float lee=(1.-smoothstep(.35,1.55,run+.31*porchRun+.18*chips))*step(13.,p.y);
+        float drain=(.10+.27*apron)*stainEdge+.22*lee;
+        clay*=1.-vec3(.58,.48,.38)*drain*(.58+.63*channel);
         // The pale, repaired saddle above the first rolls is built up
         // with small, roughly horizontal beds of mortar and brick slips.
         if(toBed>0.){
@@ -214,9 +228,13 @@ function tiles(m,roll){
         clay=mix(clay,mix(vec3(.54,.55,.54),vec3(.684,.644,.553),warm),.56*frost);
         // Break the vertical reflection into individual duller segments.
         float breakage=smoothstep(-.33,.32,scatter-.38*fire);
-        clay*=1.+rimClay*(.065+.217*eroded)-trough*(cover?.43:.714)*(.82+.31*breakage);
+        clay*=1.+rimClay*(.044+.20*eroded+.095*wearEdge)
+                   -trough*(cover?.42:.67)*(.52+.41*breakage+.25*wearEdge);
         clay*=1.+(.17+.12*warm)*resolve*breakage*(1.-trough);
-        lapRise=(rimClay*(.24+.24*eroded)-.18*trough)*(cover?.80:1.18);
+        lapRise=(rimClay*(.21+.23*eroded)-.18*trough)*(cover?.80:1.18)*(.66+.46*wearEdge);
+        float crust=salt*(.12+.16*shoulder+.35*toHip+.18*lee)*(1.-.60*damp);
+        clay=mix(clay,vec3(.529,.481,.381)*(1.+.29*chips+.24*pores),crust);
+        clay*=1.-.26*wetJoint;
       }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <color_fragment>',`
@@ -225,8 +243,7 @@ function tiles(m,roll){
       // fragment so it no longer follows the diagonals of those triangles.
       vec3 ceramicBody=diffuseColor.rgb;
       #include <color_fragment>
-      float hipGap=.41421356*p.z-abs(p.x);
-      float hipShade=1.-smoothstep(.12,.44,hipGap+.035*patina);
+      float hipShade=toHip*(.59+.37*stainEdge);
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
       float rollBase=smoothstep(.49,.995,abs(rollX));
       float contact=cover ? .966-.375*rollBase : .775+.095*shoulder;
@@ -245,7 +262,8 @@ function tiles(m,roll){
                          -.055*channel*(1.-smoothstep(.05,.30,abs(acrossLane)));
       roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
                              +.105*bloom+.064*silt+.06*lapMask*fire-polish
-                             +.095*frost+.049*pocks+.071*trough,.69,.975);
+                             +.095*frost+.097*pocks+.071*trough+.057*salt
+                             +.062*toHip-.049*wetJoint,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
       vec3 meshN=normal;
       #include <normal_fragment_maps>
@@ -259,7 +277,8 @@ function tiles(m,roll){
       normal=normalize(roundN+reliefN*(1.-.45*grazing));
       // Roll the normal across each lap without adding geometric rings.
       vec3 downRoof=normalize(cross(vAcross,slopeN))*faceDirection;
-      normal=normalize(normal+downRoof*lapRise);
+      vec3 tooth=mat3(viewMatrix)*vec3(grit,pores,-grit);
+      normal=normalize(normal+downRoof*lapRise+.145*tooth*focused*(1.-grazing));
       float across=dot(normal,vAcross);
       normal=normalize(normal-vAcross*(across*.80*farView));
     `)
@@ -281,7 +300,12 @@ function lime(m){
       #include <uv_vertex>
       // Select just the octagonal flashing, excluding the diagonal bed.
       // Model ordinates in metres. Groove densities are photo estimates.
-      if(abs(normal.x)<.001 && normal.y>=-.001 && normal.z>=-.001){
+      // A few vertices on the diagonal bed have axis-aligned normals,
+      // too. A stray apron vertex spreads horizontal courses across a
+      // whole triangle. Only the five short roofs have a vertical band.
+      vec3 p=position;
+      ${slope}
+      if(p.y<45. && run<.56 && abs(normal.x)<.001 && normal.y>=-.001 && normal.z>=-.001){
         float y=position.y;
         vec4 band=y<13.?vec4(11.894,12.180, 5.,.205):
                   y<19.?vec4(15.720,16.430,12.,.280):
@@ -358,7 +382,15 @@ function lime(m){
         base*=1.+.16*ash+.10*chalk+.15*drip;
         base=mix(base,vec3(.504,.475,.424),.29*salts);
         base*=1.-vec3(.218,.172,.135)*leached;
-        base*=1.+grooves*(.13*lip-.23*cut-.13*seam);
+        // Weather the end of a bed into the sloping ridge. The lower
+        // repair follows the mineral marks on the first exposed tiles.
+        float repairFoot=1.-smoothstep(.06,.52,h+.13*chips);
+        float joinLime=max(toHip,.78*repairFoot);
+        base=mix(base,vec3(.476,.423,.325)*(.94+.38*pores),salt*joinLime*.58);
+        base*=1.-joinLime*(.21*stainEdge+.19*wetJoint);
+        float intact=1.-.63*joinLime*salt;
+        relief*=intact;
+        base*=1.+grooves*(.13*lip-.23*cut-.13*seam)*intact;
         diffuseColor.rgb=shade*mix(diffuseColor.rgb,base,.92);
       }
     `).replace('#include <roughnessmap_fragment>',`

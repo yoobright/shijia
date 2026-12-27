@@ -1,3 +1,4 @@
+import {mineralField} from './roof-patina.js'
 import {flowerFinish} from './flower.js'
 import eaves from './eave-rows.json'
 import {weatherField} from './weather.js'
@@ -94,7 +95,8 @@ export function lipFinish(m){
       vec2 turn=vTowerPoint.xz*.46;
       vec2 sampleAt=section*vec2(2.7,4.8)+turn;
       float wash=stain(sampleAt)+.45*stain(sampleAt*4.1);
-      float fleck=stain(sampleAt*18.);
+      ${mineralField}
+      float fleck=pores;
       float chalking=smoothstep(-.14,.38,.61*wash+fleck);
       float tooth=.035*chalking+.045*wash;
       float dieEdge=0.;
@@ -167,6 +169,12 @@ export function lipFinish(m){
       // An unglazed clay band runs around both the face and its sleeve.
       // Use the same physical field through their unrelated UV charts.
       float wrapClay=max(.56*dieEdge,.33*sleeve);
+      // Carry the run-off onto the scalloped return and the edge of the
+      // disc, leaving the stamped flower and centre relief legible.
+      float outerLip=lipPart==0?.10+.63*dieEdge:.38+.32*sleeve;
+      diffuseColor.rgb*=1.+outerLip*(.21*chips-.29*stainEdge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.475,.38),outerLip*salt*.42);
+      tooth+=outerLip*(.078*salt-.033*stainEdge);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.338,.342,.329)*(1.+.28*wash+.19*fleck),wrapClay);
     `).replace('#include <color_fragment>',`
       vec3 bareClay=diffuseColor.rgb;
