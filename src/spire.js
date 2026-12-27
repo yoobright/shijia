@@ -29,8 +29,8 @@ export function spireFinish(m){
       if(p.y>48.){
         vec2 q=p.xz+vec2(.44,-.76)*p.y;
         float casting=mottling(q*2.3);
-        float pits=stain(q*41.);
-        float run=stain(p.xz*14.6+p.y*vec2(.49,-.72));
+        float pits,run;
+        stains(q*41.,p.xz*14.6+p.y*vec2(.49,-.72),pits,run);
         weathering=clamp(.46+.62*casting+.26*run+.27*pits,0.,1.);
         // The five rings at 304 mm centres shelter the collars below them.
         float ring=fract((p.y-58.802)/.304);

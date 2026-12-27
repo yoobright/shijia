@@ -329,8 +329,7 @@ function makeRuler(){
 }
 const groups={
   main:{main:'全景'},
-  south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座',rail:'护栏'},
-  east:{east:'东立面',west:'西立面'},
+  south:{south:'南立面',east:'东立面',north:'北立面',west:'西立面',gate:'南门',balcony:'平座',rail:'护栏'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',lotus:'砖刹座',bell:'风铃'},
   frame:{frame:'副阶',shoulder:'柱肩',aisle:'廊内',beam:'柱头',joint:'转角'},
   near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',backbeam:'枋间残朱',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
@@ -1111,7 +1110,8 @@ function draw(time){
   if($('modal').open&&(document.body.dataset.ready==='true'||$('modal').querySelector('.folio-alignment')))return
   // Submit only the most recent input when the GPU catches up. Never block
   // the main thread waiting for an old camera position to finish rendering.
-  if(!stream.available()){requestDraw(false,true);return}
+  const gesture=!stream.quiet()&&!cutPending&&!flight&&!rotating&&!section&&!renderer.shadowMap.needsUpdate
+  if(!stream.available(gesture)){requestDraw(false,true);return}
   // Cross-fade discontinuous changes such as an exterior-to-interior cut.
   // Capture only on request, never read back the WebGL surface on orbit.
   if(cutPending){
@@ -1161,7 +1161,7 @@ function draw(time){
   const sounding=wind.frame(status)
   const restore=chains(cam,renderer.domElement.height,clay||section)
   try{renderer.render(world,cam)}finally{restore?.()}
-  stream.drawn()
+  stream.drawn(gesture&&status==='overview')
   stats?.frame(section,status,!!buddha?.visible)
   if(!waiting&&!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
   if(document.body.dataset.detail!==status)document.body.dataset.detail=status
@@ -1624,13 +1624,15 @@ async function primeOverview(imagesReady,whole){
       if(whole)collectMaps(m,maps)
     }
   })
+  // Image decoding already runs independently. Resolve GL locations
+  // before the first upload: synchronous lookups after initTexture can
+  // drain a queue full of image copies and mipmap generation.
+  if(whole){
+    await shaders
+    await batches(renderer.info.programs,program=>program.getUniforms())
+  }
   await imagesReady()
-  await shaders
   if(whole)await batches(maps,t=>renderer.initTexture(t))
-  // Resolve shader locations before queuing any draws. On first use
-  // Three queries active attributes and uniforms, synchronizing the CPU
-  // with all previous draws if those calls are interleaved with rendering.
-  if(whole)await batches(renderer.info.programs,program=>program.getUniforms())
 }
 async function start(){
   layout();bindShared()
@@ -1660,27 +1662,27 @@ async function start(){
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
   const whole=!details[startKey]&&startKey!=='clay'
-  // A short fetch uses real materials straight away. During a slow
-  // transfer we can spend the remaining network time linking in parallel.
-  // Never hold the parser for the timer or submit two competing compiles.
-  let release,timer
-  if(whole&&startKey!=='section'){
-    timer=setTimeout(async()=>{
-      await woodReady
-      if(!timer||!renderer.extensions.has('KHR_parallel_shader_compile'))return
-      try{release=prelink(renderer,world,persp)}
-      catch(err){console.warn('材质将随模型一同加载',err)}
-    },2800)
+  // The transfer can finish before the grain worker. Continue to offer
+  // the unused GPU queue work through parsing and assembly. Real uniforms
+  // (and GPU buffers) are always supplied by the model, never the stand-ins.
+  let release,scenePending=true
+  if(whole&&startKey!=='section'&&renderer.extensions.has('KHR_parallel_shader_compile')){
+    woodReady.then(()=>{
+      if(!scenePending)return
+      try{
+        release=prelink(renderer,world,persp)
+        if(release)renderer.getContext().flush()
+      }catch(err){console.warn('材质将随模型一同加载',err)}
+    })
   }
-  let bytes
-  try{bytes=await overview}
-  finally{clearTimeout(timer);timer=0}
+  const bytes=await overview
   if(modelURL.includes('.pack.gz'))restoreOverview(bytes)
   stage('正在装配木构')
   await yieldInput()
   root=(await loader.parseAsync(bytes,'')).scene
   await yieldInput()
   await batches(prepareMaterials(root),mesh=>mesh.updateMatrix())
+  scenePending=false
   await woodReady
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())

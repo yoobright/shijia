@@ -179,8 +179,8 @@ const cuts=`
     ${returnGrain}
     vec2 tip=vEavePart.xy;
     vec2 site=tip+vCutOrigin*vec2(2.5,1.4);
-    float streak=stain(site*vec2(21.,5.));
-    float torn=stain(site*vec2(51.,11.));
+    float streak,torn;
+    stains(site*vec2(21.,5.),site*vec2(51.,11.),streak,torn);
     float px=max(fwidth(tip.x),fwidth(tip.y));
     float detail=1.-smoothstep(.035,.16,px);
     vec2 edge=min(tip,1.-tip);
@@ -268,9 +268,8 @@ function board(upper){
     vec2 q=vec2(vLocalPoint.x,vEavePart.x*depth+bend*(2.*vEavePart.x-1.));
     float fromTop=depth-q.y;
     vec2 seed=vTowerPoint.xz*.21+vLocalPoint.y;
-    float wash=stain(q*vec2(7.,24.)+seed);
-    float nick=stain(q*vec2(45.,121.)+seed);
-    float pore=stain(q*vec2(160.,305.)+seed);
+    float wash,nick,pore;
+    stains(q*vec2(7.,24.)+seed,q*vec2(45.,121.)+seed,q*vec2(160.,305.)+seed,wash,nick,pore);
     float rub=.63*wash+.75*nick+.56*pore;
     float px=max(.0001,fwidth(q.x)+fwidth(q.y));
     float visible=1.-smoothstep(.004,.022,px);
@@ -331,9 +330,11 @@ function board(upper){
 }
 
 export function eaveBoardFinish(m){
-  if(!m.map||!parts.has(m.name))return
+  const stock=['dark','cedar','edge','under'].includes(m.name)
+  if(!m.map||(!stock&&!parts.has(m.name)))return
+  if(stock)m.defaultAttributeValues={...m.defaultAttributeValues,eavePart:[0,0,0]}
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-edge-'+m.name
+  m.customProgramCacheKey=()=>key+'-edge-'+(stock?'stock':m.name)
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     const vary='varying vec3 vEavePart;\n'
@@ -359,23 +360,25 @@ export function eaveBoardFinish(m){
     const detail=m.name==='end'
       ? 'float wearCut=sin(vCutOrigin*13.8);'+cuts
       : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'+
-        (m.name==='cedar'?'else if(vEavePart.x>.0){'+cheeks+'}':'')
+        (stock?'else if(vEavePart.x>.0){'+cheeks+'}':'')
     // The other two materials already receive eaveGrid via dripShadow.
-    shader.fragmentShader=vary+(m.name==='cedar'?eaveGrid:'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    shader.fragmentShader=vary+(stock?eaveGrid:'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float wornBevel=0.;
       {
-        ${detail}
+        ${stock?'if(doorSill){'+detail+'}':detail}
       }
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       // A shallow rolled edge in view-space normal only. Evaluate both
       // directional derivatives outside the individual tip/board branches.
+      ${stock?'if(doorSill){':''}
       vec3 lipDx=-dFdx(vViewPosition),lipDy=-dFdy(vViewPosition);
       vec3 lipU=cross(lipDy,normal),lipV=cross(normal,lipDx);
       float lipDet=dot(lipDx,lipU);
       vec3 lipSlope=(dFdx(wornBevel)*lipU+dFdy(wornBevel)*lipV)*sign(lipDet)/max(abs(lipDet),1e-10);
       normal=normalize(normal-lipSlope*min(1.,.44/max(.00001,length(lipSlope))));
+      ${stock?'}':''}
     `)
   }
 }

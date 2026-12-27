@@ -24,7 +24,7 @@ const gl={
   clientWaitSync:(_,flags,timeout)=>{assert.equal(timeout,0);return wait?1:0},
   deleteSync:()=>open--
 }
-const stats=deviceStats({domElement:canvas,getContext:()=>gl})
+const stats=deviceStats({domElement:canvas,getContext:()=>gl,info:{programs:[{},{}]}})
 function tick(t,blocked=false){
   now=t;wait=blocked
   const f=poll;poll=undefined;f()
@@ -35,6 +35,7 @@ stats.frame(false,'overview',false)
 tick(100,true)
 assert.match(read(),/模型首帧　—/)
 tick(350)
+assert.match(read(),/首帧提交　0.00 秒\n提交至绘完　0.35 秒\n首帧程序数　2/)
 assert.match(read(),/模型首帧　0.35 秒/)
 stats.frame(false,'overview',false)
 assert.equal(open,0)

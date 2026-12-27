@@ -1,3 +1,4 @@
+import {turnedMember} from './wood-turns.js'
 import {seatFinish} from './balcony-seats.js'
 import {settledWood} from './wood-dust.js'
 import {courses} from './infill-geometry.js'
@@ -228,39 +229,42 @@ const stackFinish=`
 `
 
 const roles=new Map([
-  ['porch',ground],['balustrade',rail],['puzuo',bracket],
-  ...['post','red'].map(k=>[k,posts]),
+  ['porch',ground],['balustrade',rail],
   ...['post_red61','red_red62','postlit_red66'].map(k=>[k,surround]),
   ...['cedar_wood63','timber_wood64','edge_wood65'].map(k=>[k,screen]),
-  ...['timber','timber_wood55','cedar','under','edge'].map(k=>[k,natural])
+  ...['dark','cedar','under','edge'].map(k=>[k,natural])
 ])
-
 const unique=[...new Set(roles.values())]
 
-// The seat belongs to the material, not the current view or instance.
-// Keep one shader per kind of joinery. The uniform branch retains the
-// original course and sill computations, including their order on brackets.
-function seatProgram(name,withCourses,withoutSeat=''){
-  const fallback=withoutSeat?'else {'+withoutSeat+'}':''
-  const code=withCourses+'\nif (seatedWood) {\n'+seatFinish({name})+'\n} '+fallback
-  return {name,code}
-}
-const bracketSeats=seatProgram('timber_wood31',stackFinish)
-const beamSeats=seatProgram('timber_wood55','',stackFinish)
-const deckSeats=seatProgram('under','')
+// The scanned arms, beams and posts use the same eight correction bytes
+// per vertex. Share their weather, contact light, edges and dust. Select
+// the stock and its mortises once per draw, independent of the camera.
+const joint=`
+  if(paintedWood){${posts}}
+  else{
+    if(bracketWood){${bracket}}else{${natural}}
+    if(bracketWood||!seatedWood){${stackFinish}}
+    if(seatedWood){${seatFinish({name:'timber_wood55'},true)}}
+  }
+`
+const deck=`
+  ${natural}
+  if(seatedWood){${seatFinish({name:'under'})}}
+`
 
 export function woodPigment(m){
-  const s=m.userData.surface
-  const role=roles.get(['porch','balustrade','puzuo'].includes(s)?s:m.name)
+  const {surface}=m.userData
+  const turned=turnedMember(m)
+  const role=turned?joint:roles.get(surface)||roles.get(m.name)
   if(!role)return {id:-1,code:''}
+  const seated=turned?m.name==='timber_wood55'||m.name==='timber_wood31':
+    role===natural?m.name==='under':undefined
+  const plate=turned?m.name==='red':undefined
+  const ring=turned||role===natural
   const dust=settledWood(m)
-  const ring=role===posts||role===natural||role===bracket
-  const seats=role===bracket?bracketSeats:
-    m.name==='timber'||m.name==='timber_wood55'?beamSeats:
-    m.name==='under'||m.name==='edge'?deckSeats:null
-  const id=unique.indexOf(role)+(seats?'-'+seats.name:'')
-  return {dust,id,seated:seats?m.name===seats.name:undefined,plate:role===posts?m.name==='red':undefined,code:`
-    {
+  const id=turned?'':role===natural?'stock':unique.indexOf(role)
+  return {dust,id,seated,plate,code:`
+    ${role===natural?'if(!doorLeaf)':''}{
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:
         memberHeight<25.?11.037:memberHeight<34.?10.6585:memberHeight<42.?10.2255:9.638;
@@ -268,8 +272,7 @@ export function woodPigment(m){
       float valueWood=dot(diffuseColor.rgb,vec3(.30,.56,.14));
       vec3 stockColour=diffuseColor.rgb;
       float boardDust=0.;
-      ${role}
-      ${seats?.code||''}
+      ${role===natural?deck:role}
       ${dust}
       diffuseColor.rgb=mix(diffuseColor.rgb,stockColour,outerStock);
       grainRough*=outerStock;

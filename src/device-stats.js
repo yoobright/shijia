@@ -25,7 +25,7 @@ export function deviceStats(renderer){
   const opts={capture:true,passive:true,signal:controller.signal}
   const pointers=new Set(),samples={}
   const now=()=>performance.now()
-  let first,cut=location.hash==='#section'?{start:0}:null
+  let submitted,first,programs,cut=location.hash==='#section'?{start:0}:null
   let run,pending,lastWheel=-Infinity,lastPaint=-Infinity,timer
   const seconds=ms=>ms==null?'—':(ms/1000).toFixed(2)+' 秒'
   function paint(){
@@ -41,6 +41,9 @@ export function deviceStats(renderer){
     }
     body.textContent=[
       '模型首帧　'+seconds(first),
+      '首帧提交　'+seconds(submitted),
+      '提交至绘完　'+seconds(first==null?null:first-submitted),
+      '首帧程序数　'+(programs??'—'),
       '首次剖面　'+seconds(cut?.first),
       '含佛像完成　'+seconds(cut?.full),...rows,
       '画布　'+gl.drawingBufferWidth+' × '+gl.drawingBufferHeight,backend
@@ -73,6 +76,10 @@ export function deviceStats(renderer){
     const gesture=pending,study=section?cut:null
     pending=null
     if(controller.signal.aborted||first!=null&&!gesture&&(!study||study.full!=null))return
+    if(submitted==null){
+      submitted=now()
+      programs=renderer.info?.programs?.length
+    }
     // The stream owns its own fence and may delete it on the next frame.
     // Only sample real submissions. Never wait synchronously or count RAFs.
     const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)

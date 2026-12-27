@@ -362,14 +362,23 @@ export function createStream(root,renderer,unpack,redraw){
   }
   function quiet(){return performance.now()-lastMotion>95}
   const gl=renderer.getContext()
-  let fence=null
-  function drawn(){
-    if(fence)gl.deleteSync(fence)
+  // Only a recent overview gesture can overlap its immediate successor.
+  // Keep both fences so uploads, scene changes and the first frame still
+  // wait for a completely idle queue. On a stalled GPU skip stale poses.
+  let fence=null,prior=null,motionUntil=0
+  function drawn(gesture=false){
+    prior=fence
     fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+    motionUntil=gesture?performance.now()+34:0
   }
-  function available(){
+  function available(gesture=false){
+    if(prior){
+      if(gl.clientWaitSync(prior,0,0)===gl.TIMEOUT_EXPIRED)return false
+      gl.deleteSync(prior);prior=null
+    }
     if(!fence)return true
-    if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return false
+    if(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
+      return gesture&&performance.now()<motionUntil
     gl.deleteSync(fence);fence=null
     return true
   }

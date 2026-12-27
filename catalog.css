@@ -204,8 +204,8 @@ body:has(#angles:not([hidden])) #orientation{left:10px}
 body:has(#angles:not([hidden])) #about{right:13px}
 }
 @media(max-width:595px) and (orientation:portrait){
-body:has(#angles :is([data-key=plaque],[data-key=buddha])) #orientation{bottom:calc(140px + var(--safe))}
-body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(155px + var(--safe))}
+body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east])) #orientation{bottom:calc(140px + var(--safe))}
+body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east])) #about{bottom:calc(155px + var(--safe))}
 }
 @media(min-width:1151px) and (max-width:1290px){nav button{min-width:79px;padding:0 11px}}
 @media(min-width:881px) and (max-width:1150px){nav button{min-width:69px;padding:0 9px;gap:6px}}
@@ -214,6 +214,8 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
 @media(max-width:360px) and (orientation:portrait){nav{padding:4px;gap:1px}nav button{padding:0 1px}#angles button{padding-inline:4px}}
 
 /* Material views share one anchored paper palette, outside the 3D canvas. */
+#angles [data-key=gate]{position:relative;margin-left:9px}
+#angles [data-key=gate]::before{content:"";position:absolute;left:-6px;top:24%;height:52%;border-left:1px solid var(--line)}
 #angles .photo-choice{gap:6px}
 #angles .photo-choice:after{content:"";width:5px;height:5px;transform:translateY(1px) rotate(225deg);border:solid currentColor;border-width:0 1.3px 1.3px 0;opacity:.78;transition:transform .18s}
 #angles .photo-choice[aria-expanded=true]{color:var(--red);background:#9f392010}
@@ -246,6 +248,9 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
 @keyframes unfold{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:none}}
 }
 @media(max-width:510px){
+#dock:has(#angles [data-key=east]) #angles{max-width:100%;gap:0;padding:2px 3px}
+#angles:has([data-key=east]) button{min-height:34px;padding-inline:clamp(2px,calc((92vw - 244px)/14),10px)}
+#angles [data-key=gate]::before{left:-5px}
 #dock:has(#angles [data-key=buddha]) #angles{max-width:100%;gap:1px}
 #angles:has([data-key=buddha]) button{min-height:32px;padding-inline:clamp(3px,calc((92vw - 218px)/10),10px)}
 #dock:has(#angles [data-key=plaque]) #angles{max-width:100%;gap:0;padding:2px 3px}

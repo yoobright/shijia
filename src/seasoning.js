@@ -86,11 +86,13 @@ const varying='varying vec4 vSeason;\nvarying float vDustUp;\n'
 function woodVertex(surface,name){
   const leaf=/^(cedar_wood63|timber_wood64|edge_wood65)$/.test(name)
   const screen=leaf||/^(post_red61|red_red62|postlit_red66)$/.test(name)
-  const band=surface==='puzuo'?'1.-step(.75,uv.y)':surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
+  const band=surface==='turned'?'bracketWood?1.-step(.75,uv.y):1.':
+    surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
   // The porch atlas registers the base and capital along U. Bracket and
   // railing atlases have separate strips along V, including end grain.
-  const offset=surface==='porch'?'vec2(0.,shift.y)':
-    surface==='puzuo'||surface==='balustrade'?'vec2(shift.x*sideGrain,0.)':'shift'
+  const offset=surface==='turned'?'bracketWood?vec2(shift.x*sideGrain,0.):shift':
+    surface==='porch'?'vec2(0.,shift.y)':
+    surface==='balustrade'?'vec2(shift.x*sideGrain,0.)':'shift'
   return `
     #include <uv_vertex>
     vec2 axis=vec2(0.,1.);
@@ -133,7 +135,7 @@ function woodVertex(surface,name){
 }
 
 const bareWood=`
-  float silver=smoothstep(.08,.51,loss);
+  silver=smoothstep(.08,.51,loss);
   vec3 patina=mix(vec3(1.07,.987,.91),vec3(.91,1.05,1.13),silver);
   diffuseColor.rgb*=mix(patina,vec3(.86,.84,.82),1.-vSeason.w);
   // Dust in the grain breaks up the long bright stripes on the cheeks.
@@ -141,14 +143,14 @@ const bareWood=`
   diffuseColor.rgb*=1.+.32*dust+.18*pit+.11*scuff;
 `
 const paint=`
-  float silver=smoothstep(.22,.55,loss+.16*pit);
+  silver=smoothstep(.22,.55,loss+.16*pit);
   float lightnessWood=dot(diffuseColor.rgb,vec3(.30,.55,.15));
   vec3 undercoat=lightnessWood*vec3(1.56,1.35,1.14);
   diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.015,.951,.96),undercoat,.68*silver);
   diffuseColor.rgb*=1.+.17*pit+.22*smoothstep(.51,.84,loss+.42*pit);
 `
 const porch=`
-  float silver=smoothstep(-.09,.38,loss+.46*bare-.27+.11*east);
+  silver=smoothstep(-.09,.38,loss+.46*bare-.27+.11*east);
   // Sheltered paint ends unevenly where the post enters the architrave.
   float neck=smoothstep(3.55,3.64,h-.14*loss-.095*flakes-.10*vSeason.z);
   float exposedLight=dot(diffuseColor.rgb,vec3(.26,.59,.15));
@@ -165,7 +167,11 @@ const rails=`
 
 // Exposed posts show deeper furrows. Where paint survives, uncover the
 // fibres progressively. On the rails the base atlas already shows abrasion.
+const mixedStock=[`
+  if(paintedWood){${paint}}else{${bareWood}}
+`, '(paintedWood?.29+.25*silver:.25)']
 const profiles=new Map([
+  ['turned', mixedStock],['plain',mixedStock],
   ['wood', [bareWood,'.25']],
   ['puzuo', [bareWood,'.25']],
   ['balustrade', [rails,'.25']],
@@ -181,11 +187,8 @@ function finish(surface,pigment,turns){
     // The original scan and wear mask have different periods. Broad
     // exposure crosses adjacent boards, while splits follow the local U.
     vec2 site=vec2(vTowerPoint.x+.74*vTowerPoint.z,vLocalPoint.y);
-    float bloom=stain(site*vec2(1.31,1.77));
-    float flank=stain(board*vec2(1.52,12.5));
-    float scuff=stain(board*vec2(27.,74.));
-    float pit=stain(board*vec2(114.,182.)+site);
-    float agePatch=stain(board*vec2(5.4,10.8)+site);
+    float bloom,flank,scuff,pit,agePatch;
+    stains(site*vec2(1.31,1.77),board*vec2(1.52,12.5),board*vec2(27.,74.),board*vec2(114.,182.)+site,board*vec2(5.4,10.8)+site,bloom,flank,scuff,pit,agePatch);
     vec4 grainAge=texture2D(seasoning,board/vec2(1.87,.739));
     float threads=grainAge.r-.502;
     float loss=.86*(grainAge.g-.502)+.42*flank+.58*bloom+.29*scuff+.16*stock+.18*threads+.64*agePatch;
@@ -207,6 +210,7 @@ function finish(surface,pigment,turns){
       grainAge.b*=1.-.89*max(wrap,edgeFibres);
       grainAge.a=mix(grainAge.a,.502,.63*max(wrap,edgeFibres));
     `:''}
+    float silver;
     ${tint}
     float grainRough=0.;
     ${pigment.dust?'float dustHeight=0.,dustCover=0.,dustCavity=0.,dustRound=0.,dustRise=0.; vec3 dustTone=vec3(0.);':''}
@@ -228,8 +232,11 @@ export function seasonWood(m){
   if(surface==='puzuo')m.normalScale.multiplyScalar(.66)
   if(surface==='balustrade')m.normalScale.multiplyScalar(.80)
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
+  const turned=turnedMember(m)
   const pigment=woodPigment(m)
-  m.customProgramCacheKey=()=>key+'-season-'+surface+pigment.id
+  const simple=(surface==='wood'||surface==='red')&&pigment.id===-1
+  const profile=turned?'turned':simple?'plain':surface
+  m.customProgramCacheKey=()=>key+'-season-'+profile+pigment.id
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     if(!shader.uniforms.firingField)weatherField(shader)
@@ -240,7 +247,16 @@ export function seasonWood(m){
       `)
       return
     }
+    if(turned||simple){
+      shader.uniforms.paintedWood={value:surface==='red'}
+      shader.fragmentShader='uniform bool paintedWood;\n'+shader.fragmentShader
+    }
     shader.uniforms.repeatMetres={value:nominalRepeatMetres}
+    if(pigment.id==='stock'){
+      shader.uniforms.doorLeaf={value:m.name==='dark'}
+      shader.uniforms.doorSill={value:m.name==='cedar'}
+      shader.fragmentShader='uniform bool doorLeaf,doorSill;\n'+shader.fragmentShader
+    }
     if(pigment.seated!==undefined){
       shader.uniforms.seatedWood={value:pigment.seated}
       shader.fragmentShader='uniform bool seatedWood;\n'+shader.fragmentShader
@@ -252,18 +268,20 @@ export function seasonWood(m){
     mask??=grainMask(drawGrain())
     shader.uniforms.seasoning=mask
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
-      .replace('#include <uv_vertex>',woodVertex(surface,m.name))
+      .replace('#include <uv_vertex>',woodVertex(profile,m.name))
     // Reduce strong parallel colour bands on the curved arms, leaving
     // the dark end checks and the porch's local paint remnants intact.
-    if(surface==='puzuo')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    if(turned)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      float intact=smoothstep(.052,.245,sampledDiffuseColor.g);
-      float outer=smoothstep(7.4,8.8,vLocalPoint.z);
-      vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),(.34+.36*intact)*(1.-.44*outer));
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
+      if(bracketWood){
+        float intact=smoothstep(.052,.245,sampledDiffuseColor.g);
+        float outer=smoothstep(7.4,8.8,vLocalPoint.z);
+        vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),(.34+.36*intact)*(1.-.44*outer));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
+      }
     `)
     shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader
-      .replace('#include <color_fragment>',finish(surface,pigment,turnedMember(m)))
+      .replace('#include <color_fragment>',finish(profile,pigment,turned))
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=clamp(roughnessFactor+grainRough+.09*silver+.17*checkWood-.035*stock,.46,1.);

@@ -41,9 +41,8 @@ export const hipSegments=`
 // or floor explosion. Filtered noise uses the existing mipmapped kiln field.
 export const mineralField=`
   vec2 rockUV=vTowerPoint.xz+vTowerPoint.y*vec2(.37,-.49);
-  float mineral=stain(rockUV*2.45);
-  float chips=stain(rockUV*33.);
-  float pores=stain((vTowerPoint.zx+vTowerPoint.y*vec2(.21,-.31))*131.);
+  float mineral,chips,pores;
+  stains(rockUV*2.45,rockUV*33.,(vTowerPoint.zx+vTowerPoint.y*vec2(.21,-.31))*131.,mineral,chips,pores);
   float salt=smoothstep(.062,.45,mineral+.54*chips+.31*pores);
   float stainEdge=smoothstep(.045,.46,-mineral+.53*chips-.25*pores);
 `

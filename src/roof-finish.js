@@ -131,8 +131,8 @@ function tiles(m,roll){
       vec2 bay=vec2(dot(q,p.xz),dot(q,vec2(p.z,-p.x)))/dot(p.xz,p.xz);
       float slopeSeed=dot(bay,vec2(5.8,7.1))+limits.x*6.;
       float patina=mottling(q*.70+limits.x);
-      float rain=stain(vec2(p.x*2.6,run*.30+slopeSeed));
-      float runoff=stain(vec2(p.x*9.15,run*.29+slopeSeed));
+      float rain,runoff;
+      stains(vec2(p.x*2.6,run*.30+slopeSeed),vec2(p.x*9.15,run*.29+slopeSeed),rain,runoff);
       float wear=.30*patina+.34*rain+.24*runoff;
       // Recover the existing five lanes and seven laps from the clay
       // sheet. Keep the kiln colours in register with the height map.
@@ -411,8 +411,8 @@ function lime(m){
       ${slope}
       vec2 q=vTowerPoint.xz+p.y*vec2(.63,-.77);
       float ash=mottling(q*1.9);
-      float chalk=stain(q*16.7);
-      float drip=stain(vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))));
+      float chalk,drip;
+      stains(q*16.7,vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))),chalk,drip);
       float wash=1.-smoothstep(.0,.52,run);
       diffuseColor.rgb*=vec3(1.04,1.05,1.06)*(1.+.21*ash+.14*chalk+.20*wash*drip);
     `).replace('#include <color_fragment>',`

@@ -7,8 +7,8 @@ import {weatherField} from './weather.js'
 const fracture=`
   vec3 outcrop=vTowerPoint;
   vec2 rockUV=outcrop.xz+vec2(.78,-.49)*outcrop.y;
-  float schist=stain(vec2(outcrop.x-.37*outcrop.z,outcrop.y+.041*outcrop.z)*vec2(8.2,26.));
-  float grainBed=stain(rockUV*83.);
+  float schist,grainBed;
+  stains(vec2(outcrop.x-.37*outcrop.z,outcrop.y+.041*outcrop.z)*vec2(8.2,26.),rockUV*83.,schist,grainBed);
   float chips=smoothstep(.18,.53,grainBed-.55*schist);
   float stonePixel=length(fwidth(outcrop));
   float stoneDetail=1.-smoothstep(.012,.065,stonePixel);
@@ -144,36 +144,37 @@ export function stoneFinish(m) {
   const deck = m.userData.surface === 'dais-paving'
   if (!deck && m.userData.surface !== 'ashlar') return
   if (!m.map || !m.normalMap || !m.roughnessMap) return
-  const declarations = 'varying vec2 vDaisAxis;\n'
-  const size = deck ? 'vec2(3072.,2048.)' : 'vec2(4096.,3072.)'
-  const origin = deck ? 'vec2(2848.,8.)' : 'vec2(10.)'
-  m.customProgramCacheKey = () => deck ? 'coping-plan' : 'dressed-ashlar'
+  const declarations = 'uniform bool pavingPlan;\nvarying vec2 vDaisAxis;\n'
+  const size = '(pavingPlan?vec2(3072.,2048.):vec2(4096.,3072.))'
+  const origin = '(pavingPlan?vec2(2848.,8.):vec2(10.))'
+  m.customProgramCacheKey = () => 'dressed-stone'
   m.onBeforeCompile = shader => {
-    masonryLight(shader,deck)
+    masonryLight(shader)
+    shader.uniforms.pavingPlan = {value:deck}
     shader.vertexShader = declarations + shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
       vDaisAxis = vec2(1., 0.);
-      ${deck ? `
-      #ifdef USE_INSTANCING
-        // All eight wedges share their topology. Read the actual matrix,
-        // as the visible sector indices change with frustum culling.
-        vec2 centre = vec2(2304.,768.);
-        vec2 local = (uv * ${size} - centre) / 42.;
-        vec3 rotated = mat3(instanceMatrix) * vec3(local.x, 0., -local.y);
-        vec2 planUV = (centre + 42. * vec2(rotated.x,-rotated.z)) / ${size};
-        vMapUv = planUV;
-        vNormalMapUv = planUV;
-        vMetalnessMapUv = planUV;
-        vRoughnessMapUv = planUV;
-        vDaisAxis = vec2(instanceMatrix[0].x, -instanceMatrix[0].z);
-      #endif
-      ` : ''}
+      if(pavingPlan) {
+        #ifdef USE_INSTANCING
+          // All eight wedges share their topology. Read the actual matrix,
+          // as the visible sector indices change with frustum culling.
+          vec2 centre = vec2(2304.,768.);
+          vec2 local = (uv * ${size} - centre) / 42.;
+          vec3 rotated = mat3(instanceMatrix) * vec3(local.x, 0., -local.y);
+          vec2 planUV = (centre + 42. * vec2(rotated.x,-rotated.z)) / ${size};
+          vMapUv = planUV;
+          vNormalMapUv = planUV;
+          vMetalnessMapUv = planUV;
+          vRoughnessMapUv = planUV;
+          vDaisAxis = vec2(instanceMatrix[0].x, -instanceMatrix[0].z);
+        #endif
+      }
     `)
     shader.fragmentShader = perimeter + declarations + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       // Keep both texture axes across diagonal runs and instance seams.
-      vec2 vGrain = ${deck?'vec2(vTowerPoint.x,-vTowerPoint.z)/.52':
-        'vec2(vTowerPoint.x+.51*vTowerPoint.z,-vTowerPoint.y+.038*vTowerPoint.z)/.42'};
+      vec2 vGrain = pavingPlan?vec2(vTowerPoint.x,-vTowerPoint.z)/.52:
+        vec2(vTowerPoint.x+.51*vTowerPoint.z,-vTowerPoint.y+.038*vTowerPoint.z)/.42;
       vec2 grain = vGrain + .044 * sin(vGrain.yx * vec2(2.7,1.73) + vGrain * .81);
       vec2 dxStone = dFdx(grain) * 216.;
       vec2 dyStone = dFdy(grain) * 216.;
@@ -191,7 +192,7 @@ export function stoneFinish(m) {
         }
         // A second, slower layer of broken mineral grain fills the gap
         // between a single dressed block and the sub-centimetre grain.
-        const mat2 pattern = ${deck ? 'mat2(.42,-.21,.21,.42)' : 'mat2(.63,.12,-.051,.18)'};
+        mat2 pattern = pavingPlan ? mat2(.42,-.21,.21,.42) : mat2(.63,.12,-.051,.18);
         vec2 knots = (${origin} + fract(pattern * grain + .31)*216.) / ${size};
         marks = clamp(textureGrad(map,knots,(pattern*dxStone)/${size},(pattern*dyStone)/${size}).r-.389,-.19,.19);
       }
@@ -201,32 +202,32 @@ export function stoneFinish(m) {
       float closeUp = (1.-smoothstep(.55,1.75,length(fwidth(vMapUv)*${size}))) *
         step(1024.,float(textureSize(roughnessMap,0).x));
       float joint = texelRoughness.r;
-      ${deck ? `
-      // The red channel holds a bell-shaped strip around each joint.
-      // Recover the centre line from its two gradients at grazing angles.
-      diffuseColor.rgb *= 1. + detail * (.99*grit + .74*marks);
-      vec2 flank = vec2(0.);
-      if(closeUp>0. && joint>.48) {
-        vec2 px = .84 / ${size};
-        flank.x = textureLod(roughnessMap,vRoughnessMapUv+vec2(px.x,0.),0.).r
-                - textureLod(roughnessMap,vRoughnessMapUv-vec2(px.x,0.),0.).r;
-        flank.y = textureLod(roughnessMap,vRoughnessMapUv+vec2(0.,px.y),0.).r
-                - textureLod(roughnessMap,vRoughnessMapUv-vec2(0.,px.y),0.).r;
+      if(pavingPlan) {
+        // The red channel holds a bell-shaped strip around each joint.
+        // Recover the centre line from its two gradients at grazing angles.
+        diffuseColor.rgb *= 1. + detail * (.99*grit + .74*marks);
+        vec2 flank = vec2(0.);
+        if(closeUp>0. && joint>.48) {
+          vec2 px = .84 / ${size};
+          flank.x = textureLod(roughnessMap,vRoughnessMapUv+vec2(px.x,0.),0.).r
+                  - textureLod(roughnessMap,vRoughnessMapUv-vec2(px.x,0.),0.).r;
+          flank.y = textureLod(roughnessMap,vRoughnessMapUv+vec2(0.,px.y),0.).r
+                  - textureLod(roughnessMap,vRoughnessMapUv-vec2(0.,px.y),0.).r;
+        }
+        float groove = 1.-smoothstep(.063,.235,length(flank)+.33*marks+.25*grit);
+        float edge = smoothstep(.57,.84,joint);
+        diffuseColor.rgb *= 1. - edge * (.064 + groove*.37) * closeUp;
+        grainSlope -= flank * edge * .34*closeUp;
+        roughnessFactor+=.065*edge*closeUp;
+      } else {
+        // Red tracks recessed mortar. Blue distinguishes the hand-cut
+        // coping from the less regular rubble below the two header courses.
+        float cap = smoothstep(.44,.67,texelRoughness.b);
+        float seam = smoothstep(.376,.65,joint+.41*grit+.23*marks);
+        diffuseColor.rgb *= 1. + detail * (1.28*grit + (.68+.83*cap)*marks)
+          - closeUp * seam * (.35+grit*.41);
+        roughnessFactor+=closeUp*(.064*seam-.05*cap*(1.-seam));
       }
-      float groove = 1.-smoothstep(.063,.235,length(flank)+.33*marks+.25*grit);
-      float edge = smoothstep(.57,.84,joint);
-      diffuseColor.rgb *= 1. - edge * (.064 + groove*.37) * closeUp;
-      grainSlope -= flank * edge * .34*closeUp;
-      roughnessFactor+=.065*edge*closeUp;
-      ` : `
-      // Red tracks recessed mortar. Blue distinguishes the hand-cut
-      // coping from the less regular rubble below the two header courses.
-      float cap = smoothstep(.44,.67,texelRoughness.b);
-      float seam = smoothstep(.376,.65,joint+.41*grit+.23*marks);
-      diffuseColor.rgb *= 1. + detail * (1.28*grit + (.68+.83*cap)*marks)
-        - closeUp * seam * (.35+grit*.41);
-      roughnessFactor+=closeUp*(.064*seam-.05*cap*(1.-seam));
-      `}
       // Outer lower apron and projecting rectangular landings. Follow
       // each convex turn on both sides, skipping re-entrant abutments.
       vec2 aStone=abs(outcrop.xz);
@@ -248,13 +249,13 @@ export function stoneFinish(m) {
       #ifdef USE_NORMALMAP_TANGENTSPACE
         vec3 faceNormal = texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
         faceNormal.xy *= normalScale;
-        faceNormal.xy += grainSlope * detail * ${deck ? '.66' : '.86'};
+        faceNormal.xy += grainSlope * detail * (pavingPlan ? .66 : .86);
         faceNormal.xy = mat2(vDaisAxis.x,-vDaisAxis.y,vDaisAxis.y,vDaisAxis.x) * faceNormal.xy;
         normal = normalize(tbn*faceNormal);
-        ${deck?'':`
-        vec3 bisector=mat3(viewMatrix)*vec3(sign(outcrop.x),0.,sign(outcrop.z))*.70710678;
-        normal=normalize(normal+turn*(.85-.24*chips)*(bisector-nonPerturbedNormal));
-        `}
+        if(!pavingPlan){
+          vec3 bisector=mat3(viewMatrix)*vec3(sign(outcrop.x),0.,sign(outcrop.z))*.70710678;
+          normal=normalize(normal+turn*(.85-.24*chips)*(bisector-nonPerturbedNormal));
+        }
         vec3 lipNormal=mat3(viewMatrix)*vec3(boundary.x,1.,boundary.y)*.70710678;
         normal=normalize(mix(normal,lipNormal,rim*(.67-.18*chips)));
       #endif

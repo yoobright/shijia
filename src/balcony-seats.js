@@ -79,10 +79,10 @@ export function fitBalconySeats(g,m){
 const sections=bays.map(({r,start,seat,lip})=>
   'vec4('+[r,start,seat,lip+.029].map(v=>v.toFixed(6)).join(',')+')')
 const pitches=bays.map(({pitch,step,count})=>'vec3('+[pitch,step,count-1].map(v=>v.toFixed(6)).join(',')+')')
-export function seatFinish(m){
+export function seatFinish(m,turned=false){
   const id=ids[m.name]
   if(!id)return ''
-  const depth=id===30?'.043':id===31?'.118':'.100'
+  const depth=turned?'(bracketWood?.118:.100)':id===30?'.043':id===31?'.118':'.100'
   return `
     vec4 shelf=memberHeight<22.?${sections[0]}:memberHeight<31.?${sections[1]}:
       memberHeight<39.?${sections[2]}:${sections[3]};
@@ -95,7 +95,7 @@ export function seatFinish(m){
     float onFace=smoothstep(.94,.997,vTimberNormal.z);
     float ledge=1.-smoothstep(.001,.005,abs(offsetSeat-${depth}));
     float seatFront=ledge*step(shelf.y-.001,memberHeight)*step(edgeSeat,.001);
-    float redStrip=${id===55?`(1.-smoothstep(.001,.004,abs(offsetSeat-.060)))*
+    float redStrip=${turned?'bracketWood?0.:':''}${id===55?`(1.-smoothstep(.001,.004,abs(offsetSeat-.060)))*
       step(-.0035,edgeSeat)*step(memberHeight,shelf.w+.001)`:id===30?`ledge*
       step(shelf.y-.200,memberHeight)*step(memberHeight,shelf.y)`:'0.'};
     float scuffed=smoothstep(-.39,.43,.63*loss+agePatch+.31*scuff+.29*threads);
@@ -142,7 +142,7 @@ export function seatFinish(m){
     float seamAO=max(.36*gapShade*banked,.55*tight*heel);
     stockColour*=1.-seamAO*pocket;
     boardDust=max(boardDust,max(gather*tray,footDust*pocket)*(1.-.57*gapShade)*(1.-seamAO));
-    ${id===55?deckFinish:''}
+    ${turned?'if(!bracketWood){'+deckFinish+'}':id===55?deckFinish:''}
   `
 }
 

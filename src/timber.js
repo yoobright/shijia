@@ -1,6 +1,7 @@
+import {turnedMember} from './wood-turns.js'
 import {weatherField} from './weather.js'
 import {dripShadow} from './lip.js'
-import cells from './timber-bounds.json'
+import cells from './timber-bounds.json' with {type:'json'}
 import {Data3DTexture,LinearFilter,RedFormat,ShaderChunk} from 'three'
 
 // Ten local volumes share one byte per probe. Coordinates always refer to
@@ -97,7 +98,6 @@ const lighting=ShaderChunk.lights_fragment_begin.replace(directional,`
 // Local elevations of the junction between each architrave and the
 // bearing board. The outer ring of posts stops below the projecting board.
 const paintJoint=`
-  #include <map_fragment>
   vec3 pt=vLocalPoint;
   if(pt.z>9.2){
     // Elevation, depth of the beam face in section, outer plane along Z.
@@ -121,12 +121,11 @@ const paintJoint=`
 // in the protected parts of the arms. Sun and wear expose lighter wood
 // at the outward cuts. Work in metres, independent of atlas or LOD.
 const bracketPaint=`
-  #include <map_fragment>
   vec3 n=normalize(vTimberNormal);
   vec2 uvWear=vec2(vLocalPoint.x+.67*vLocalPoint.z,vLocalPoint.y);
   uvWear+=vTowerPoint.xz*.19;
-  float patches=stain(uvWear*vec2(3.8,9.2));
-  float breaks=stain(uvWear*vec2(22.,86.));
+  float patches,breaks;
+  stains(uvWear*vec2(3.8,9.2),uvWear*vec2(22.,86.),patches,breaks);
   float fibre=dot(sampledDiffuseColor.rgb,vec3(.35,.52,.13));
   float endCut=step(.75,vMapUv.y);
   float bare=smoothstep(.21,.68,fibre+.49*patches+.25*breaks+.21*endCut);
@@ -214,8 +213,8 @@ const eaveCuts=`
     float pixel=max(fwidth(delta.x),fwidth(delta.y));
     float detail=1.-smoothstep(.10,.69,pixel);
     float radius=length(delta);
-    float fibre=stain(delta*vec2(8.,17.)+place);
-    float pore=stain(delta*29.+place);
+    float fibre,pore;
+    stains(delta*vec2(8.,17.)+place,delta*29.+place,fibre,pore);
     float heart=1.-smoothstep(.06,.36,radius+.14*fibre+.12*wear);
     // Adjacent rafter cuts can have identical normals. Use the position
     // of the pith as well, so their radial checks do not repeat in unison.
@@ -241,10 +240,10 @@ export function timberFinish(m){
   if(!m.vertexColors||!woods.has(m.name))return
   // End-grain caps catch light along the eave. Retain the baked joint shadows.
   if(m.name==='end')m.color.multiplyScalar(1.21)
-  const lacquer=m.name==='post'||m.name==='red'
+  const turned=turnedMember(m)
   const bracket=m.userData.surface==='puzuo'
   const eave=m.name==='end'||m.name==='eave_red37'
-  m.customProgramCacheKey=()=>bracket?'timber-bracket':lacquer?'timber-painted':eave?'timber-eave':'timber-natural'
+  m.customProgramCacheKey=()=>turned?'timber-turn':eave?'timber-eave':'timber-natural'
   m.onBeforeCompile=shader=>{
     shader.uniforms.shelter=field
     shader.uniforms.diffuseSky=diffuseSky
@@ -269,14 +268,19 @@ export function timberFinish(m){
       shader.fragmentShader=cut+shader.fragmentShader
       shader.uniforms.fascia={value:m.name==='eave_red37'}
       shader.fragmentShader='uniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
-    }else if(bracket){
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',bracketPaint)
+    }else if(turned){
+      shader.uniforms.bracketWood={value:bracket}
+      shader.vertexShader='uniform bool bracketWood;\n'+shader.vertexShader
+      shader.fragmentShader='uniform bool bracketWood;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        if(bracketWood){${bracketPaint}}
+        else if(paintedWood){${paintJoint}}
+      `)
     }
-    if(lacquer)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',paintJoint)
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
         float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g);
-        ${lacquer?'openSky=mix(1.,openSky,.58);':''}
+        ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);':''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${lighting}
       `)

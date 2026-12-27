@@ -42,8 +42,8 @@ export function paintWear(upper){
     float woodPatch=side==4?(level==0?smoothstep(.03,.34,tilt)*(1.-smoothstep(.53,.86,tilt)):
                  level==2?1.-smoothstep(.16,.51,abs(tilt)):0.):0.;
     vec2 origin=vec2(float(side)*21.,float(level)*31.);
-    float broad=stain(vec2(q.x*1.58,q.y*6.)+origin);
-    float longGrain=stain(q*vec2(3.7,96.)+origin+.27*wash);
+    float broad,longGrain;
+    stains(vec2(q.x*1.58,q.y*6.)+origin,q*vec2(3.7,96.)+origin+.27*wash,broad,longGrain);
     float fibre=.46*scrape+.28*nick+.56*longGrain;
     // Runoff follows watercourses, not the axes of the flying rafters.
     // Continue it through the step, with only a few sufficiently wet runs.

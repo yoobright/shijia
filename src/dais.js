@@ -78,28 +78,29 @@ const floor=`
   }
   float soil=clamp((1.+.6*dust)*nearFoot,0.,.88);
   diffuseColor.rgb*=vec3(.968,.968,.962)*(1.+.225*dust-.30*soil);
-  float stoneSky=shelter*(1.-nearFoot);
+  stoneSky=shelter*(1.-nearFoot);
 `
 
 const courses=`
   vec3 p=vTowerPoint;
   float along=p.x+.71*p.z;
   float cloud=mottling(vec2(along*.83,p.y*1.35));
-  float streak=stain(vec2(along*8.37,p.y*.94));
-  float gritLine=stain(vec2(along*35.,p.y*23.));
+  float streak,gritLine;
+  stains(vec2(along*8.37,p.y*.94),vec2(along*35.,p.y*23.),streak,gritLine);
   float rise=p.y-step(1.64865,p.y)*1.64866;
   float damp=1.-smoothstep(.02,.39,rise+.13*cloud+.066*streak+.033*gritLine);
   float salt=1.-smoothstep(.0,.105,abs(rise-.265+.16*cloud+.042*streak));
   diffuseColor.rgb*=vec3(.885,.898,.918)*(1.+.20*cloud+.10*streak+.06*salt)
     *mix(vec3(1.),vec3(.69,.71,.75),damp);
-  float stoneSky=1.-.43*exp(-max(0.,rise)*15.)-.135*damp;
+  stoneSky=1.-.43*exp(-max(0.,rise)*15.)-.135*damp;
 `
-export function masonryLight(shader,deck){
+export function masonryLight(shader){
   weatherField(shader)
-  if(deck)Object.assign(shader.uniforms,{porchContact:support,courtExposure,seatContact})
-  shader.fragmentShader=(deck?footprint:'')+shader.fragmentShader.replace('#include <color_fragment>',`
+  Object.assign(shader.uniforms,{porchContact:support,courtExposure,seatContact})
+  shader.fragmentShader=footprint+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
-    ${deck?floor:courses}
+    float stoneSky;
+    if(pavingPlan){${floor}}else{${courses}}
   `).replace('#include <lights_fragment_end>',`
     #include <lights_fragment_end>
     reflectedLight.indirectDiffuse*=stoneSky;

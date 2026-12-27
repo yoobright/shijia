@@ -141,8 +141,8 @@ const woodDetail=`
   float areaWood=length(cross(dFdx(vLocalPoint),dFdy(vLocalPoint)));
   float sideWood=1.-smoothstep(.09,.86,abs(duWood.x*dvWood.y-duWood.y*dvWood.x)/max(1e-12,areaWood));
   float detail=1.-smoothstep(.003,.013,scaleWood);
-  float scratched=stain(vMapUv*vec2(85.,360.));
-  float rub=stain(vMapUv*vec2(11.,68.));
+  float scratched,rub;
+  stains(vMapUv*vec2(85.,360.),vMapUv*vec2(11.,68.),scratched,rub);
   float edgeWood=depthWood+.0009*scratched;
   float radiusWood=tag>5.5?.0019:tag<2.5?.0045:.0035;
   float clean=(1.-smoothstep(.0002,radiusWood,edgeWood))*detail*(1.-.78*sideWood);
@@ -253,8 +253,8 @@ function porch(m){
       // This also avoids a stretched patch where one projection is tangent.
       vec2 postPlane=vTowerPoint.xz;
       float flakes=mottling(postPlane*12.+h*vec2(2.5,-2.1));
-      float streak=stain(postPlane*61.+h*vec2(.91,1.02));
-      float fine=stain(postPlane*194.+h*vec2(6.3,3.9));
+      float streak,fine;
+      stains(postPlane*61.+h*vec2(.91,1.02),postPlane*194.+h*vec2(6.3,3.9),streak,fine);
       float age=.20*front+.57*east+.23*flakes+.17*streak+.07*fine;
       float bare=smoothstep(.25,.72,age);
       float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);

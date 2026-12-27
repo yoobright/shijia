@@ -35,8 +35,8 @@ const brick=`
   float z=p.y-54.34;
   vec2 uv=vec2(u,z);
   vec2 pores=p.xz+z*vec2(.63,-.83);
-  float speck=stain(pores*117.);
-  float chip=stain(pores*47.);
+  float speck,chip;
+  stains(pores*117.,pores*47.,speck,chip);
   float patina=mottling(pores*3.7);
   float stainLine=stain(p.xz*15.4+vec2(.87,-.75)*z);
   float course=mix(mix(z*(11./1.16),(z-1.21)*(6./.66),upper),z*(18./1.17),drum);

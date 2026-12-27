@@ -6,12 +6,6 @@ import {DoubleSide,Plane,ShaderChunk,Vector4} from 'three'
 const shadow=ShaderChunk.shadowmap_pars_fragment.replace(
   /#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?(?=#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \))/,
   `#if defined( SHADOWMAP_TYPE_PCF )
-    const vec2 taps[17]=vec2[17](
-      vec2(-1,-1),vec2(0,-1),vec2(1,-1),
-      vec2(-.5,-.5),vec2(0,-.5),vec2(.5,-.5),
-      vec2(-1,0),vec2(-.5,0),vec2(0),vec2(.5,0),vec2(1,0),
-      vec2(-.5,.5),vec2(0,.5),vec2(.5,.5),
-      vec2(-1,1),vec2(0,1),vec2(1,1));
     vec2 stride=(1./shadowMapSize)*shadowRadius;
     shadow=0.;
     for(int k=0;k<towerTaps;k++){
@@ -19,7 +13,16 @@ const shadow=ShaderChunk.shadowmap_pars_fragment.replace(
     }
     shadow*=1./17.;
   `)
+// Keep offsets in uniform storage. A variable index into a constant
+// vector array can expand into a chain of selects on mobile compilers.
 const taps={value:17}
+const kernel={value:new Float32Array([
+  -1,-1, 0,-1, 1,-1,
+  -.5,-.5, 0,-.5, .5,-.5,
+  -1,0, -.5,0, 0,0, .5,0, 1,0,
+  -.5,.5, 0,.5, .5,.5,
+  -1,1, 0,1, 1,1
+])}
 const directional='getDirectionalLightInfo( directionalLight, directLight );'
 
 // The shared program has a view-space plane, just like Three's clipping
@@ -33,7 +36,8 @@ export function prepareSectionMaterial(m,plane){
     s.doubleSided=true
     s.uniforms.towerPlane=plane
     s.uniforms.towerTaps=taps
-    s.fragmentShader='uniform vec4 towerPlane;\nuniform int towerTaps;\n'+s.fragmentShader
+    s.uniforms.taps=kernel
+    s.fragmentShader='uniform vec4 towerPlane;\nuniform int towerTaps;uniform vec2 taps[17];\n'+s.fragmentShader
       .replace('#include <clipping_planes_fragment>','if(dot(vViewPosition,towerPlane.xyz)>towerPlane.w) discard;')
       .replace('#include <shadowmap_pars_fragment>',shadow)
       .replace('#include <lights_fragment_begin>',ShaderChunk.lights_fragment_begin)

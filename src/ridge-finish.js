@@ -54,8 +54,8 @@ const seat=`
 // chart on either side, including the horizontal return at the corner.
 const ridgeGrain=`
   vec2 flank=vec2(radial+.34*acrossHip,vLocalPoint.y-.77*acrossHip);
-  float flakeDust=stain(flank*39.);
-  float pitDust=stain(flank*164.);
+  float flakeDust,pitDust;
+  stains(flank*39.,flank*164.,flakeDust,pitDust);
   chips=mix(chips,flakeDust,.76);
   pores=mix(pores,pitDust,.84);
   salt=smoothstep(.05,.43,mineral+.62*chips+.43*pores);

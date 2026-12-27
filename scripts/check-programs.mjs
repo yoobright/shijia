@@ -1,0 +1,66 @@
+// Mirror prelink's material layout using the resident GLB. All members
+// sharing a Three program must generate identical GLSL, even if the first
+// visible material changes on a direct section link or a close-up.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {DoubleSide,MeshStandardMaterial,ShaderLib,Texture} from 'three'
+import {overviewLayouts} from './overview-layouts.mjs'
+import {palette} from '../src/finishes.js'
+import {prepareSectionMaterial} from '../src/section.js'
+
+const data=gunzipSync(readFileSync(new URL('../assets/overview.glb.gz',import.meta.url)))
+const manifest=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)))
+const finish=palette(),texture=new Texture(),materials=new Map(),sources=new Map()
+const groups=[
+  ['timber','timber_wood55','timber_wood31','post','red','cedar_wood32','puzuoUnder'],
+  ['dark','cedar','edge','under'],
+  ['board','photo_gate_timber','postlit','panel'],
+  ['paving','stone','stone2','stone3']
+]
+const selected=new Set(groups.flat())
+for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest)){
+  if(!selected.has(name))continue
+  const m=new MeshStandardMaterial({name,vertexColors:true})
+  m.userData={surface,nominalRepeatMetres,geometryMaterial:name}
+  if(flags&1)m.map=texture
+  if(flags&2)m.normalMap=texture
+  if(flags&4)m.roughnessMap=m.metalnessMap=texture
+  if(!(flags&8))m.metalness=1
+  if(flags&32)m.side=DoubleSide
+  finish(m)
+  prepareSectionMaterial(m,{value:null})
+  const key=m.customProgramCacheKey()+'-'+flags
+  const shader={...ShaderLib.standard,uniforms:{}}
+  m.onBeforeCompile(shader)
+  const {vertexShader,fragmentShader,uniforms}=shader
+  const signature=[vertexShader,fragmentShader,Object.keys(uniforms).sort()]
+  if(sources.has(key))assert.deepEqual(signature,sources.get(key),name)
+  else sources.set(key,signature)
+  assert.equal(uniforms.taps.value.length,2*uniforms.towerTaps.value)
+  assert.equal(uniforms.firstStain.value,0)
+  materials.set(name,{key,uniforms})
+}
+assert.equal(sources.size,groups.length)
+for(const group of groups){
+  const key=materials.get(group[0]).key
+  for(const name of group)assert.equal(materials.get(name).key,key,name)
+}
+for(const [name,props] of Object.entries({
+  post:{paintedWood:true,capPlateWood:false,gateFrame:false},
+  red:{paintedWood:true,capPlateWood:true,gateFrame:true},
+  timber:{bracketWood:false,paintedWood:false,seatedWood:false},
+  timber_wood55:{bracketWood:false,seatedWood:true},
+  timber_wood31:{bracketWood:true,seatedWood:true},
+  puzuoUnder:{bracketWood:true,seatedWood:false},
+  dark:{doorLeaf:true,doorSill:false},
+  cedar:{doorLeaf:false,doorSill:true},
+  under:{doorLeaf:false,doorSill:false,seatedWood:true},
+  edge:{doorLeaf:false,doorSill:false,seatedWood:false},
+  board:{paintedWood:false},postlit:{paintedWood:true},
+  paving:{pavingPlan:true},stone:{pavingPlan:false}
+})){
+  for(const [flag,value] of Object.entries(props))
+    assert.equal(materials.get(name).uniforms[flag].value,value,name+' '+flag)
+}
+console.log('Verified shared shader sources, shadow kernel and per-material selectors')

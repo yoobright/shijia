@@ -62,7 +62,6 @@ const glyphs={
  about:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 7h.01M11 11h1v6h1',
  main:'M12 2 3 7v10l9 5 9-5V7Z M3 7l9 5 9-5 M12 12v10',
  south:'M2 9q4 0 7-5h6q3 5 7 5L22 10H2Z M6 10v8m12-8v8M10 18v-5h4v5M3 18h18M2 21h20M12 2v2',
- east:'M2 9q5-1 10-6 5 5 10 6H2ZM5 9v10h14V9M3 19h18M8 12v4M12 12v4M16 12v4',
  top:'M2 17q8-5 10-13 3 8 10 13H2ZM12 2v3M9 17l3-12 3 12 M3 20h18',
  frame:'M2 4h20v3H2z M3 8l3 4h12l3-4 M5 12v9h3v-9 M16 12v9h3v-9 M8 10h8',
  near:'M1 4h22M3 4v3q0 3 4 3h10q4 0 4-3V4 M7 4v4m10-4v4M5 10q0 5 5 5h4q5 0 5-5M9 15v6m6-6v6M12 4v8',
@@ -77,7 +76,7 @@ export function toolbar(){
   listen.querySelector('svg').insertAdjacentHTML('beforeend',
     '<path class="play" d="M18 6l6 4-6 4Z"/><path class="stop" d="M17.5 6h2v8h-2zM22 6h2v8h-2z"/>')
   document.getElementById('stack').innerHTML=[['layers','构件分层'],['pins','构件标注'],['rotate','自动旋转'],['home','恢复全景']].map(pair=>button(pair,false)).join('')
-  document.querySelector('nav').innerHTML=[['main','全景'],['south','正面'],['east','侧面'],['top','屋顶'],['frame','梁柱'],['near','斗栱'],['section','塔内']].map(([name,title])=>'<button data-preset="'+name+'">'+icon(name)+title+'</button>').join('')
+  document.querySelector('nav').innerHTML=[['main','全景'],['south','立面'],['top','屋顶'],['frame','梁柱'],['near','斗栱'],['section','塔内']].map(([name,title])=>'<button data-preset="'+name+'">'+icon(name)+title+'</button>').join('')
   document.getElementById('about').innerHTML=icon('about')+'<span>图录说明</span>'
   if(matchMedia('(pointer:coarse)').matches)document.getElementById('help').innerHTML='单指旋转<i></i>双指缩放与平移'
 }

@@ -1,3 +1,4 @@
+import {turnedMember} from './wood-turns.js'
 import {courses} from './infill-geometry.js'
 
 // Photo keys refer to the comparison plates. These are relative coverages,
@@ -143,12 +144,11 @@ const casement=`
 
 export function settledWood(m){
   const {surface}=m.userData
-  const painted=m.name==='post'||m.name==='red'
-  const post=surface==='porch'||painted
+  const turned=turnedMember(m)
+  const post=surface==='porch'
   const rail=surface==='balustrade'
-  const bracket=surface==='puzuo'
   const windowLeaf=['cedar_wood63','timber_wood64','edge_wood65'].includes(m.name)
-  if(!post&&!rail&&!bracket&&!windowLeaf&&m.name!=='timber'&&m.name!=='timber_wood55')return ''
+  if(!turned&&!post&&!rail&&!windowLeaf)return ''
   // The top of a column tapers inward. Project each ring outward by
   // its drop so grains stay round when the upper tangent turns toward
   // the sky. A fixed oblique projection stretches on the east return.
@@ -157,27 +157,29 @@ export function settledWood(m){
   // front, narrow return and upper face all have a nonzero sampling area.
   const radialPlane='vTowerPoint.xz*(1.+.84*down/max(1.,length(vTowerPoint.xz)))'
   const flatPlane='vTowerPoint.xz+memberHeight*vec2(.71,-.83)'
-  const plane=windowLeaf
-    ? 'vTowerPoint.xz+memberHeight*vec2(.73,-.87)'
-    :painted ? `capPlateWood ? ${flatPlane} : ${radialPlane}`
-    :post ? radialPlane : flatPlane
-  const head=painted?`if (capPlateWood) {${capPlate}} else {${postTop}}`:postTop
+  const plane=turned?`(paintedWood&&!capPlateWood) ? ${radialPlane} : ${flatPlane}`:
+    windowLeaf?'vTowerPoint.xz+memberHeight*vec2(.73,-.87)':post?radialPlane:flatPlane
+  const head=`if (capPlateWood) {${capPlate}} else {${postTop}}`
+  const coverage=turned?`if(paintedWood){${head}}else if(bracketWood){${bearing}}`:
+    windowLeaf?casement:post?postTop:balcony
+  const grey=turned?'paintedWood?.64*substrate+min(.164,2.68*substrate):.83*substrate+min(.121,2.08*substrate)':
+    post?'.28+.21*substrate':windowLeaf?'.71*substrate+min(.244,2.65*substrate)':'.83*substrate+min(.121,2.08*substrate)'
   return `
-    ${post?headLevel:''}
+    ${(post||turned)?headLevel:''}
     vec2 dustPlane=${plane};
-    float grit=stain(dustPlane*98.);
-    float grains=stain(dustPlane*369.);
-    float fines=stain(dustPlane*17.)+.67*grit;
+    float grit,grains,fines;
+    stains(dustPlane*98.,dustPlane*369.,dustPlane*17.,grit,grains,fines);
+    fines+=.67*grit;
     float thinEdge=1.-smoothstep(.010,.060,fwidth(memberHeight));
     float powder=boardDust;
     float dustUp=vDustUp;
-    ${windowLeaf?casement:post?head:rail?balcony:bracket?bearing:''}
+    ${coverage}
     float mottled=clamp(.93+.62*fines+.33*bloom+.24*pit+.29*grains,.24,1.18);
     float settled=clamp(powder*mottled,0.,.89)*smoothstep(-.09,.0,dustUp);
     // Grey silt still receives the original contact, grain and all lighting.
     // Limit the lift in deep sockets, keep dark checks visible through it.
     float substrate=dot(stockColour,vec3(.30,.56,.14));
-    float grey=${surface==='porch'?'.28+.21*substrate':post?'.64*substrate+min(.164,2.68*substrate)':windowLeaf?'.71*substrate+min(.244,2.65*substrate)':'.83*substrate+min(.121,2.08*substrate)'};
+    float grey=${grey};
     dustTone=grey*vec3(1.15,1.,.815)*(1.+.32*fines+.13*pit+.26*grains);
     dustCover=settled*outerStock;
     // Only differentiate a continuous height. The edge mask already

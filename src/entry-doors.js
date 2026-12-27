@@ -1,3 +1,4 @@
+import {turnedMember} from './wood-turns.js'
 import {BufferAttribute} from 'three'
 
 // Ground-floor doors only. Coordinates are in the same outward-looking
@@ -195,10 +196,10 @@ export function fitEntryDoors(g,m){
 // The ambient timber atlas starts above the entrances. Attenuate only
 // bounced daylight with depth here, so low direct sun can still enter.
 export function entryDoorFinish(m){
-  const leaf=m.name==='dark',sill=m.name==='cedar',frame=m.name==='red'||m.name==='post'
-  if(!(leaf||sill||frame)||!m.map||!m.vertexColors)return
+  const leaf=m.name==='dark',sill=m.name==='cedar',frame=turnedMember(m)
+  if(!(leaf||sill||frame||m.name==='edge'||m.name==='under')||!m.map||!m.vertexColors)return
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-entrance-'+(frame?'frame':m.name)
+  m.customProgramCacheKey=()=>key+'-entrance-'+(frame?'frame':'boards')
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     // The post shares the painted-frame program but never the jamb wear.
@@ -206,7 +207,7 @@ export function entryDoorFinish(m){
       shader.uniforms.gateFrame={value:m.name==='red'}
       shader.fragmentShader='uniform bool gateFrame;\n'+shader.fragmentShader
     }
-    const finish=leaf?`
+    const leafWear=`
       // Joint faces and returns share the same exposure as the boards.
       float into=clamp((depth-.11)/(halfWidth-.013),0.,1.);
       float faceSide=(halfWidth+.046-ax)/.055;
@@ -229,14 +230,16 @@ export function entryDoorFinish(m){
       diffuseColor.rgb*=pigment*(.61+.39*shelter)*(1.+.16*scuffs+.11*handling);
       roughnessFactor=clamp(.84+.085*silvering+.08*flakesLeft-.14*handling+.046*scuffs,.64,.99);
       gateLight=(.53+.47*smoothstep(.0,.095,into))*(1.-.48*into)*mix(.76,1.,frontWear);
-    `:sill?`
+    `
+    const sillWear=`
       float tread=smoothstep(.15,.98,vTimberNormal.y);
       float path=1.-smoothstep(.37,1.28,ax+.16*agePatch);
       diffuseColor.rgb*=mix(vec3(.91,.85,.8),vec3(1.07,1.13,1.14),tread*path);
       roughnessFactor=clamp(roughnessFactor-.23*path*tread,.56,.98);
       float nest=smoothstep(halfWidth-.10,halfWidth,ax)*smoothstep(-.258,-.194,depth);
       gateLight=(.69+.31*smoothstep(.0,.18,h+.18))*(1.-.41*nest*tread);
-    `:`
+    `
+    const jambWear=`
       float jamb=1.-smoothstep(.03,.28,ax-halfWidth);
       float foot=1.-smoothstep(.01,.56,h+.11*agePatch);
       float rub=jamb*(1.-smoothstep(.13,.71,abs(h-1.32)+.22*agePatch));
@@ -254,11 +257,12 @@ export function entryDoorFinish(m){
         float height=south?3.15:3.22;
         float h=vLocalPoint.y-(south?3.815:3.785);
         float depth=(south?15.07:12.55)-vLocalPoint.z;
-        if(${leaf?'abs(ax-halfWidth-.046)<.056 && depth>=.109 && depth<halfWidth+.1 && h>0. && h<height':
-          sill?'h<=.001 && h>=-.181 && depth>=-.26 && depth<=.187':
-          'h>=-.001 && depth>=-.21 && depth<=.187 && ax<halfWidth+.281'}){
-          ${finish}
-        }
+        ${frame?`
+        if(h>=-.001 && depth>=-.21 && depth<=.187 && ax<halfWidth+.281){${jambWear}}
+        `:`
+        if(doorLeaf && abs(ax-halfWidth-.046)<.056 && depth>=.109 && depth<halfWidth+.1 && h>0. && h<height){${leafWear}}
+        if(doorSill && h<=.001 && h>=-.181 && depth>=-.26 && depth<=.187){${sillWear}}
+        `}
       }
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>

@@ -615,3 +615,37 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   assert(!requests.includes('obsolete-lotus'))
   console.log('Verified fitted brick seat without a second geometry request')
 }
+
+// A moving camera may overlap exactly one recent overview frame. Neither
+// an upload nor an old camera pose may use the same exception.
+{
+  const open=new Set(),done=new Set()
+  const queue={
+    TIMEOUT_EXPIRED:1,
+    fenceSync(){const f={};open.add(f);return f},
+    clientWaitSync(f,flags,timeout){assert.equal(timeout,0);return done.has(f)?0:1},
+    deleteSync(f){assert(open.delete(f))}
+  }
+  const scene=new Group()
+  scene.userData.stream={chunks:{},textures:{},murals:{}}
+  const flow=createStream(scene,{getContext:()=>queue},()=>{},()=>{})
+  flow.drawn()
+  assert(!flow.available(true))
+  done.add([...open][0])
+  assert(flow.available(true))
+  flow.drawn(true)
+  assert(!flow.available())
+  assert(flow.available(true))
+  flow.drawn(true)
+  assert.equal(open.size,2)
+  assert(!flow.available(true))
+  done.add([...open][0])
+  assert(!flow.available())
+  assert.equal(open.size,1)
+  await wait(40)
+  assert(!flow.available(true))
+  done.add([...open][0])
+  assert(flow.available())
+  assert.equal(open.size,0)
+  console.log('Verified bounded camera queue, idle uploads and stalled-frame fallback')
+}

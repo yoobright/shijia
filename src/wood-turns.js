@@ -214,8 +214,8 @@ export function finishTurns(m){
         // Grain is retained in the middle, with a weathered return of
         // 6–14 mm at the arris. Do this before applying contact colour.
         vec2 offcut=vTowerPoint.xz+vLocalPoint.y*vec2(.52,-.69);
-        float fork=stain(offcut*vec2(58.,91.));
-        float knot=stain(offcut*10.3);
+        float fork,knot;
+        stains(offcut*vec2(58.,91.),offcut*10.3,fork,knot);
         float breadth=.010+.006*knot+.003*fork;
         vec4 returns=1.-smoothstep(vec4(.0005),vec4(breadth),vBoardEdge);
         float wornEdge=max(max(returns.x,returns.z),max(returns.y,returns.w));

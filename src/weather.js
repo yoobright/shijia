@@ -21,6 +21,9 @@ const samples=field()
 const varying='varying vec3 vLocalPoint;\nvarying vec3 vTowerPoint;\n'
 export function weatherField(shader){
   shader.uniforms.firingField=samples
+  // Uniform loop bounds keep all fragments in lockstep and discourage
+  // drivers from inlining a separate filtering path for every octave.
+  shader.uniforms.firstStain={value:0}
   shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     vLocalPoint=position;
@@ -35,9 +38,41 @@ export function weatherField(shader){
   shader.fragmentShader=varying+`
     uniform sampler2D firingField;
     float stain(vec2 p){return texture2D(firingField,(p+.5)/256.).r-.5;}
+    // Repeat the exact filtered lookup from one sample site per batch.
+    // Shift registers avoid dynamically indexing temporary arrays.
+    uniform int firstStain;
+    void stains(vec2 a,vec2 b,out float x,out float y){
+      vec2 v=vec2(0.);
+      for(int k=firstStain;k<2;k++){
+        v=vec2(v.y,stain(a));
+        a=b;
+      }
+      x=v.x;y=v.y;
+    }
+    void stains(vec2 a,vec2 b,vec2 c,out float x,out float y,out float z){
+      vec3 v=vec3(0.);
+      for(int k=firstStain;k<3;k++){
+        v=vec3(v.yz,stain(a));
+        a=b;b=c;
+      }
+      x=v.x;y=v.y;z=v.z;
+    }
+    void stains(vec2 a,vec2 b,vec2 c,vec2 d,vec2 e,
+                out float s,out float t,out float u,out float w,out float h){
+      vec4 v=vec4(0.);
+      s=0.;
+      for(int k=firstStain;k<5;k++){
+        s=v.x;
+        v=vec4(v.yzw,stain(a));
+        a=b;b=c;c=d;d=e;
+      }
+      t=v.x;u=v.y;w=v.z;h=v.w;
+    }
     float mottling(vec2 p){
       mat2 shift=mat2(1.68,1.27,-1.27,1.68);
-      return stain(p)+.61*stain(shift*p+18.)+.31*stain(shift*shift*p+43.);
+      float x,y,z;
+      stains(p,shift*p+18.,shift*shift*p+43.,x,y,z);
+      return x+.61*y+.31*z;
     }
   `+shader.fragmentShader
 }
