@@ -5,7 +5,7 @@ import {weatherField} from './weather.js'
 // when wrapped round the tail. Leave the scale and cheek islands intact.
 const scroll=`
   float repair=step(.69,vMapUv.y)*step(vMapUv.y,.80);
-  vec3 clay=vec3(.249,.242,.231);
+  vec3 clay=vec3(.224,.238,.240);
 `
 
 // The upper two storeys stretch each 46 mm slice of the
@@ -14,7 +14,7 @@ const scroll=`
 const seat=`
   bool summit=vLocalPoint.y>45.;
   float repair=max(.93*vSeat,summit ? .93 : (vLocalPoint.y>37. ? .64 : 0.));
-  vec3 clay=vec3(.421,.401,.361);
+  vec3 clay=vec3(.387,.382,.353);
   float atFoot=vLocalPoint.y<13.?18.699:vLocalPoint.y<19.?16.158:
       vLocalPoint.y<28.?15.361:vLocalPoint.y<37.?14.462:13.310;
   vec2 foot=vec2(dot(vLocalPoint.xz,vec2(.38268343,.92387953))-atFoot,
@@ -29,7 +29,7 @@ const seat=`
 // Keep the octagonal flashing and its independent groove treatment.
 const bed=`
   float repair=vApron.x>0. ? 0. : .69;
-  vec3 clay=diffuse*vec3(.456,.431,.391);
+  vec3 clay=diffuse*vec3(.441,.431,.407);
 `
 
 // Different oblique sections through the shared mipmapped firing field
@@ -40,12 +40,45 @@ const grain=`
   float dust=stain((kiln.yz+kiln.x*vec2(.79,.51))*37.);
   float pits=stain((kiln.zx+kiln.y*vec2(.42,-.73))*138.);
   float chipped=stain((kiln.xy+kiln.z*vec2(-.63,.84))*427.);
-  clay*=vec3(1.)+vec3(.41,.34,.28)*firing+.36*dust+.31*pits+.25*chipped;
+  float crust=smoothstep(.13,.49,.64*dust+.46*pits+.38*firing);
+  clay*=vec3(1.)+vec3(.48,.34,.19)*firing+.32*dust+.28*pits+.17*chipped;
+  clay=mix(clay,vec3(.553,.523,.459),.36*crust);
   diffuseColor.rgb=mix(diffuseColor.rgb,clay,repair);
 `
 
+// Hip crown and narrow fillet at the foot have separate fired bodies.
+// Use distance along the hip instead of world Z to avoid stripes across
+// the ridge. Colour breaks are estimates, not additional modelled joints.
+function hipClay(m){
+  m.customProgramCacheKey=()=> 'hip-clay'
+  m.onBeforeCompile=shader=>{
+    weatherField(shader)
+    shader.uniforms.crownTile={value:m.name==='cap2_ceramic47'}
+    shader.fragmentShader='uniform bool crownTile;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+      #include <map_fragment>
+      float station=length(vLocalPoint.xz);
+      float wear=stain(vTowerPoint.xz*3.1+.5*vLocalPoint.y);
+      float scale=stain((vTowerPoint.xy+vTowerPoint.z*vec2(.62,-.54))*61.);
+      float bleed=smoothstep(.06,.43,wear+.49*scale);
+      float flake=smoothstep(.09,.41,-scale-.4*wear);
+      if(crownTile){
+        float streak=stain(vec2(station*3.61,vLocalPoint.y*.92));
+        diffuseColor.rgb*=vec3(.978,1.017,1.026)*(1.+.24*streak+.29*wear);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.467,.441,.384),.32*bleed);
+      }else{
+        diffuseColor.rgb*=vec3(.901,.951,.988)*(1.+.43*wear+.17*scale);
+        diffuseColor.rgb*=1.-.17*flake;
+      }`).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.07*bleed+.074*flake-(crownTile?.04:0.),.72,.97);
+    `)
+  }
+}
+
 export function ridgeFinish(m){
   if(!m.map||!m.normalMap)return
+  if(m.name==='cap2_ceramic47'||m.name==='trim_lime46')return hipClay(m)
   const type=m.name==='beast'?scroll:m.name==='course'?seat:
     m.name==='ridge_lime44'&&m.roughnessMap&&m.metalnessMap?bed:null
   if(!type)return
@@ -67,7 +100,7 @@ export function ridgeFinish(m){
       .replace('#include <color_fragment>',type+grain+'\n#include <color_fragment>')
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.84+.09*pits+.07*dust,repair);
+        roughnessFactor=mix(roughnessFactor,.849+.058*pits+.07*dust+.057*crust,repair);
       `)
       .replace('#include <normal_fragment_maps>',`
         // A shallow irregularity in tower space, independent of the

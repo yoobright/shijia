@@ -1205,7 +1205,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=infill58&embed=1':'windows.html?v=leaf57&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=patina59&embed=1':'windows.html?v=patina59&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()

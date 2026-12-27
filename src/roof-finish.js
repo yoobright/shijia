@@ -17,8 +17,10 @@ function tiles(m,roll){
   m.customProgramCacheKey=()=> 'roof-tiles'
   m.onBeforeCompile=shader=>{
     // Pan and cover tiles use one program and vary only in tone.
-    shader.uniforms.tileBase={value:roll?[.325,.322,.305]:[.220,.221,.214]}
-    shader.uniforms.tileGain={value:roll?[1.045,.78]:[.95,1.32]}
+    // Keep the grey body of the clay even where the reference photograph
+    // has a hot specular streak or blue sky reflected in an open channel.
+    shader.uniforms.tileBase={value:roll?[.319,.322,.320]:[.268,.280,.284]}
+    shader.uniforms.tileGain={value:roll?[1.018,.85]:[1.,1.19]}
     weatherField(shader)
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
@@ -44,11 +46,34 @@ function tiles(m,roll){
       float patina=mottling(q*.70+limits.x);
       float rain=stain(vec2(p.x*2.6,run*.30+slopeSeed));
       float runoff=stain(vec2(p.x*9.15,run*.29+slopeSeed));
-      float wear=.42*patina+.42*rain+.23*runoff;
+      float wear=.30*patina+.34*rain+.24*runoff;
+      // Recover the existing five lanes and seven laps from the clay
+      // sheet. Keep the kiln colours in register with the height map.
+      // A physical row number stops the 7-course pattern repeating.
+      bool cover=tileGain.x>1.;
+      float lane=vMapUv.x*5.;
+      float acrossLane=fract(lane)-.5;
+      float laneNo=mod(floor(lane),5.);
+      float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
+      float row=vMapUv.y*7.+stagger+(cover?.10:-.21)*acrossLane*acrossLane;
+      float focused=1.-smoothstep(.16,.58,fwidth(row)+.43*fwidth(lane));
+      float joint=abs(fract(row+.5)-.5);
+      // Approximate roll centre from the unwrapped half cylinder. Pan
+      // lanes are flat UV islands and need no cylindrical correction.
+      float centre=p.x-(cover?.075*sin(acrossLane/.241):.288*acrossLane);
+      vec2 batch=vec2(centre*9.3+slopeSeed,floor(row)+slopeSeed*.73);
+      float fire=textureLod(firingField,(batch+.5)/256.,0.).r-.5;
+      float iron=textureLod(firingField,(batch.yx+26.5)/256.,0.).r-.5;
+      float lapMask=focused*smoothstep(.018,.104,joint);
+      float ash=stain(vec2(centre*6.8,run*.5+slopeSeed));
+      float shoulder=smoothstep(.14,.365,abs(acrossLane))*focused;
+      float silt=smoothstep(.03,.42,runoff+.36*patina+.26*ash);
+      float bloom=(1.-smoothstep(.012,.081,joint))*focused*
+          smoothstep(-.26,.32,iron+.49*rain);
       // A broad darker rain band is visible above the lip of the
       // porch roof, particularly on the west and north photographs.
-      float apron=1.-smoothstep(.7,2.45,toLip+.54*rain+.44*patina);
-      float damp=apron*(p.y<13. ? .24 : .093);
+      float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash);
+      float damp=apron*(p.y<13. ? .31 : .084);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -64,11 +89,18 @@ function tiles(m,roll){
       vec3 residual=sampledDiffuseColor.rgb-tileTone;
       vec3 clay=mix(sampledDiffuseColor.rgb,meanTile+residual,.65);
       clay=mix(clay,meanTile,.54*farView);
-      clay*=vec3(1.058,1.054,1.018)+vec3(1.06,.99,.82)*wear;
+      clay*=vec3(1.016,1.036,1.043)+vec3(1.04,.98,.89)*wear;
+      // Warm iron-rich refirings among smoke-grey pieces. Runoff
+      // collects on the shoulder and in the pan below, whereas the
+      // exposed crowns pick up a narrow, broken mineral crust.
+      clay*=1.+.24*ash+lapMask*(.42*fire+vec3(.28,.075,-.16)*iron);
+      clay*=mix(vec3(1.),vec3(.83,.90,.94),silt*(cover?shoulder:.96));
+      clay=mix(clay,vec3(.548,.515,.445),bloom*(cover?.31:.18));
+      clay*=mix(vec3(1.),vec3(.84,.955,1.02),damp*2.65);
       clay*=1.-.085*waterline-.09*root-damp;
       clay*=1.+.11*(1.-smoothstep(.45,1.72,run+.19*rain));
       float crest=smoothstep(.04,.58,run)*(1.-smoothstep(.02,.17,toLip));
-      clay*=1.+.32*crest;
+      clay*=1.+(.12+.22*ash)*crest;
       // At less than three samples per tile the roll and valley converge
       // towards a common value rather than becoming alternating bright dots.
       clay*=mix(tileGain.x,tileGain.y,farView);
@@ -76,19 +108,21 @@ function tiles(m,roll){
       // in both the aerial and the south plate. Suppress the contrast
       // when the projected width falls below three samples per tile.
       if(p.y>13.&&p.y<45.){
-        float relief=tileGain.x>1. ? .18 : -.044;
+        float relief=cover ? .063 : -.025;
         clay*=1.+relief*(1.-farView)*smoothstep(.07,.30,toLip);
       }
       // Pale bedding laps over the first short run at the spire. Allow
       // the rows to show through further down the slope as the lime thins.
       if(p.y>51.8){
         float bedding=1.-smoothstep(.86,1.45,run+.15*rain+.17*patina);
-        clay=mix(clay,vec3(.434,.427,.408)*(1.+.36*wear-.14*root)+.25*residual,bedding*.90);
+        clay=mix(clay,vec3(.418,.406,.378)*(1.+.36*wear-.14*root+.13*ash)+.25*residual,bedding*.86);
       }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.10*patina-.074*waterline+.07*farView,.68,1.);
+      float polish=cover?.055*(focused-shoulder):0.;
+      roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
+                             +.105*bloom+.064*silt+.06*lapMask*fire-polish,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       float across=dot(normal,vAcross);
@@ -167,11 +201,20 @@ function lime(m){
         grooves*=smoothstep(0.,.06,h)*(1.-smoothstep(.93,1.,h));
         relief=grooves*(lip-cut)*.17;
         vec3 grain=sampledDiffuseColor.rgb-vec3(.52,.48,.41);
-        vec3 base=vApron.x*vec3(1.012,1.,.958)+.32*grain;
-        base*=1.+.19*ash+.12*chalk+.18*drip;
+        // Residual salts vary across the pointing. Grey patches at the
+        // toe follow the same narrow runs as the exposed flashing.
+        float salts=smoothstep(.08,.44,.56*ash+.43*chalk+.37*drip);
+        float leached=smoothstep(-.08,.36,-drip+.42*ash)*(1.-smoothstep(.04,.63,h));
+        vec3 base=vApron.x*vec3(1.014,1.009,.981)+.32*grain;
+        base*=1.+.16*ash+.10*chalk+.15*drip;
+        base=mix(base,vec3(.504,.475,.424),.29*salts);
+        base*=1.-vec3(.218,.172,.135)*leached;
         base*=1.+grooves*(.13*lip-.23*cut-.13*seam);
         diffuseColor.rgb=shade*mix(diffuseColor.rgb,base,.92);
       }
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      if(vApron.x>0.)roughnessFactor=clamp(.906+.071*chalk+.046*drip,.82,.977);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       normal=normalize(normal+mat3(viewMatrix)*vec3(0.,relief,0.));

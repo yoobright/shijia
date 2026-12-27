@@ -1,3 +1,4 @@
+import {woodPigment} from './wood-pigments.js'
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {weatherField} from './weather.js'
 
@@ -158,7 +159,7 @@ const profiles=new Map([
   ['red', [paint,'(.29+.25*silver)']],
   ['porch', [porch,'.71']]
 ])
-function finish(surface){
+function finish(surface,pigment){
   const [tint,fibre]=profiles.get(surface)
   return `
     #include <color_fragment>
@@ -176,6 +177,8 @@ function finish(surface){
     float threads=grainAge.r-.502;
     float loss=.86*(grainAge.g-.502)+.42*flank+.58*bloom+.29*scuff+.16*stock+.18*threads+.64*agePatch;
     ${tint}
+    float grainRough=0.;
+    ${pigment}
     float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
     float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
     diffuseColor.rgb*=max(.33,1.+.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood);
@@ -192,7 +195,8 @@ export function seasonWood(m){
   if(surface==='puzuo')m.normalScale.multiplyScalar(.66)
   if(surface==='balustrade')m.normalScale.multiplyScalar(.80)
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-season-'+surface
+  const pigment=woodPigment(m)
+  m.customProgramCacheKey=()=>key+'-season-'+surface+pigment.id
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     if(!shader.uniforms.firingField)weatherField(shader)
@@ -213,14 +217,15 @@ export function seasonWood(m){
     if(surface==='puzuo')shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float intact=smoothstep(.052,.245,sampledDiffuseColor.g);
-      vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),.34+.36*intact);
+      float outer=smoothstep(7.4,8.8,vLocalPoint.z);
+      vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),(.34+.36*intact)*(1.-.44*outer));
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
     `)
     shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader
-      .replace('#include <color_fragment>',finish(surface))
+      .replace('#include <color_fragment>',finish(surface,pigment.code))
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+.09*silver+.17*checkWood-.035*stock,.46,1.);
+        roughnessFactor=clamp(roughnessFactor+grainRough+.09*silver+.17*checkWood-.035*stock,.46,1.);
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
         #ifdef USE_NORMALMAP_TANGENTSPACE

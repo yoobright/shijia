@@ -101,7 +101,11 @@ const cuts=`
   float grain=stain(cutUV*2.28),chip=stain(cutUV*.64)+grain*.31;
   if(vEavePart.z<.5){
     float roundEnd=step(.10,-tipNormal.y)*step(abs(tipNormal.x),.38245);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.68,.72)*(1.+.18*chip),roundEnd);
+    // Round rafter hearts retain iron-brown fibres under the grey worn rim.
+    float core=1.-smoothstep(.12,.48,length(vMapUv-.47)+.072*chip);
+    vec3 heart=mix(vec3(.71,.703,.675),vec3(.69,.58,.504),core);
+    diffuseColor.rgb*=mix(vec3(1.),heart*(1.+.23*chip),roundEnd);
+    roughnessFactor=mix(roughnessFactor,.945,roundEnd*(.42+.4*core));
   }else{
     vec2 tip=vEavePart.xy;
     vec2 site=tip+vCutOrigin*vec2(2.5,1.4);
@@ -127,6 +131,9 @@ const cuts=`
     float nick=max(check*smoothstep(.39,.97,twist),pit*.74)*(.81+.19*wearCut);
     cut*=1.-.47*rubbed-.13*rim;
     cut*=1.-detail*(.62*nick+.25*flake);
+    // The grey coating on square ends flakes to a warmer split face.
+    cut=mix(cut,cut*vec3(1.09,.911,.767),flake*(.5+.43*lossEdge));
+    roughnessFactor=clamp(roughnessFactor+.09*nick+.095*flake-.042,.61,.985);
     diffuseColor.rgb=cut;
   }
 `
@@ -148,7 +155,10 @@ const cheeks=`
   float rub=smoothstep(.24,.88,bevel+.48*loss+.38*pit);
   vec3 ash=vec3(.44,.404,.375)*(.21+.79*smoothstep(.12,.65,vColor.g));
   bare=mix(bare,ash*(1.+.29*pit+.22*scuff),(.77-.26*low)*rub);
+  float ribbon=smoothstep(.21,.47,flank+.23*threads+.14*scuff);
+  bare*=mix(vec3(1.02,.986,.965),vec3(.89,.86,.825),ribbon);
   diffuseColor.rgb=mix(wood,bare,exposed);
+  roughnessFactor=clamp(roughnessFactor+exposed*(.065*ribbon-.064*rub),.59,.995);
 `
 function board(upper){
   return `
@@ -206,6 +216,11 @@ function board(upper){
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
     `}
+    // Paint remains between the joints, exposing straw-coloured fibres
+    // along the lip. The two pieces lose their coating independently.
+    float washout=clamp(.63*scab+.24*worn+.37*chipped,0.,1.)*face;
+    wood*=mix(vec3(1.10,.956,.929),vec3(1.21,1.20,1.055),washout);
+    roughnessFactor=clamp(roughnessFactor+.10*washout-.055,.61,.989);
     wood*=1.-.65*splice*visible;
     diffuseColor.rgb=wood;
   `

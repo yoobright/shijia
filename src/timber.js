@@ -112,8 +112,8 @@ const paintJoint=`
     float beam=(1.-smoothstep(joint.y-.012,joint.y+.072,gap))*
                (1.-column*smoothstep(-.008,.0,gap));
     float neck=1.-smoothstep(.0,.37,max(0.,gap));
-    vec3 oldPost=pt.y>17.8?vec3(.76,.86,1.025)*(1.-.24*neck):vec3(1.);
-    diffuseColor.rgb*=mix(oldPost,vec3(.99,1.12,1.26),beam)*(1.-.35*seam);
+    vec3 oldPost=pt.y>17.8?vec3(.955,.905,.939)*(1.-.15*neck):vec3(1.);
+    diffuseColor.rgb*=mix(oldPost,vec3(1.055,1.07,1.10),beam)*(1.-.35*seam);
   }
 `
 // Retain the scanned long grain and end grain. Iron-red paint survives

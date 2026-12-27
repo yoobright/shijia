@@ -62,7 +62,7 @@ export const dripShadow=`
 // recessed closure have separate islands in the original mesh.
 export function lipFinish(m){
   if(!m.map||!m.vertexColors)return
-  const kind=['trim','cap2_ceramic42','eave'].indexOf(m.name)
+  const kind=['trim','cap2_ceramic42','eave','cap_ceramic41'].indexOf(m.name)
   if(kind<0)return
   m.customProgramCacheKey=()=> 'ceramic-lip'+(kind===1?'-drip':'')
   m.onBeforeCompile=shader=>{
@@ -80,6 +80,8 @@ export function lipFinish(m){
       vec2 sampleAt=section*vec2(2.7,4.8)+turn;
       float wash=stain(sampleAt)+.45*stain(sampleAt*4.1);
       float fleck=stain(sampleAt*18.);
+      float chalking=smoothstep(-.14,.38,.61*wash+fleck);
+      float tooth=.035*chalking+.045*wash;
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
         const float rowR[6]=float[6](${radii(diameterMm)});
@@ -93,20 +95,41 @@ export function lipFinish(m){
         float radius=length(disc);
         vec2 centre=section-disc*vec2(1.,-1.)*r;
         float firing=stain(centre*vec2(4.93,1.5)+turn);
-        float rim=smoothstep(.77,1.,radius+.08*fleck);
+        float rim=smoothstep(.76,1.,radius+.094*fleck+.07*wash);
         float groove=1.-smoothstep(.01,.061,abs(radius-.617));
         float stainLine=smoothstep(.19,.81,disc.y+.28*wash);
-        diffuseColor.rgb*=vec3(1.13,1.15,1.17)*(1.+.43*firing+.21*wash);
-        diffuseColor.rgb*=1.+.23*rim-.12*groove-.13*stainLine+.09*fleck;
-        diffuseColor.rgb+=vec3(.041,.020,.006)*firing;
+        // Most faces retain the dark grey clay of the die recess. The
+        // occasional cream fleck on the rim is material lost from the bed.
+        float slate=smoothstep(.12,.47,-firing-.25*wash);
+        diffuseColor.rgb*=vec3(1.025,1.088,1.11)*(1.+.47*firing+.19*wash);
+        diffuseColor.rgb*=1.+.13*rim-.155*groove-.16*stainLine+.09*fleck;
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.965,.96),slate);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.521,.45),
+                              rim*chalking*(hip?.46:.31));
+        tooth+=.06*groove+.043*stainLine-.06*rim;
       }else if(lipPart==1){
-        // Baked edge brightness separates the lip from the recessed return.
-        float exposed=smoothstep(.63,.91,vColor.g);
-        diffuseColor.rgb*=mix(vec3(.85,.87,.9),vec3(1.30,1.30,1.26),exposed)
-                          *(1.+.24*wash+.09*fleck);
+        ${kind===1?`
+        // Stamp coordinates are absent on the cylinder collar and the
+        // folded return. Register the bleached lip in the same chart
+        // as the flower on each drip, independently of vertex lighting.
+        float stamped=step(.001,vDrip.z);
+        float folded=stamped*smoothstep(.42,.98,vDrip.y+.17*fleck);
+        float residue=smoothstep(-.20,.25,wash+.18*fleck);
+        diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),stamped)
+                          *(1.+.26*wash+.11*fleck);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.45,.39),folded*residue*.39);
+        tooth+=.056*folded-.025*stamped;
+        `:''}
+      }else if(lipPart==3){
+        // Unglazed clay at the back of the circular end and below the drip.
+        diffuseColor.rgb*=vec3(.926,.955,.948)*(1.+.315*wash+.13*fleck);
+        tooth+=.073;
       }else if(vFacing>.8){
         diffuseColor.rgb*=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
       }
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);
     `)
     if(kind===1)flowerFinish(shader)
   }
