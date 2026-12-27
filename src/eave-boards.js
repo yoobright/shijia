@@ -1,4 +1,6 @@
 import {BufferAttribute} from 'three'
+import {eaveGrid} from './lip.js'
+import {endWear,paintWear} from './eave-wear.js'
 import {fitTips} from './rafter-tips.js'
 
 // Control stations on one side of the octagon in the GLB. Each row gives
@@ -145,6 +147,7 @@ const returnGrain=`
     float foldGrain=stain(foldPoint*95.);
     float foldLoss=smoothstep(-.21,.36,foldGrain+.61*stain(foldPoint*23.));
     vec3 foldWood=mix(vec3(.39,.351,.321),vec3(.281,.177,.104),foldLoss);
+    ${endWear}
     foldWood*=(.23+.77*smoothstep(.12,.65,vColor.g))*(1.+.33*foldGrain);
 `
 const cuts=`
@@ -187,7 +190,18 @@ const cuts=`
     float flake=smoothstep(.24,.56,.66*streak+.67*chip+.43*torn+.29*rim);
     vec3 silver=vec3(.455,.447,.455)*(1.+.145*wearCut+.21*grain+.23*chip+.32*streak+.23*torn);
     silver*=.27+.73*smoothstep(.12,.65,vColor.g);
-    vec3 cut=mix(diffuseColor.rgb,silver,.80-.46*flake);
+    // A single head may retain a patch of lime above a bare lower arris.
+    // Vary by cut first, then break up that coating along the fibres.
+    float woodPatch=stain(site*vec2(3.9,2.85));
+    float hold=residue+.16*wearCut+.28*sin(35.9*vCutOrigin)+.52*woodPatch+.18*streak+.14*tip.y-.26*rim;
+    float coat=smoothstep(.18,.69,hold-.34*flake);
+    vec3 exposedCut=mix(vec3(.344,.209,.117),vec3(.234,.192,.160),weatherGrey);
+    exposedCut*=(.27+.73*smoothstep(.12,.65,vColor.g))*(1.+.28*chip+.22*streak+.23*torn);
+    vec3 timber=mix(exposedCut,diffuseColor.rgb,.29);
+    vec3 cut=mix(timber,silver,.88*coat);
+    float seat=1.-smoothstep(.001,.19,1.-tip.y+.035*chip);
+    cut*=1.-seat*.23;
+    roughnessFactor+=.048*coat;
     float lossEdge=1.-smoothstep(.008,.095,tip.y+.119*chip+.085*streak-.16*corner-.037*wearCut);
     cut=mix(cut,vec3(.34,.215,.145)*(1.+.31*chip+.17*torn),lossEdge*.66);
     vec2 heart=tip-vec2(.49+.20*wearCut,.45+.16*sin(vCutOrigin*5.3));
@@ -228,7 +242,8 @@ const cheeks=`
   bare*=1.-.24*slope;
   float rub=smoothstep(.24,.88,bevel+.48*loss+.38*pit);
   vec3 ash=vec3(.44,.404,.375)*(.21+.79*smoothstep(.12,.65,vColor.g));
-  bare=mix(bare,ash*(1.+.29*pit+.22*scuff),(.77-.26*low)*rub);
+  bare*=mix(vec3(1.),vec3(.76,.86,.97),weatherGrey*exposed);
+  bare=mix(bare,ash*(1.+.29*pit+.22*scuff),(.30+.67*residue-.18*low)*rub);
   float ribbon=smoothstep(.21,.47,flank+.23*threads+.14*scuff);
   bare*=mix(vec3(1.02,.986,.965),vec3(.89,.86,.825),ribbon);
   // The side mark runs from .97 at the shoulder to 1 at the cut.
@@ -246,7 +261,7 @@ function board(upper){
     // Their vertical coordinate is constant, so a planar projection would
     // drag one pixel of varnish across the entire thickness of the board.
     float y=vLocalPoint.y;
-    int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
+    int level=eaveLevel(y);
     const float heights[6]=float[6](${courses.map(([,r,h])=>(h-.111).toFixed(3)).join(',')});
     float depth=${upper?'heights[level]':'.063'};
     float bend=vEavePart.y*.125*step(.65,abs(vTimberNormal.y));
@@ -293,7 +308,7 @@ function board(upper){
     `:`
     vec3 wood=lum*vec3(.81,.339,.286);
     wood=mix(wood,lum*vec3(1.46,1.10,.836),worn*(.29+.67*chipped)*face);
-    wood*=1.+.21*wash+.24*nick+.25*pore-.30*head+.24*scrape+.36*scab;
+    wood*=1.+.14*wash+.16*nick+.10*pore-.30*head+.18*scrape+.15*scab;
     // A few recessed fastening marks centre on the flying rafters.
     const float stations[6]=float[6](${pitches.join(',')});
     float post=vLocalPoint.x/(.41421356*vLocalPoint.z)*stations[level]+(level==0?.5:0.);
@@ -309,11 +324,7 @@ function board(upper){
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
     `}
-    // Paint remains between the joints, exposing straw-coloured fibres
-    // along the lip. The two pieces lose their coating independently.
-    float washout=clamp(.63*scab+.24*worn+.37*chipped,0.,1.)*face;
-    wood*=mix(vec3(1.10,.956,.929),vec3(1.21,1.20,1.055),washout);
-    roughnessFactor=clamp(roughnessFactor+.10*washout-.055,.61,.989);
+    ${paintWear(upper)}
     wood*=1.-.65*splice*visible;
     diffuseColor.rgb=wood;
   `
@@ -349,7 +360,8 @@ export function eaveBoardFinish(m){
       ? 'float wearCut=sin(vCutOrigin*13.8);'+cuts
       : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'+
         (m.name==='cedar'?'else if(vEavePart.x>.0){'+cheeks+'}':'')
-    shader.fragmentShader=vary+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    // The other two materials already receive eaveGrid via dripShadow.
+    shader.fragmentShader=vary+(m.name==='cedar'?eaveGrid:'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float wornBevel=0.;
       {

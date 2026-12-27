@@ -1,6 +1,6 @@
 import {mineralField} from './roof-patina.js'
 import {flowerFinish} from './flower.js'
-import eaves from './eave-rows.json'
+import eaves from './eave-rows.json' with {type:'json'}
 import {weatherField} from './weather.js'
 
 // Follow the rotation of the mesh, including GPU instancing and exploded

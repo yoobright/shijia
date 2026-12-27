@@ -1,3 +1,5 @@
+import {panPass} from './roof-finish.js'
+import {fitPanBed} from './pan-bed.js'
 import {hipStudies} from './roof-tiles.js'
 import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
@@ -136,9 +138,15 @@ function matStates(){
 function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   separateScreens(root)
   const plain=new Map()
+  let panDepth
   root.traverse(node=>{
     if(!node.isMesh)return
     node.material=fitSpire(node.geometry,node.material)
+    fitPanBed(node.geometry,node.material)
+    if(node.material.userData.surface==='pan'){
+      panDepth??=panPass(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}))
+      node.customDepthMaterial=panDepth
+    }
     fitPorch(node.geometry,node.material)
     fitInfill(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
@@ -155,7 +163,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
       finish(m);chamber.register(m);m.clipShadows=sectionable
       if(!plain.has(m)){
         const copy=new T.MeshStandardMaterial({color:0xdad3c6,roughness:.91,metalness:0,vertexColors:keepClayColors&&m.vertexColors,side:m.side,clipShadows:sectionable})
-        plain.set(m,copy)
+        plain.set(m,m.userData.surface==='pan'?panPass(copy):copy)
       }
       return plain.get(m)
     }
@@ -423,6 +431,7 @@ const windowViews={
 }
 const roofViews={
   tile:['瓦面','五层 · 瓦面'],
+  channel:['板瓦','五层 · 板瓦弧槽与搭接'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
   kiln0:['副阶瓦面','副阶 · 筒瓦与雨蚀带'],
   kiln1:['一层瓦面','一层 · 板瓦搭接'],
@@ -508,6 +517,7 @@ const details={
   kiln2:[.23,23.29,13.56,7,26,1.82,2.18,34,2],
   kiln3:[.23,32.02,12.745,7,26,1.82,2.18,34,3],
   kiln4:[.23,40.34,11.965,7,26,1.82,2.18,34,4],
+  channel:[.36,51.55,5.69,-8,11,.91,1.42,20,5],
   kiln:[0,49.83,7.42,6,20,2.13,2.75,26,5],
   lotus:[0,54.86,0,-38,2,5.15,4.92,23,6],
   backbeam:[-3.32,21.977,11.147,-7,-8,1.59,2.26,38,2],
@@ -1270,6 +1280,7 @@ function bindShared(){
     if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
+    if(kind==='alignment'&&preset==='channel')return openComparison('roofseat','bay')
     if(kind==='alignment'&&hipDetails[preset])return openComparison(hipDetails[preset],'right-end')
     if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')
     if(kind==='alignment')return openComparison(studyPhotos[preset],preset==='lotus'?'spire':undefined)

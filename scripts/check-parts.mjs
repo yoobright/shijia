@@ -1,3 +1,4 @@
+import {checkPanBed} from './check-pan-bed.mjs'
 import {checkTurns} from './check-wood-turns.mjs'
 import {checkUpperCorners} from './check-upper-corners.mjs'
 // Rebuild the streamed scene in isolation using the published texture mipmaps.
@@ -165,6 +166,7 @@ function checkGeometry(glb, name, fullBells, drips) {
     return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
   checkHips(doc, attribute, name)
+  checkPanBed(doc,attribute,name)
   checkLotus(doc,attribute,name)
   checkTurns(doc, attribute, name)
   checkEaveRows(doc, attribute, name, drips)

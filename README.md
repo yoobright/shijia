@@ -75,6 +75,21 @@ npm run check:stream
 
 依据[二层转角](http://127.0.0.1:3000/#compare/e2)等近照，按飞椽端宽估算下沿条高约 63 毫米。搭接、退进、钉痕与边棱磨损均为影像推拟。网页复用两道木边的网格和贴图，保持各层檐口控制标高、椽子截面、数量和间距。独立 GLB 保留原始截面。
 
+### 六道檐的褪色与残漆
+
+对照[二层东南面的飞椽](https://shijia-ten.vercel.app/#compare/petals)、[北面副阶](https://shijia-ten.vercel.app/#compare/no0)和各层东、西、北面实拍。下表按六道檐、每道四个部位列出 24 处调整。各面的光线不同，照片只能帮助辨认保留的朱漆、露木和灰白涂层，无法量取每根椽子的失漆比例。
+
+| 近景 | 宽连檐 | 下沿窄条 | 边棱和接缝 | 飞椽端面及侧边 |
+| --- | --- | --- | --- | --- |
+| [副阶](https://shijia-ten.vercel.app/#lip0) | 01 成段保留干红褐 | 02 北面右段露浅木 | 03 滴水下留间断水迹 | 04 灰木和残白交替 |
+| [一层](https://shijia-ten.vercel.app/#lip1) | 05 较完整的朱褐漆 | 06 细条保留红色 | 07 底棱断续露黄木 | 08 方头以暖木为主 |
+| [二层](https://shijia-ten.vercel.app/#lip2) | 09 砖红底色 | 10 北面中段顺纹剥落 | 11 接头附近退粉 | 12 灰白涂层较多，下棱露木 |
+| [三层](https://shijia-ten.vercel.app/#lip3) | 13 漆面退成烟褐 | 14 木丝偏银灰 | 15 上缘庇护处残红 | 16 旧灰随端面开裂断开 |
+| [四层](https://shijia-ten.vercel.app/#lip4) | 17 薄朱与黄褐相间 | 18 淡赭木纹 | 19 下缘磨口更清楚 | 20 残白较少，侧面转暖 |
+| [五层](https://shijia-ten.vercel.app/#lip5) | 21 灰褐旧木 | 22 浅色纤维随纹理分布 | 23 退台边缘暗漆与水迹 | 24 端面灰木和磨亮部位交错 |
+
+[分层参数](src/eave-wear.js)按六个檐口的标高选取。雨痕按实际瓦沟位置落到上下两块板上，褪色和剥蚀沿各自板缝分布。方椽与圆椽、角梁分别处理，保留原有端纹。涂层变化同时影响底色、粗糙度和边缘法线，移动光源时旧漆位置不变。
+
 ### 滴水瓦和飞椽端面
 
 [二层东南面近景](http://127.0.0.1:3000/#petals)和[原片叠合](http://127.0.0.1:3000/#compare/petals)可分别查看[花叶浮雕](http://127.0.0.1:3000/#compare/petals/flower)和[飞椽木口](http://127.0.0.1:3000/#compare/petals/end-cut)。摄影为 ScareCriterion12 的[《应县木塔2020 (6)》](https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg)，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 裁切。原片为 5408 × 3489 像素，取左上角 (1250, 226) 起的 1320 × 620 像素。用六枚瓦当、七个飞椽头和一处滴水拟合单一透视机位，14 点的投影误差中位数约 18 像素。保留两侧的实物歪闪和模型檐线差异。
@@ -139,6 +154,10 @@ npm run check:stream
 从「材质 → 瓦面」进入[副阶](https://shijia-ten.vercel.app/#kiln0)、[一层](https://shijia-ten.vercel.app/#kiln1)、[二层](https://shijia-ten.vercel.app/#kiln2)、[三层](https://shijia-ten.vercel.app/#kiln3)、[四层](https://shijia-ten.vercel.app/#kiln4)和[五层](https://shijia-ten.vercel.app/#kiln)近景。点「实景叠合」可查看对应楼层的照片。副阶取北面，一至五层取南面。
 
 六道檐的筒瓦和板瓦共用已有陶瓦贴图。按[每层的坡长和檐口位置](src/roof-tiles.js)调整搭接，板瓦接缝藏在筒瓦下面，翼角和西面副阶按[瓦当排布](src/eave-rows.json)修正。筒瓦沿坡约每 47 厘米一节，板瓦在副阶至四层约每 30 厘米一节，五层长坡约每 35 厘米一节。这些露明长度由照片和模型比例估算，灰背与遮挡部分存在不确定性。颜色、法线和粗糙度同步表现瓦鼻、缝底与表面灰粒，远处随屏幕分辨率淡化细节。调整在网页材质中生效，原始 GLB 保持不变。
+
+从[五层板瓦实景](https://shijia-ten.vercel.app/#compare/roofseat/bay)点「三维近观」可到[刹座下的瓦沟](https://shijia-ten.vercel.app/#channel)。原板瓦为整坡曲面，近景在已有坡度控制线之间沿垄生成[下凹截面](src/pan-bed.js)。六道檐在坡面中段采用约 21 毫米的设计高差，檐口收浅到约 11 毫米。西面副阶和翼角根据盖瓦位置调整支承，灰背及刹座下收平。横向弧槽采用网格，沿坡搭接用视差、法线和接触遮蔽。上述数值为展示推拟。
+
+运行 `npm run check:parts` 核验各层截面、索引朝向、槽底与两肩位置。高清分块若在八面全部展开，板瓦比原模型多 166,144 个三角面，概览网格面数不变。细分在浏览器完成，不改变 GLB、分块包或纹理下载。素模、阴影和材质使用相同的横向截面。
 
 [翼角与脊脚](https://shijia-ten.vercel.app/#shoulder2)可从「材质 → 瓦面」逐层近看。副阶对应北面西端，一至五层对应南面东端。点「实景叠合」查看檐角，点「三维近观」回到脊脚。五层另有[南面脊脚局部](https://shijia-ten.vercel.app/#compare/roofseat/right-end)。
 

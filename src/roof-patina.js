@@ -72,6 +72,34 @@ export const lapUV=`
   float shift=(cover?.19:.44)*laneDrift+(cover?.22:.30)*spacing;
   vec2 firedUV=vMapUv;
   firedUV.y+=shift*(cover?1.:1.-edgeBlend)*(1.-.3*toHip)/7.;
+  float laneNo=mod(floor(lane),5.);
+  float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
+  float firedRow=firedUV.y*7.+stagger+(cover?.10:-.21)*acrossLane*acrossLane;
+  float lipWall=0.,lipFoot=0.,rowOffset=0.;
+  // Intersect the viewing ray with a sloping tile and the short vertical
+  // edge of the next course. Solve the sawtooth in one step without a
+  // texture search. At a reverse angle, choose the nearer overhanging tile.
+  float aa=clamp(.72*fwidth(firedRow),.002,.062);
+  if(!cover){
+    vec3 n=normalize(vNormal);
+    vec3 viewRay=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
+    vec3 down=normalize(cross(vAcross,n));
+    float lapLength=vLocalPoint.y>45.?.3474:.3016;
+    float rise=.014*focused*(1.-edgeBlend)*(1.-.85*toHip);
+    if(vLocalPoint.y>45.)rise*=smoothstep(2.61,3.53,vLocalPoint.z);
+    float advance=clamp(dot(down,viewRay)*rise/(max(.21,dot(n,viewRay))*lapLength),-.21,.21);
+    float start=fract(firedRow-.5*advance);
+    float ramp=(start+(start < -advance ? 1.:0.))/(1.-advance);
+    float wall=clamp((1.-start)/max(.0001,advance),0.,1.);
+    // Do not blend texture coordinates at the wrap. The height already
+    // tends to zero there. Smooth only the coverage of the cut face.
+    float span=.5*max(0.,advance);
+    float distanceToWall=abs(fract(start+span+.5)-.5);
+    lipWall=(1.-smoothstep(span-aa,span+aa,distanceToWall))*smoothstep(.003,.019,advance);
+    lipFoot=1.-wall;
+    rowOffset=advance*(min(ramp,wall)-.5)-.007*lipWall;
+    firedUV.y+=rowOffset/7.;
+  }
   #define vMapUv firedUV
   #define vNormalMapUv firedUV
   #define vRoughnessMapUv firedUV
