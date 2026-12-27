@@ -7,8 +7,8 @@ import {BufferAttribute} from 'three'
 // leaves it behind the first continuous timber, especially on storey 5.
 export const courses=[
   //     base        r      rail   n   clear    face     cap (model)   paint survival (photo estimate)
-  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050,cap:1.25224,oxide:0.53},
-  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040,cap:1.60236,oxide:0.68},
+  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050,cap:1.25224,oxide:0,reveal:.082},
+  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040,cap:1.60236,oxide:0,reveal:.090},
   {base:21.272,r:11.0370,rail:.427,n:3,h:.560, front:.010,cap:1.52546,oxide:0.97},
   {base:30.034,r:10.6585,rail:.395,n:4,h:.552, front:.045,cap:1.54278,oxide:0.81},
   {base:38.745,r:10.2255,rail:.421,n:3,h:.560, front:.010,cap:1.255,oxide:0.69},
@@ -20,10 +20,10 @@ const near=(a,b)=>Math.abs(a-b)<.0001
 const K=Math.SQRT2-1
 const materials={timber:26,under:30,mud_mural33:33}
 
-// Each course is made up of full-width boards with narrow recessed
-// strips. Keep the last bearing and the 35 mm joints, including the
-// 3 mm overlap inside each joint. No change to cantilevers or balconies.
-function seatBoards(p,{base,r,rail,n,h}){
+// The two lower eaves show lime between the timbers. Keep the bearing
+// levels, the last cap and all cantilevers. Only the intermediate upper
+// edges recede, with the old joint filler set behind the plaster.
+function seatBoards(p,{base,r,rail,n,h,front,reveal}){
   const members=[]
   let bottom=Infinity,top=-Infinity
   for(let i=0;i<p.count;i++){
@@ -39,7 +39,17 @@ function seatBoards(p,{base,r,rail,n,h}){
   const step=(top+.035-rail)/n,delta=h-rail
   for(const i of members){
     const y=p.getY(i),edge=Math.round((y-base-rail)/step)
-    p.setY(i,y+delta*(1-edge/n))
+    let fitted=y+delta*(1-edge/n)
+    if(reveal&&edge>0&&edge<n){
+      const offset=y-base-rail-step*edge
+      if(near(offset,-.035)||near(offset,-.038))fitted-=reveal-.035
+      if(near(p.getZ(i)-r,.051)){
+        const z=r+front-.025
+        p.setZ(i,z)
+        p.setX(i,Math.sign(p.getX(i))*z*K)
+      }
+    }
+    p.setY(i,fitted)
   }
   return true
 }
@@ -51,14 +61,27 @@ function fillShoulders(g,{base,r,h}){
   const x=r*K,post=1.8245,seat=.666
   const ends=[[-x,-x+seat],[-post-.659,-post+.659],[-.563,.563],
               [post-.659,post+.659],[x-seat,x]]
-  const start=g.attributes.position.count
-  const indices=Array.from(g.index.array)
   const slots=ends.flatMap(([a,b],j)=>{
-    const i=start+4*j
-    indices.push(i,i+1,i+2,i,i+2,i+3)
     const lo=j===0||j===4?.598:.608
     return [[a,lo],[b,lo],[b,h+.003],[a,h+.003]]
   })
+  appendFaces(g,base,r+.066,slots,([x,y])=>[x/2.26+.04,-(base+y)/1.13+.57],[.176,.137,.117])
+}
+
+// One continuous face behind the boards, in the existing mural draw.
+// Sample the plain lime return of both atlas layouts. Keep the painted
+// border and its UVs on the original lower panel, including the east bay.
+function exposeWall(g,{base,r,h,front,cap,n,reveal}){
+  const z=r+front,x=z*K,pitch=(cap+.035-h)/n
+  const lo=h+pitch-reveal-.012,hi=h+(n-1)*pitch+.012
+  const slots=[[-x,lo],[x,lo],[x,hi],[-x,hi]]
+  appendFaces(g,base,z,slots,([u,y])=>[.5+.48*u/x,.968+(lo+hi-2*y)*.126/x],[.39,.37,.34])
+}
+
+function appendFaces(g,base,z,slots,uv,colour){
+  const start=g.attributes.position.count
+  const indices=Array.from(g.index.array)
+  for(let i=start;i<start+slots.length;i+=4)indices.push(i,i+1,i+2,i,i+2,i+3)
   for(const [key,attr] of Object.entries(g.attributes)){
     const w=attr.itemSize
     const data=new attr.array.constructor((start+slots.length)*w)
@@ -72,11 +95,11 @@ function fillShoulders(g,{base,r,h}){
     const buf=new BufferAttribute(data,w,attr.normalized)
     slots.forEach(([x,y],k)=>{
       const i=start+k
-      if(key==='position')buf.setXYZ(i,x,base+y,r+.066)
+      if(key==='position')buf.setXYZ(i,x,base+y,z)
       if(key==='normal')buf.setXYZ(i,0,0,1)
       if(key==='tangent')buf.setXYZW(i,1,0,0,-1)
-      if(key==='uv')buf.setXY(i,x/2.26+.04,-(base+y)/1.13+.57)
-      if(key==='color')buf.setXYZW(i,.176,.137,.117,1)
+      if(key==='uv')buf.setXY(i,...uv([x,y]))
+      if(key==='color')buf.setXYZW(i,...colour,1)
     })
     g.setAttribute(key,buf)
   }
@@ -121,6 +144,7 @@ export function fitInfill(g,m){
           p.setX(i,Math.sign(p.getX(i))*(r+front)*K)
         }
       }
+      if(level.reveal)exposeWall(g,level)
       changed=true
     }
   }

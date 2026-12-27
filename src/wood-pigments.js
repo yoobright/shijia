@@ -195,7 +195,10 @@ const stackFinish=`
     float pitch=course.y;
     float row=clamp(floor(heightOnStack/pitch),0.,course.z-1.);
     float plank=heightOnStack-row*pitch;
-    float span=pitch-.035;
+    // The weathered lip and its dust follow the shortened board, never
+    // the recessed wall. The top bearing still has the stock joint.
+    float joint=memberHeight<11.?${courses[0].reveal}:memberHeight<16.?${courses[1].reveal}:.035;
+    float span=pitch-(row<course.z-1.?joint:.035);
     float widthAA=min(.042,footprint);
     float detail=1.-smoothstep(.007,.04,footprint);
     float edge=min(plank,span-plank);

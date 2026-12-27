@@ -13,7 +13,7 @@ const targets=[
 ]
 export function checkInfill(doc,attribute,name){
   const results=targets.map(()=>({walls:0,planes:0,boards:0,backs:0}))
-  let faces=0
+  let faces=0,wallFaces=0
   for(const [idx,mesh] of doc.meshes.entries())for(const f of mesh.primitives){
     const id=f.material
     if(![26,30,33].includes(id))continue
@@ -37,27 +37,43 @@ export function checkInfill(doc,attribute,name){
     const extra=g.index.count-indices.length
     assert.deepEqual(g.index.array.subarray(0,indices.length),indices)
     if(extra){
-      assert.equal(id,26)
-      assert.equal(extra,30)
-      assert.equal(p.count,input.length/3+20)
+      assert(id===26||id===33)
+      assert.equal(extra,id===26?30:6)
+      assert.equal(p.count,input.length/3+(id===26?20:4))
       for(const a of Object.values(g.attributes)){
         assert.equal(a.count,p.count)
         assert(a.array.every(Number.isFinite))
       }
       for(const i of g.index.array.slice(indices.length)){
         assert(i>=input.length/3&&i<p.count)
-        assert(near(p.getZ(i),9.704))
+        if(id===26)assert(near(p.getZ(i),9.704))
       }
-      faces+=extra/3*count
+      if(id===26)faces+=extra/3*count
+      else wallFaces+=extra/3*count
     }
     for(const [j,[base,top,r,front]] of targets.entries()){
       if(min.y>base+.8||max.y<base||min.z>r+.08||max.z<r-.10)continue
       const row=results[j]
       if(id===33){
         if(!near(min.y,base-.004))continue
-        assert(near(max.y,top+.004)&&near(max.z,r+front),name+' plaster extent '+j)
+        const start=input.length/3,uv=g.attributes.uv
+        assert(near(Math.max(...Array.from({length:start},(_,i)=>p.getY(i))),top+.004))
+        assert(near(max.z,r+front),name+' plaster extent '+j)
         assert(near(max.x,(r+front)*K)&&near(-min.x,max.x))
-        assert.deepEqual(g.attributes.uv.array,attribute(f.attributes.TEXCOORD_0))
+        assert.deepEqual(uv.array.subarray(0,2*start),attribute(f.attributes.TEXCOORD_0))
+        assert.equal(extra,j<2?6:0)
+        if(j<2){
+          const {cap,n,h,oxide,reveal}=courses[j],pitch=(cap+.035-h)/n
+          assert.equal(oxide,0)
+          assert(p.getY(start)<top+pitch-reveal && max.y>top+(n-1)*pitch)
+          for(let i=start;i<p.count;i++){
+            assert(near(p.getZ(i),r+front)&&near(Math.abs(p.getX(i)),max.x))
+            // Plain lime in both the overview and the streamed 512px crop.
+            const local=(uv.getY(i)*4096-3584)/512
+            assert(local>.52&&local<.98)
+            assert(g.attributes.normal.getZ(i)>.99)
+          }
+        }
         row.walls++
         row.planes+=count
         continue
@@ -82,8 +98,13 @@ export function checkInfill(doc,attribute,name){
         const pitch=(cap+.035-h)/n
         assert(near(base+cap,high),name+' stacked beam cap '+j)
         for(let k=0;k<n;k++){
+          const gap=j<2&&k<n-1?[.082,.090][j]:.035
           assert(edges.some(y=>near(y,top+pitch*k)))
-          assert(edges.some(y=>near(y,top+pitch*(k+1)-.035)))
+          assert(edges.some(y=>near(y,top+pitch*(k+1)-gap)))
+        }
+        if(j<2)for(let i=0;i<p.count;i++){
+          if(!near(input[3*i+2],r+.051)||p.getY(i)>=high-.004)continue
+          assert(p.getZ(i)<r+front-.02,name+' joint obscures the lime')
         }
       }else row.backs+=count
     }
@@ -94,5 +115,6 @@ export function checkInfill(doc,attribute,name){
   }
   assert.deepEqual(results,targets.map(()=>({walls:3,planes:8,boards:8,backs:8})))
   assert.equal(faces,80)
+  assert.equal(wallFaces,32)
   console.log(name,'verified infill bounds, upper boards and backing on 48 facades')
 }

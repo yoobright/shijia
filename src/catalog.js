@@ -332,7 +332,7 @@ const groups={
   south:{south:'南立面',east:'东立面',north:'北立面',west:'西立面',gate:'南门',balcony:'平座',rail:'护栏'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',lotus:'砖刹座',bell:'风铃'},
   frame:{frame:'副阶',shoulder:'柱肩',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',backbeam:'枋间残朱',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','infill-wall':'枋间灰壁',backbeam:'枋间残朱',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -589,14 +589,14 @@ const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='st
 const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>key==='lotus'||key==='backbeam'||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>key==='lotus'||key==='infill-wall'||key==='backbeam'||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
 const studyPhotos={
-  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',backbeam:'e2',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+  kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat','infill-wall':'ea0',backbeam:'e2',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -618,6 +618,7 @@ const details={
   channel:[.36,51.55,5.69,-8,11,.91,1.42,20,5],
   kiln:[0,49.83,7.42,6,20,2.13,2.75,26,5],
   lotus:[0,54.86,0,-38,2,5.15,4.92,23,6],
+  'infill-wall':[18.03,8.725,-1.42,112,-22.6,3.82,3.25,8,1],
   backbeam:[-3.32,21.977,11.147,-7,-8,1.59,2.26,38,2],
   'brick-skirt':[10.638,4.094,-7.385,149,5,1.57,1.93,42,1],
   'brick-gate':[4.27,4.108,-12.744,182,4,1.75,2.18,42,1],
@@ -1449,7 +1450,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=gate75&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=infill82&embed=1':'windows.html?v=gate75&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
