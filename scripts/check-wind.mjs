@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {bank,breeze,duration,gust,gusts,stops,wrap} from '../src/gust.js'
+import {bank,breeze,duration,gust,gusts,resonance,stops,wrap} from '../src/gust.js'
 import {bellCameras,bellLevel} from '../src/wind.js'
 
 const angles=new Float32Array(48*4),bodies=new Float32Array(48*2)
@@ -8,6 +8,8 @@ assert.deepEqual(Array.from(new Set(views.map(bellLevel))),[0,1,2,3,4,5])
 
 // Test all roofs and corner pairs with no sound or audio clock. The body,
 // rod and leaf must all move, with the rod remaining clear of the rim.
+const crossings=Array(96).fill(0)
+const previousAngle=new Float32Array(96)
 const spans=Array.from({length:96},()=>[0,0,0].map(()=>({min:Infinity,max:-Infinity})))
 for(let i=0;i<240;i++){
   breeze(i*.05,angles,bodies)
@@ -15,6 +17,8 @@ for(let i=0;i<240;i++){
     const k=(j>>1)*4+j%2
     const pose=[bodies[j],angles[k],angles[k+2]]
     assert(Math.abs(pose[0])<.045&&Math.abs(pose[1])<stops[j>>4][j%2]&&Math.abs(pose[2])<.6)
+    if(pose[1]>0&&previousAngle[j]<=0)crossings[j]++
+    previousAngle[j]=pose[1]
     pose.forEach((v,n)=>{
       const s=spans[j][n]
       s.min=Math.min(s.min,v)
@@ -22,6 +26,7 @@ for(let i=0;i<240;i++){
     })
   }
 }
+assert(crossings.every(n=>n>=6&&n<=9),'Expected a gentle free swing')
 for(const group of spans)group.forEach(({max,min},i)=>assert(max-min>[.02,.05,.3][i]))
 assert.equal(new Set(bodies).size,96,'Adjacent bells must not move in lockstep')
 breeze(1,angles,bodies,0)
@@ -34,6 +39,7 @@ const player=gusts()
 const groups=Array(12).fill(0)
 const hangers=new Set(),onsets=new Set()
 const events=[],ringing=Array(96).fill(0)
+const accents=[]
 let loud=0,soft=0
 for(const {index,inner,rate,tone,contacts} of player.bells){
   assert(Number.isInteger(index)&&index>=0&&index<48&&(inner===0||inner===1))
@@ -43,14 +49,15 @@ for(const {index,inner,rate,tone,contacts} of player.bells){
   assert.equal(bank(index)>>1,tier)
   assert.notEqual(bank(index),bank(index^4))
   groups[bank(index)]++
-  assert(rate>.9&&rate<1.1&&[0,1,2].includes(tone))
+  assert(rate>.99&&rate<1.01&&[0,1,2].includes(tone))
   assert(contacts.length>0)
   let previous=contacts.at(-1).time-duration
   for(const {time,strength,direction} of contacts){
-    assert(time>=0&&time<duration&&time-previous>.3,'Rod needs time to cross the mouth')
+    assert(time>=0&&time<duration&&time-previous>4,'Rod needs time to cross the mouth')
     previous=time
     assert(strength>0&&strength<=1&&Math.abs(direction)===1)
     if(strength>.6)loud++
+    if(strength>.29)accents.push(time)
     if(strength<.1)soft++
     onsets.add(time)
     let leaf
@@ -62,10 +69,11 @@ for(const {index,inner,rate,tone,contacts} of player.bells){
       if(gain===1)leaf=angles[j+2]
       else assert(Math.abs(angles[j+2]-.4*leaf)<1e-6)
     }
-    // The count of distinct bells struck in (t-1,t] can change only at
-    // a strike or its expiry. Carry the final second across the loop seam.
-    events.push([time,id,1],[wrap(time+1),id,-1])
-    if(time+1>=duration)ringing[id]++
+    // Count sounding castings over the actual PCM tail, not just
+    // attacks. Include resonances crossing the loop boundary.
+    const end=time+resonance/rate
+    events.push([time,id,1],[wrap(end),id,-1])
+    if(end>=duration)ringing[id]++
   }
 }
 assert.equal(hangers.size,96)
@@ -88,7 +96,12 @@ for(let i=0;i<events.length;){
   max=Math.max(max,count)
 }
 assert.deepEqual(ringing,initial)
-assert(min>=48,'Every rolling second must include at least half the bells')
+assert(resonance<=4&&min>=48,'At least half the bells must have overlapping tails')
+assert(onsets.size<duration*18,'Keep the softer layer sparse')
+accents.sort((a,b)=>a-b)
+assert(accents.length>=12&&accents.length<=32)
+for(let i=0;i<accents.length;i++)
+  assert(wrap(accents[i]-accents.at(i-1))>1.04,'Accents crowded together')
 
 // Use a fixed ambient pose to isolate the audio-driven part from the
 // free-running breeze. Seeking or dropping frames cannot alter the result.
@@ -111,4 +124,4 @@ const ambient=angles.slice()
 sample(23,0)
 assert.deepEqual(angles,ambient)
 console.log('Verified',duration,'s loop, 96 hangers,',onsets.size,'contacts,',min+'–'+max,
-  'distinct bells per rolling second, silent motion, reduced motion, seams and skipped frames')
+  'overlapping voices,',accents.length,'accents, silent motion, reduced motion, seams and skipped frames')

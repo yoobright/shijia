@@ -1,4 +1,4 @@
-import {bank,duration,gust,wrap} from './gust.js'
+import {bank,duration,gust,resonance,wrap} from './gust.js'
 
 // Modal synthesis. See the listening notes in README for the reference windows.
 // Frequencies (Hz), relative amplitude and approximate decay (seconds to -60 dB).
@@ -25,14 +25,14 @@ const profiles=[
 // Two excitations per profile, with additional low shell modes. One second
 // after contact the body still rings while the short iron click has gone.
 const body=[
-  [[562,.32,3.62],[819,.18,2.76],[1132,.17,3.05]],
-  [[496,.25,3.34],[731,.34,3.78],[1171,.13,3.08]],
-  [[384,.31,3.31],[785,.36,3.65],[887,.19,2.71]]
+  [[576,.46,5.42],[819,.12,3.11],[1132,.13,3.05]],
+  [[480,.44,5.24],[731,.19,3.39],[1171,.12,3.08]],
+  [[384,.44,5.46],[785,.21,3.48],[887,.15,2.71]]
 ]
 const rate=16000
 const excitation=strength=>Number(strength>.29)
 function voice(ctx,tone,hard,random){
-  const size=rate*2,buffer=ctx.createBuffer(1,size,rate)
+  const size=rate*resonance,buffer=ctx.createBuffer(1,size,rate)
   const dry=buffer.getChannelData(0)
   const contact=Array.from({length:35},()=>[
     1260+random()*5300, .06+.17*random(), .047+random()*.19
@@ -40,7 +40,8 @@ function voice(ctx,tone,hard,random){
   for(const [hz,weight,tail] of [...profiles[tone],...body[tone],...contact]){
     const w=2*Math.PI*hz/rate,d=Math.pow(.001,1/(rate*tail))
     const a=2*d*Math.cos(w),b=d*d,phase=hz*(hard ? .43 : .27)
-    const gain=weight*Math.min(1.12,(hard?2290:1500)/hz)
+    // A glancing blow excites the shell more than the bright upper modes.
+    const gain=weight*Math.min(1.12,((hard?1780:1050)/hz)**(hard?1.34:1.85))
     let x=gain*Math.sin(phase),y=gain*Math.sin(phase+w)*d
     const end=Math.min(size,Math.ceil(rate*tail*1.2))
     for(let i=0;i<end;i++){
@@ -54,10 +55,10 @@ function voice(ctx,tone,hard,random){
   for(let i=0;i<rate*.055;i++){
     const noise=2*random()-1
     low+=.52*(noise-low)
-    dry[i]+=(noise+.4*low)*Math.exp(-i/(hard?177:113))*(hard?1.35:.56)
+    dry[i]+=(noise+.4*low)*Math.exp(-i/(hard?177:113))*(hard ? .71 : .12)
   }
   for(let i=0;i<rate*.12;i++){
-    dry[i]*=Math.min(1,i/(hard?13:30))
+    dry[i]*=Math.min(1,i/(hard?35:252))
     dry[size-1-i]*=i/(rate*.12)
   }
   const samples=dry.slice()
@@ -66,7 +67,8 @@ function voice(ctx,tone,hard,random){
     const level=(k===0?.21:(random()-.5)*.36)*Math.exp(-k*.097)
     for(let i=lag;i<size;i++)dry[i]+=level*samples[i-lag]
   }
-  for(let i=0;i<size;i++)dry[i]*=.137*Math.min(1,(size-i-1)/480)
+  const volume=hard ? .237 : .338
+  for(let i=0;i<size;i++)dry[i]*=volume*Math.min(1,(size-i-1)/480)
   return buffer
 }
 
@@ -97,7 +99,7 @@ function air(track,index,random){
   // of the bell sample rate, then interpolate back to the main bus.
   let fast=0,slow=0,last=0,seed=random()*2147483647|0
   for(let start=0;start<track.length;start+=rate/8){
-    const level=.02*gust(start/rate,index)
+    const level=.017*gust(start/rate,index)
     for(let i=start;i<start+rate/8;i+=4){
       seed=Math.imul(seed,1664525)+1013904223|0
       fast+=.42*(seed/2147483648-fast)
@@ -206,7 +208,7 @@ export function createChime(){
           const source=ctx.createBufferSource(),gain=ctx.createGain()
           source.buffer=voices[tone][excitation(hit.strength)]
           source.playbackRate.value=rate
-          gain.gain.value=pos.close*(.38+hit.strength)
+          gain.gain.value=pos.close*(.08+.75*hit.strength)
           source.connect(gain)
           if(ctx.createStereoPanner){
             const stereo=ctx.createStereoPanner()

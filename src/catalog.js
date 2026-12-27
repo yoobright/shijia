@@ -8,6 +8,7 @@ import {fitPanBed} from './pan-bed.js'
 import {hipStudies} from './roof-tiles.js'
 import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
+import {fitPorchFoot} from './dado.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitRoof} from './roof-fit.js'
@@ -159,6 +160,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     }
     fitPorch(node.geometry,node.material)
     fitInfill(node.geometry,node.material)
+    fitPorchFoot(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
     fitUpperCorners(node.geometry,node.material)
     fitFanSeat(node.geometry,node.material)
@@ -379,7 +381,8 @@ const wallView=key=>Object.hasOwn(wallViews,key)
 // These inspection cameras occupy the same space as the sculpture. Hide it
 // only for those stations, keeping the 3D object present in section views.
 // Exterior studies can see the lotus seat, but still use courtyard light.
-const exteriorDoor=key=>key==='window-gate'||key==='back-gate'||key==='gate'
+const gateDetail=key=>key==='window-gate'||key==='back-gate'
+const exteriorDoor=key=>gateDetail(key)||key==='gate'
 const doorway=key=>key.startsWith('gate-')||key.startsWith('return-')
 const isolateChamber=key=>key==='interior'||(wallView(key)&&!doorway(key))||cofferView(key)
 let buddha,buddhaTask,buddhaScene,buddhaRetry=0
@@ -516,7 +519,7 @@ const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
 const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>key==='roof'||key==='finial'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const studyView=key=>key==='lotus'||key==='backbeam'||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
@@ -752,13 +755,14 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=bellView(preset)?'风铎实拍':cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset)&&!headPlates[preset])?'实景对照':'实景叠合'
+  const caption=cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset)&&!headPlates[preset])?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
   alignment.querySelector('span').textContent=caption
   const group=category(preset),menu=$('angles')
   const bells=bellView(preset)
+  alignment.hidden=bells
   const opts=bells?bellMenu(preset):groups[group]
   wind?.view(preset)
   if(studyView(preset)||studyView(location.hash.slice(1))){
@@ -880,6 +884,8 @@ function focusCamera(animate=false){
     }
     if(inscription(preset)?.kind==='plaque')sceneSpan=Math.max(sceneSpan,detail[5]*.71*height/fit.h)
     if(roofDetail(preset)||bellView(preset)||stoneDetail(preset))sceneSpan=Math.max(sceneSpan,detail[5]*.77*height/fit.h)
+    // Keep the entire frame, down to the sill, clear of the navigation.
+    if(gateDetail(preset))sceneSpan=Math.max(sceneSpan,4.36*height/fit.h)
     if(steleView(preset)){
       const fullHeight=inscription(preset)?detail[5]*.74:preset==='stele'?2.92:2.44
       sceneSpan=Math.max(sceneSpan,fullHeight*height/fit.h)
@@ -1279,32 +1285,13 @@ function display(kind,camera='porch',spot){
       }
     }
     $('modalBody').append(sheet)
-  }else if(kind==='bells'){
-    closeAlbum()
-    $('heading').textContent='檐角风铎'
-    const plate=$('bell-photos').content.cloneNode(true)
-    const row=plate.querySelector('.bell-plates')
-    const chooser=plate.querySelector('.bell-index')
-    const photos=Array.from(row.children)
-    const initial=bellLevel(camera)??0
-    for(const [i,photo] of photos.entries()){
-      const b=document.createElement('button')
-      b.textContent=photo.querySelector('h3').textContent.split(' · ')[0]
-      b.onclick=()=>{
-        for(const item of chooser.children)item.setAttribute('aria-pressed',String(item===b))
-        row.replaceChildren(photo)
-      }
-      chooser.append(b)
-    }
-    chooser.children[initial].click()
-    $('modalBody').append(plate)
   }else if(kind==='windows'){
     closeAlbum()
     const subject=muralView(camera)?'栱眼壁':'门窗'
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=roll71&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=gate75&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1342,7 +1329,6 @@ function openComparison(id,spot){
 function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
-    if(kind==='alignment'&&bellView(preset))return display('bells',preset)
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)

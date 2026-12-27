@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute,Vector3,Mesh,MeshBasicMaterial,Raycaster,DoubleSide} from 'three'
+import {fitPorchFoot} from '../src/dado.js'
 import {fitEntryDoors} from '../src/entry-doors.js'
 
 // Probe the real overview and streamed primitives, including the panels
@@ -7,9 +8,21 @@ import {fitEntryDoors} from '../src/entry-doors.js'
 export function checkEntryDoors(doc,attribute,name){
   const overview=name.startsWith('overview')
   const gates=[new Map(),new Map()]
-  let delta=0
+  let delta=0,feet=0
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
     const id=f.material
+    if(id===6&&doc.accessors[f.attributes.POSITION].count===48){
+      const g=new BufferGeometry()
+      const p=new BufferAttribute(attribute(f.attributes.POSITION).slice(),3)
+      g.setAttribute('position',p)
+      fitPorchFoot(g,overview?doc.materials[id]:id)
+      if(p.version){
+        assert.equal([...p.array].filter((v,i)=>i%3===2&&Math.abs(v-12.16)<.0001).length,24)
+        fitPorchFoot(g,overview?doc.materials[id]:id)
+        assert.equal(p.version,1)
+        feet++
+      }
+    }
     if(id<23||id>28)continue
     const g=new BufferGeometry()
     g.setAttribute('position',new BufferAttribute(attribute(f.attributes.POSITION),3))
@@ -35,6 +48,7 @@ export function checkEntryDoors(doc,attribute,name){
     assert.equal(ix,g.index)
     gates[side].set(id,g)
   }
+  assert.equal(feet,1,'expected only the south low walls')
   for(const [side,rows] of gates.entries()){
     assert.equal(rows.size,6)
     const sill=rows.get(28).boundingBox.max.y
@@ -47,24 +61,41 @@ export function checkEntryDoors(doc,attribute,name){
         assert(pins.getY(i)<7.333,'pin crosses north inscription')
     }
     const backs=rows.get(26).attributes.position
-    const jamb=rows.get(23).boundingBox
+    const r=side?12.55:15.07,half=side?1.18:1.34
     const heels=new Set()
     for(let i=0;i<backs.count;i++){
       const x=backs.getX(i),y=backs.getY(i),z=backs.getZ(i)
       if(Math.abs(x)<.5)continue
-      if(!side&&x<0?Math.abs(x+1.34)<.0001:Math.abs(z-jamb.min.z)<.0001)
+      if(Math.abs(z-(r-.104))<.0001)
         heels.add(Math.sign(x)*Math.round(y))
     }
     assert.equal(heels.size,6,'batten heel does not reach jamb')
     const material=new MeshBasicMaterial({side:DoubleSide})
-    const doors=[...rows.values()].map(g=>new Mesh(g,material))
-    const hit=x=>new Raycaster(new Vector3(x,5.55,16),new Vector3(0,0,-1)).intersectObjects(doors).length>0
-    assert(hit(-1.48)&&hit(1.48),'missing jamb')
-    assert.equal(hit(-.61),!side,'south left leaf, north opening')
-    assert(!hit(.61),'right opening')
-    if(side)assert(!hit(0),'north centre line')
+    const doors=Array.from({length:6},(_,i)=>new Mesh(rows.get(23+i),material))
+    const ray=(o,d,targets=doors)=>new Raycaster(new Vector3(...o),new Vector3(...d)).intersectObjects(targets)
+    for(const sign of [-1,1]){
+      assert(ray([sign*1.48,5.55,16],[0,0,-1]).length,'missing jamb')
+      const cap=ray([sign*2,sill-.05,r+.08],[-sign,0,0],[doors[5]])[0]
+      assert(cap&&Math.abs(cap.distance-.09)<.0001,'missing sill end')
+      for(const h of [.055,1.37,2.96]){
+        for(const t of [0,.46,.98])
+          assert(!ray([sign*t*half,sill+h,16],[0,0,-1]).length,'blocked passage')
+        // Prove each leaf remains in the scene, parallel to the opening
+        // and full thickness from the hanging stile to the free edge.
+        for(const distance of [.16,.54,.91,half+.06]){
+          const hit=ray([0,sill+h,r-distance],[sign,0,0],[doors[2]])
+          assert.equal(hit.length,2,'board faces')
+          assert(Math.abs(hit[0].distance-half+.009)<.0001,'leaf not fully open')
+          assert(Math.abs(hit[1].distance-hit[0].distance-.110)<.0001,'leaf thickness')
+        }
+      }
+      for(const y of [sill+.006,side?7:6.96]){
+        const at=sign*(half+.046)
+        assert(ray([0,y,r-.149],[sign,0,0],[doors[3]]).some(h=>Math.abs(h.point.x-at)<.03),'missing pivot')
+      }
+    }
     material.dispose()
   }
-  assert(delta<=320,'door triangle budget')
+  assert(delta<=650,'door triangle budget')
   console.log(name,'verified south and north openings, 12 mm sill clearances, triangle delta',delta)
 }

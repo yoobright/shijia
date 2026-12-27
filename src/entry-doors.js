@@ -2,7 +2,8 @@ import {BufferAttribute} from 'three'
 
 // Ground-floor doors only. Coordinates are in the same outward-looking
 // frame on both faces, before the half-turn of the north entrance.
-// South orthophoto and Patrick Wang 54197256919: fixed left, open right.
+// The south photographs show one leaf shut. Keep its board pattern but
+// display both gates fully open, without a meeting strip in the passage.
 // North: Yumeto 081622 and J.L. Cogburn 54183559675 show the diamond pins.
 const names=['red','postlit','dark','timber','edge','cedar']
 const original=[
@@ -34,11 +35,10 @@ export function fitEntryDoors(g,m){
       const [x,y,z]=map(...p)
       vertices.push(x,y,z)
       uv.push(stock*.359+p[axis]/repeat,stock*.187+p[across]*2/repeat)
-      const fade=y<sill+.025&&id!==2?.73:1
-      const c=value*fade
-      colors.push(c,c*(id===4?.706:.993),c*(id===4?.653:.976),255)
+      colors.push(value,value*(id===4?.706:.993),value*(id===4?.653:.976),255)
     }
-    indices.push(first,first+1,first+2,first,first+2,first+3)
+    indices.push(first,first+1,first+2)
+    if(points.length===4)indices.push(first,first+2,first+3)
   }
   function block(x,X,y,Y,z,Z,vertical,stock,value,map=identity,reverse=false){
     const a=[x,y,z],b=[X,y,z],c=[X,Y,z],d=[x,Y,z]
@@ -65,9 +65,9 @@ export function fitEntryDoors(g,m){
     }
   }
   if(id===0){
-    block(-outer,outer,head,top,r+.029,front,false,7,219)
-    surround(half,head,front,[[0,0],[.009,.008,135],[.022,.012,207],
-      [.032,.005,167],[.039,.013,218],[.051,.011,218],[.062,0,134]],12)
+    block(-outer,outer,head,top,r-.186,front,false,7,219)
+    surround(half,head,front,[[0,0],[.006,.006,163],[.017,.011,209],
+      [.027,.010,202],[.033,.007,168],[.039,.012,192],[.051,.013,214],[.062,0,164]],12)
   }else if(id===1){
     // Two nested casings. The north set is inset behind the porch columns.
     const at=r+.237
@@ -75,11 +75,26 @@ export function fitEntryDoors(g,m){
     if(south)surround(outer,top,at,[[0,0],[.018,.029,112],[.039,.034,213],
       [.067,.013,145],[.078,.016,157],[.091,.039,200],[.129,.041,221],[.168,0,168]],21)
   }else if(id===5){
-    block(-1.91,1.91,3.635,sill,r-.186,r+.259,false,29,151)
+    // A worn crown, with a shallow dip across the path. Preserve the
+    // full sill height at both pivots. U runs across all four spans.
+    const section=(x,d)=>[[x,3.635,r+.259],[x,sill-d-.018,r+.259],
+      [x,sill-d-.005,r+.253],[x,sill-d,r+.239],[x,sill-d,r-.173],
+      [x,sill-d-.012,r-.186],[x,3.635,r-.186]]
+    let a=section(-1.91,0)
+    for(const [x,d] of [[-1.14,0],[.12,.008],[1.13,0],[1.91,0]]){
+      const b=section(x,d)
+      for(let k=0;k<6;k++)face([a[k],b[k],b[k+1],a[k+1]],0,
+        k===0||k===5?1:2,29,[149,177,193,173,158,120][k])
+      a=b
+    }
+    for(const x of [-1.91,1.91]){
+      const end=section(x,0)
+      for(let k=0;k<5;k++)face([end[6],end[k],end[k+1]],2,1,31,128,identity,x>0)
+    }
   }
   for(const j of [-1,1]){
     const pair=(a,b)=>j<0?[-b,-a]:[a,b]
-    if(id===0)block(...pair(half,outer),sill,head,r-.104,front,true,6+j,218)
+    if(id===0)block(...pair(half,outer),sill,head,r-.104,front,true,6+j,203)
     if(id===1)block(...pair(outer,1.91),sill,top,south?r+.02:r-.12,r+.237,true,16+j,183)
     if(id===4){
       const cx=j*(south?.99:1.003)
@@ -94,57 +109,76 @@ export function fitEntryDoors(g,m){
         south?[cx+u,y+v,z]:[cx+(u-v)*Math.SQRT1_2,y+(u+v)*Math.SQRT1_2,z]))
       for(let i=1;i<rings.length;i++)for(let k=0;k<4;k++){
         const a=rings[i-1],b=rings[i],t=(k+1)%4
-        face([a[k],a[t],b[t],b[k]],2,k%2,40+k+j,[110,144,202,162][k])
+        face([a[k],a[t],b[t],b[k]],2,k%2,40+k+j,[137,159,186,159][k])
       }
       face(rings.at(-1),0,1,48+j,198)
     }
     if(id!==2&&id!==3)continue
-    // Place the battens in leaf space so the angle and thickness cannot
-    // drift independently. The centre strip is attached to the closed leaf.
-    const shut=south&&j<0
-    const a=shut?0:(south?86:88)*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
-    const pivot=shut?half-.005:half+.046,reach=half-.013
-    const place=(u,h,w)=>[j*(pivot-u*c-w*s),h,r-(shut?.015:.110)-u*s+w*c]
+    // u runs along the open leaf from the pivot into the hall, w is
+    // positive towards the passage. The two leaves are 110 mm thick.
+    const pivot=half+.046,reach=half-.013,low=sill+.012,high=head-.011
+    const place=(u,h,w)=>[j*(pivot-w),h,r-.110-u]
+    const add=(p,axis,across,v,k,reverse=false)=>face(p,axis,across,k+2*j,v,place,reverse!==(j>0))
     if(id===3){
-      // Scribe the short heel against the back face of the jamb. The
-      // two sides of the mortise differ slightly with the opening angle.
-      const batten=(u,h,w)=>place(u>0?u:shut?-.005:(w*c-.006)/s,h,w)
-      for(const [i,h] of [4.11,5.255,6.595].entries())
-        block(0,reach-.055,h-.078,h+.078,-.154,-.055,false,56+5*j+i,152,batten,j>0)
+      // Heel bears against the jamb. Slope the two exposed arrises of
+      // each rail. Omit the concealed faces against the jamb and boards.
+      for(const [i,h] of [4.11,5.255,6.595].entries()){
+        const rail=u=>[[-.078,-.055],[-.078,-.146],[-.069,-.154],
+          [.069,-.154],[.078,-.146],[.078,-.055]].map(([v,w])=>[u,h+v,w])
+        const a=rail(-.006),b=rail(reach-.055)
+        for(let n=0;n<5;n++)
+          add([a[n],a[n+1],b[n+1],b[n]],0,n===2?1:2,[114,141,170,186,172][n],56+i)
+        add([b[0],b[1],b[4],b[5]],1,2,134,56+i)
+        add([b[1],b[2],b[3],b[4]],1,2,134,56+i)
+      }
+      // The two short tenons bridge the board clearance to the ground
+      // sill and lintel, entirely inside the leaf footprint.
+      for(const [y,Y] of [[sill,low],[high,head]]){
+        const circle=Array.from({length:8},(_,i)=>{
+          const a=i*Math.PI/4,u=.039+.028*Math.cos(a),w=.028*Math.sin(a)
+          return [[u,y,w],[u,Y,w]]
+        })
+        for(let n=0;n<8;n++){
+          const a=circle[n],b=circle[(n+1)%8]
+          add([a[0],a[1],b[1],b[0]],1,0,94,51)
+        }
+      }
       continue
     }
-    // The front has slight changes of plane at plank joints. The reverse
-    // remains a single face, with the three original cross battens.
-    const low=sill+.012,high=head-.011
-    const add=(p,axis,across,v,k=62)=>face(p,axis,across,k+j,v,place,j>0)
-    const plank=(u,z)=>[[u,low,z],[u,high,z]]
-    let left=plank(0,.055)
-    const widths=[0,.244,.482,.743,1]
-    for(let i=1;i<widths.length;i++){
-      const u=widths[i]*reach,last=i===4
-      const right=plank(u-(last?0:.007),.055)
-      add([left[0],right[0],right[1],left[1]],1,0,[203,225,210,218][i-1],77+3*i)
-      if(!last){
-        const seam=plank(u,.048)
-        left=plank(u+.007,.055)
-        add([right[0],seam[0],seam[1],right[1]],1,0,103)
-        add([seam[0],left[0],left[1],seam[1]],1,0,130)
+    // Use the same board joints on both faces. Narrow, unequal eased
+    // shoulders share UVs with their own board, down into the rebate.
+    const joints=south?(j<0?[.244,.482,.743]:[.255,.507,.746]):
+      (j<0?[.237,.501,.761]:[.259,.496,.734])
+    const plank=(u,w,t=0)=>[[u,low,w],[u+t,high,w]]
+    const join=(a,b,k,v,back=false,edge=false)=>
+      add([a[0],b[0],b[1],a[1]],1,edge?2:0,v,k,back)
+    for(const side of [1,-1]){
+      const back=side<0,z=side*.055
+      let left=plank(.004,z)
+      for(let n=0;n<4;n++){
+        const k=73+5*n+(south?0:12),value=[209,219,212,203][n]
+        if(n===3){join(left,plank(reach-.006,z),k,value,back);break}
+        const u=joints[n]*reach,gap=[.0026,.0032,.0021][n]
+        const slope=j*[.0013,-.0011,.0006][n]
+        const right=plank(u-gap,z,slope),seat=plank(u,z-side*gap*.94,slope*.74)
+        join(left,right,k,value,back)
+        left=plank(u+gap*.87,z,slope*.53)
+        join(right,seat,k,153,back)
+        join(seat,left,k+5,164,back)
       }
+      join(plank(0,side*.051),plank(.004,z),73,167,back)
+      join(plank(reach-.006,z),plank(reach,side*.049),88,213,back)
     }
-    const l=plank(0,-.055),b=plank(reach,-.055),f=plank(0,.055),e=plank(reach,.055)
-    add([b[0],l[0],l[1],b[1]],1,0,156)
-    add([l[0],f[0],f[1],l[1]],1,2,125)
-    add([e[0],b[0],b[1],e[1]],1,2,183)
-    add([f[1],e[1],b[1],l[1]],0,2,165)
-    add([l[0],b[0],e[0],f[0]],0,2,127)
-  }
-  if(south){
-    if(id===3){
-      block(-.118,.005,sill,head,r+.04,r+.201,true,90,199)
-      block(-.118,.005,sill,7.175,r+.201,r+.323,true,90,216)
+    join(plank(0,-.051),plank(0,.051),65,137,false,true)
+    join(plank(reach,.049),plank(reach,-.049),91,185,false,true)
+    // The octagonal end section includes the easing at both ends.
+    for(const h of [low,high]){
+      const p=(u,w)=>[u,h,w]
+      const end=(a,b,c,d)=>add([a,b,c,d],0,2,134,67,h===low)
+      end(p(0,.051),p(.004,.055),p(.004,-.055),p(0,-.051))
+      end(p(.004,.055),p(reach-.006,.055),p(reach-.006,-.055),p(.004,-.055))
+      end(p(reach-.006,.055),p(reach,.049),p(reach,-.049),p(reach-.006,-.055))
     }
-    if(id===2)for(const [a,b] of [[5.153,5.207],[7.086,7.192]])
-      block(-.124,.011,a,b,r+.199,r+.33,true,92,123)
   }
   g.setAttribute('position',new BufferAttribute(new Float32Array(vertices),3))
   g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
@@ -158,37 +192,72 @@ export function fitEntryDoors(g,m){
   g.computeBoundingSphere()
 }
 
-// Install after seasonWood. Only the leaves use this wood below the first
-// eave. A pale exposed foot and chipped red paint survive on the south leaf.
+// The ambient timber atlas starts above the entrances. Attenuate only
+// bounced daylight with depth here, so low direct sun can still enter.
 export function entryDoorFinish(m){
-  if(m.name!=='dark'||!m.map||!m.vertexColors)return
+  const leaf=m.name==='dark',sill=m.name==='cedar',frame=m.name==='red'
+  if(!(leaf||sill||frame)||!m.map||!m.vertexColors)return
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-entry'
+  m.customProgramCacheKey=()=>key+'-entrance-'+m.name
   m.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
+    const finish=leaf?`
+      // Joint faces and returns share the same exposure as the boards.
+      float into=clamp((depth-.11)/(halfWidth-.013),0.,1.);
+      float faceSide=(halfWidth+.046-ax)/.055;
+      float frontWear=smoothstep(-1.,.8,faceSide);
+      float shelter=smoothstep(.0,.145,h)*smoothstep(.0,.125,height-h);
+      vec2 cut=vec2(h,depth+1.6*vLocalPoint.x);
+      float scuffs=stain(cut*vec2(8.,94.));
+      float field=mottling(cut*vec2(2.8,5.9));
+      float erosion=field+.23*scuffs+.17*pit;
+      float base=1.-smoothstep(.21,1.36,h+.38*erosion);
+      float silvering=smoothstep(.13,.73,.43*erosion+.66*base+.15*scuffs);
+      // Broad flakes survive chiefly on the upper south exterior.
+      float crown=smoothstep(1.96,2.85,h+.27*field);
+      float chip=smoothstep(.39,.63,.51*erosion+.34*agePatch+.15*scuff+.18*crown);
+      float flakesLeft=chip*frontWear*(south?.86:.29);
+      float handling=smoothstep(.87,1.,into)*(1.-smoothstep(.16,.59,abs(h-1.37)+.19*field));
+      vec3 pigment=mix(vec3(1.34,1.21,1.08),vec3(2.42,1.79,1.51),frontWear);
+      pigment=mix(pigment,vec3(2.29,2.47,2.44),silvering*.87);
+      pigment=mix(pigment,vec3(3.12,3.09,2.81),flakesLeft);
+      diffuseColor.rgb*=pigment*(.61+.39*shelter)*(1.+.16*scuffs+.11*handling);
+      roughnessFactor=clamp(.84+.085*silvering+.08*flakesLeft-.14*handling+.046*scuffs,.64,.99);
+      gateLight=(.53+.47*smoothstep(.0,.095,into))*(1.-.48*into)*mix(.76,1.,frontWear);
+    `:sill?`
+      float tread=smoothstep(.15,.98,vTimberNormal.y);
+      float path=1.-smoothstep(.37,1.28,ax+.16*agePatch);
+      diffuseColor.rgb*=mix(vec3(.91,.85,.8),vec3(1.07,1.13,1.14),tread*path);
+      roughnessFactor=clamp(roughnessFactor-.23*path*tread,.56,.98);
+      float nest=smoothstep(halfWidth-.10,halfWidth,ax)*smoothstep(-.258,-.194,depth);
+      gateLight=(.69+.31*smoothstep(.0,.18,h+.18))*(1.-.41*nest*tread);
+    `:`
+      float jamb=1.-smoothstep(.03,.28,ax-halfWidth);
+      float foot=1.-smoothstep(.01,.56,h+.11*agePatch);
+      float rub=jamb*(1.-smoothstep(.13,.71,abs(h-1.32)+.22*agePatch));
+      diffuseColor.rgb*=mix(vec3(1.,.968,.95),vec3(.84,.95,1.04),foot);
+      roughnessFactor=clamp(roughnessFactor+.05*foot-.12*rub,.56,.99);
+      gateLight=(1.-.29*smoothstep(-.12,.104,depth))*(.68+.32*smoothstep(.0,.075,h));
+      gateLight*=.76+.24*smoothstep(.0,.067,abs(h-height)+abs(ax-halfWidth));
+    `
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      if(vLocalPoint.y<7. && vLocalPoint.z>10.5 && vLocalPoint.z<15.23){
-        float doorHeight=vLocalPoint.y-3.82;
-        float closed=step(14.97,vLocalPoint.z)*step(.92,vTimberNormal.z);
-        vec2 boardUV=vSeason.xy;
-        float scratches=stain(boardUV*vec2(12.,146.));
-        float scatter=stain(boardUV*vec2(49.,62.));
-        float fading=mottling(boardUV*vec2(3.,17.));
-        float foot=1.-smoothstep(.93,1.78,doorHeight+.38*fading+.13*scratches);
-        float abrade=smoothstep(.18,.40,fading+.24*scatter+.19*scratches+.54*foot);
-        float peel=mottling(boardUV*vec2(23.,36.))+.39*scatter+.20*fading;
-        float strip=smoothstep(.94,1.46,abs(doorHeight-1.52)+.34*fading);
-        float remnant=smoothstep(.38,.55,peel+.18*strip);
-        float contact=smoothstep(.0,.16,doorHeight)*smoothstep(.0,.18,3.15-doorHeight);
-        vec3 paint=vec3(2.68,1.99,1.65);
-        vec3 exposed=vec3(2.72,3.16,2.85);
-        vec3 colour=mix(paint,exposed,abrade);
-        colour=mix(colour,vec3(6.5,7.2,6.7),remnant*.76);
-        colour*=1.+.24*scratches+.17*scatter;
-        diffuseColor.rgb*=mix(vec3(1.07,.88,.79),colour,closed)*(.63+.37*contact);
-        roughnessFactor=mix(.89,.99,abrade);
+      float gateLight=1.;
+      if(vLocalPoint.y<7.35 && vLocalPoint.z>11.2 && abs(vLocalPoint.x)<1.92){
+        bool south=vLocalPoint.z>13.;
+        float ax=abs(vLocalPoint.x),halfWidth=south?1.34:1.18;
+        float height=south?3.15:3.22;
+        float h=vLocalPoint.y-(south?3.815:3.785);
+        float depth=(south?15.07:12.55)-vLocalPoint.z;
+        if(${leaf?'abs(ax-halfWidth-.046)<.056 && depth>=.109 && depth<halfWidth+.1 && h>0. && h<height':
+          sill?'h<=.001 && h>=-.181 && depth>=-.26 && depth<=.187':
+          'h>=-.001 && depth>=-.21 && depth<=.187 && ax<halfWidth+.281'}){
+          ${finish}
+        }
       }
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      reflectedLight.indirectDiffuse*=gateLight;
     `)
   }
 }

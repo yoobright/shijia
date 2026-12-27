@@ -77,7 +77,9 @@ const brickwork=`
     float mortar=max(joint.x,joint.y);
     float block=stain(floor(grid)+floor(vOpenings.xy*13.));
     float repoint=north*(1.-smoothstep(.35,.40,h));
-    vec3 clay=diffuseColor.rgb*mix(vec3(1.60,1.78,2.05),vec3(2.57,2.21,1.97),north);
+    // The side bays are grey fired clay. Retain warmer repairs around
+    // the north gate without imposing a blue cast on the adjacent piers.
+    vec3 clay=diffuseColor.rgb*mix(vec3(1.72,1.79,1.81),vec3(2.57,2.21,1.97),north);
     clay*=1.+.36*salts+.17*flake+.21*block*fade.x*fade.y;
     // Brick by brick, broken lime pointing higher up, white salt flakes
     // collecting at the drying front and a darker, damp ground contact.
@@ -105,9 +107,10 @@ const brickwork=`
     float visiblePort=1.-smoothstep(.071,.18,pixel);
     if(cut<.108&&visiblePort>0.){
       float hole=1.-smoothstep(-aa,aa,cut);
-      float rim=1.-smoothstep(.017,.051,cut+.014*flake-.011*drip);
+      float rim=1.-smoothstep(.014,.048,cut+.021*flake-.015*drip);
+      float limeLeft=smoothstep(-.41,.25,drip+.54*salts-.36*flake);
       float under=1.-smoothstep(.01,.09,abs(cut));
-      vec3 frame=mix(clay,vec3(.096,.097,.092)*(1.+.35*flake+.42*salts),.69*rim);
+      vec3 frame=mix(clay,vec3(.128,.122,.108)*(1.+.35*flake+.42*salts),rim*(.16+.67*limeLeft));
       frame*=1.-.27*under;
       vec3 hollow=vec3(.0027,.0034,.0039)*(1.+.25*flake);
       #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -133,15 +136,77 @@ const brickwork=`
   }
 `
 
-// The coping shares its stone with several steles. Restrict the repairs
-// to the thin strip projecting 18 mm from the surface of the skirt.
+// The two feet previously stopped at the octagon, 560 mm short of
+// the inner end of the red porch wall. Continue them to the mural trim.
+// All copies of a corner must move together, including the end caps.
+export function fitPorchFoot(g,m){
+  if(m!==6&&m?.name!=='stone_rock6')return
+  const p=g.attributes.position
+  if(p.count!==48)return
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=g.boundingBox
+  if(Math.abs(min.z-12.720)>.001||Math.abs(max.z-15.154)>.001||
+     Math.abs(max.y-4.215)>.001||Math.abs(min.y-3.635)>.001)return
+  for(let i=0;i<p.count;i++)if(p.getZ(i)<13)p.setZ(i,12.160)
+  p.needsUpdate=true
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+// At the south entrance the GLB uses the same stone for the two low
+// rectangular feet as for the steles. Unfold only those two blocks at
+// their outside arrises. The gate photo suggests six shallow courses
+// under a narrow red-brown cap. Their spacing is a visual estimate.
+const porchVarying='varying vec3 vPorchFoot;\n'
+const porchLayout=`
+  vPorchFoot=vec3(0.);
+  float ax=abs(position.x);
+  if(ax>1.721&&ax<2.599&&position.y>3.634&&position.y<4.216&&
+     position.z>12.159&&position.z<15.155){
+    float along=ax-2.598+sign(ax-2.16)*(15.154-position.z);
+    vPorchFoot=vec3(along+step(0.,position.x)*3.17,position.y-3.635,1.);
+  }
+`
+const porchBrick=`
+  if(vPorchFoot.z>.5){
+    vec2 pt=vPorchFoot.xy;
+    float bed=stain(pt*vec2(6.7,14.3));
+    vec2 cell=pt*vec2(1./.344,6./.53)+vec2(.24,0.);
+    vec2 detail=1.-smoothstep(vec2(.09),vec2(.46),fwidth(cell));
+    cell+=vec2(.028,.063)*bed+.028*salt;
+    cell.x+=.5*mod(floor(cell.y),2.);
+    vec2 gap=fract(cell+.5)-.5;
+    vec2 line=(1.-smoothstep(vec2(.004,.025),vec2(.025,.109),abs(gap)))*detail;
+    float joint=max(line.x,line.y);
+    float stock=stain(floor(cell)+vec2(103.,67.))*detail.x*detail.y;
+    float dry=smoothstep(.015,.185,pt.y+.072*bed+.027*salt);
+    float cap=smoothstep(.523,.536,pt.y+.009*bed+.007*salt);
+    vec3 brick=diffuseColor.rgb*vec3(.74,.83,.97)*(1.+.45*stock+.23*bed+.13*salt);
+    brick=mix(brick,vec3(.142,.134,.123)*(1.+.36*salt+.54*bed),joint*.76);
+    brick*=mix(.66,1.,dry);
+    diffuseColor.rgb=mix(brick,diffuseColor.rgb*vec3(.78,.45,.36)*(1.+.25*salt),cap);
+    roughnessFactor=clamp(roughnessFactor+.11*joint-.07*(1.-dry),.63,1.);
+
+    // Shallow mortar relief. Use the slope of each rounded lip instead
+    // of differentiating the antialiased colour mask a second time.
+    vec2 slope=sign(gap)*line*(1.-line)*(1.-line.yx)*(1.-cap)*detail;
+    vec3 sx=-dFdx(vViewPosition),sy=-dFdy(vViewPosition);
+    vec3 dx=cross(sy,normal),dy=cross(normal,sx);
+    vec3 gradient=dot(slope,dFdx(pt))*dx+dot(slope,dFdy(pt))*dy;
+    normal=normalize(normal-gradient/max(1.e-9,dot(sx,dx)));
+  }
+`
+
+// The octagon coping projects 18 mm from the surface of the skirt.
 export function dadoFinish(m){
   if(!m.map||!m.normalMap||!m.vertexColors)return
   if(m.name==='stone_rock6'){
     m.customProgramCacheKey=()=> 'dado-coping'
     m.onBeforeCompile=shader=>{
       weatherField(shader)
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.vertexShader=porchVarying+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'+porchLayout)
+      shader.fragmentShader=porchVarying+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float lipDepth=abs(vLocalPoint.z-12.7593);
         float bandHeight=vLocalPoint.y-4.415;
@@ -152,13 +217,14 @@ export function dadoFinish(m){
         float stoneU=vLocalPoint.x*1.23+.15;
         float join=(1.-smoothstep(.003,.017,abs(fract(stoneU+.5)-.5)+.009*salt))
           *(1.-smoothstep(.008,.045,fwidth(stoneU)));
-        float ochre=smoothstep(.008,.041,bandHeight+.024*salt);
+        float remnant=stain(vec2(stoneU*9.,bandHeight*18.)+vTowerPoint.xz);
+        float ochre=smoothstep(.004,.039,bandHeight+.036*salt+.041*remnant);
         vec3 stone=mix(vec3(.30,.31,.32),vec3(.53,.28,.22),ochre);
-        diffuseColor.rgb*=mix(vec3(1.),stone*(1.+.19*salt+.17*edge-.37*join),band);
+        diffuseColor.rgb*=mix(vec3(1.),stone*(1.+.19*salt+.095*edge-.28*join+.16*remnant),band);
       `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,clamp(roughnessFactor+.09*salt-.064+.10*join,.56,1.),edge);
-      `)
+      `).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+porchBrick)
     }
     return
   }

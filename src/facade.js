@@ -28,28 +28,37 @@ function plaster(m){
       vec3 p=vLocalPoint;
       vec2 q=vec2(vTowerPoint.x+.63*vTowerPoint.z,p.y);
       float exposed=smoothstep(11.68,12.13,p.z);
-      float portal=smoothstep(12.74,13.10,p.z);
+      // The battered octagon ends at z=12.6963. The projecting south
+      // doorway sits on a separate, lower brick foot from z=12.72 out.
+      float reveal=1.-smoothstep(.001,.006,abs(abs(p.x)-1.745));
+      float portal=max(smoothstep(12.6963,12.72,p.z),reveal*step(12.159,p.z));
       float depth=1.-smoothstep(4.82,7.87,p.y);
-      float toDado=p.y-mix(4.455,3.635,portal);
+      float toDado=p.y-mix(4.455,4.215,portal);
       float lime=mottling(q*vec2(1.01,1.73));
       float grain=stain(q*93.);
       float flake=mottling(q*vec2(23.,16.));
       float rain=stain(q*vec2(12.,.85)+.024*flake);
-      float powder=1.-smoothstep(-.02,.46,toDado+.20*lime+.072*flake);
+      float powder=1.-smoothstep(-.025,.31,toDado+.14*lime+.045*flake);
       float chips=smoothstep(.46,.77,flake+.19*grain+.32*powder);
       float streak=smoothstep(.29,.59,rain+.12*flake-.21*lime);
       // The original UV axes rotate at the gate and on the return.
       // Preserve the fine plaster and suppress its grid-sized colour drift.
       vec3 old=sampledDiffuseColor.rgb;
       vec3 broad=textureLod(map,vMapUv,max(0.,log2(float(textureSize(map,0).x)/18.))).rgb;
-      vec3 paint=mix(old,vec3(.61,.552,.455)+old-broad,.87);
-      paint*=vec3(1.,.94,1.02)*(1.+.135*lime+.055*flake+.04*grain);
+      vec3 paint=mix(old,vec3(.61,.552,.455)+old-broad,.95);
+      paint*=vec3(1.,.94,1.02)*(1.+.092*lime+.058*flake+.036*grain);
       paint+=vec3(.029,.046,.055)*(powder+.43*streak);
       paint+=vec3(.08,.19,.22)*chips*(.25+powder);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,exposed);
-      // Keep the broken edge of the red render just above the external
-      // coping. No continuation around the gate or into the inner chamber.
-      float skirt=exposed*(1.-smoothstep(12.74,12.78,p.z));
+      // Pale vertical wear close to the north casing and the two front
+      // corners of the south porch. Keep the lime visible in diffuse light.
+      float northEdge=step(11.8,-vTowerPoint.z)*(1.-smoothstep(.015,.25,abs(abs(p.x)-1.91)));
+      float southEdge=1.-smoothstep(.014,.24,length(vec2(abs(p.x)-2.575,p.z-15.09)));
+      float innerWall=reveal*portal*(1.-smoothstep(15.05,15.09,p.z));
+      float shoulder=(northEdge+.66*southEdge+.42*innerWall)*(1.-smoothstep(6.6,7.2,p.y));
+      float worn=shoulder*smoothstep(.05,.46,rain+.52*flake+.23*grain+.19*powder);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.289,.214)*(1.+.32*grain+.18*lime),.59*worn);
+      float skirt=exposed*max(portal,smoothstep(12.55,12.68,p.z));
       float footing=toDado+.019*flake+.013*grain+.026*lime;
       float rim=skirt*(1.-smoothstep(.002,.031,footing));
       float peels=smoothstep(.02,.55,.66*grain+flake+.35*rain);
@@ -59,6 +68,7 @@ function plaster(m){
       diffuseColor.rgb*=1.-.22*trickle;
       float foot=mix(.59,1.,smoothstep(.0,.075,toDado));
       vec3 access=mix(vec3(1.),foot*mix(vec3(.36,.32,.38),vec3(1.02,1.,.98),depth),exposed);
+      access*=1.-innerWall*(.25+.32*smoothstep(.0,1.7,15.09-p.z));
     `)
     sheltered(shader)
   }
@@ -92,7 +102,10 @@ function windowWood(m){
       // lightly abraded surface and the dark rebate just below the header.
       float pigment=dot(diffuseColor.rgb,vec3(.29,.59,.12));
       vec3 redOxide=vec3(1.37,.88,.80);
-      diffuseColor.rgb=mix(diffuseColor.rgb,redOxide*(.47*pigment+.056),.45);
+      // The tall boards beside the leaves retain a dull red wash. Soften
+      // the light streaks in the scan without filling its dark checks.
+      float washBack=.45+.24*smoothstep(.12,.34,pigment);
+      diffuseColor.rgb=mix(diffuseColor.rgb,redOxide*(.47*pigment+.056),washBack);
       access*=mix(.62,1.,smoothstep(.0,.082,vRebate.z));
     `))
     if(leaf)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
@@ -150,28 +163,47 @@ const woodDetail=`
     // the seam between leaves, leaving the flat land uninterrupted.
     float root=1.-smoothstep(.030,.040,vStock.w);
     float groove=1.-smoothstep(.001,.012,abs(vStock.y+.012));
-    float seam=(1.-smoothstep(.001,.008,rim.x))*step(tag,1.5);
-    exposed=(1.-.74*root*groove)*(1.-.81*seam);
+    // On a shut leaf the meeting edge is relieved by 1.5 mm up to
+    // the shoulder. At either 23 or 87 degrees the free edge swings
+    // in past the back of the fixed frame. Its 77 mm cheek is exposed
+    // wood, even though the distance to the cut is zero all along it.
+    float freeEdge=smoothstep(.060,.135,vRebate.y);
+    float seam=(1.-smoothstep(.0006,.0058,rim.x+.00065*scratched))*step(tag,1.5);
+    exposed=(1.-.74*root*groove)*(1.-.68*seam*(1.-freeEdge));
+    // Hand wear follows the two arrises, leaving the face between them
+    // matte. The rear arris has no moulding.
+    float cornerDist=min(.034-vStock.w,vStock.w+.038);
+    float polish=freeEdge*seam*sideWood*(1.-smoothstep(.001,.010,cornerDist));
+    clean+=polish*(.49+.25*rub);
+    bleach+=polish*(.22+.17*scratched);
     timberShade=1.+.12*rub;
   }else if(tag<4.5){
     // The lip screens the sky over the top of the recessed panel.
     // Allow reflected light across the field below it. No painted line
     // on the wood or second bevel under the physical fillet.
-    float setback=max(.0,.039-vStock.w);
+    // Measure the rear panel from the rear of the stile. For example,
+    // the back of a skirt is recessed 14 mm, not 63 mm.
+    float setback=max(.0,min(.039-vStock.w,vStock.w+.038));
     float overhead=1.-smoothstep(.002,.86*setback+.004,vCuts.w);
     float jamb=1.-smoothstep(.001,.64*setback+.002,rim.x);
     float foot=1.-smoothstep(.001,.36*setback+.002,vCuts.z);
     exposed=(1.-.78*overhead)*(1.-.54*jamb)*(1.-.21*foot);
-    timberShade+=tag<3.5?.28:.0;
+    // Keep more of the red wash at the waist than on the thin head
+    // panel. The sheltered backs do not carry the same pale abrasion.
+    float frontWood=smoothstep(-.010,.009,vStock.w);
+    timberShade+=tag<3.5?mix(.065,.14+.14*atHead,frontWood):.0;
     bleach=0.;
     if(tag>3.5){
       float spanWood=vCuts.x+vCuts.y;
-      float offsetWood=vCuts.x-spanWood*(.49+.036*sin(27.*spanWood))+.0013*scratched;
-      float joint=1.-smoothstep(.0005,.0038,abs(offsetWood));
-      crease+=.57*joint*detail;
-      bevel-=joint*.002;
+      // Recover the plank origin from the UV along the grain. The
+      // board joint then stays registered on both faces of each leaf.
+      float blank=sin(7.6*(2.26*vMapUv.x-vCuts.z-.29*vStock.w));
+      float offsetWood=vCuts.x-spanWood*(.49+.028*sin(27.*spanWood)+.024*blank)+.0009*scratched;
+      float joint=1.-smoothstep(.0003,.0021,abs(offsetWood));
+      crease+=(.33+.19*rub)*joint*detail;
+      bevel-=joint*.00082;
       // Keep the slight plank-to-plank colour change inside the real join.
-      timberShade*=mix(.95,1.08,smoothstep(-.003-scaleWood,.003+scaleWood,offsetWood));
+      timberShade*=1.+.031*blank*(2.*smoothstep(-.002-scaleWood,.002+scaleWood,offsetWood)-1.);
     }
     diffuseColor.rgb*=vec3(1.13,1.02,.96);
   }else{
@@ -179,8 +211,12 @@ const woodDetail=`
     float run=rise?vCuts.z-.002:vCuts.x-.002;
     float contact=abs(fract(run/stepSize+.5)-.5)*stepSize;
     float shoulder=vStock.z;
-    float socket=1.-smoothstep(shoulder-.001,shoulder+.009,contact+.001*scratched);
-    float lap=1.-smoothstep(.0003,.0027,abs(contact-shoulder+.0006*scratched));
+    // The first and last half cells terminate in the frame. Repeating
+    // the half-lap there engraved an extra black notch in every muntin.
+    float endDist=rise?rim.y:rim.x;
+    float insideGrid=step(.5*stepSize,endDist-.002);
+    float socket=insideGrid*(1.-smoothstep(shoulder-.001,shoulder+.009,contact+.001*scratched));
+    float lap=insideGrid*(1.-smoothstep(.0003,.0027,abs(contact-shoulder+.0006*scratched)));
     // A housed joint is sheltered from rubbing at the crossing.
     bleach*=1.-.81*socket;
     bevel=-.0015*(1.-smoothstep(.0002,radiusWood,edgeWood))*(1.-.59*socket);
@@ -190,7 +226,7 @@ const woodDetail=`
     bevel-=.00063*roll*(1.-socket);
     crease+=(rise?.16:.27)*lap*detail;
     bevel-=.0007*lap;
-    exposed=mix(.60,1.,smoothstep(.001,.029,rise?rim.y:rim.x))*(1.-(rise?.08:.24)*socket);
+    exposed=mix(.64,1.,smoothstep(.002,.022,endDist))*(1.-(rise?.08:.24)*socket);
     timberShade=1.045-.32*sideWood;
   }
   float oldLacquer=dot(diffuseColor.rgb,vec3(.30,.58,.12));
