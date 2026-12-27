@@ -5,7 +5,7 @@ import {eaves, eaveViews} from './eaves.js'
 import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
-  file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=contour61' : '?v=murals19')
+  file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=verm62' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {
@@ -279,7 +279,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, state = {}) {
     const level = activeView - 1
     const values = angle.measures?.[level]
     const ridge=spot?.[6]==='ridge'
-    const dest=ridge?ridgeViews[tile.level]:angle.view
+    const dest=ridge?ridgeViews[tile.level]:angle.id==='roofseat'&&spot?.[6]==='spire'?'lotus':angle.view
     const link=$('.fo-to-view')
     if (link) {
       link.hidden=!dest

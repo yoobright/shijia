@@ -47,6 +47,16 @@ function plaster(m){
       paint+=vec3(.029,.046,.055)*(powder+.43*streak);
       paint+=vec3(.08,.19,.22)*chips*(.25+powder);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,exposed);
+      // Keep the broken edge of the red render just above the external
+      // coping. No continuation around the gate or into the inner chamber.
+      float skirt=exposed*(1.-smoothstep(12.74,12.78,p.z));
+      float footing=toDado+.019*flake+.013*grain+.026*lime;
+      float rim=skirt*(1.-smoothstep(.002,.031,footing));
+      float peels=smoothstep(.02,.55,.66*grain+flake+.35*rain);
+      float trickle=skirt*(1.-smoothstep(.0,.36,toDado+.14*lime))*streak;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.151,.107)*
+        (1.+.52*grain+.26*lime),rim*(.28+.63*peels));
+      diffuseColor.rgb*=1.-.22*trickle;
       float foot=mix(.59,1.,smoothstep(.0,.075,toDado));
       vec3 access=mix(vec3(1.),foot*mix(vec3(.36,.32,.38),vec3(1.02,1.,.98),depth),exposed);
     `)

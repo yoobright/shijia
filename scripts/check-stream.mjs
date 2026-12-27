@@ -250,3 +250,25 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   assert.equal(mesh.geometry,detail)
   console.log('Verified chain anchors, screen coverage, clip and detail restoration')
 }
+
+// The two fitted brick-seat meshes are already at their final resolution.
+// Neither a close view nor a cut should request the retired lotus chunk.
+{
+  const tower=new Group(),level=new Group()
+  tower.add(level)
+  tower.userData.stream={chunks:{'L6-foot':'obsolete-lotus'},textures:{},murals:{}}
+  for(const [sid,seat] of ['corbel','cover'].entries()){
+    const g=new BoxGeometry(),mat=new MeshStandardMaterial()
+    g.userData={chunk:'L6-foot',sid,mat:sid+52}
+    g.computeBoundingBox()
+    mat.userData.seat=seat
+    level.add(new InstancedMesh(g,mat,1))
+  }
+  const flow=createStream(tower,renderer,null,()=>{})
+  assert.equal(flow.update(camera(0),cut),'full')
+  assert.equal(flow.update(camera(0),near),'refining')
+  worker.finish([0,1])
+  await until(()=>flow.update(camera(0),near)==='full')
+  assert(!requests.includes('obsolete-lotus'))
+  console.log('Verified fitted brick seat without a second geometry request')
+}

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
+import {fitLotus} from '../src/lotus-geometry.js'
 import { seatSlope } from '../src/spire.js'
 import { buildBase } from './build-base.mjs'
 import { checkEaveRows } from './check-eave-rows.mjs'
@@ -102,6 +103,48 @@ function checkHips(doc, attribute, name) {
   console.log(name, 'verified hip profiles on all six roofs')
 }
 
+// Both LODs use the same brick silhouette. Check the actual primitive
+// selection, triangle orientation and property counts in both GLBs.
+function checkLotus(doc,attribute,name){
+  let found=0,original=0,triangles=0
+  for(const mesh of doc.meshes)for(const f of mesh.primitives){
+    const mat=doc.materials[f.material]
+    if(!['iron','bronze'].includes(mat.name))continue
+    const init=()=>{
+      const g=new BufferGeometry()
+      for(const [key,type,width] of [['position','POSITION',3],['normal','NORMAL',3],['uv','TEXCOORD_0',2],['color','COLOR_0',4]]){
+        g.setAttribute(key,new BufferAttribute(attribute(f.attributes[type]),width,key==='color'))
+      }
+      return g
+    }
+    const g=init(),packed=init()
+    const hit=fitLotus(g,mat)
+    assert.equal(fitLotus(packed,f.extras?.mat??f.material),hit)
+    if(!hit)continue
+    found++
+    const {position,normal}=g.attributes
+    for(const [key,attr] of Object.entries(g.attributes)){
+      assert.equal(attr.count,position.count)
+      assert.deepEqual(attr.array,packed.attributes[key].array)
+      assert(attr.array.every(Number.isFinite))
+    }
+    const idx=g.index.array
+    assert.deepEqual(idx,packed.index.array)
+    assert(fitLotus(g,mat)&&g.index.array===idx)
+    for(let i=0;i<idx.length;i+=3){
+      const vertex=j=>new Vector3().fromBufferAttribute(position,idx[i+j])
+      const cross=vertex(1).sub(vertex(0)).cross(vertex(2).sub(vertex(0)))
+      assert(cross.lengthSq()>1e-17)
+      assert(cross.normalize().dot(new Vector3().fromBufferAttribute(normal,idx[i]))>.98)
+    }
+    triangles+=idx.length/3
+    original+=doc.accessors[f.indices].count/3
+  }
+  assert.equal(found,2)
+  assert(triangles<original)
+  console.log(name,'brick seat',original,'to',triangles,'triangles')
+}
+
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
@@ -122,6 +165,7 @@ function checkGeometry(glb, name, fullBells, drips) {
     return new Type(glb.buffer, offset, a.count * ({VEC2: 2, VEC3: 3, VEC4: 4, SCALAR: 1}[a.type]))
   }
   checkHips(doc, attribute, name)
+  checkLotus(doc,attribute,name)
   checkTurns(doc, attribute, name)
   checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)

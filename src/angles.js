@@ -16,6 +16,17 @@ export function photo(author,file,terms,edition,crop=false) {
 }
 export const angles = [
   {
+    id:'roofseat', label:'顶瓦', title:'五层 · 南面瓦垄与砖刹座', view:'kiln',
+    size:[2000,896], full:'整坡',
+    caption:'顺着筒瓦看向刹座。两垄之间是逐片叠压的板瓦，越靠近檐口，搭接处的暗缝越密。右侧模型按同一视角估配，保留瓦件之间的色差。',
+    credit:photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg','by-sa','3.0',true),
+    spots:[
+      ['筒瓦',995,471,726,378,'留意每片筒瓦下缘的浅灰积垢，左右瓦垄的接缝不完全齐平。','row'],
+      ['板瓦',1188,517,465,268,'比较两垄间的暗缝和灰白薄边。板瓦与筒瓦的露明长度不同。','bay'],
+      ['刹座',1012,183,672,375,'西南洞口退在砌体里。由浅色的八角座向上看，青灰砖层逐渐向外挑出。','spire']
+    ]
+  },
+  {
     id: 'air', label: '航拍', title: '西南侧航拍',
     size: [1440, 1980], full:'全塔',
     caption: '沿瓦垄往上看，浅色的收口与深灰瓦坡在这里分开。可拖动分界线比较屋面进深。',

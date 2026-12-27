@@ -1,3 +1,4 @@
+import {masonryFinish} from './spire-masonry.js'
 import {finishTurns} from './wood-turns.js'
 import {entryDoorFinish} from './entry-doors.js'
 import {eaveBoardFinish} from './eave-boards.js'
@@ -18,6 +19,7 @@ export function palette(){
   return m=>{
     if(seen.has(m))return
     seen.add(m)
+    if(m.userData.seat&&m.userData.seat!=='cover')return masonryFinish(m)
     stoneFinish(m)
     dadoFinish(m)
     infillFinish(m)

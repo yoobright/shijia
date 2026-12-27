@@ -794,8 +794,15 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha])) #about{bottom:calc(15
   .fo-cameras button[data-camera=air] {margin-left:8px}
   .fo-cameras button[data-camera=air]:before {left:-4px}
 }
-@media(max-width:490px) {
-  #modalHead:has(.fo-cameras) {grid-template-columns:minmax(0,1fr) auto}
+@media(max-width:570px) {
+  #modalHead:has(.fo-cameras) {grid-template-columns:minmax(0,1fr) auto;padding-block:7px}
+  .fo-cameras {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .fo-cameras button {min-height:31px}
+  .fo-cameras button[data-camera=south] {grid-column:span 2}
+  .fo-cameras button[data-camera=air] {margin-left:0}
+  .fo-cameras button[data-camera=air]:before {display:none}
+  .fo-cameras button[aria-pressed=true]:after {bottom:0}
+  #modalHead:has(.fo-cameras)+#modalBody {max-height:calc(91dvh - 79px)}
   #modalHead:has(.fo-cameras) #heading {
     position:absolute;
     width:1px;

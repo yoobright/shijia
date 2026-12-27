@@ -5,14 +5,14 @@ import {BufferAttribute} from 'three'
 // and ring count identify the unmodified stock in either GLB/part layout.
 // Opening and plaster face are fitted separately. Moving only the paint
 // leaves it behind the first continuous timber, especially on storey 5.
-const courses=[
-  //     base        r      rail   n   clear    face
-  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050},
-  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040},
-  {base:21.272,r:11.0370,rail:.427,n:3,h:.560, front:.010},
-  {base:30.034,r:10.6585,rail:.395,n:4,h:.552, front:.045},
-  {base:38.745,r:10.2255,rail:.421,n:3,h:.560, front:.010},
-  {base:46.483,r: 9.6380,rail:.510,n:2,h:.7351,front:.056}
+export const courses=[
+  //     base        r      rail   n   clear    face     cap (model)   paint survival (photo estimate)
+  {base: 8.012,r:14.9825,rail:.414,n:3,h:.5581,front:.050,cap:1.25224,oxide:0.53},
+  {base:12.531,r:11.5375,rail:.352,n:4,h:.555, front:.040,cap:1.60236,oxide:0.68},
+  {base:21.272,r:11.0370,rail:.427,n:3,h:.560, front:.010,cap:1.52546,oxide:0.97},
+  {base:30.034,r:10.6585,rail:.395,n:4,h:.552, front:.045,cap:1.54278,oxide:0.81},
+  {base:38.745,r:10.2255,rail:.421,n:3,h:.560, front:.010,cap:1.255,oxide:0.69},
+  {base:46.483,r: 9.6380,rail:.510,n:2,h:.7351,front:.056,cap:1.0677,oxide:0.31}
 ]
 export const porchWall=courses[0]
 const calibrated=new WeakSet()

@@ -1,3 +1,5 @@
+import {courses} from './infill-geometry.js'
+
 // Colour ratios below are linear, relative to the scanned stock. No light
 // direction or exposure is sampled here. The original vertex contact term
 // stays multiplicative, including in recesses. The same masks control the
@@ -134,24 +136,77 @@ const ground=`
   vec3 patinaPost=mix(vec3(1.62,.803,.676),vec3(1.235,.992,.87)*1.15,stripped);
   stockColour=mix(stockColour,valueWood*patinaPost,.60);
   stockColour*=1.+.084*threads+.067*streak;
-  grainRough+=.13*stripped-.048;
+  // Grey splash mark above the stone foot, interrupted by vertical splits.
+  float wick=1.-smoothstep(.08,.24,h+.13*streak+.036*fine+.12*flakes);
+  float chalk=wick*smoothstep(-.18,.48,.51*flakes+.78*streak+.31*fine);
+  stockColour=mix(stockColour,vec3(1.10,1.,.93)*valueWood,.44*wick);
+  stockColour+=vec3(.034,.033,.032)*chalk;
+  grainRough+=.13*stripped-.048+.069*chalk;
 `
 
 const natural=`
-  float heightBand=memberHeight-(memberHeight<11.?8.012:memberHeight<16.?12.531:
-    memberHeight<25.?21.272:memberHeight<34.?30.034:memberHeight<42.?38.745:46.483);
   float apron=1.-smoothstep(.25,1.05,vLocalPoint.z-wallRadius);
   float raw=smoothstep(.07,.42,loss+.27*pit+.22*flank);
   float remnants=smoothstep(.15,.45,flank+.69*stock+.54*agePatch-.42*raw);
   vec3 dry=vec3(1.53,.901,.55);
   vec3 worn=mix(dry,vec3(1.29,.99,.856)*1.26,raw*.81);
   vec3 pig=mix(worn,vec3(1.94,.699,.475),apron*(.18+.54*remnants));
-  // The narrow red remnants are material loss along the board edges.
-  float remnantBand=1.-smoothstep(.025,.081,abs(heightBand-.80+.011*pit+.02*agePatch));
-  pig=mix(pig,vec3(1.97,.685,.488),.5*remnantBand*apron*remnants);
   stockColour=mix(stockColour,valueWood*pig,.68);
   stockColour*=1.16+.10*stock+.118*agePatch;
   grainRough+=.07*raw;
+`
+
+// E2, E4 and the infill close-ups show narrow broken strips of earlier
+// finish on successive boards. Use the fitted, not original, course pitch.
+// Separate the shallow front, the inset 35 mm joint and the proud seats.
+// The same bay coordinates work in the compacted eight-way instances.
+const stackTable=courses.map(({base,h,cap,n,oxide})=>
+  `vec4(${(base+h).toFixed(5)},${((cap+.035-h)/n).toFixed(6)},${n}.,${oxide})`)
+const stackFinish=`
+  vec4 course=${stackTable.map((data,i)=>i===5?data:`memberHeight<${[11,16,25,34,42][i]}.?${data}:`).join('\n    ')};
+  float faceDepth=vLocalPoint.z-wallRadius;
+  float heightOnStack=memberHeight-course.x;
+  float footprint=max(.0007,fwidth(heightOnStack));
+  // Do not sweep the wash across a cantilever turning out of the wall.
+  float frontFace=smoothstep(.95,.997,vTimberNormal.z);
+  float band=smoothstep(-.021,.008,heightOnStack)*
+    (1.-smoothstep(-.036,.0,heightOnStack-course.y*course.z));
+  float face=frontFace*band*smoothstep(.041,.050,faceDepth)*(1.-smoothstep(.097,.113,faceDepth));
+  face*=1.-smoothstep(.19,.42,cornerColour.g);
+  float seat=frontFace*smoothstep(.11,.128,faceDepth)*(1.-smoothstep(.15,.172,faceDepth))*
+    smoothstep(-.15,-.04,heightOnStack)*step(heightOnStack,course.y*course.z);
+  if(face+seat>0.){
+    float pitch=course.y;
+    float row=clamp(floor(heightOnStack/pitch),0.,course.z-1.);
+    float plank=heightOnStack-row*pitch;
+    float span=pitch-.035;
+    float widthAA=min(.042,footprint);
+    float detail=1.-smoothstep(.007,.04,footprint);
+    float edge=min(plank,span-plank);
+    float gap=1.-smoothstep(-.005-widthAA,.003+widthAA,edge);
+    float tooth=.019*agePatch+.013*scuff+.009*pit+.012*threads;
+    float rim=detail*(1.-smoothstep(.001,.013,abs(edge+tooth*.25-.004)));
+    // Preserve the original grain and block contact. The base rush of
+    // ochre shows at worn lips underneath a discontinuous red layer.
+    float flake=.63*bloom+.57*flank-.37*agePatch+.26*threads+.33*scuff+.23*pit;
+    float dy=abs(plank-.736*span+tooth);
+    float width=min(.039,.135*span);
+    float wash=(1.-smoothstep(.37*width,1.33*width+widthAA,dy))*(1.-gap);
+    float red=wash*course.w*smoothstep(-.36,.125,flake);
+    float ochre=(1.-smoothstep(width,1.47*width+widthAA,dy))*
+      smoothstep(-.4,.16,flake+.21*loss)*(1.-red)*course.w;
+    float aged=smoothstep(-.14,.47,flank+.45*bloom+.43*threads);
+    vec3 timber=stockColour*vec3(1.53,1.44,1.27);
+    timber+=vec3(.027,.014,.006)*(.68+aged+.53*agePatch);
+    timber=mix(timber,timber*vec3(1.26,1.04,.85)+vec3(.04,.016,.004),.69*ochre);
+    timber=mix(timber,vec3(.108,.017,.006)+timber*vec3(1.66,.73,.58),red);
+    timber*=1.-.37*gap+.31*rim;
+    stockColour=mix(stockColour,timber,face);
+    float scoured=smoothstep(-.32,.40,.67*loss+scuff+.31*pit);
+    vec3 shoulder=mix(stockColour*vec3(1.35,1.14,.86),valueWood*vec3(1.96,1.36,.87),scoured);
+    stockColour=mix(stockColour,shoulder,seat);
+    grainRough+=face*(.064*aged-.082*red+.055*gap-.076*rim)+.083*seat*scoured;
+  }
 `
 
 const roles=new Map([
@@ -169,7 +224,8 @@ export function woodPigment(m){
   const role=roles.get(['porch','balustrade','puzuo'].includes(s)?s:m.name)
   if(!role)return {id:-1,code:''}
   const ring=role===posts||role===natural||role===bracket
-  return {id:unique.indexOf(role),code:`
+  const stack=m.name==='timber'||role===bracket
+  return {id:unique.indexOf(role)+(stack?'-courses':''),code:`
     {
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:
@@ -178,6 +234,7 @@ export function woodPigment(m){
       float valueWood=dot(diffuseColor.rgb,vec3(.30,.56,.14));
       vec3 stockColour=diffuseColor.rgb;
       ${role}
+      ${stack?stackFinish:''}
       diffuseColor.rgb=mix(diffuseColor.rgb,stockColour,outerStock);
       grainRough*=outerStock;
     }

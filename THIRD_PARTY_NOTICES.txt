@@ -377,3 +377,9 @@ assets/infill/mural-sw-real.webp
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-06-23.jpg
 Crop 494 × 275 at (4358, 412), encoded as WebP. CC BY-SA 3.0.
 https://creativecommons.org/licenses/by-sa/3.0/
+
+assets/plates/roofseat-real.webp
+© Zhangzhugang, 2013. South roof, 12-43-06. Cropped, resized and converted to WebP.
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg
+This photograph and its comparison are available under CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

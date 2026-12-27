@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute} from 'three'
-import {fitInfill} from '../src/infill-geometry.js'
+import {fitInfill,courses} from '../src/infill-geometry.js'
 
 const near=(a,b)=>Math.abs(a-b)<.0001
 const K=Math.SQRT2-1
@@ -62,11 +62,13 @@ export function checkInfill(doc,attribute,name){
         row.planes+=count
         continue
       }
+      const edges=[]
       let low=Infinity,high=-Infinity,original=-Infinity
       for(let i=0;i<input.length/3;i++){
         const z=p.getZ(i),y=p.getY(i)
         if(y<base+.3||y>base+1.7||!near(Math.abs(p.getX(i)),z*K))continue
         if(!near(z-r,id===26?.077:-.090))continue
+        edges.push(y)
         low=Math.min(low,y)
         high=Math.max(high,y)
         original=Math.max(original,input[i*3+1])
@@ -74,8 +76,16 @@ export function checkInfill(doc,attribute,name){
       if(!Number.isFinite(low))continue
       assert(near(low,top-(id===26?0:.001)),name+' lower edge '+id+' tier '+j+' '+low)
       assert(near(high,original),name+' upper edge '+j)
-      if(id===26)row.boards+=count
-      else row.backs+=count
+      if(id===26){
+        row.boards+=count
+        const {cap,n,h}=courses[j]
+        const pitch=(cap+.035-h)/n
+        assert(near(base+cap,high),name+' stacked beam cap '+j)
+        for(let k=0;k<n;k++){
+          assert(edges.some(y=>near(y,top+pitch*k)))
+          assert(edges.some(y=>near(y,top+pitch*(k+1)-.035)))
+        }
+      }else row.backs+=count
     }
     const before=p.array.slice()
     fitInfill(g,m)

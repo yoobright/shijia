@@ -25,7 +25,31 @@ function tiles(m,roll){
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
     const axis='varying vec3 vAcross;\nvarying vec2 vRoll;\n'
-    shader.vertexShader=axis+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=axis+'uniform vec2 tileGain;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      // The long pointed roof has fewer visible courses than the short
+      // lower eaves. Keep all four texture channels on one physical lap.
+      if(position.y>45.){
+        // A slight variation in exposure length accumulates along each
+        // roll. Use the same axis for the crown and the two shoulders.
+        float nx=abs(normal.x);
+        float chord=nx>.90?1.:nx>.65?.866025:nx>.20?.50:0.;
+        float lane=position.x-sign(normal.x)*.07560*chord;
+        float drift=tileGain.x>1.?sin(lane*13.6)*.039:sin(position.x*6.5)*.017;
+        float lapY=(vMapUv.y+6.85)*(tileGain.x>1.?.468:.625)-6.85;
+        lapY+=drift*(.46+.74*smoothstep(1.,11.,12.55-position.z));
+        vMapUv.y=lapY;
+        #ifdef USE_NORMALMAP
+          vNormalMapUv.y=lapY;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv.y=lapY;
+        #endif
+        #ifdef USE_METALNESSMAP
+          vMetalnessMapUv.y=lapY;
+        #endif
+      }
+    `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 axis=vec3(1.,0.,0.);
       #ifdef USE_INSTANCING
@@ -141,6 +165,52 @@ function tiles(m,roll){
         float bedding=1.-smoothstep(.86,1.45,run+.15*rain+.17*patina);
         clay=mix(clay,vec3(.418,.406,.378)*(1.+.36*wear-.14*root+.13*ash)+.25*residual,bedding*.86);
       }
+      // The long centre runs in the 2013 south photo show the stepped
+      // lower noses of the pan tiles even where their upper bed is hidden.
+      // Use the same registered row as the colour, normal and firing maps.
+      float rimClay=0.,trough=0.,frost=0.,pocks=0.,lapRise=0.;
+      if(p.y>45.){
+        float pore=stain(q*107.);
+        float chip=stain(q*32.);
+        float limeSpot=stain(q*6.5);
+        float phase=fract(row+.5+.018*chip+.011*pore+.043*limeSpot)-.5;
+        float toBed=1.-smoothstep(.44,1.29,run+.12*patina+.14*ash);
+        float resolve=focused*(1.-.85*toBed)*(1.-farView);
+        float scatter=.58*chip+.33*pore+.50*limeSpot+.36*rain+.44*ash;
+        // A blunt upper surface, thin exposed edge and deeper recess
+        // on the downhill side. The courses arc across the pan.
+        float contact=cover?.045:.076;
+        trough=(1.-smoothstep(.016,contact+.054,abs(phase-.058)))*resolve;
+        rimClay=(1.-smoothstep(.012,.104,abs(phase+.061)))*resolve;
+        float eroded=smoothstep(-.39,.24,scatter-.35*iron);
+        float frostLine=smoothstep(-.12,.36,scatter+.36*rimClay+.27*shoulder);
+        frost=frostLine*(.25+.59*rimClay+.32*eroded)*resolve;
+        pocks=smoothstep(.21,.51,pore+.45*chip)*resolve;
+        float dusty=smoothstep(-.29,.48,.62*limeSpot+.57*patina-.37*iron+.25*rain);
+        vec3 sandy=mix(vec3(.396,.371,.325),vec3(.607,.472,.304),dusty);
+        float chalk=(cover?.42:.39)*(.48+.72*eroded)*(1.-.56*toBed);
+        clay=mix(clay,sandy+.35*residual,clamp(chalk+.075,0.,.84));
+        float oxide=smoothstep(-.22,.29,.84*iron+.34*ash+.19*limeSpot);
+        vec3 firing=mix(vec3(.87,.89,.93),vec3(1.17,1.018,.84),oxide);
+        clay*=mix(vec3(1.),firing,.88*lapMask);
+        clay*=1.+.21*chip+.141*pore-.29*pocks+.168*limeSpot+.27*fire*lapMask;
+        // The pale, repaired saddle above the first rolls is built up
+        // with small, roughly horizontal beds of mortar and brick slips.
+        float apronY=run*4.9+.07*chip+.054*patina;
+        vec2 bed=vec2(p.x*2.8+.50*mod(floor(apronY),2.)+.028*chip,apronY);
+        vec2 dist=abs(fract(bed+.5)-.5);
+        float line=1.-smoothstep(.018,.113,min(dist.x*1.66,dist.y));
+        float rubble=textureLod(firingField,(floor(bed)+slopeSeed)/256.,0.).r-.5;
+        vec3 slips=mix(vec3(.486,.398,.277),vec3(.63,.601,.533),line);
+        clay=mix(clay,slips*(1.+.51*rubble+.16*chip+.21*limeSpot),
+          toBed*(1.-smoothstep(.02,.067,footprint))*.84);
+        clay=mix(clay,vec3(.684,.644,.553),.56*frost);
+        // Break the vertical reflection into individual duller segments.
+        float breakage=smoothstep(-.33,.32,scatter-.38*fire);
+        clay*=1.+rimClay*(.084+.245*eroded)-trough*(cover?.44:.755)*(.82+.31*breakage);
+        clay*=1.+.31*resolve*breakage*(1.-trough);
+        lapRise=(rimClay*(.24+.24*eroded)-.18*trough)*(cover?.84:1.25);
+      }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <color_fragment>',`
       // The baked occlusion on some broad pans varies from 112 to 255
@@ -167,7 +237,8 @@ function tiles(m,roll){
       float polish=cover?.076*crown*lapMask*(1.+.54*rain):
                          -.055*channel*(1.-smoothstep(.05,.30,abs(acrossLane)));
       roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
-                             +.105*bloom+.064*silt+.06*lapMask*fire-polish,.69,.975);
+                             +.105*bloom+.064*silt+.06*lapMask*fire-polish
+                             +.095*frost+.049*pocks+.071*trough,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
       vec3 meshN=normal;
       #include <normal_fragment_maps>
@@ -179,6 +250,9 @@ function tiles(m,roll){
       float grazing=1.-smoothstep(.04,.31,abs(dot(meshN,eye)));
       vec3 reliefN=normal-meshN;
       normal=normalize(roundN+reliefN*(1.-.45*grazing));
+      // Roll the normal across each lap without adding geometric rings.
+      vec3 downRoof=normalize(cross(vAcross,slopeN))*faceDirection;
+      normal=normalize(normal+downRoof*lapRise);
       float across=dot(normal,vAcross);
       normal=normalize(normal-vAcross*(across*.80*farView));
     `)

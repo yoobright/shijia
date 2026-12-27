@@ -137,7 +137,7 @@ function prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   const plain=new Map()
   root.traverse(node=>{
     if(!node.isMesh)return
-    fitSpire(node.geometry,node.material)
+    node.material=fitSpire(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
     fitInfill(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
@@ -304,9 +304,9 @@ const groups={
   main:{main:'全景'},
   south:{south:'南立面',north:'北立面',gate:'南门',balcony:'平座',rail:'护栏'},
   east:{east:'东立面',west:'西立面'},
-  top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',bell:'风铃'},
+  top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',lotus:'砖刹座',bell:'风铃'},
   frame:{frame:'副阶',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹',backbeam:'枋间残朱',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -423,6 +423,7 @@ const windowViews={
 const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
+  kiln:['筒瓦搭接','五层 · 筒瓦搭接与灰缝'],
   drip:['滴水','副阶 · 滴水瓦与瓦当近景'],
   petals:['花瓣滴水','二层 · 东南面滴水与飞椽'],
   ...edgeViews,
@@ -446,6 +447,8 @@ const roofViews={
 }
 const stoneViews={
   stone:['台基','上台 · 踏道与条石'],
+  'brick-skirt':['砖裙','东北面 · 青灰砖裙与方孔'],
+  'brick-gate':['门侧','北门 · 砖裙与贴地孔'],
   'stone-stairs':['踏道','东上月台 · 踏步与垂带'],
   'stone-west':['铺地','西上月台 · 铺石与踏道'],
   'stone-south':['两级','南月台 · 两级石作'],
@@ -471,15 +474,15 @@ const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
 const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
-const framedDetail=key=>key==='roof'||key==='finial'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
+const framedDetail=key=>key==='roof'||key==='finial'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>key==='lotus'||key==='backbeam'||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
-const studyPhotos={corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
+const studyPhotos={kiln:'roofseat',lotus:'roofseat',backbeam:'e2','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
   ...bellCameras,
@@ -490,6 +493,11 @@ const details={
   balcony:[-.2,18.5,11.85,-28,8,6.1,9.1,32,2],
   rail:[-7.69,27.59,9.46,-13,-10,2.03,2.16,24,3],
   roof:[0,52.9,0,-27,26,27.8,30,30,5],
+  kiln:[0,49.83,7.42,6,20,2.13,2.75,26,5],
+  lotus:[0,54.86,0,-38,2,5.15,4.92,23,6],
+  backbeam:[-3.32,21.977,11.147,-7,-8,1.59,2.26,38,2],
+  'brick-skirt':[10.638,4.094,-7.385,149,5,1.57,1.93,42,1],
+  'brick-gate':[4.27,4.108,-12.744,182,4,1.75,2.18,42,1],
   finial:[0,59.2,0,-26,3,14.6,11.5,25,6],
   near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
   infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
@@ -1137,7 +1145,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='about'||hash==='draw')return {kind:hash}
@@ -1208,7 +1216,7 @@ function display(kind,camera='porch',spot){
     $('heading').textContent=subject+'实景对照'
     const sheet=document.createElement('iframe')
     sheet.title=subject+'实拍与三维模型'
-    sheet.src=(muralView(camera)?'murals.html?v=contour61&embed=1':'windows.html?v=contour61&embed=1')+'#'+camera
+    sheet.src=(muralView(camera)?'murals.html?v=verm62&embed=1':'windows.html?v=verm62&embed=1')+'#'+camera
     $('modalBody').append(sheet)
   }else if(kind==='about'){
     closeAlbum()
@@ -1248,7 +1256,7 @@ function bindShared(){
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset)
     if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')
-    if(kind==='alignment')return openComparison(studyPhotos[preset])
+    if(kind==='alignment')return openComparison(studyPhotos[preset],preset==='lotus'?'spire':undefined)
     display(kind)
   }
   $('exit').onclick=()=>modal.close()

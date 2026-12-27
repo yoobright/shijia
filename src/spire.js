@@ -1,3 +1,4 @@
+import {fitLotus} from './lotus-geometry.js'
 import {weatherField} from './weather.js'
 
 // The export assigns a tile roughness atlas even to unpainted iron. These
@@ -9,7 +10,13 @@ export function spireFinish(m){
   m.roughness=.71
   m.metalness*=.8
   if(m.name==='black')return
-  m.customProgramCacheKey=()=> 'spire-iron'
+  const cover=m.userData.seat==='cover'
+  if(cover){
+    m.color.setRGB(.131,.126,.119)
+    m.metalness=.38
+    m.roughness=.816
+  }
+  m.customProgramCacheKey=()=> cover?'spire-rim':'spire-iron'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -29,7 +36,7 @@ export function spireFinish(m){
         float shade=1.-smoothstep(.02,.47,1.-ring);
         if(p.y>58.75 && p.y<60.286)relief=shade;
         vec3 iron=diffuseColor.rgb;
-        vec3 oxide=vec3(.127,.081,.056);
+        vec3 oxide=${cover?'vec3(.20,.184,.158)':'vec3(.127,.081,.056)'};
         float grey=dot(iron,vec3(.27,.63,.10));
         vec3 base=mix(iron,grey*vec3(1.07,1.,.98),.36);
         diffuseColor.rgb=mix(base,oxide,weathering*.48)*(1.+.25*run+.21*casting+.095*pits);
@@ -106,6 +113,7 @@ function fitBowl(g,rib){
 }
 
 export function seatSlope(g,m){
+  if(fitLotus(g,m))return true
   if(m===52||m?.name==='iron')return fitBowl(g,false)
   if(m===54||m?.name==='bronze')return fitBowl(g,true)
   const name=typeof m==='number'?tiles[m]:m?.name
@@ -148,7 +156,7 @@ function aperture(g,kind){
   const q=Math.SQRT1_2
   for(let i=0;i<p.count;i++){
     let u=(p.getX(i)+p.getZ(i))*q,y=p.getY(i)
-    const r=(p.getZ(i)-p.getX(i))*q
+    let r=(p.getZ(i)-p.getX(i))*q
     const flank=Math.abs(u)
     let light=1
     if(kind==='stone_rock6'){
@@ -164,7 +172,10 @@ function aperture(g,kind){
       if(r>1.1&&Math.abs(y-53.57)<.005)y=53.478
     }else if(kind==='ridge'){
       if(r>1.28&&flank<.35){
-        // Widen both jambs with the aperture, retaining their thickness.
+        // The visible jambs are brick returns nearly flush with the drum.
+        // Seat the projecting strips back into the brick face.
+        const bed=1.40-.037*(y-53.17)
+        r=bed+.009+(r-(y<54.19?1.419:1.4315))*.56
         u+=Math.sign(u)*.069
         y+=y<53.7 ? -.114 : y>54.25 ? 0 : .032
         light=Math.abs(n.getX(i)+n.getZ(i))*q>.90 ? .23 : .83
@@ -180,11 +191,20 @@ function aperture(g,kind){
   }
   g.computeBoundingBox()
   g.computeBoundingSphere()
+  return true
 }
 
 // The base stays in the overview. Only the adjacent roof slopes and
 // ridges are replaced when a close view is streamed.
 export function fitSpire(g,m){
-  seatSlope(g,m)
-  if(baseNames.has(m.name))aperture(g,m.name)
+  const lotus=seatSlope(g,m)
+  const drum=baseNames.has(m.name)&&aperture(g,m.name)
+  if(!drum&&!lotus)return m
+  // Primitive-local materials keep the chains, door hardware, roof ridges
+  // and the ground floor independent of the drum and the brick corbels.
+  const copy=m.clone()
+  if(drum)copy.userData.seat=m.name==='black'?'closure':'drum'
+  else if(m.name==='iron')copy.userData.seat='corbel'
+  else copy.userData.seat='cover'
+  return copy
 }

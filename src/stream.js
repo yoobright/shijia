@@ -177,7 +177,9 @@ export function createStream(root,renderer,unpack,redraw){
         mesh.onBeforeShadow=()=>{mesh.count=row.shadowCount}
         mesh.onAfterShadow=()=>{mesh.count=row.count}
       }
-      if(chunk){
+      // Both original lotus primitives are replaced at full resolution
+      // during preparation. Do not fetch obsolete castings on zoom.
+      if(chunk&&!(chunk==='L6-foot'&&mesh.material.userData.seat)){
         if(!parts.has(chunk)){
           const part=item(chunks[chunk],'geometry')
           part.rows=new Map()
