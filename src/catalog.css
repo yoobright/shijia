@@ -317,6 +317,7 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east],[data-k
   }
   #angles.bell-views button{grid-column:span 2;padding:3px 0;min-height:29px}
   #angles.bell-views button:is(:first-child,:nth-child(n+8)){grid-column:span 4;grid-row:2;margin:0}
+  #angles.bell-views:has(:nth-child(10)) button:is(:first-child,:nth-child(n+8)){grid-column:span 3}
   body:has(#angles.bell-views) #orientation{bottom:calc(190px + var(--safe))}
   body:has(#angles.bell-views) #about{bottom:calc(205px + var(--safe))}
 }

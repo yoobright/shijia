@@ -1,9 +1,10 @@
+import {bellTurns} from './bell-vane.js'
 import {bellScales as scales,bellPivots} from './bell-profile.js'
 import {Vector3} from 'three'
 import {gusts,breeze,duration} from './gust.js'
 import {createChime} from './chime.js'
 
-// One documented corner per roof. Camera targets are at the paired bells,
+// Camera targets are at the paired bells,
 // the pierced shoulder or sail, and the clapper immediately below it.
 const studies=[
   ['bell','副阶',[7.217,9.274,17.477,-19,-14,1.04,1.05,17,1],[7.348,9.32,17.739,-3,-13,.61,.47,22,1]],
@@ -18,7 +19,18 @@ const levels=new Map()
 studies.forEach(([id,,pair,close],level)=>{
   const [x,y,z,yaw,,,width,,storey]=close
   const mouth=[x,y,z,yaw+39,-58,.495,width,24,storey]
-  for(const [suffix,camera] of [['',pair],['-close',close],['-mouth',mouth]]){
+  const views=[['',pair],['-close',close],['-mouth',mouth]]
+  // Compare the south eave with the photographed pair at the southern
+  // end of the east eave. Rotate the camera and target together.
+  if(level>=2&&level<=4){
+    const [u,h,v,az,pitch,w,span,fov]=pair
+    const a=level===2?Math.PI/2:Math.PI/4,c=Math.cos(a),s=Math.sin(a)
+    // Look back across the third corner to see both thin plates face-on.
+    const yaw=level===3?61:az
+    views.push(['-leaf',[u*c+v*s,h-(level===4?.096:.076),v*c-u*s,
+      yaw+a*180/Math.PI,level===3?-20:pitch,w,Math.max(1.07,span),fov,storey]])
+  }
+  for(const [suffix,camera] of views){
     bellCameras[id+suffix]=camera
     levels.set(id+suffix,level)
   }
@@ -28,7 +40,9 @@ export const bellLevel=key=>levels.get(key)
 export function bellMenu(key){
   const level=bellLevel(key),id=studies[level][0]
   const opts=Object.fromEntries(studies.map(([key,label])=>[key,label]))
-  return {top:'屋顶',...opts,[id+'-close']:'近看',[id+'-mouth']:'仰看'}
+  const menu={top:'屋顶',...opts,[id+'-close']:'近看',[id+'-mouth']:'仰看'}
+  if(levels.has(id+'-leaf'))menu[id+'-leaf']='风叶'
+  return menu
 }
 
 // Under the roof the metal mainly reflects a band of daylight and the
@@ -61,15 +75,32 @@ function eaveLight(shader){
   shader.fragmentShader='uniform float bellDaylight; varying vec2 vWorldWind;\n'+shader.fragmentShader
 }
 
-// The leaf eye lies 293 mm below the crossbar pin before scaling. Values
-// correspond to the scale and turn of each casting in rebuild-bells.py.
-const turns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.07,.23,1.13,.11]
+// Culling reorders the instance matrices. Use their actual rotations for
+// every pass, including static comparison plates and directional shadows.
+const sector=`int corner=0;
+  #ifdef USE_INSTANCING
+    vec3 d=instanceMatrix[2].xyz;
+    corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
+  #endif`
+const hidden='(int(bellVane) & (1<<corner))!=0'
+export function vanePass(material){
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float bellVane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      ${sector}
+      if(${hidden})transformed=vec3(0.);
+    `)
+  }
+  material.customProgramCacheKey=()=>'static-vane'
+  return material
+}
 
+// The fourth eave's reshaped hook extends 74 mm below the usual eye.
 function windRig(pivots,angles,bodies){
   const pins=new Float32Array(pivots.flat(2))
   const hinges=new Float32Array(scales.flatMap((size,i)=>{
-    const a=pins[4*i+3]-Math.PI/4-turns[i]
-    return [.293*size,Math.cos(a),-Math.sin(a),((i>>1)*3%8)/8]
+    const a=pins[4*i+3]-Math.PI/4-bellTurns[i]
+    return [((i>>1)===4?.367:.293)*size,Math.cos(a),-Math.sin(a),((i>>1)*3%8)/8]
   }))
   return {pins,hinges,angles,bodies}
 }
@@ -90,6 +121,7 @@ function mountRig(material,rig,plaster,part){
     // Instance buffers get reordered by view and shadow culling. Read the
     // rotation instead of gl_InstanceID, including on a newly streamed LOD.
     shader.vertexShader=`
+      attribute float bellVane;
       uniform int windPart;
       uniform vec4 windPins[12],windHinges[12],windAngles[48];
       uniform vec2 windBodies[48];
@@ -104,11 +136,7 @@ function mountRig(material,rig,plaster,part){
       if(windPart!=0){
         int floorID=0;
         for(int j=1;j<6;j++)if(position.y>windPins[2*j].y-1.)floorID=j;
-        int corner=0;
-        #ifdef USE_INSTANCING
-          vec3 d=instanceMatrix[2].xyz;
-          corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
-        #endif
+        ${sector}
         int pairID=floorID*8+corner;
         int k=floorID*2;
         bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
@@ -116,7 +144,7 @@ function mountRig(material,rig,plaster,part){
         vec4 pin=windPins[id],eye=windHinges[id];
         // The top pad is 18 mm above the pin on the unscaled casting.
         // Use one rigid transform for shell and clapper after local swings.
-        vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/.293),0.);
+        vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/(floorID==4?.367:.293)),0.);
         vec3 axis=vec3(-cos(pin.w),0.,sin(pin.w));
         mat3 body=turnWind(axis,windBodies[pairID][inside?1:0]);
         mat3 rotation=body;
@@ -133,7 +161,7 @@ function mountRig(material,rig,plaster,part){
             posed=hinge+swing*(position-hinge);
             rotation=rotation*swing;
           }
-          posed=pin.xyz+rod*(posed-pin.xyz);
+          posed=${hidden}?pin.xyz:pin.xyz+rod*(posed-pin.xyz);
         }
         posed=bearing+body*(posed-bearing);
         objectNormal=rotation*objectNormal;

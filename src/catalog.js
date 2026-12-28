@@ -39,7 +39,7 @@ import {shareVertexLayout} from './shared-programs.js'
 import {createStream} from './stream.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
-import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight} from './wind.js'
+import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight,vanePass} from './wind.js'
 import {snapshot,travel} from './travel.js'
 import {createDissolve} from './dissolve.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -142,7 +142,7 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   recessSouth(root)
   if(sectionable)shareVertexLayout(root)
   const plain=new Map()
-  let panDepth
+  let panDepth,vaneDepth
   const meshes=[]
   root.traverse(node=>{if(node.isMesh)meshes.push(node)})
   const pins=meshes.find(node=>node.material.userData.surface==='windTongue')?.material.userData.pivots
@@ -194,7 +194,14 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
       }
       return plain.get(m)
     }
-    looks.push({mesh:node,original:src,plaster:Array.isArray(src)?src.map(neutral):neutral(src),sectionable})
+    const plaster=Array.isArray(src)?src.map(neutral):neutral(src)
+    if(src.userData?.surface==='windTongue'){
+      vaneDepth??=vanePass(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}))
+      node.customDepthMaterial=vaneDepth
+      vanePass(src)
+      vanePass(plaster)
+    }
+    looks.push({mesh:node,original:src,plaster,sectionable})
     // The L0–L6 group carrying each mesh remains movable (layer spread).
     if(!/^L[0-6](?:[^0-9]|$)/i.test(node.name))node.matrixAutoUpdate=false
     yield node
@@ -924,7 +931,7 @@ function renderNav(){
       b.onclick=()=>openChoices(b)
       b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openChoices(b)}}
     }else{
-      active(b,nearKey(preset)===key || (bells && bellLevel(key)===bellLevel(preset) && !/-(close|mouth)$/.test(key)))
+      active(b,nearKey(preset)===key || (bells && bellLevel(key)===bellLevel(preset) && !/-(close|mouth|leaf)$/.test(key)))
       b.onclick=()=>{
         selectPreset(key)
         menu.querySelector('[data-key="'+key+'"]').focus({preventScroll:true})

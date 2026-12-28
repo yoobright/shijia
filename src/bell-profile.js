@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {addVanes} from './bell-vane.js'
 
 // The source castings are described in scripts/rebuild-bells.py. Each
 // outer/inner pair shares its mount locations with all eight instances.
@@ -30,6 +31,18 @@ const foot=.355,archHeight=.069,halfDiagonal=.135
 // Tip radius relative to the source cross, checked at both angular
 // stops against the full casting and the simplified inside return.
 const tipRadii=[[.93,.954],[.925,.85],[.845,.93],[.93,.85],[.826,.946],[.908,.937]]
+// Source depth (mm) -> fitted depth, radius, squareness, normal Y.
+// The inner surface turns down into the hollow shell below the seat.
+const crown={
+  77:[.077,.023,0,.987],
+  81:[.079,.036,.07,.962],
+  90:[.088,.061,.46,.80],
+  107:[.1055,.079,.915,.425],
+  85:[.083,.049,.21,.895],
+  96:[.096,.071,.74,.62],
+  89:[.089,.022,0,-.98],
+  101:[.103,.056,.75,-.72]
+}
 const fitted=new WeakMap()
 const ids={windMount:130,windShell:131,windTongue:132}
 const clamp=t=>Math.min(1,Math.max(0,t))
@@ -47,10 +60,13 @@ export function fitBell(g,material,source){
   fitted.set(g,pins)
   const pair=pins[level]
   const faceted=id===ids.windShell
+  const sparse=faceted&&g.index.count<4200
   const corners=faceted?rimCorners(g,pair):0
   const rolled=[]
   let ends=0
-  if(faceted)splitArrises(g,pair)
+  if(faceted&&!sparse)roundCap(g,level,pair)
+  const faces=faceted?splitArrises(g,pair):null
+  const cap=[]
   const {position:p,normal:n,tangent:t,color:c}=g.attributes
   const reshape=level===4&&id===ids.windTongue
   const rigid=reshape?new Float32Array(3*p.count):null
@@ -76,7 +92,7 @@ export function fitBell(g,material,source){
       const narrow=j&&level!==2
       const r=Math.hypot(u,v)/size
       const sourceRadius=r/(1-(narrow?.046:.067)*Math.cos(4*a)+.006*Math.sin(3*a+level)+.004*Math.cos(7*a-.4*level))
-      let diagonal
+      let diagonal,blend=1
       if(h>.25){
         const d=Math.abs(phase)
         const old=(narrow?.377:.357)-(narrow?.089:.074)*Math.max(0,1-(d/(narrow?.774:.594))**2)**.58
@@ -91,6 +107,7 @@ export function fitBell(g,material,source){
         lower=foot-archHeight*rise[k]+offset-h
         diagonal=halfDiagonal*Math.round(1000*sourceRadius)/120
         if(k===5){
+          if(sparse&&sourceRadius<.117)diagonal-=.002
           if(offset===0)ends|=1<<corner
           if(offset===-.003)rolled.push(i,corner)
         }
@@ -108,16 +125,38 @@ export function fitBell(g,material,source){
           }else if(level===0||level===2)lower=.005
         }
         diagonal=.085+.021*(h+lower-.117)/.095-(inside?.0075:0)
-      }else if(r>.04){
-        // Hip of the cap, top of the cheek, inside shoulder.
+        if(sparse){
+          // Long diagonals across missing stations cut inside the outer arris.
+          // Recess the inside shoulder and widen the adjacent outside waist.
+          if(inside)diagonal-=.011*clamp((.212-h-lower)/.095)
+          if(h>.211){
+            if(inside&&Math.abs(phase)>.78)diagonal-=.002
+            if(!inside&&Math.abs(Math.abs(phase)-Math.PI/5)<.001)diagonal+=.007
+          }
+          // The decimated gourd loses a vertex along the neck.
+          if(j&&Math.abs(h-.136)<.0001&&Math.abs(Math.abs(phase)-.124)<.001)turn-=.05*phase
+        }
+      }else if(r>.001){
+        // The round seat flows into a dome, then into four cheeks.
+        // Reuse the source rings. Depth and semi-diagonal below refer
+        // to the unscaled casting, before the individual bell turn.
         const ring=Math.round(1000*h)
-        diagonal=ring===85?.072:ring===96?.080:.0725
-        lower=(ring===85?.083:ring===96?.091:.098)-h
+        const [depth,reach,amount,up]=crown[ring]
+        diagonal=reach
+        lower=depth-h
+        blend=amount
+        const az=axis+yaw-Math.PI/4+(faces[i]-1)*Math.PI/2
+        const radial=Math.atan2(u,v)+yaw
+        const side=up<0?-1:1
+        const horizontal=side*Math.sqrt(1-up*up)
+        const angle=radial+amount*Math.atan2(Math.sin(az-radial),Math.cos(az-radial))
+        cap.push(i,horizontal*Math.sin(angle),up,horizontal*Math.cos(angle))
       }
       if(diagonal){
         const b=phase+turn-yaw
         const side=Math.max(Math.abs(Math.cos(b)),Math.abs(Math.sin(b)))
-        radius=diagonal*(1+.024*(1+Math.cos(4*b)))/(Math.SQRT2*side*r)
+        const square=(1+.024*(1+Math.cos(4*b)))/(Math.SQRT2*side)
+        radius=diagonal*(1+blend*(square-1))/r
       }
       // Deep oxidised interior, soft glint on the worn bevel only.
       if(c){
@@ -131,7 +170,7 @@ export function fitBell(g,material,source){
       // The short striker and wire lie in the dark casting. Retain the
       // lighter patina on the vane below it.
       if(level===4){
-        // This pair has exposed clappers with a bare hook and no vane.
+        // The source hook on this tier sits lower after fitting.
         turn+=j?.345:-.46
         const tip=h>.245&&Math.hypot(u,v)>.052*size
         if(h>.245){
@@ -176,8 +215,15 @@ export function fitBell(g,material,source){
       p.setXYZ(i,x+(p.getX(i)-x)*120/122,y-link-size*(foot-.096),z+(p.getZ(i)-z)*120/122)
     }
     g.computeVertexNormals()
+    // The shoulder has no horizontal crease at the old lid seam.
+    for(let k=0;k<cap.length;k+=4)n.setXYZ(cap[k],cap[k+1],cap[k+2],cap[k+3])
     if(t)g.computeTangents()
   }else if(rigid)relight(g,rigid)
+  if(id===ids.windTongue){
+    // The overview decoder stores more split vertices per triangle.
+    const low=p.count>g.index.count/2
+    addVanes(g,level,bellPivots(pins)[level],bellScales,low)
+  }
   g.computeBoundingBox()
   g.computeBoundingSphere()
 }
@@ -228,40 +274,115 @@ function rimCorners(g,pair){
   }
   return corners
 }
-// Split shading at the cap and four arrises along existing edges.
-// Only duplicate the shared vertices, keeping all triangles and UV seams.
+// Replace the three broad outer strips with six curved ones in the
+// detailed casting. At the small end fewer angular samples are needed.
+// The shoulder boundary (40 intervals), through-cuts and inside stay put.
+function roundCap(g,level,pair){
+  const {position:p,uv,color}=g.attributes,ix=g.index.array
+  const mid=(pair[0][2]+pair[1][2])*.5
+  const strips=pair.map(()=>({pool:[],rim:[],slots:[],colors:{}}))
+  const labels=new Uint8Array(p.count)
+  for(let i=0;i<p.count;i++){
+    const j=Number(p.getZ(i)<mid),s=strips[j]
+    const [x,y,z]=pair[j],scale=profiles[level][j][0]
+    const ring=Math.round(96+(y-p.getY(i))*1000/scale)
+    if(ring===117){
+      const u=Math.round(40*(uv.getX(i)-(level*3%8)/8-j*.375))
+      if(color.getX(i)>.14)s.rim[u]=i
+    }
+    if(ring!==77&&ring!==85&&ring!==96)continue
+    labels[i]=j+1
+    if(Math.hypot(p.getX(i)-x,p.getZ(i)-z)<.01)s.center=i
+    else s.pool.push(i)
+    s.colors[ring]=[color.getX(i),color.getY(i),color.getZ(i)]
+  }
+  for(let k=0;k<ix.length;k+=3){
+    const id=labels[ix[k]]||labels[ix[k+1]]||labels[ix[k+2]]
+    if(id)strips[id-1].slots.push(k)
+  }
+  const output=[]
+  for(let j=0;j<2;j++){
+    const {pool,rim,slots,colors,center}=strips[j]
+    if(slots.length!==280||rim.length!==41||rim.includes(undefined)||pool.length<102){
+      throw Error('Unexpected bell shoulder layout')
+    }
+    const [x,y,z,axis]=pair[j],scale=profiles[level][j][0]
+    const patch=[]
+    let last
+    for(const [ring,count] of [[77,8],[81,12],[85,16],[90,16],[96,20],[107,24],[117,40]]){
+      const row=ring===117?rim:[]
+      if(ring!==117)for(let i=0;i<=count;i++){
+        const n=pool.pop(),a=axis-Math.PI/2+i*Math.PI*2/count
+        // The common fitting pass below places the radius and the normal.
+        p.setXYZ(n,x+.05*scale*Math.sin(a),y+(.096-ring*.001)*scale,z+.05*scale*Math.cos(a))
+        const v=(ring*.001-.056)/.34
+        uv.setXY(n,(level*3%8)/8+j*.375+i/count,v)
+        const lo=ring<=85?77:85,hi=lo===77?85:96
+        const t=clamp((ring-lo)/(hi-lo))
+        for(let c=0;c<3;c++)color.setComponent(n,c,colors[lo][c]*(1-t)+colors[hi][c]*t)
+        row.push(n)
+      }
+      if(!last){
+        for(let i=0;i<count;i++)patch.push(center,row[i],row[i+1])
+      }else{
+        // Join intervals in angle order, ending each quadrant on an arris.
+        const m=last.length-1
+        let a=0,b=0
+        while(a<m||b<count){
+          if(a===m||(b<count&&(b+1)*m<=(a+1)*count)){
+            patch.push(last[a],row[b],row[b+1]);b++
+          }else{
+            patch.push(last[a],row[b],last[a+1]);a++
+          }
+        }
+      }
+      last=row
+    }
+    output.push(...patch)
+  }
+  // Compact in place. Leave every unrelated triangle and its UVs intact.
+  let write=0
+  for(let k=0;k<ix.length;k+=3){
+    if(labels[ix[k]]||labels[ix[k+1]]||labels[ix[k+2]])continue
+    ix[write++]=ix[k];ix[write++]=ix[k+1];ix[write++]=ix[k+2]
+  }
+  ix.set(output,write)
+  g.index.array=ix.subarray(0,write+output.length)
+  g.index.count=g.index.array.length
+}
+
+// Pack only referenced vertices. Give the two sides of a ridge separate
+// shading normals while keeping the rim, cuts and cap position-welded.
 function splitArrises(g,pair){
   const p=g.attributes.position,ix=g.index.array
   const mid=(pair[0][2]+pair[1][2])*.5
-  const ids=new Uint8Array(p.count),copies=[],split=new Map()
+  const table=new Int32Array(4*p.count).fill(-1),source=[],faces=[]
   for(let i=0;i<ix.length;i+=3){
     const j=Number(p.getZ(ix[i])<mid)
-    const [x,y,z,axis]=pair[j]
-    let u=0,v=0,h=0
+    const [x,,z,axis]=pair[j]
+    let u=0,v=0
     for(let k=i;k<i+3;k++){
-      const n=ix[k]
-      u+=p.getX(n)-x
-      v+=p.getZ(n)-z
-      h+=y-p.getY(n)
+      u+=p.getX(ix[k])-x
+      v+=p.getZ(ix[k])-z
     }
-    // Cap meets the sloping cheek at the ring at pin height.
-    const face=h<-.00002?5:1+(Math.round((Math.atan2(u,v)-axis+Math.PI/4)*2/Math.PI)&3)
+    const face=Math.round((Math.atan2(u,v)-axis+Math.PI/4)*2/Math.PI)&3
     for(let k=i;k<i+3;k++){
-      const n=ix[k]
-      if(!ids[n])ids[n]=face
-      if(ids[n]===face)continue
-      const key=6*n+face
-      if(!split.has(key))split.set(key,p.count+copies.push(n)-1)
-      ix[k]=split.get(key)
+      const key=ix[k]*4+face
+      if(table[key]<0){
+        table[key]=source.length
+        source.push(ix[k])
+        faces.push(face+1)
+      }
+      ix[k]=table[key]
     }
   }
   for(const attr of Object.values(g.attributes)){
     const {array,itemSize}=attr
-    const data=new array.constructor(array.length+copies.length*itemSize)
-    data.set(array)
-    let cursor=array.length
-    for(const id of copies)for(let k=0;k<itemSize;k++)data[cursor++]=array[id*itemSize+k]
+    const data=new array.constructor(source.length*itemSize)
+    let cursor=0
+    for(const id of source)for(let k=0;k<itemSize;k++)data[cursor++]=array[id*itemSize+k]
     attr.array=data
-    attr.count+=copies.length
+    attr.count=source.length
   }
+  return faces
 }

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import {bellPivots,bellScales,fitBell} from '../src/bell-profile.js'
 import {Box3, Vector3, BufferAttribute, BufferGeometry} from 'three'
 
+// Outer and inner corner masks by tier. Zero adds a vane at every
+// corner. A null entry uses the source geometry.
+const vanes=[[null,null],[null,null],[0,null],[null,128],[1,1],[null,0]]
+
 // Weld UV and shading splits by position. Each directed edge must occur
 // once in each direction. Compare the Euler characteristic of each piece
 // separately so losing one of the shoulder openings fails the test even
@@ -40,18 +44,65 @@ function topology(triangles,label){
 // must never shorten one of the four feet or make an inner bell cylindrical.
 function checkCasting(points,origin,axis,size,near,key){
   const legs=Array.from({length:4},()=>[])
+  // Depth, diagonal radius, fraction of the square profile, samples on
+  // the detailed casting. The two inner rows close the hollow shoulder.
+  const rows=[
+    [.077,.023,0,8],[.083,.049,.21,16],[.096,.071,.74,20],
+    [.089,.022,0,40],[.103,.056,.75,40]
+  ]
+  if(near)rows.push([.079,.036,.07,12],[.088,.061,.46,16],[.1055,.079,.915,24])
+  const samples=rows.map(()=>new Set())
   for(const p of points){
     const dx=p.x-origin.x,dz=p.z-origin.z
-    const a=(Math.atan2(dx,dz)-axis)*2/Math.PI
+    const h=.096+(origin.y-p.y)/size,r=Math.hypot(dx,dz)/size
+    const angle=Math.atan2(dx,dz)-axis,a=angle*2/Math.PI
+    if(h<.112&&r>.001){
+      const row=rows.findIndex(([depth])=>Math.abs(depth-h)<.00001)
+      assert(row>=0,'unexpected shoulder station '+key)
+      const [,radius,amount]=rows[row]
+      const b=angle+Math.PI/4
+      const square=(1+.024*(1+Math.cos(4*b)))/(Math.SQRT2*Math.max(Math.abs(Math.cos(b)),Math.abs(Math.sin(b))))
+      assert(Math.abs(r-radius*(1+amount*(square-1)))<.00001,'shoulder profile '+key)
+      samples[row].add(p.toArray().join(','))
+    }
     if(Math.abs(a-Math.round(a))>.0001)continue
-    legs[Math.round(a)&3].push([.096+(origin.y-p.y)/size,Math.hypot(dx,dz)/size])
+    legs[Math.round(a)&3].push([h,r])
+  }
+  for(const [i,set] of samples.entries()){
+    if(near)assert.equal(set.size,rows[i][3],'shoulder tessellation '+key)
+    else assert(set.size>=4&&set.size<rows[i][3],'missing or oversampled overview ring '+key)
   }
   const ring=(h,r)=>legs.every(leg=>leg.some(([y,x])=>Math.abs(y-h)<.00001&&Math.abs(x-r)<.00001))
   assert(ring(.355,.135),'missing foot at common height and diagonal '+key)
   assert(legs.every(leg=>leg.every(([y])=>y<=.35501)),'long foot '+key)
   if(near){
-    assert(ring(.091,.080)&&ring(.117,.085)&&ring(.212,.106),'unequal shoulder or waist '+key)
+    assert(rows.every(([depth,radius])=>ring(depth,radius))&&ring(.117,.085)&&ring(.212,.106),'unequal shoulder or waist '+key)
   }
+}
+
+// The near cap replaces its old three strips and flat top at the end of
+// the index buffer. Unaffected faces keep their original sequence and UVs.
+function checkUVs(g,indices,uv,before,rebuild,pair,tier){
+  const cap=new Set()
+  if(rebuild){
+    const mid=(pair[0][2]+pair[1][2])/2
+    for(let i=0;i<before.length;i+=3){
+      const side=Number(before[i+2]<mid),size=bellScales[2*tier+side]
+      const depth=Math.round(96+(pair[side][1]-before[i+1])*1000/size)
+      if([77,85,96].includes(depth))cap.add(i/3)
+    }
+  }
+  let next=0
+  for(let i=0;i<indices.length;i+=3){
+    if(cap.has(indices[i])||cap.has(indices[i+1])||cap.has(indices[i+2]))continue
+    for(let k=i;k<i+3;k++){
+      const current=g.index.array[next++]
+      assert.equal(g.attributes.uv.getX(current),uv[2*indices[k]],'moved bell U')
+      assert.equal(g.attributes.uv.getY(current),uv[2*indices[k]+1],'moved bell V')
+    }
+  }
+  assert.equal(indices.length-next,rebuild?2*280*3:0,'unexpected cap replacement')
+  if(rebuild)assert.equal(g.index.count-next,2*232*3,'unexpected shoulder budget')
 }
 
 export function checkBells(doc,attribute,name,full){
@@ -60,7 +111,8 @@ export function checkBells(doc,attribute,name,full){
   assert.equal(pivots.length,6)
   if(full)assert.deepEqual(pivots,full.pivots)
   const pieces=new Map()
-  let total=0
+  let total=0,original=0
+  const near=!full
   for(const [id,mesh] of doc.meshes.entries())for(const p of mesh.primitives){
     const material=doc.materials[p.material],surface=material.extras?.surface
     if(!surface?.startsWith('wind'))continue
@@ -91,14 +143,26 @@ export function checkBells(doc,attribute,name,full){
     for(const key of Object.keys(g.attributes)){
       assert.deepEqual(g.attributes[key].array,streamed.attributes[key].array,'streaming or repeated bell transform '+key)
     }
-    assert.equal(g.index.count,indices.length)
+    const casting=surface==='windShell',tongue=surface==='windTongue'
+    const affected=vanes[tier].map(mask=>tongue&&mask!==null)
+    const added=affected.filter(Boolean).length*(near?112:76)
+    const removed=casting&&near?2*48:0
+    assert.equal(g.index.count,indices.length+3*(added-removed),'unexpected triangle count '+mesh.name)
     assert.deepEqual(g.index.array,streamed.index.array)
     const uv=attribute(p.attributes.TEXCOORD_0)
-    for(let i=0;i<indices.length;i++)for(const k of [0,1]){
-      assert.equal(g.attributes.uv.array[g.index.array[i]*2+k],uv[indices[i]*2+k],'moved bell UV')
-    }
     const position=g.attributes.position.array,normal=g.attributes.normal.array
     const before=attribute(p.attributes.POSITION)
+    checkUVs(g,indices,uv,before,casting&&near,pinsOfRecord[tier],tier)
+    for(const [key,attr] of Object.entries(g.attributes)){
+      assert.equal(attr.count,position.length/3,'mismatched bell attribute '+key)
+      assert(attr.array.every(Number.isFinite),'non-finite bell attribute '+key)
+    }
+    const mask=g.attributes.bellVane
+    if(tongue){
+      assert(mask?.array instanceof Uint8Array&&mask.itemSize===1&&!mask.normalized,'bellVane must be a byte flag')
+      assert.deepEqual(g.index.array.subarray(0,indices.length),indices,'changed original clapper faces')
+      assert(mask.array.subarray(0,before.length/3).every(v=>v===0),'original tongue masked')
+    }
     const tang=g.attributes.tangent
     for(let j=0;j<position.length;j+=3){
       const N=new Vector3().fromArray(normal,j)
@@ -111,26 +175,56 @@ export function checkBells(doc,attribute,name,full){
         assert.equal(position[j+1],before[j+1],'mount moved above the link')
       }
     }
-    total+=count*indices.length/3
+    original+=count*indices.length/3
+    total+=count*g.index.count/3
     const points=Array.from({length:position.length/3},(_,i)=>new Vector3().fromArray(position,3*i))
     const side=points.map(v=>Number(v.distanceToSquared(pins[0])>v.distanceToSquared(pins[1])))
     const keys=points.map(v=>v.toArray().join(','))
     const faces=[[],[]],bounds=[new Box3(),new Box3()]
     const a=new Vector3(),b=new Vector3(),n=new Vector3()
-    for(let i=0;i<indices.length;i+=3){
+    const wire=[[],[]],sail=[[],[]],leafDepth=[0,0]
+    const offset=(tier*3%8)/8
+    for(let i=0;i<g.index.count;i+=3){
       const x=g.index.array[i],y=g.index.array[i+1],z=g.index.array[i+2],s=side[x]
       assert(s===side[y] && s===side[z],'Joined pair '+mesh.name)
       const face=a.subVectors(points[y],points[x]).cross(b.subVectors(points[z],points[x]))
       n.fromArray(normal,3*x).add(b.fromArray(normal,3*y)).add(b.fromArray(normal,3*z))
       assert(face.dot(n)>0,`Folded face ${name} ${tier} ${surface} ${i/3}`)
-      faces[s].push([keys[x],keys[y],keys[z]])
+      const tri=[keys[x],keys[y],keys[z]]
+      faces[s].push(tri)
+      if(tongue){
+        const uv=g.attributes.uv
+        const leaf=uv.getX(x)-offset>.62
+        for(const v of [x,y,z]){
+          const u=uv.getX(v)-offset,t=uv.getY(v)
+          if(u>.62){
+            const depth=.096+(pins[s].y-points[v].y)/bellScales[2*tier+s]
+            leafDepth[s]=Math.max(leafDepth[s],depth)
+          }
+          if(i<indices.length)continue
+          assert(v>=before.length/3,'replacement uses original tongue vertex')
+          assert.equal(mask.getX(v),vanes[tier][s],'wrong bare-hook sector mask')
+          assert(u>.20&&t>=.10&&t<=.65,'replacement UV range')
+          assert.equal(u>.62,leaf,'moving wind leaf joined to fixed wire')
+        }
+        if(i>=indices.length)(leaf?sail:wire)[s].push(tri)
+      }
       for(const v of [x,y,z])bounds[s].expandByPoint(points[v])
     }
     for(const s of [0,1]){
       const key=[tier,surface,s].join('/')
       assert(faces[s].length && !pieces.has(key),'Missing or duplicate bell '+key)
       if(surface==='windShell'){
-        checkCasting(points.filter((_,i)=>side[i]===s),pins[s],pivots[tier][s][3],bellScales[2*tier+s],!full,key)
+        checkCasting(points.filter((_,i)=>side[i]===s),pins[s],pivots[tier][s][3],bellScales[2*tier+s],near,key)
+      }
+      if(tongue){
+        assert(leafDepth[s]>=.5,'missing wind leaf '+key)
+        assert.equal(wire[s].length,affected[s]?(near?64:36):0,'replacement wire '+key)
+        assert.equal(sail[s].length,affected[s]?(near?48:40):0,'replacement vane '+key)
+        if(affected[s]){
+          assert.deepEqual(topology(wire[s],key),[0],'open link '+key)
+          assert.deepEqual(topology(sail[s],key),[0],'missing pierced neck '+key)
+        }
       }
       const closed=topology(faces[s],key)
       const box=bounds[s]
@@ -145,6 +239,7 @@ export function checkBells(doc,attribute,name,full){
     }
   }
   assert.equal(pieces.size,6*3*2)
+  assert.equal(total,original+8*(near?5*112-12*48:5*76),'instanced triangle budget')
   if(full)assert(total<full.total,'Missing bell LOD')
   console.log(name,'96 bells, closed shells, hangers and clappers,',total,'triangles')
   return {pivots,pieces,total}
