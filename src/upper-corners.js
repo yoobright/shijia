@@ -6,19 +6,22 @@ import {fitThirdDou} from './third-dou.js'
 
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const levels=[
-  {r:10.2255,base:38.745,foot:.223,axis:[.5425,.9155],wing:[.450,.815],
+  // Xiao, tables 5–7: 255 + 110 per jump, with 30 of straight neck.
+  // Li, table 8: 102.5 includes that neck. The 210 mm seat above the
+  // sill is an estimate for this hip, not a measured column-head height.
+  {r:10.2255,base:38.745,foot:.210,axis:[.5425,.9155],wing:[.450,.815],
     wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
-    cut:1.365,edge:39.625,crown:.1025,block:[.2943,.258,.204,.190],housing:.023},
+    cut:1.365,edge:39.625,crown:.1025,block:[.2943,.258,.204,.190],flatNeck:.030},
   {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.671],
     // The wall bearing follows the lateral seat. Extending it past that
     // seat pinches the upper part of the painted field (east bay, 2020).
     wall:[.666],width:.1723,face:.1626,arm:.2564,step:.3712,
-    cut:1.10,edge:47.093,crown:.1077,block:[.2979,.2727,.2067,.1911],housing:0}
+    cut:1.10,edge:47.093,crown:.1077,block:[.2979,.2727,.2067,.1911]}
 ]
 
 // The X axis of each local timber runs along its grain. Faces must never
 // interpolate from a side into one of the six end-grain islands at V>.75.
-export function stock(g,{r,width,block,crown},five=false,far=false){
+export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
   const x=r*s/c,position=[],uv=[],color=[],indices=[]
   let seed=five?9:0
   function wood([x0,z0],[x1,z1],y,exposure,soft=false){
@@ -26,18 +29,18 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
     const start=++seed*.397,band=.195+.34*((seed*13)%17)/16
     const tone=exposure*(1+.09*Math.sin(seed*73.3))
     // Each polygon is planar and convex. Separate normals on cut edges.
-    function polygon(points,end=false,soffit=false,gain=1){
+    function polygon(points,end=false,soffit=false,gain=1,plane=null){
       const first=position.length/3
       for(let j=0;j<points.length;j++){
         const [d,h,w]=points[j]
         const X=x0+u*d-v*w,Z=z0+v*d+u*w
         position.push(X,y+h,Z)
         const fade=Math.min(1,Math.max(0,Math.hypot(X,Z)-r/c+.05))
-        const a=Math.min(251,gain*tone*(soft?.94+.14*fade:.73+.34*fade)*(end?1.08:1)*(h>.20?.80:1)*(soffit&&h<.01?.84:1))
+        const a=Math.min(251,(points[j][3]??gain)*tone*(soft?.94+.14*fade:.73+.34*fade)*(end?1.08:1)*(h>.20?.80:1)*(soffit&&h<.01?.84:1))
         color.push(a,a*.997,a*.988,255)
         if(soft&&end)uv.push(start+w/2.4,band+(h-.10)*.395)
         else if(end)uv.push(((seed+2)%6+.5)/6+w*.211,.874+(h-.119)*.42)
-        else uv.push(start+d/2.4,band+(soffit?w:h-.10+w)*.395)
+        else uv.push(start+d/2.4,band+(soffit?w:h-.10+(plane??w))*.395)
         if(j>=2)indices.push(first,first+j-1,first+j)
       }
     }
@@ -45,7 +48,7 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
   }
   // A squared root, horizontal upper bed and rolled underside, or a
   // shallow blade with its top pared away. The blade is a separate timber.
-  function timber(a,b,y,w,h,roll,light,tip=null,both=false){
+  function timber(a,b,y,w,h,roll,light,tip=null,both=false,carving=null){
     const {length:L,polygon}=wood(a,b,y,light)
     const profile=[]
     if(both){
@@ -72,8 +75,42 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
     if(!tip)profile.push([0,h])
     const side=j=>profile.map(([d,t])=>[d,t,w*j/2])
     const lo=side(-1),hi=side(1)
-    polygon(hi)
-    polygon(tip?[lo[0],...lo.slice(1).reverse()]:[...lo].reverse())
+    // Two concave cuts meeting at a point on the outward cheek.
+    // Keep the flat bed through the socket. Replace the cheek itself so
+    // that the bevel turns in the light without a coplanar overlay.
+    function carved(face){
+      const [hand,centre,span,rise]=carving
+      const plane=hand*w/2,depth=.016
+      const bevel=[],rim=[]
+      const cuts=far?[[-1,0],[-.35,.225],[0,1],[.35,.225],[1,0]]:
+        [[-1,0],[-.56,.086],[-.25,.31],[-.085,.61],[0,1],[.085,.61],[.25,.31],[.56,.086],[1,0]]
+      for(const [u,f] of cuts){
+        const d=centre+u*span
+        // Protected wood above the edge is darker than its worn lip.
+        rim.push([d,f*rise,plane,1-.36*Math.sqrt(f)])
+        bevel.push([d,f*rise-Math.min(.032,f*rise*.72),plane+hand*depth*(1-Math.abs(u))])
+      }
+      // A fan from the cusp sees both halves of the compound
+      // curve. Preserve the same grain coordinates across the carving.
+      const j=face.findIndex(q=>q[1]===0)+1
+      const fan=(points,gain=1)=>polygon(hand>0?points:[points[0],...points.slice(1).reverse()],false,false,gain,plane)
+      const mid=(rim.length-1)/2
+      fan([...rim.slice(mid),...face.slice(j),...face.slice(0,j),...rim.slice(0,mid)])
+      const end=rim.length-1,base=[centre,0,plane+hand*depth]
+      for(let i=0;i<end;i++){
+        const edge=[bevel[i],bevel[i+1]]
+        if(i+1!==end)edge.push(rim[i+1].slice(0,3))
+        if(i!==0)edge.push(rim[i].slice(0,3))
+        fan(edge,1.56)
+      }
+      fan([base,...bevel.slice().reverse()],1.41)
+      const floor=[rim[0],rim[end],base]
+      polygon(hand>0?floor:floor.reverse(),false,true)
+    }
+    if(carving?.[0]===1)carved(hi)
+    else polygon(hi)
+    if(carving?.[0]===-1)carved(lo)
+    else polygon(tip?[lo[0],...lo.slice(1).reverse()]:[...lo].reverse())
     for(let j=0;j<hi.length;j++){
       const k=(j+1)%hi.length
       // Worn end of the blade and a darker underside at the socket.
@@ -108,7 +145,8 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
         polygon([a[j],b[j],b[k],a[k]],j%2===1)
       }
     }
-    const low=ring(w,d,0),neck=ring(W,D,height*.68),top=ring(W,D,height)
+    const collar=!large&&flatNeck?flatNeck:height*.32
+    const low=ring(w,d,0),neck=ring(W,D,height-collar),top=ring(W,D,height)
     // The octagonal array of large blocks retains its original bottom cap.
     if(!large)polygon(low,false,true)
     if(far&&!large)link(low,top)
@@ -117,7 +155,7 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
     if(far&&!lateral)return
     // Li et al., tables 7–8. The reported 102.5/107.7 mm includes
     // the straight neck. Only the balance rises above the bed.
-    const ear=large?.139:crown?crown-height*.32:.082
+    const ear=large?.139:crown?crown-collar:.082
     for(const j of [-1,1])for(const k of through?[-1,1]:[0]){
       // On the compact model retain the exterior shoulder visible
       // from the eaves. The far cheek is screened by both timbers.
@@ -155,13 +193,16 @@ export function stock(g,{r,width,block,crown},five=false,far=false){
 }
 
 function frame(g,level,arms){
-  const {r,base,foot,axis,wing,wall,width,face,arm,step,cut,edge,housing}=level
+  const {r,base,foot,axis,wing,wall,width,face,arm,step,cut,edge}=level
   const five=axis.length===1
   const {x,timber,dou,finish}=stock(g,level,five,g.userData.sid!=null)
   const axisAt=d=>[x+s*d,r+c*d]
   const blockTop=base+foot
   const start=blockTop+(five?.1346:0),cap=start+step*axis.length
-  const top=five?.255:.249
+  const top=.255
+  // Preserve the existing underside of the purlin support when moving
+  // the hip assembly. Only the final blocks bridge to the roof.
+  const rise=five?.114:40.073-(cap+top)
   const mid=axis.at(-1)
   if(!arms)dou(axisAt(0),axisAt(1),base,foot,true,true)
   if(arms&&five)timber(axisAt(-.438),axisAt(.438),blockTop,width,.1346,.21,162)
@@ -172,12 +213,12 @@ function frame(g,level,arms){
       k===axis.length-1?width+.012:width,face)
   }
   if(!arms){
-    const d=cap+top+(five?.113:.125)
+    const d=cap+top+rise-.001
     timber(axisAt(mid-.227),axisAt(mid+.135),d,.206,five?.20:.055,.093,121)
   }
   if(arms){
     timber(axisAt(-.08),axisAt(mid+.38),cap,width+.012,top,.266,166)
-  }else dou(axisAt(mid),axisAt(2),cap+top,five?.114:.126,false,true,0,.206)
+  }else dou(axisAt(mid),axisAt(2),cap+top,rise,false,true,0,.206)
 
   for(const sign of [-1,1]){
     // t points inwards along one facade, d outwards perpendicular to it.
@@ -188,28 +229,24 @@ function frame(g,level,arms){
     // a dou under the existing short return. Keep both bearings in the
     // sockets of the first wing and the short return above, respectively.
     if(!five){
-      const bed=start+step-housing,head=bed+arm+housing/2
-      if(arms)timber(at(-.225,wing[0]),at(.690,wing[0]),bed,face,head-bed,.148,183)
+      const bed=start+step,head=bed+arm
+      if(arms)timber(at(-.225,wing[0]),at(.690,wing[0]),bed,face,head-bed,.148,183,null,false,
+        [sign,.225+.18,.196,.113])
       else dou(at(.219,.441),at(1,.441),head,cap+.005+dz-head,false,false,0,face)
     }
     // On five the diagonal sits on a short arm above the large block.
     if(five&&!arms)timber(at(-.065,-.065),at(.343,.343),blockTop,.1726,.1346,.214,173)
     for(let k=0;k<axis.length;k++){
       const y=start+k*step,t=wing[k]
-      // Shift the first lateral joint as a whole. The hip, upper bed and
-      // roof line stay fixed. Split the recovery across arm and block.
-      const footY=y-(k?housing:0)
-      const sole=y+arm-(k?housing/2:housing)
-      const bed=y+step-(k?0:housing)
       // The second oblique is offset 86 mm along the facade. This puts
       // the forward arris of the first cheek at t=.47, d=.58 (wing4
       // and the oblique return). The fifth has only one oblique.
       if(arms){
         const offset=k?shift:0
-        timber(at(offset-.065,-.065),at(t+offset+.119,t+.119),footY,width,sole-footY,.356,220)
+        timber(at(offset-.065,-.065),at(t+offset+.119,t+.119),y,width,arm,.356,220)
       }else{
         timber(at(0,.018),at(wall[k]+.11,.018),y,face,arm-.003,.30,143)
-        dou(at(t+shift,t),at(t+1,t),sole,bed-sole,false,true,sign,face,width*Math.SQRT2)
+        dou(at(t+shift,t),at(t+1,t),y+arm,step-arm,false,true,sign,face,width*Math.SQRT2)
         dou(at(wall[k],0),at(2,0),y+arm-.003,step-arm+.003,false,false,0,
           k+1<axis.length?face:width,.17,k+1<axis.length?sign*.018:0)
       }
@@ -222,7 +259,8 @@ function frame(g,level,arms){
       // The transverse members belong ABOVE the diagonals. A short rear
       // wing, and the longer outer arm passing across the hip line.
       const d=wing.at(-1)
-      timber(at(-.964,d),at(five?1.21:1.323,d),cap,face,top-.003,.325,158,null,true)
+      timber(at(-.964,d),at(five?1.21:1.323,d),cap,face,top-.003,.325,158,null,true,
+        five?null:[sign,.964+.34,.382,.092])
       if(!five)timber(at(-.035,.441),at(.975,.441),cap+.005+dz,face,top-.01,.274,126)
     }else{
       const d=wing.at(-1)
@@ -235,7 +273,8 @@ function frame(g,level,arms){
       if(five){
         timber(at(-.291,d),at(1.26,d),47.578+dz,.167,.116,.179,127)
       }else{
-        for(const t of [.082,.865])dou(at(t,.441),at(t+1,.441),cap+top-.005,.106)
+        const seat=cap+top-.005+dz
+        for(const t of [.082,.865])dou(at(t,.441),at(t+1,.441),seat,40.048-seat)
       }
     }
   }
@@ -365,7 +404,8 @@ export function fitUpperCorners(g,m){
   }
   if(min.x<3||min.z<8.90)return
   for(const level of levels){
-    const bottom=level.base+(id===31?0:level.foot+(level.axis.length===1?.1346:0))
+    // Select by the original GLB height, before fitting the new seat.
+    const bottom=level.base+(id===31?0:.223+(level.axis.length===1?.1346:0))
     if(Math.abs(min.y-bottom)<.0001)frame(g,level,id===32)
   }
 }

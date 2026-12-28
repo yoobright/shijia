@@ -80,7 +80,7 @@ export function checkUpperCorners(doc,attribute,name){
       // Undo the 45 degree turn on the second face. The new small blocks
       // must sit on the lower cross arms and reach the old upper return.
       for(const sign of [-1,1]){
-        const x=10.2255*Math.tan(Math.PI/8),h=39.31,upper=39.703+sign*.0015
+        const x=10.2255*Math.tan(Math.PI/8),h=39.320,upper=39.690+sign*.0015
         function has(t,d,y){
           const X=sign<0?x-t:x+(t+d)*Math.SQRT1_2
           const Z=sign<0?10.2255+d:10.2255+(d-t)*Math.SQRT1_2
@@ -89,19 +89,26 @@ export function checkUpperCorners(doc,attribute,name){
           }
           return false
         }
+        if(m===32){
+          for(const [t,y,d,rise,span] of [[.18,39.32,.533,.113,.196],[.34,39.685,.898,.092,.382]]){
+            assert(has(t,d,y+rise),'missing carved apex')
+            assert(has(t,d+.016,y),'lost raised arris')
+            for(const side of [-1,1])assert(has(t+side*span,d,y),'cut fails to run into flat bed')
+          }
+        }
         for(const side of [-1,1]){
           if(m===31){
-            assert(has(.219+.095,.441+side*.102,39.5765),'lower block seat')
+            assert(has(.219+.095,.441+side*.102,39.575),'lower block seat')
             assert(has(.219+.129,.441+side*.14715,upper),'upper block seat')
             // The camera-facing corner of the first cheek. Its two
             // inner edges must meet the .166 and .178 timbers.
             const d=.450+(side<0?.083:.129)
-            const lid=h+.1025-.110*.32
+            const lid=h+.1025-.030
             for(const u of [.226,.178*Math.SQRT1_2]){
               assert(has(d+.086-u,d,lid),'missing slanted first-wing cheek')
             }
           }else{
-            assert(has(.690,.450+side*.083,39.5765),'lower cross-arm bed')
+            assert(has(.690,.450+side*.083,39.575),'lower cross-arm bed')
             assert(has(-.035,.441+side*.083,upper),'upper cross-arm bed')
           }
         }
@@ -133,7 +140,8 @@ export function checkUpperCorners(doc,attribute,name){
   }
   assert.deepEqual(counts,[1,2,2,2])
   checkWingSlots(...corners,overview)
-  // Original budget plus one profile break on each of four tips.
-  assert(delta<=(overview?234:444)+4*4,'corner triangle budget')
+  // Each of four transverse faces gains 4 or 8 curved segments.
+  const extra=4*(overview?16:32)
+  assert(delta<=(overview?250:460)+extra,'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

@@ -7,9 +7,11 @@ import {fitEaveBoards} from '../src/eave-boards.js'
 // a bearing that shares the cedar material with the flying rafters.
 export function checkBoards(doc,attribute,name){
   let returns=0
+  const wingEdges=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
   const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),ends:0}))
-  const stationAt=(x,z)=>Math.round(1000*x/z/Math.tan(Math.PI/8))
+  const ratioAt=(x,z)=>1000*x/z/Math.tan(Math.PI/8)
+  const stationAt=(x,z)=>Math.round(ratioAt(x,z))
   // The unbroken closure at the tile bed gives the original radius.
   for(const mesh of doc.meshes)for(const part of mesh.primitives){
     if((part.extras?.mat??part.material)!==35)continue
@@ -68,7 +70,17 @@ export function checkBoards(doc,attribute,name){
       if(isTip(i)){
         const delta=xyz.map((v,j)=>v-points[3*i+j])
         const [dx,dy,dz]=delta
-        if(mark.getY(i))assert.deepEqual(delta,[0,0,0],name+' rafter seat moved')
+        const station=stationAt(points[3*i],points[3*i+2])
+        if(row===rows[4]&&Math.abs(station)>520){
+          // The same cut may occur in separate side and end primitives.
+          // Pair its original vertical edges before testing the new rake.
+          if(mark.getY(i))assert(Math.abs(dy)<.012&&Math.hypot(dx,dz)<.0015)
+          if(mat===38){
+            const key=points[3*i]+','+points[3*i+2]
+            if(!wingEdges.has(key))wingEdges.set(key,[])
+            wingEdges.get(key)[mark.getY(i)]=xyz
+          }
+        }else if(mark.getY(i))assert.deepEqual(delta,[0,0,0],name+' rafter seat moved')
         else if(mat===28&&mark.getX(i)<1){
           const d=Math.hypot(dx,dz)
           assert(dy>.0003&&dy<.0029&&d>.0118&&d<.0131&&dz<0)
@@ -106,6 +118,17 @@ export function checkBoards(doc,attribute,name){
     assert(left&&right,name+' incomplete board')
     const t=(u-a)*left.z/((u-a)*left.z+(b-u)*right.z)
     return {y:left.y+t*(right.y-left.y),z:left.z+t*(right.z-left.z)}
+  }
+  // Nine heads each side, including the transition into the straight bay.
+  assert.equal(wingEdges.size,2*9*2)
+  for(const [[bx,by,bz],[x,y,z]] of wingEdges.values()){
+    const bottom=sample(rows[4].lower,ratioAt(x,z)).y-.063
+    assert(y-bottom>.0005&&y-bottom<.022,name+' flying-rafter seat outside batten')
+    const span=Math.hypot(bx-x,by-y,bz-z)
+    assert(span>.086&&span<.099,name+' distorted wing cut')
+    if(Math.abs(stationAt(x,z))>740){
+      assert((bx-x)*Math.sign(x)>0&&z-bz>.015,name+' wing cut leans out')
+    }
   }
   for(const {upper,lower,cuts,sides,ends} of rows){
     assert.equal(cuts.size,ends,name+' coincident tips')

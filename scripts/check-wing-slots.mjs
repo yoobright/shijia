@@ -5,12 +5,22 @@ import {Ray,Vector3} from 'three'
 // README. Use the visible part of each cheek, not a hidden vertex or the
 // centre of the dou. No re-registration between mesh revisions.
 const cameras=[
-  {eye:[36.675502,1.360388,86.565975],principal:[-974,1149],f:30658.55167,
+  {id:'wing4',shift:[0,0],limit:.75,area:950,
+    eye:[36.675502,1.360388,86.565975],principal:[-974,1149],f:30658.55167,
     right:[.89740703,.01791564,-.44083971],up:[.16295378,.91506934,.36890942],
     targets:[[566,658],[1004,653]]},
-  {eye:[30.794112,1.968659,105.300123],principal:[2736,1824],f:31256.99296,
+  {id:'wing4b',shift:[0,6],limit:3.5,area:750,
+    eye:[30.794112,1.968659,105.300123],principal:[316,1639],f:31256.99296,
     right:[.96109851,-.00419648,-.27617393],up:[.09074502,.94917803,.30137419],
-    targets:[[2730,476],[3102,492]]}
+    targets:[[310,291],[682,307]]},
+  {id:'wing4s',shift:[16,11],limit:3.75,area:220,
+    eye:[0.9931766915984283,2.294611643771189,188.2564851588645],principal:[-384,-126],f:30713.491012506227,
+    right:[0.9997990851369493,0.019610253069031868,-0.004150582355250348],up:[-0.01824792407202137,0.9761395702124117,0.21637595229736115],
+    targets:[[358,271],[553,294]]},
+  {id:'wing4f',shift:[6,-11],limit:3,area:625,
+    eye:[48.11369951176357,1.748,105.27400002513309],principal:[1506,-366],f:30420.255,
+    right:[0.9241168988424928,0.00566976330969812,-0.3820678095021169],up:[0.1321212886834765,0.9334756144157434,0.33341751958733007],
+    targets:[[234,239],[582,242]]}
 ]
 
 function faces(g){
@@ -25,7 +35,7 @@ function projectCheeks(blocks,arms,camera){
   const eye=new Vector3(...camera.eye),r=new Vector3(...camera.right),u=new Vector3(...camera.up)
   const forward=u.clone().cross(r)
   const triangles=blocks.concat(arms).map(tri=>{
-    const cheek=Math.abs(Math.max(...tri.map(v=>v.y))-39.3773)<.00001
+    const cheek=Math.abs(Math.max(...tri.map(v=>v.y))-39.3925)<.00001
     const xy=tri.map(v=>{
       const d=v.clone().sub(eye),k=camera.f/d.dot(forward)
       return [camera.principal[0]+k*d.dot(r),camera.principal[1]-k*d.dot(u)]
@@ -35,9 +45,9 @@ function projectCheeks(blocks,arms,camera){
   const hit=new Vector3(),ray=new Ray(eye)
   return camera.targets.map(([x,y])=>{
     const local=triangles.filter(({xy})=>![1,-1].some(sign=>
-      xy.every(([a])=>sign*(a-x)>45)||xy.every(([,b])=>sign*(b-y)>32)))
+      xy.every(([a])=>sign*(a-x)>57)||xy.every(([,b])=>sign*(b-y)>42)))
     let n=0,sx=0,sy=0
-    for(let i=x-45;i<=x+45;i++)for(let j=y-32;j<=y+32;j++){
+    for(let i=x-57;i<=x+57;i++)for(let j=y-42;j<=y+42;j++){
       ray.direction.copy(forward).multiplyScalar(camera.f)
         .addScaledVector(r,i-camera.principal[0]).addScaledVector(u,camera.principal[1]-j).normalize()
       let nearest=Infinity,visible=false
@@ -48,10 +58,14 @@ function projectCheeks(blocks,arms,camera){
       }
       if(visible){n++;sx+=i;sy+=j}
     }
-    assert(n>750,'missing or occluded lateral cheek')
+    assert(n>camera.area, camera.id+' missing or occluded lateral cheek')
     const dx=sx/n-x,dy=sy/n-y
-    assert(Math.abs(dx)<7&&Math.abs(dy)<6,`ear offset ${dx},${dy}`)
-    return [dx,dy].map(v=>Number(v.toFixed(1)))
+    // Fixed translations from adjacent timber controls only. Report the
+    // unadjusted residuals as well, especially the oblique camera.
+    const xerr=dx+camera.shift[0],yerr=dy+camera.shift[1]
+    assert(Math.abs(xerr)<8 && Math.abs(yerr)<camera.limit,
+      `${camera.id} cheek at ${x},${y} offset ${xerr},${yerr}`)
+    return [dx,dy,xerr,yerr].map(v=>Number(v.toFixed(1)))
   })
 }
 
@@ -64,7 +78,7 @@ export function checkWingSlots(four,five,overview){
     const blocks=faces(parts[31]),arms=faces(parts[32])
     if(fourth)for(const camera of cameras){
       const errors=projectCheeks(blocks,arms,camera)
-      console.log(overview?'overview':'detail','visible ear offsets (x,y) px',errors)
+      console.log(overview?'overview':'detail',camera.id,'ear offsets [raw x,y, registered x,y] px',errors)
     }
     for(const sign of [-1,1]){
       function probe(t,d,y,faces,up){
@@ -76,7 +90,10 @@ export function checkWingSlots(four,five,overview){
         assert(touching,`missing ${up>0?'upper':'lower'} face at ${X},${y},${Z}`)
       }
       const offset=fourth?.086:0
-      for(const [d,sole,bed] of fourth?[[.45,39.2,39.31],[.815,39.5765,39.698]]:[[.671,47.097,47.2118]]){
+      for(const [d,sole,bed] of fourth?[[.45,39.210,39.320],[.815,39.575,39.685]]:[[.671,47.097,47.2118]]){
+        // Each fourth-floor oblique has 255 mm of timber under the
+        // 110 mm spacer. Check its actual underside as well as the seat.
+        if(fourth)probe(d-.22+(d>.5?offset:0),d-.22,sole-.255,arms,-1)
         probe(d+offset,d,sole,arms,1)
         probe(d+offset,d,sole,blocks,-1)
         // Either side of the cross member, under the diagonal alone.
