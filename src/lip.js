@@ -1,5 +1,5 @@
 import {claySections} from './tile-sections.js'
-import {mineralField} from './roof-patina.js'
+import {mineralField,panCollar,collarNormal} from './roof-patina.js'
 import {flowerFinish} from './flower.js'
 import eaves from './eave-rows.json' with {type:'json'}
 import {weatherField} from './weather.js'
@@ -204,7 +204,8 @@ export function lipFinish(m){
     `).replace('#include <color_fragment>',`
       vec3 bareClay=diffuseColor.rgb;
       #include <color_fragment>
-      if(lipPart==1){
+      float collarMask=0.;
+      if(lipPart==1&&vDrip.z>.01){
         // Across an irregular apron, the long diagonal can jump straight
         // from a bright top corner to the occluded base of the next scallop.
         // Hold the two joining edges fixed and ease only the intervening face.
@@ -212,6 +213,9 @@ export function lipFinish(m){
         float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
         float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
         diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
+      }else if(lipPart==1){
+        collarMask=.89*smoothstep(.32,.77,vDrip.y);
+        ${panCollar}
       }
     `).replace('#include <normal_fragment_maps>',`
       // The die fan's perimeter normals incline slightly inwards. Reverse
@@ -223,6 +227,10 @@ export function lipFinish(m){
       normal=mix(normal,nonPerturbedNormal,.32*sleeve+.46*(1.-stampFocus)*dieEdge+.74*polishLoss);
       normal=normalize(normal+radiusDir*((3.9*dieEdge+101.*shallow)*smoothstep(.98,.995,vFacing))
                       +vLipAxis*(.115*sleeve*faceDirection));
+      if(collarMask>0.){
+        vec3 collarAxis=vLipAxis;
+        ${collarNormal}
+      }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);

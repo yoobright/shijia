@@ -518,6 +518,7 @@ const windowViews={
   'window-head4':['四层窗头','四层南面 · 西次间'],
   'window-head5':['五层窗头','五层东面 · 北次间'],
   'window-door':['明间','三层 · 西面明间'],
+  'window-south4':['门侧题字','四层南面 · 门侧题字'],
   'window-side':['斜面','四层 · 东南四扇'],
   'window-west4':['七行','四层 · 西面次间'],
   'window-top':['五层','五层 · 东面次间'],
@@ -664,6 +665,7 @@ const details={
   'window-head4':[-3.06,38.008,10.27,13,-6,1.43,.84,25,4],
   'window-head5':[9.70,45.702,-2.916,87,-4,1.27,.83,25,5],
   'window-door':[-10.66,28.48,0,-81,7,3.42,4.28,29,3],
+  'window-south4':[.07,37.23,10.36,10,-7,2.83,3.28,23,4],
   'window-side':[7.24,37.26,7.24,38,6,3.41,4.18,27,4],
   'window-north':[0,19.74,-11.09,168,4,3.57,4.32,30,2],
   'window-top':[9.675,45.1,-2.93,81,6,2.9,2.23,25,5],
@@ -827,7 +829,7 @@ function bindChoices(){
 }
 function renderNav(){
   closeChoices()
-  const caption=cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset)&&!headPlates[preset])?'实景对照':'实景叠合'
+  const caption=cofferView(preset)?'藻井图录':wallView(preset)?'壁画图录':(muralView(preset)||Object.hasOwn(windowViews,preset)&&!headPlates[preset]&&preset!=='window-south4')?'实景对照':'实景叠合'
   const alignment=$('alignment')
   alignment.title=caption
   alignment.setAttribute('aria-label',caption)
@@ -1401,7 +1403,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}
@@ -1500,6 +1502,7 @@ function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
+    if(kind==='alignment'&&preset==='window-south4')return openComparison('e4','jambs')
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)
     if(kind==='alignment'&&preset==='tier5')return openComparison('e5','soffit')

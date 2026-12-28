@@ -122,6 +122,17 @@ export function seatFinish(m,turned=false){
     vec3 redGround=vec3(1.82,.60,.41)*valueWood+vec3(.061,.011,.006);
     float sillRub=smoothstep(-.21,.46,loss+.5*flank+.36*threads+.42*scuff+.54*agePatch);
     vec3 redWear=mix(redGround,stockColour*1.21+vec3(.069,.050,.041),.76*sillRub);
+    ${id===30?`
+    // 16–17 s: traces of oxide on the backing behind the feet. At
+    // 58–62 s the lowest lip on five has lost patches of this layer.
+    // Only the inset backing receives this, never the timber in front.
+    float unseat=memberHeight-(shelf.y-.195);
+    float lowLip=1.-smoothstep(.077,.155,unseat+.056*agePatch+.021*pit);
+    float exposurePatch=.34*bloom+.42*flank+.37*agePatch+.21*scuff+.12*pit;
+    float barePatch=step(41.,memberHeight)*lowLip*smoothstep(.16,.37,exposurePatch+.13*heel);
+    redWear=mix(redWear,vec3(.37,.252,.17)*(1.+.55*pit+.37*agePatch),barePatch);
+    grainRough+=.104*barePatch*onFace*redStrip;
+    `:''}
     stockColour=mix(stockColour,redWear,(.94-.26*heel)*onFace*redStrip);
     float settledLip=1.-smoothstep(.002,.032,abs(edgeSeat+.017*agePatch+.009*pit));
     float gather=settledLip*(.62+.27*scuffed)+.29*apronSeat*heel;

@@ -1,5 +1,51 @@
 import {weatherField} from './weather.js'
-import {ShaderChunk} from 'three'
+import {ShaderChunk,Texture} from 'three'
+
+// Linear reflectance, not a colour plate. Left and right occupy separate
+// halves. Keep an empty sampler until the south doorway is in view.
+export const southJambs={value:new Texture()}
+southJambs.value.flipY=false
+southJambs.value.anisotropy=4
+export const jambURL='assets/details/south-jambs.webp?v=1'
+
+function tablet(m){
+  // The two small side boards are pale timber, not the same ochre as
+  // the main tablet. Keep the original relief and all three inscriptions.
+  if(m.name==='photo_s4l'||m.name==='photo_s4r'){
+    m.color.multiplyScalar(.89)
+    m.color.b*=.87
+    m.roughness=.87
+  }
+  if(!m.normalMap)return
+  // Retain one program across the photographic normal-map layout.
+  m.customProgramCacheKey=()=> 'relief-photo'
+  m.onBeforeCompile=s=>{
+    s.uniforms.southTablet={value:m.name==='photo_s4'}
+    s.fragmentShader='uniform bool southTablet;\n'+s.fragmentShader
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float inkWear=0.;
+        if(southTablet){
+          // 20–22 s and plates b4 / c4. UV origin is the top left.
+          // The cool return survives on the scroll ends, but the bottom
+          // lip is worn through to timber. Follow the photographed grain.
+          vec3 board=diffuseColor.rgb;
+          float value=dot(board,vec3(.30,.56,.14));
+          float paper=smoothstep(.037,.145,value);
+          float scroll=smoothstep(.418,.446,abs(vMapUv.x-.5));
+          float lower=smoothstep(.875,.920,vMapUv.y);
+          float blue=smoothstep(.0,.056,board.b-board.r+.012);
+          float worn=blue*max(.34*scroll,.87*lower);
+          vec3 primed=board*mix(vec3(.77,.81,.79),vec3(.96,1.01,.818),paper);
+          diffuseColor.rgb=mix(primed,value*vec3(1.09,1.,.813),worn);
+          inkWear=mix(-.059,.071,paper)+.046*worn;
+        }
+      `).replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor+=inkWear;
+      `)
+  }
+}
 
 // Attenuate the ground bounce and sky together. The directional sun still
 // casts the moving edge of the eave on the plaster.
@@ -79,7 +125,13 @@ function windowWood(m){
   m.customProgramCacheKey=()=>leaf?'screen-joinery':'screen-surround'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
-    const vary='varying vec3 vRebate;\n'+(leaf?'varying vec4 vCuts;varying vec4 vStock;\n':'')
+    const vary='varying vec3 vRebate;\n'+(leaf?'varying vec4 vCuts;varying vec4 vStock;\n':'varying vec3 vJamb;\n')
+    if(!leaf){
+      shader.uniforms.jambInk=southJambs
+      shader.uniforms.inscribedJamb={value:m.name==='postlit_red66'}
+      shader.vertexShader='uniform bool inscribedJamb;\n'+shader.vertexShader
+      shader.fragmentShader='uniform sampler2D jambInk;\n'+shader.fragmentShader
+    }
     shader.vertexShader=vary+(leaf?'attribute vec4 joinery;attribute vec4 member;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -90,7 +142,15 @@ function windowWood(m){
       float drop=level.x-position.y;
       float depth=level.y+drop*level.z-position.z;
       vRebate=vec3(.65+.35*max(normal.z,0.)+.45*max(normal.y,0.),depth,drop);
-      ${leaf?'vCuts=joinery;vStock=member;':''}
+      ${leaf?'vCuts=joinery;vStock=member;':`
+        // Follow the taper of the two 135 mm uprights. The face flag is
+        // constant per quad. Never mirror characters or paint the cheeks.
+        float start=.968+.0053*drop;
+        float u=(abs(position.x)-start)/(.135+.0008*drop);
+        vJamb=vec3(position.x<0.?1.-u:u,drop,
+          inscribedJamb && position.y>35.8 && position.y<38.21 &&
+          normal.z>.98?1.:0.);
+      `}
     `)
     shader.fragmentShader=vary+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -271,7 +331,8 @@ function porch(m){
 }
 export function facadeFinish(m){
   if(!m.map)return
-  if(m.name==='wall'&&m.userData.surface==='render')plaster(m)
+  if(m.userData.surface==='photo')tablet(m)
+  else if(m.name==='wall'&&m.userData.surface==='render')plaster(m)
   else if(m.userData.surface==='porch')porch(m)
   else if(screens.has(m.name))windowWood(m)
 }

@@ -15,6 +15,7 @@ import {seatSlope} from './spire.js'
 import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
 import {eastPaint,eastURL} from './infill.js'
+import {southJambs,jambURL} from './facade.js'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {visibility} from './visible.js'
 import {deckCull} from './deck-cull.js'
@@ -188,6 +189,8 @@ export function createStream(root,renderer,unpack,redraw){
       }
       const row={mesh,material:mesh.material,base,bounds,instances,original,count,sid,level,index,mask:(1<<count)-1,
         files:maps(mesh.material,murals[sid]?.slots||textures[mat]),surface:mesh.material.userData.surface}
+      if(mesh.material.name==='postlit_red66'&&bounds.min.y>35.7&&bounds.max.y<38.3)
+        row.jambs=maps(southJambs,{value:jambURL})[0]
       if(murals[sid]){
         // Three caches geometry uploads per frame, including shadow passes.
         // Replacing a UV attribute in place can leave the next colour pass
@@ -592,6 +595,7 @@ export function createStream(root,renderer,unpack,redraw){
         if(clay||!files.length||scale/depth<threshold)continue
         if(painted&&!faceVisible(row,v,camera))continue
         if(row.east&&v.transform.elements[8]>.98)include(row.east,priority+1)
+        if(row.jambs&&v.transform.elements[10]>.98&&scale/depth>78)include(row.jambs,priority+1)
         for(const file of files){
           const color=file.bindings[0].slot==='map'
           include(file,priority+(painted?0:2)+(color?0:3))

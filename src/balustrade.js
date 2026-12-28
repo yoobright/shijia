@@ -56,8 +56,14 @@ export function railFinish(material){
         float seat=min(abs(vRail.y-.354),abs(vRail.y-.4465));
         edgeBand=min(min(cap,seat),min(abs(footY-.105),abs(footY+.005)));
       }else if(woodBand<1584.){
-        float trunk=mix(.0695,.0568,smoothstep(.54,.64,footY));
-        edgeBand=abs(postX-trunk);
+        // Match the fitted half widths in gallery.js, including the
+        // short collar copies either side of the corner.
+        vec2 halfPost=footY<.54?vec2(.095,.076):vec2(.067,.054);
+        postX=min(postX,abs(vRailEnds.x-.178-abs(vRail.x)));
+        // The octagonal rail ends at radius * tan(pi/8). Measure both
+        // distances so the entire return face cannot become a white strip.
+        float postZ=abs(vLocalPoint.z-2.41421356*vRailEnds.x);
+        edgeBand=length(vec2(postX,postZ)-halfPost);
       }else{
         edgeBand=min(abs(footY+.12),abs(footY+.378));
       }

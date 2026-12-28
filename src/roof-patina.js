@@ -46,6 +46,18 @@ export const mineralField=`
   float salt=smoothstep(.062,.45,mineral+.54*chips+.31*pores);
   float stainEdge=smoothstep(.045,.46,-mineral+.53*chips-.25*pores);
 `
+// Both islands of a drip meet in the same run of damp clay. Use
+// tower-space grain and a common slope over the short buried return
+// instead of exposing alternating triangles from two unrelated charts.
+export const panCollar=`
+  vec3 dampClay=vec3(.199,.198,.187)*(1.+.37*mineral+.27*chips+.19*pores-.17*stainEdge);
+  diffuseColor.rgb=mix(diffuseColor.rgb,dampClay,collarMask);
+`
+export const collarNormal=`
+  vec3 collarUp=mat3(viewMatrix)*vec3(0.,1.,0.);
+  vec3 collarN=collarUp+.29*collarAxis+mat3(viewMatrix)*vec3(chips,pores,-chips)*.079;
+  normal=normalize(mix(normal,faceDirection*collarN,.68*collarMask));
+`
 export const hipFoot=`
   ${hipStations}
   // The lime fillet tapers almost to a point under the corner end cap.

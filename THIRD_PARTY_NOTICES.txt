@@ -383,3 +383,11 @@ assets/plates/roofseat-real.webp
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg
 This photograph and its comparison are available under CC BY-SA 3.0.
 https://creativecommons.org/licenses/by-sa/3.0/
+
+South entrance, storey four · paired inscription masks
+assets/details/south-jambs.webp
+Photograph © Zhangzhugang, 2013, 12-45-07
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-45-07.jpg
+Two rectified fragments, luminance adjusted. The intervening handrail is
+masked out. The derived texture is distributed under CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

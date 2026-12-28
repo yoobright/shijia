@@ -138,9 +138,20 @@ function hipClay(m){
       diffuseColor.rgb*=vec3(1.+dull)+vec3(.37,.048,-.36)*hipTone*visiblePiece;
       float weathered=clamp(salt*(.33+.28*edge+.17*nose)+.11*bleed,0.,.79);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.521,.472,.368)*(1.+.28*chips+.19*pores),weathered);
-      diffuseColor.rgb*=1.-.23*stainEdge*(crownTile?.5:.91)+.17*chips;`).replace('#include <roughnessmap_fragment>',`
+      diffuseColor.rgb*=1.-.23*stainEdge*(crownTile?.5:.91)+.17*chips;
+      // The mineral specks at 17 s persist on the ridge and both foot
+      // rolls. They gather on the overlaps and thin towards the peak.
+      float speck=smoothstep(.392,.591,chips+.53*pores+.29*mineral)
+                  *visiblePiece*(.54+.29*edge+.14*nose);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.719,.684,.605),speck);
+      // A broken wash wraps over the hip where it meets the pale apron.
+      // Stop it at the first overlap, below the spire's separate seat.
+      float heel=step(vLocalPoint.y,45.)*(1.-smoothstep(.10,.92,unit+.27*chips+.23*wear));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.468,.420,.338)*(1.+.41*chips+.33*pores),
+                           heel*(.38+.43*bleed));`).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(mix(roughnessFactor,.853,bridge)+.07*bleed+.074*flake+.077*weathered+.079*hipFire*visiblePiece-(crownTile?.04:0.),.72,.97);
+      roughnessFactor=clamp(mix(roughnessFactor,.853,bridge)+.07*bleed+.074*flake+.077*weathered
+                        +.079*hipFire*visiblePiece-(crownTile?.04:0.)+.074*speck+.054*heel,.72,.97);
     `).replace('#include <normal_fragment_maps>',`
       // Preserve the rounded profile and break the tangent-space texture
       // discontinuity with a shared, fine-scale pitted normal.

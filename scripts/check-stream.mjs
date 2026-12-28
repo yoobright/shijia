@@ -9,6 +9,7 @@ import {BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,MeshStandardMat
 import {createStream} from '../src/stream.js'
 import {distantChains} from '../src/chain-lod.js'
 import {eastPaint,eastURL} from '../src/infill.js'
+import {southJambs,jambURL} from '../src/facade.js'
 import {chamberLight,courtExposure,seatContact} from '../src/chamber.js'
 
 let worker,blocked=false,draws=0
@@ -648,4 +649,33 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   assert(flow.available())
   assert.equal(open.size,0)
   console.log('Verified bounded camera queue, idle uploads and stalled-frame fallback')
+}
+
+// The same jamb stock repeats around the tower. A different facade, the
+// plain model and the overview must not request the two small inscriptions.
+{
+  const tower=new Group(),level=new Group()
+  tower.add(level)
+  tower.userData.stream={chunks:{},textures:{66:{map:'jamb-wood'}},murals:{}}
+  const g=new BoxGeometry(.135,2.282,.068).translate(0,37.057,0)
+  g.computeBoundingBox()
+  g.userData={sid:1,mat:66}
+  const frame=new InstancedMesh(g,new MeshStandardMaterial({name:'postlit_red66',map:new Texture()}),2)
+  frame.setMatrixAt(0,new Matrix4().makeTranslation(0,0,-1))
+  frame.setMatrixAt(1,new Matrix4().makeRotationY(Math.PI/2).setPosition(12,0,-1))
+  level.add(frame)
+  const flow=createStream(tower,renderer,null,()=>{})
+  const placeholder=southJambs.value
+  const other=camera(12),south=camera(0)
+  south.position.y=other.position.y=37
+  assert.equal(flow.update(south,far),'overview')
+  assert.equal(flow.update(south,{...cut,clay:true}),'full')
+  await until(()=>flow.update(other,cut)==='full')
+  assert(!requests.includes(jambURL))
+  await until(()=>flow.update(south,cut)==='full')
+  assert.equal(southJambs.value.image.url,jambURL)
+  assert.equal(flow.update(south,far),'overview')
+  assert.equal(southJambs.value,placeholder)
+  assert.equal(requests.filter(url=>url===jambURL).length,1)
+  console.log('Verified south inscriptions, shared jamb stock and atlas eviction')
 }

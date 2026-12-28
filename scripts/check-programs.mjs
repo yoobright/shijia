@@ -16,6 +16,8 @@ const groups=[
   ['timber','timber_wood55','timber_wood31','post','red','cedar_wood32','puzuoUnder'],
   ['dark','cedar','edge','under'],
   ['board','photo_gate_timber','postlit','panel'],
+  ['post_red61','red_red62','postlit_red66'],
+  ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
   ['paving','stone','stone2','stone3']
 ]
 const selected=new Set(groups.flat())
@@ -38,7 +40,7 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   if(sources.has(key))assert.deepEqual(signature,sources.get(key),name)
   else sources.set(key,signature)
   assert.equal(uniforms.taps.value.length,2*uniforms.towerTaps.value)
-  assert.equal(uniforms.firstStain.value,0)
+  if(surface!=='photo')assert.equal(uniforms.firstStain.value,0)
   materials.set(name,{key,uniforms})
 }
 assert.equal(sources.size,groups.length)
@@ -58,6 +60,8 @@ for(const [name,props] of Object.entries({
   under:{doorLeaf:false,doorSill:false,seatedWood:true},
   edge:{doorLeaf:false,doorSill:false,seatedWood:false},
   board:{paintedWood:false},postlit:{paintedWood:true},
+  post_red61:{inscribedJamb:false},red_red62:{inscribedJamb:false},postlit_red66:{inscribedJamb:true},
+  photo_s3:{southTablet:false},photo_s4:{southTablet:true},photo_inner_dado:{southTablet:false},
   paving:{pavingPlan:true},stone:{pavingPlan:false}
 })){
   for(const [flag,value] of Object.entries(props))

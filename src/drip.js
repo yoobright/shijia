@@ -151,6 +151,13 @@ export function fitDrips(g,m){
     }else{
       for(let k=0;k<18;k++)stamp.setXYZ(i+18+k,(k%9)/8,Number(k>=9),strength)
     }
+    // On the *unstamped* waterway Y is free. Mark just the buried
+    // rear edge, which intersects the last pan at a variable depth.
+    if(far){
+      for(const k of tails)stamp.setY(i+k,1)
+    }else{
+      for(let k=0;k<(deep?5:9);k++)stamp.setY(i+k,1)
+    }
     for(let k=far?20:deep?35:36;k<width;k++)stamp.array[(i+k)*3]=255
   }
 }
