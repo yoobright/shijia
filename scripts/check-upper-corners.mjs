@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute,Vector3} from 'three'
+import {checkWingSlots} from './check-wing-slots.mjs'
 import {fitUpperCorners} from '../src/upper-corners.js'
 
 function validate(g,original){
@@ -34,6 +35,7 @@ function validate(g,original){
 export function checkUpperCorners(doc,attribute,name){
   const overview=name.startsWith('overview')
   const counts=[0,0,0,0]
+  const corners=[{},{}]
   let delta=0
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
     // Third-storey additions need the full vertex layout and are
@@ -68,6 +70,7 @@ export function checkUpperCorners(doc,attribute,name){
       counts[1]++
       continue
     }
+    corners[four?0:1][m]=g
     validate(g)
     const p=g.attributes.position
     const index=g.index
@@ -77,7 +80,7 @@ export function checkUpperCorners(doc,attribute,name){
       // Undo the 45 degree turn on the second face. The new small blocks
       // must sit on the lower cross arms and reach the old upper return.
       for(const sign of [-1,1]){
-        const x=10.2255*Math.tan(Math.PI/8),h=39.333+sign*.0015
+        const x=10.2255*Math.tan(Math.PI/8),h=39.31,upper=39.703+sign*.0015
         function has(t,d,y){
           const X=sign<0?x-t:x+(t+d)*Math.SQRT1_2
           const Z=sign<0?10.2255+d:10.2255+(d-t)*Math.SQRT1_2
@@ -88,18 +91,18 @@ export function checkUpperCorners(doc,attribute,name){
         }
         for(const side of [-1,1]){
           if(m===31){
-            assert(has(.219+.095,.441+side*.102,h+.255),'lower block seat')
-            assert(has(.219+.129,.441+side*.14715,h+.370),'upper block seat')
+            assert(has(.219+.095,.441+side*.102,39.5765),'lower block seat')
+            assert(has(.219+.129,.441+side*.14715,upper),'upper block seat')
             // The camera-facing corner of the first cheek. Its two
             // inner edges must meet the .166 and .178 timbers.
             const d=.450+(side<0?.083:.129)
-            const lid=39.333+.1025-.1115*.32
+            const lid=h+.1025-.110*.32
             for(const u of [.226,.178*Math.SQRT1_2]){
               assert(has(d+.086-u,d,lid),'missing slanted first-wing cheek')
             }
           }else{
-            assert(has(.690,.450+side*.083,h+.255),'lower cross-arm bed')
-            assert(has(-.035,.441+side*.083,h+.370),'upper cross-arm bed')
+            assert(has(.690,.450+side*.083,39.5765),'lower cross-arm bed')
+            assert(has(-.035,.441+side*.083,upper),'upper cross-arm bed')
           }
         }
       }
@@ -129,12 +132,8 @@ export function checkUpperCorners(doc,attribute,name){
     }
   }
   assert.deepEqual(counts,[1,2,2,2])
-  // Two new rolled returns + seated dou on four. Keep their budget
-  // separate from the original work on the two upper eaves.
-  const extra=overview?2*(20+12):2*(28+36)+8
-  // Two visible cheeks on each of the six oblique blocks are retained
-  // even in the overview. No tessellation is added to the close parts.
-  const cheeks=overview?6*2*6:0
-  assert(delta-extra-cheeks<=(overview?100:310),'corner triangle budget')
+  checkWingSlots(...corners,overview)
+  // Original budget plus one profile break on each of four tips.
+  assert(delta<=(overview?234:444)+4*4,'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

@@ -22,7 +22,7 @@ function fit(f,far){
   const p=g.attributes.position,before=p.clone(),indices=g.index.array
   fitMidBearing(g,m)
   const marker=g.index,used=new Set(g.index.array)
-  const loss=sid===235?(far?36:84):sid===338?(far?68:84):sid===712||sid===713?4:0
+  const loss=sid===340?(far?0:16):sid===235?(far?36:84):sid===338?(far?68:84):sid===712||sid===713?4:0
   assert.equal((indices.length-g.index.count)/3,loss,'unexpected triangle delta '+sid)
   for(let k=0;k<indices.length;k+=3){
     const tri=indices.slice(k,k+3)
@@ -34,11 +34,11 @@ function fit(f,far){
     if(a.distanceToSquared(b)>1e-17)assert(a.dot(b)>0,'inverted or collapsed face '+sid+' '+k)
   }
   for(const i of used){
-    if(p.getY(i)===before.getY(i))continue
+    if(p.getY(i)===before.getY(i)&&p.getX(i)===before.getX(i)&&p.getZ(i)===before.getZ(i))continue
     const {normal,tangent}=g.attributes
     if(!tangent)continue
     const n=new Vector3().fromBufferAttribute(normal,i),t=new Vector3().fromBufferAttribute(tangent,i)
-    assert(Math.abs(n.dot(t))<.002)
+    assert(Math.abs(n.length()-1)<.002&&Math.abs(t.length()-1)<.002&&Math.abs(n.dot(t))<.002,'bad tangent '+sid+' '+i+' '+[n.length(),t.length(),n.dot(t)])
   }
   const installed=p.array.slice()
   fitMidBearing(g,m)
@@ -51,7 +51,7 @@ for(const far of [true,false]){
   const rows={}
   for(const f of doc.meshes.flatMap(m=>m.primitives)){
     const sid=f.extras?.sid
-    if([233,234,235,236,338,339,341].includes(sid)||far&&[712,713].includes(sid))rows[sid]=fit(f,far)
+    if([233,234,235,236,338,339,340,341,458].includes(sid)||far&&[712,713].includes(sid))rows[sid]=fit(f,far)
   }
   const height=(sid,y)=>rows[sid].filter(p=>near(p.y,y))
   for(const [sid,y,count] of [
@@ -60,6 +60,32 @@ for(const far of [true,false]){
     const ids=height(sid,y).filter(p=>p.z>11.55)
     assert(ids.length>=count,'unseated heads '+sid)
     assert.equal(height(sid,y+.015).length,0)
+  }
+  // Test both wings in their own facade coordinates, including the
+  // disconnected second-eave underside in the packed geometry.
+  for(const right of [false,true]){
+    const at=(sid,y,x,z)=>{
+      const r=sid===340?10.6585:11.037
+      const X=r*(Math.SQRT2-1)+(right?(z-x)*Math.SQRT1_2:x)
+      const Z=r+(right?(z+x)*Math.SQRT1_2:z)
+      return height(sid,y).some(p=>near(p.x,X)&&near(p.z,Z))
+    }
+    for(const sign of [-1,1])for(const hand of [-1,1]){
+      const x=-.795+sign*.085,z=.83+hand*.0935
+      assert(at(235,22.201,x,z)||at(235,22.29,x,z),'side ang channel')
+      for(const sid of far?[235,712]:[235])
+        assert(at(sid,22.10431,-.795+sign*.105,.83+hand*.095),'side ang sole')
+      for(const [foot,bed,d,w] of [[.816405,.914526,.78,.0935],[1.162167,1.260289,1.153,.083]]){
+        const Z=d+w*hand,X=sign*.08025*Math.SQRT2-Z-.001
+        assert(at(340,30.034+bed-.004,X,Z)||at(340,30.034+foot+.7*(bed-foot)+.1075,X,Z),'angled slot')
+      }
+      const mid=sign*.08025*Math.SQRT1_2
+      assert(at(340,30.598762,mid-.4045,mid+.4035)||at(340,30.680825,mid-.4045,mid+.4035),'single first slot')
+    }
+  }
+  for(const [sid,y,z,inner] of [[233,21.272,11.037,.085],[338,30.034,10.6585,.083],[458,38.745,10.2255,.083]]){
+    const cheeks=rows[sid].filter(p=>p.y-y>.19&&p.y-y<.66)
+    assert(cheeks.some(p=>near(p.z,z+.108))&&!cheeks.some(p=>near(p.z,z+inner)),'wall arm clearance '+sid)
   }
   const joint=2.9565875
   for(const hand of [-1,1]){
@@ -82,5 +108,5 @@ for(const far of [true,false]){
     [236,21.272,[.931,.935]],[338,30.034,[.2,.222,.536562,.550259]],
     [339,30.034,[.2,.222,1.206779,1.209689]],[341,30.034,[.223,.912526,.916526]]
   ])for(const y of seats)assert(height(sid,base+y).length>=4,'missing bearing '+sid+' '+y)
-  console.log(far?'Overview':'Detail','verified paired post/wing seats, projecting heads and flat arm beds on eaves two and three')
+  console.log(far?'Overview':'Detail','verified both wings, seats and angled sockets on eaves 2–3 and wall arm clearance on 2–4')
 }

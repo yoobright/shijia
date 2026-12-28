@@ -99,10 +99,14 @@ function returns(g){
   const extra=new BufferGeometry()
   const {x,timber,dou,finish}=stock(extra,{r:first,width:.168,block:[.2795,.2953,.19,.21]},false,g.userData.sid!=null)
   for(const hand of [-1,1]){
-    const at=(t,d=0)=>hand<0?[x-t,first+d]:[x+(t+d)*Math.SQRT1_2,first+(d-t)*Math.SQRT1_2]
+    const at=(t,d)=>hand<0?[x-t,first+d]:[x+(t+d)*Math.SQRT1_2,first+(d-t)*Math.SQRT1_2]
     for(const [origin,u,bed] of [[12.754,.457,13.109],[13.109,.804,13.467]]){
       timber(at(.015,.024),at(u+.105,.024),origin,.168,.255,.255,156)
-      dou(at(u),at(2),origin+.253,bed-origin-.253,false,u>.8)
+      // The lower dou takes the 168 mm wall arm 24 mm out from the
+      // column line. Above, the backing board (-107 to +77 mm, sid 160)
+      // crosses the 192 mm projecting arm. Centre each slot on its timber.
+      if(u<.8)dou(at(u,.024),at(2,.024),origin+.253,bed-origin-.253)
+      else dou(at(u,-.015),at(2,-.015),origin+.253,bed-origin-.253,false,true,0,.184,.192)
     }
   }
   finish()
@@ -160,54 +164,111 @@ function behind(g){
 // The extant wing tips and the original first-tier bearing stay in place.
 const s=Math.sin(Math.PI/8),c=Math.cos(Math.PI/8)
 const cornerX=porch*(Math.SQRT2-1)
-const k=Math.SQRT1_2
+// Both sockets lie on the underside of the same blade (e0 / se0).
+// Resolve slopes from its unrounded three underside vertices in (u,v).
+const slopeU=-.038923,slopeV=.003423
+const bladeBed=(u,v)=>9.132903+slopeU*u+slopeV*v // 1 mm seating
+const bladeCentre=u=>.868203-.414275*u
+// The compact mesh reduced the four inner cheeks to tetrahedra. Restore
+// only the three exposed faces of each cheek from the same socket stock.
+// The sloping bed is applied to the cheek roots as well as the top.
+function restoreCheeks(g,cut){
+  const extra=new BufferGeometry()
+  const {dou,finish}=stock(extra,{r:porch,width:.167,block:[.300,.280,.210,.190]})
+  for(const side of [-1,1]){
+    const at=u=>[cornerX+c*u*side+s*bladeCentre(u),porch-s*u*side+c*bladeCentre(u)]
+    dou(at(1.0664),at(2),0,.121,false,true)
+  }
+  finish()
+  const p=extra.attributes.position,indices=extra.index.array,keep=[]
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],d=indices[i+2]
+    if(Math.max(p.getY(a),p.getY(b),p.getY(d))>.1211)keep.push(a,b,d)
+  }
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i)-cornerX,z=p.getZ(i)-porch
+    const h=p.getY(i)>.1211?.085:p.getY(i)-.121
+    p.setY(i,bladeBed(Math.abs(c*x-s*z),s*x+c*z)+h)
+  }
+  extra.computeVertexNormals()
+  extra.computeTangents()
+  extra.setIndex(keep)
+  replace(g,cut,extra)
+}
+
 function corner(g,id){
   const reduced=g.userData.sid!=null
+  const cut=reduced&&id===31?new Set():null
   const {position:p,normal:n,tangent:t}=g.attributes
   for(let i=0;i<p.count;i++){
     const x=p.getX(i)-cornerX,z=p.getZ(i)-porch,y=p.getY(i)
     if(y<8.49||y>9.45)continue
     const side=Math.sign(c*x-s*z),u=Math.abs(c*x-s*z),v=s*x+c*z
     if(u>2||v>1.5||v<-.3)continue
-    let a=1,b=0,d=0,e=1,du=0,dv=0,h=1,Y=y
+    let a=1,b=0,d=0,e=1,du=0,dv=0,h=1,Y=y,bed=0
     if(id===32){
       if(near(y,9.134349)||near(y,9.386349)||near(y,9.318935)||near(y,9.099238)||near(y,9.057239)){
         // Plan line passes both existing shoulders. Keep the two worn
         // tips outside and run the inside ends into the central socket.
         a=1.161;du=-.3097;d=-.3035;dv=.491
-        if(reduced&&near(y,9.099238))Y=9.057239
+        if(reduced&&near(y,9.099238)){
+          // The decimator kept a point on the tip instead of the bed.
+          Y=9.057239;du-=.020842;dv+=.008635
+        }
       }else if(near(y,8.797778)||near(y,8.824297)||near(y,8.881497)||
           near(y,8.942597)||near(y,8.990177)||near(y,9.057778)){
         d=.282;Y-=.084
       }else if(near(y,8.713936)||(reduced&&near(y,8.739129)))Y=8.71244
       else continue
     }else if(near(y,9.055778)||near(y,9.269121)||near(y,9.356554)||near(y,9.360555)||near(y,9.445555)){
+      if(cut&&(near(y,9.356554)||near(y,9.445555)))cut.add(i)
       // The old diagonal block extended beside the blade. Carry its sole,
       // neck and four ears together onto the diagonal and under the blade.
-      a=k;b=k;d=-k;e=k
-      du=1.0664-k*(1.0664+.1223)
-      dv=.423+k*(1.0664-.1223)
+      // Turn the original oblique socket onto the plan line of the blade.
+      a=e=.672708;b=.739908;d=-b
+      du=1.0664-a*1.0664-b*.1223
+      dv=bladeCentre(1.0664)-d*1.0664-e*.1223
       if(y<9.30){
         h=.121/(9.360555-9.055778)
         Y=8.971778+(y-9.055778)*h
-      }else Y-=9.360555-9.092778
-    }else if(near(y,9.036635)||near(y,9.065935)||near(y,9.069936)||near(y,9.154936)){
-      // Allow 2 mm of engagement at the breast of the sloping timber.
-      Y+=.009
+      }else bed=9.360555
+    }else if(near(y,8.958936)||near(y,9.036635)||near(y,9.065935)||near(y,9.069936)||near(y,9.154936)){
+      if(u<1.2)continue
+      dv=bladeCentre(1.42485)-.25679
+      if(y>9.06)bed=9.069936
+      else if(y>9)Y+=.009
     }else if(id===133&&near(y,9.187871)){
       Y=9.172871
     }else continue
-    const U=side*(a*u+b*v+du),V=d*u+e*v+dv
+    let U=a*u+b*v+du,V=d*u+e*v+dv
+    if(bed){
+      // Preserve the outside of each cheek. Its inner face just clears
+      // the 166.74 mm blade. Keep the foot and tapered neck horizontal.
+      const across=(V-bladeCentre(U))*c
+      if(Math.abs(across)<.1){
+        const delta=.0835*Math.sign(across)-across
+        U+=s*delta;V+=c*delta
+      }
+      Y+=bladeBed(U,V)-bed
+    }
+    U*=side
     p.setXYZ(i,cornerX+c*U+s*V,Y,porch-s*U+c*V)
     // Directions follow the plan transform. Face normals use its inverse
     // transpose with the same vertical scaling as the tapered block.
     function turn(attr,A,B,D,E,H){
       if(!attr)return
       const q=side*(c*attr.getX(i)-s*attr.getZ(i)),w=s*attr.getX(i)+c*attr.getZ(i)
-      const X=side*(A*q+B*w),Z=D*q+E*w,T=attr.getY(i)*H,L=Math.hypot(X,T,Z)||1
+      let X=A*q+B*w,Z=D*q+E*w,T=attr.getY(i)*H
+      if(bed){
+        if(attr===n){X-=T*slopeU;Z-=T*slopeV}
+        else T+=X*slopeU+Z*slopeV
+      }
+      X*=side
+      const L=Math.hypot(X,T,Z)||1
       attr.setXYZ(i,(c*X+s*Z)/L,T/L,(c*Z-s*X)/L)
     }
     turn(n,e,-d,-b,a,(a*e-b*d)/h)
     turn(t,a,b,d,e,h)
   }
+  if(cut?.size)restoreCheeks(g,cut)
 }

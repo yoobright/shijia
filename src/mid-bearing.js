@@ -1,3 +1,89 @@
+import {BufferAttribute,BufferGeometry} from 'three'
+
+// b2/c2, b3/c3. The lower arm determines where the foot goes, not
+// which way to cut the two channels. Local u crosses the diagonal,
+// v follows it. Each row is the position of one pair, in metres.
+// Li et al. tables 6/8 give the third eave arm width and the combined
+// neck + ear height. Slot directions come from the actual upper members.
+const wings=[
+  // foot, bed, x inward, z outward, centre of transverse, half width
+  [.47064,.568762,.405,.403,0,0],
+  [.816405,.914526,.779,.778,.78,.0935],
+  [1.162167,1.260289,1.154,1.153,1.153,.083]
+]
+const sideAng=[[.83231,.933,.799,.799,.83,.0935]]
+function sideSlots(g,second){
+  const {position:p,normal:n,tangent:t,uv}=g.attributes
+  const base=second?21.272:30.034,r=second?11.037:10.6585
+  const x0=r*(Math.SQRT2-1),s=Math.SQRT1_2
+  const patch=new BufferGeometry(),ids=new Map(),points=[],seam=new Set()
+  for(let i=0;i<p.count;i++){
+    const h=p.getY(i)-base
+    if(h<.47||h>1.346)continue
+    for(const [foot,bed,inset,out,d,b] of second?sideAng:wings){
+      if(!near(h,foot)&&!near(h,foot+.7*(bed-foot))&&!near(h,bed)&&
+         !near(h,bed-.004)&&!near(h,bed+.085))continue
+      const x=p.getX(i)-x0,z=p.getZ(i)-r,right=x>0
+      const X=(right?(z-x)*s:x)+inset,Z=(right?(z+x)*s:z)-out
+      const u=(X+Z)*s,v=(Z-X)*s,a=Math.abs(u),q=Math.abs(v)
+      const low=near(h,foot),ear=near(h,bed-.004)||near(h,bed+.085)
+      const W=second?.145:.1465,D=second?.1315:.14
+      if(Math.abs(a-(low?.105:W))>.001&&!(ear&&Math.abs(a-(second?.0895:.08025))<.001))continue
+      if(Math.abs(q-(low?.095:D))>.001&&!(ear&&Math.abs(q-(second?.085:.083))<.001))continue
+      let A=X-inset,B=Z+out
+      if(second){
+        // The 170 mm side ang and 187 mm transverse cross square.
+        // Turn the sole with the body, including its separate cap.
+        A=-.795+Math.sign(u)*(low?.105:a>.11?W:.085)
+        B=d+Math.sign(v)*(low?.095:q>.11?D:b)
+      }else if(!low){
+        if(near(h,bed+.085))p.setY(i,base+foot+.7*(bed-foot)+.1075)
+        const edge=Math.sign(u)*(a>.11?W:.08025)
+        if(b){
+          // Both shoulders parallel the crossing. Leave the foot on
+          // its old diagonal. The outer edges belong to the same cut.
+          B=d+Math.sign(v)*(q>.11?D:b)
+          A=edge*Math.SQRT2-B-.001
+        }else{
+          // The first seat is the only one without a transverse.
+          // Join like corners at a common station on the diagonal.
+          const reach=ear&&q<.11?0:Math.sign(v)*D
+          if(!reach)seam.add(i)
+          A=(edge-reach)*s-.4045
+          B=(edge+reach)*s+.4035
+        }
+      }
+      const xx=x0+(right?(B-A)*s:A),zz=r+(right?(B+A)*s:B)
+      ids.set(i,points.length/3)
+      points.push(xx,p.getY(i),zz)
+      p.setXYZ(i,xx,p.getY(i),zz)
+    }
+  }
+  if(!ids.size)return
+  const indices=[],ix=g.index.array
+  for(let j=0;j<ix.length;j+=3){
+    const a=ix[j],b=ix[j+1],c=ix[j+2]
+    if(ids.has(a)&&ids.has(b)&&ids.has(c)&&!(seam.has(a)&&seam.has(b)&&seam.has(c)))
+      indices.push(ids.get(a),ids.get(b),ids.get(c))
+  }
+  drop(g,seam)
+  if(!n)return
+  patch.setAttribute('position',new BufferAttribute(new Float32Array(points),3))
+  patch.setIndex(indices)
+  patch.computeVertexNormals()
+  if(t&&uv){
+    const tex=new BufferAttribute(new Float32Array(ids.size*2),2)
+    for(const [i,j] of ids)tex.setXY(j,uv.getX(i),uv.getY(i))
+    patch.setAttribute('uv',tex)
+    patch.computeTangents()
+  }
+  for(const [i,j] of ids){
+    const normal=patch.attributes.normal,tan=patch.attributes.tangent
+    n.setXYZ(i,normal.getX(j),normal.getY(j),normal.getZ(j))
+    if(tan)t.setXYZW(i,tan.getX(j),tan.getY(j),tan.getZ(j),tan.getW(j))
+  }
+}
+
 // Dimensions here are in metres in the two existing eave assemblies.
 // c2/e2: the long arms above the column and the wing meet under a single
 // bearing. Their old tips overlapped 140 mm and their two 290 mm blocks
@@ -112,12 +198,32 @@ export function fitMidBearing(g,m){
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
   if(id===133){
-    if(min.y<22.78&&max.y>22.79&&max.z>12)meet(g,false,true)
+    if(min.y<22.78&&max.y>22.79&&max.z>12){meet(g,false,true);sideSlots(g,true)}
     if(min.y<30.81&&max.y>30.82&&max.z>11)wallJoint(g,true)
     done.add(g)
     return
   }
   const second=id===31?near(min.y,21.272):sid<300
+  // The front of each wall arm was extended to +108 mm to cover
+  // the sole. Cut back the inner cheek by the same amount, only
+  // where the next member is an arm (not the narrower wall rail).
+  if(id===31&&min.x<0&&min.z>9.9&&(second||near(min.y,30.034)||near(min.y,38.745))){
+    const fourth=near(min.y,38.745),r=second?11.037:fourth?10.2255:10.6585
+    const p=g.attributes.position
+    for(let i=0;i<p.count;i++){
+      if(!near(p.getZ(i)-r,second?.085:.083))continue
+      const h=p.getY(i)-min.y
+      if(h>.19&&(h<.66||(second&&h>.909&&h<1&&Math.abs(p.getX(i))<.67)))p.setZ(i,r+.108)
+    }
+    if(fourth){done.add(g);return}
+  }
+  if(id===31&&min.x>2.69&&min.z>9.85&&near(min.y,30.034)){
+    sideSlots(g,false)
+    done.add(g)
+    g.computeBoundingBox()
+    g.computeBoundingSphere()
+    return
+  }
   if(id===31&&(min.z<10||!second&&(!near(min.y,30.034)||min.x>0)))return
   done.add(g)
   const corner=min.x>0,base=second?21.272:30.034
@@ -125,6 +231,7 @@ export function fitMidBearing(g,m){
     if(second)meet(g,corner,false)
     else wallJoint(g,false)
   }
+  if(id===31&&corner&&second)sideSlots(g,true)
   const p=g.attributes.position,table=beds[sid]
   for(let i=0;i<p.count;i++){
     const h=p.getY(i)-base

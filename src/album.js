@@ -7,7 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  file.endsWith('-model.webp') ? '?v=seats89' :
+  file.endsWith('-model.webp') ? '?v=slots90' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -73,7 +73,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     if (casement) id = casement[0]
     if (id === angle.id) return
     savePosition()
-    const spot=corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
+    const paired=angle.id==='wing4'&&id==='wing4b'||angle.id==='wing4b'&&id==='wing4'
+    const spot=paired?'bracket':corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
     onCamera?.(id,spot)
     // Carry just the last displayed bitmap across rapid camera changes.
     openAlbum(kind, id, onCamera, {previous: previous || (ready && bitmap),

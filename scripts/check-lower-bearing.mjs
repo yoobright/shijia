@@ -58,7 +58,7 @@ for(const detail of [false,true]){
   }
   added+=(ix.count-before)*8/3
  }
- assert.equal(added,detail?2176:1760)
+ assert.equal(added,detail?2176:1888)
  function seat(x,z,y,lower,upper){
   const values=(id,dir)=>hits(model[id],x,z).filter(([s,h])=>s===dir&&Math.abs(h-y)<.0025).map(q=>q[1])
   const top=Math.max(...values(lower,'+')),bottom=Math.min(...values(upper,'-'))
@@ -90,11 +90,40 @@ for(const detail of [false,true]){
     seat(...at(u,.05),sole,158,158)
     seat(...at(u,.05),bed,158,next)
   }
+  // Test the inside and the outside of the cut. The full geometry has
+  // individual cheeks, the overview only retains the seat and taper.
+  if(detail){
+    const ear=(u,v,level)=>hits(model[158],...at(u,v)).some(([dir,h])=>dir==='+'&&Math.abs(h-level)<.00001)
+    for(const sign of [-1,1]){
+      assert(!ear(.457,.024+sign*.082,13.191))
+      assert(ear(.457,.024+sign*.086,13.191))
+      for(const side of [-1,1]){
+        assert(!ear(.804+side*.094,-.015+sign*.096,13.549))
+        assert(!ear(.804+side*.10,-.015+sign*.09,13.549))
+        assert(ear(.804+side*.10,-.015+sign*.096,13.549))
+      }
+    }
+  }
   const atPorch=(u,v)=>[r*R+hand*c*u+s*v,r-hand*s*u+c*v]
   seat(...atPorch(.704,.139),8.71244,121,122)
   seat(...atPorch(1.066,.422),8.971778,122,711)
   seat(...atPorch(1.066,.422),9.092778,121,122)
   seat(...atPorch(1.425,.257),9.078936,121,122)
+  // Probe both ends of each oblique bed, not only the centre. The
+  // timber underside falls by about 8 mm between these sections.
+  for(const origin of [1.0664,1.42485]){
+    const v=.868203-.414275*origin
+    for(const end of [-.11,.11]){
+      const u=origin+c*end,w=v-s*end
+      const y=9.132903-.038923*u+.003423*w
+      const sample=q=>atPorch(u+s*q,w+c*q)
+      for(const offset of [-.05,.05])seat(...sample(offset),y,121,122)
+      for(const side of [-1,1]){
+        const ear=q=>hits(model[121],...sample(side*q)).some(([dir,h])=>dir==='+'&&Math.abs(h-y-.085)<.004)
+        assert(!ear(.082)&&ear(.085),JSON.stringify({detail,origin,hand,end,side}))
+      }
+    }
+  }
   seat(...atPorch(.015,1.1),9.172871,121,711)
  }
  console.log(detail?'detail':'overview','lower eaves triangle change',added)
