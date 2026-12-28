@@ -28,6 +28,20 @@ function clearance(p,index,x,z,seat){
 export function checkBearerContact(doc,attribute,name){
   const far=name.startsWith('overview')
   const found=[]
+  const levels=[14.9825,11.5375,11.037,10.6585,10.2255,9.638]
+  const ends=levels.map(()=>new Set())
+  // The soles are in a separate, untouched primitive. Check the actual
+  // forward corners, not an expected placement generated from the arm.
+  const soles=[]
+  for(const mesh of doc.meshes)for(const f of mesh.primitives){
+    if(f.material!==133)continue
+    const p=new BufferAttribute(attribute(f.attributes.POSITION),3)
+    for(let i=0;i<p.count;i++){
+      if(levels.some(r=>Math.abs(p.getZ(i)-r-.095)<.001))
+        soles.push([p.getX(i),p.getY(i),p.getZ(i)])
+    }
+  }
+  let advanced=0
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
     if(f.material!==31)continue
     const g=new BufferGeometry()
@@ -42,6 +56,23 @@ export function checkBearerContact(doc,attribute,name){
     assert.equal(idx,g.index)
     let moved=0,turned=0
     for(let i=0;i<p.count;i++){
+      assert.equal(p.getX(i),before.getX(i))
+      if(p.getZ(i)!==before.getZ(i)){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+        const level=levels.findIndex(r=>Math.abs(z-r-.108)<.00001)
+        assert(level>=0&&Math.abs(x)<=3.145)
+        assert(Math.abs(z-before.getZ(i)-.0225)<.00001)
+        assert.equal(y,before.getY(i))
+        assert(g.boundingBox.containsPoint(new Vector3(x,y,z)))
+        advanced++
+        if(n.getY(i)>.99){
+          const foot=soles.find(([u,v,w])=>Math.abs(x-u)<.00001&&Math.abs(y-v-.002)<.00001&&Math.abs(z-w)<.014)
+          assert(foot,name+' unpaired wall arm at '+[x,y,z])
+          assert(foot[2]-before.getZ(i)>.009)
+          assert(z-foot[2]>.012&&z-foot[2]<.0131)
+          ends[level].add(x+','+y)
+        }
+      }
       if(p.getY(i)!==before.getY(i)){
         assert(Math.abs(before.getY(i)-p.getY(i)-.015)<.00001)
         moved++
@@ -53,6 +84,9 @@ export function checkBearerContact(doc,attribute,name){
         turned++
       }
     }
+    const fitted=p.clone()
+    fitBearerContact(g,31)
+    assert.deepEqual(p.array,fitted.array)
     if(!moved&&!turned)continue
     assert.equal(moved,24)
     assert.equal(turned,8)
@@ -66,10 +100,9 @@ export function checkBearerContact(doc,attribute,name){
       assert(Math.abs(gap(before)-.015)<.00001)
       assert(Math.abs(gap(p))<.00001)
     }
-    const fitted=p.clone()
-    fitBearerContact(g,31)
-    assert.deepEqual(p.array,fitted.array)
   }
+  assert.deepEqual(ends.map(s=>s.size),[12,12,12,12,12,10])
+  assert.equal(advanced,70*(far?9:15))
   assert.deepEqual(found.sort(),[3,5])
-  console.log(name,'bearer contact: eight socket probes closed, unchanged index buffers')
+  console.log(name,'bearer contact: 70 supported wall ends, eight socket probes closed, unchanged index buffers')
 }

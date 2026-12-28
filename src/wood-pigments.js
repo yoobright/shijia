@@ -1,5 +1,5 @@
 import {turnedMember} from './wood-turns.js'
-import {seatFinish} from './balcony-seats.js'
+import {seatFinish,sillFinish} from './balcony-seats.js'
 import {settledWood} from './wood-dust.js'
 import {courses,pitchOf} from './infill-geometry.js'
 
@@ -257,6 +257,29 @@ const posts=`
   stockColour=mix(stockColour,coat,retain);
   stockColour+=caseRed*flea*vec3(.15,.14,.11);
   grainRough+=caseRed*(.093*flea-.027);
+  // Porch, e2 and beam. The plate under the feet has a worn upper
+  // edge and scattered pale runs. Never drag them down the round posts.
+  if(capPlateWood && gap<.001 && gap>-.171 && vTimberNormal.z>.98){
+    float drop=gap+.170;
+    float detail=1.-smoothstep(.004,.025,fwidth(memberHeight));
+    float along=vLocalPoint.x+.29*vTowerPoint.x+.37*vTowerPoint.z;
+    float line=stain(vec2(along*145.,drop*12.+memberHeight));
+    float deckMark=step(45.,memberHeight)*step(9.,vTowerPoint.x);
+    float cornerMark=step(20.,memberHeight)*step(memberHeight,22.)*
+      smoothstep(3.19,4.22,abs(vLocalPoint.x));
+    float scale=mix(.42,1.,max(deckMark,cornerMark));
+    float cluster=smoothstep(-.11,.22,agePatch+.57*bloom+.19*flank);
+    float reach=(.028+.114*cluster)*scale;
+    float trail=1.-smoothstep(.003,reach,drop+.015*pit+.033*scuff);
+    float streak=detail*trail*smoothstep(.20,.46,line+.19*scuff+.28*pit)*scale;
+    float chip=smoothstep(.13,.51,flank+.64*threads+.54*scuff+.31*pit);
+    float arris=detail*(1.-smoothstep(.002,.024,abs(drop+.017*agePatch)));
+    vec3 bare=mix(vec3(1.21,1.03,.96)*valueWood,vec3(.24,.178,.124),.32);
+    stockColour=mix(stockColour,bare,chip*(.24+.64*arris));
+    stockColour+=streak*vec3(.31,.265,.221);
+    grainRough+=.154*streak+.071*chip;
+  }
+
 `
 
 const ground=`
@@ -287,60 +310,44 @@ const natural=`
   grainRough+=.07*raw;
 `
 
-// E2, E4 and the infill close-ups show narrow broken strips of earlier
-// finish on successive boards. Use the fitted, not original, course pitch.
-// Separate the shallow front, the inset 35 mm joint and the proud seats.
-// The same bay coordinates work in the compacted eight-way instances.
-const stackTable=courses.map((c)=>
-  `vec4(${(c.base+c.h).toFixed(5)},${pitchOf(c).toFixed(6)},${c.n}.,${c.oxide})`)
+// The six sets of rear rails share their section with the fitter.
+// The front of a short arm was only 8.5 mm from the old rail. Broad
+// depth tests put its paint, joints and dust across the arm in front.
+const byHeight=expr=>courses.map((c,i)=>
+  (i===5?'':'memberHeight<'+[11,16,25,34,42][i]+'.?')+expr(c)+(i===5?'':':')).join('\n    ')
 const stackFinish=`
-  vec4 course=${stackTable.map((data,i)=>i===5?data:`memberHeight<${[11,16,25,34,42][i]}.?${data}:`).join('\n    ')};
-  float faceDepth=vLocalPoint.z-wallRadius;
-  float heightOnStack=memberHeight-course.x;
-  float footprint=max(.0007,fwidth(heightOnStack));
-  // Do not sweep the wash across a cantilever turning out of the wall.
-  float frontFace=smoothstep(.95,.997,vTimberNormal.z);
-  float band=smoothstep(-.021,.008,heightOnStack)*
-    (1.-smoothstep(-.036,.0,heightOnStack-course.y*course.z));
-  float face=frontFace*band*smoothstep(.041,.050,faceDepth)*(1.-smoothstep(.097,.113,faceDepth));
-  face*=1.-smoothstep(.19,.42,cornerColour.g);
-  float seat=frontFace*smoothstep(.11,.128,faceDepth)*(1.-smoothstep(.15,.172,faceDepth))*
-    smoothstep(-.15,-.04,heightOnStack)*step(heightOnStack,course.y*course.z);
-  if(face+seat>0.){
-    float pitch=course.y;
-    float row=clamp(floor(heightOnStack/pitch),0.,course.z-1.);
-    float plank=heightOnStack-row*pitch;
-    // Dust follows each cut timber lip, including the one under the cap.
-    float joint=memberHeight<11.?${courses[0].reveal}:memberHeight<16.?${courses[1].reveal}:memberHeight<25.?${courses[2].reveal}:.035;
-    float span=pitch-joint;
-    float widthAA=min(.042,footprint);
-    float detail=1.-smoothstep(.007,.04,footprint);
-    float edge=min(plank,span-plank);
-    float gap=1.-smoothstep(-.005-widthAA,.003+widthAA,edge);
-    float tooth=.019*agePatch+.013*scuff+.009*pit+.012*threads;
-    float upperLip=1.-smoothstep(.002,.025,abs(span-plank-.006+tooth*.6));
-    boardDust=.43*face*upperLip*detail;
-    float rim=detail*(1.-smoothstep(.001,.013,abs(edge+tooth*.25-.004)));
-    // Preserve the original grain and block contact. The base rush of
-    // ochre shows at worn lips underneath a discontinuous red layer.
-    float flake=.63*bloom+.57*flank-.37*agePatch+.26*threads+.33*scuff+.23*pit;
-    float dy=abs(plank-.736*span+tooth);
-    float width=min(.039,.135*span);
-    float wash=(1.-smoothstep(.37*width,1.33*width+widthAA,dy))*(1.-gap);
-    float red=wash*course.w*smoothstep(-.36,.125,flake);
-    float ochre=(1.-smoothstep(width,1.47*width+widthAA,dy))*
-      smoothstep(-.4,.16,flake+.21*loss)*(1.-red)*course.w;
-    float aged=smoothstep(-.14,.47,flank+.45*bloom+.43*threads);
-    vec3 timber=stockColour*vec3(1.53,1.44,1.27);
-    timber+=vec3(.027,.014,.006)*(.68+aged+.53*agePatch);
-    timber=mix(timber,timber*vec3(1.26,1.04,.85)+vec3(.04,.016,.004),.69*ochre);
-    timber=mix(timber,vec3(.108,.017,.006)+timber*vec3(1.66,.73,.58),red);
-    timber*=1.-.37*gap+.31*rim;
-    stockColour=mix(stockColour,timber,face);
-    float scoured=smoothstep(-.32,.40,.67*loss+scuff+.31*pit);
-    vec3 shoulder=mix(stockColour*vec3(1.35,1.14,.86),valueWood*vec3(1.96,1.36,.87),scoured);
-    stockColour=mix(stockColour,shoulder,seat);
-    grainRough+=face*(.064*aged-.082*red+.055*gap-.076*rim)+.083*seat*scoured;
+  vec4 course=${byHeight(c=>'vec4('+[(c.base+c.h),pitchOf(c),c.reveal,c.board].map(v=>v.toFixed(6)).join(',')+')')};
+  float depthRail=vLocalPoint.z-wallRadius;
+  float above=memberHeight-course.x;
+  float pixelRail=max(.0005,fwidth(memberHeight));
+  float backEdge=course.w-depthRail;
+  float limit=${byHeight(c=>(pitchOf(c)*c.n).toFixed(6))};
+  if(above>-.001 && above<limit+.001 && backEdge>-.002 && backEdge<.086){
+    float rise=mod(above+.0001,course.y);
+    float clear=course.y-course.z;
+    float up=clear-rise;
+    float lip=max(0.,vTimberNormal.y);
+    float face=step(backEdge,.002)*smoothstep(.94,.995,vTimberNormal.z);
+    float visible=1.-smoothstep(.006,.038,pixelRail);
+    float displacement=.014*agePatch+.008*scuff+.005*pit+.009*threads;
+    float exposure=smoothstep(-.21,.43,.51*loss+.59*flank+.46*scuff+.31*pit);
+    // The upper surface receives dust, and the edge carries a broken
+    // spill. On the vertical face leave the lower arris largely bare.
+    float drip=1.-smoothstep(.002,.019+.020*exposure,abs(up+displacement));
+    float bank=smoothstep(.001,.049,backEdge);
+    boardDust=visible*(.34+.48*exposure)*max(drip*face,lip*(.68+.32*bank));
+    float wear=visible*(1.-smoothstep(.001,.014,abs(rise+displacement)))*exposure;
+    float sheltered=1.-smoothstep(.0,.039,rise);
+    // Faded brown fibres are visible below the orange remnant on b2.
+    // The visible red in the recess belongs to the plaster behind.
+    float high=step(28.,memberHeight);
+    vec3 pale=mix(vec3(1.42,1.24,1.10),vec3(1.22,1.15,1.07),high);
+    vec3 wood=stockColour*pale+vec3(.029,.017,.012)*(.6+exposure);
+    float oldFinish=smoothstep(.06,.51,.55*bloom-.49*agePatch+.32*flank-.27*loss);
+    wood*=mix(vec3(1.),vec3(1.16,.77,.70),oldFinish*(.31+.55*sheltered));
+    wood*=1.-.24*sheltered+.38*wear;
+    stockColour=mix(stockColour,wood,face);
+    grainRough+=face*(.052*exposure-.066*oldFinish+.071*wear);
   }
 `
 
@@ -359,7 +366,9 @@ const joint=`
   if(paintedWood){${posts}}
   else{
     if(bracketWood){${bracket}}else{${natural}}
-    if(bracketWood||!seatedWood){${stackFinish}}
+    if(!bracketWood&&!seatedWood){${stackFinish}
+      ${sillFinish}
+    }
     if(seatedWood){${seatFinish({name:'timber_wood55'},true)}}
   }
 `

@@ -2,12 +2,12 @@ import {hipStudies} from './roof-tiles.js'
 import {ridgeViews,tileViews,tileGroups,tickGuide} from './tile-views.js'
 import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
-import {eaves, eaveViews, windowHeads} from './eaves.js'
+import {eaves, eaveViews, windowHeads, terminals, terminalKey} from './eaves.js'
 import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  file.endsWith('-model.webp') ? '?v=grain84' :
+  file.endsWith('-model.webp') ? '?v=beam85' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -64,10 +64,15 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
   function switchCamera(id, selector) {
     const casement = headView && views[activeView]?.[6] === 'casement' &&
       selector === '.fo-floors' && windowHeads[id]
+    const corner = selector === '.fo-floors' && (angle.id === 'crest4' || angle.id === 'crest5' || views[activeView]?.[6] === 'terminal')
+    const infill = selector === '.fo-floors' && views[activeView]?.[6] === 'infill'
+      && eaveViews.find(v => (v.floor || v.id) === id && v.infillView)
+    if (corner) id = terminals[group.findIndex(g => g.id === id)]
+    if (infill) id = infill.id
     if (casement) id = casement[0]
     if (id === angle.id) return
     savePosition()
-    const spot=casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
+    const spot=corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
     onCamera?.(id,spot)
     // Carry just the last displayed bitmap across rapid camera changes.
     openAlbum(kind, id, onCamera, {previous: previous || (ready && bitmap),
@@ -345,7 +350,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('h3').textContent = title
     $('.fo-caption').textContent = caption
     $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
-    if (angle?.view || angle?.infillView || angle?.jambView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
+    if (terminals.includes(angle?.id) || angle?.view || angle?.infillView || angle?.jambView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
     if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
   }
@@ -369,6 +374,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     const ridge=spot?.[6]==='ridge'
     const corner=spot?.[6]==='right-end'&&hipStudies[angle.id]
     const dest=corner?corner.key:ridge?ridgeViews[tile.level]:
+      spot?.[6]==='terminal'?terminalKey(terminals.indexOf(angle.id)):
+      spot?.[6]==='recess'?'seat-south':
       spot?.[6]==='jambs'?angle.jambView:
       spot?.[6]==='casement'?headView:
       spot?.[6]==='infill'?angle.infillView:
@@ -556,7 +563,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
   }
   on(modal,'close', () => { if (!modal.open) dispose?.() })
   show(0)
-  const initialSpot = state.spot || tile?.initialSpot
+  const initialSpot = state.spot || angle?.initialSpot
   if (compare && initialSpot) {
     const n = views.findIndex(view => view[6] === initialSpot)
     if (n > 0) { markView(n); render() }

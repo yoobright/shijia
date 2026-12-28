@@ -319,6 +319,12 @@ https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_
 Crop 1536 × 954 at (3710, 675), encoded as WebP. CC BY-SA 3.0.
 https://creativecommons.org/licenses/by-sa/3.0/
 
+assets/plates/crest4-real.webp
+© Zhangzhugang, 2013. Yingxian Fogong Si Shijia Ta 2013.08.30 12-54-43.jpg
+https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg
+Crop 500 × 920 at (4220, 155), encoded as WebP. CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
+
 assets/plates/wing5-real.webp
 © ScareCriterion12, 2020. 应县木塔2020 (4).jpg
 https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg

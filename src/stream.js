@@ -1,3 +1,5 @@
+import {fitRidgeCreature} from './ridge-creature.js'
+import {fitSleeve} from './hip-sleeve.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
 import {fitRailBearings} from './rail-bearings.js'
@@ -49,6 +51,8 @@ function* decodePart(buffer,part){
     const mat=part.rows.get(sid).base.userData.mat
     seatSlope(geom,mat)
     fitRoof(geom,mat)
+    fitSleeve(geom,mat)
+    fitRidgeCreature(geom,mat)
     fitPanBed(geom,mat)
     fitPorch(geom,mat)
     fitInfill(geom,mat)

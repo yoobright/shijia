@@ -1,9 +1,11 @@
+import {fitRidgeCreature} from './ridge-creature.js'
+import {fitSleeve} from './hip-sleeve.js'
 import {restoreOverview} from './transport.js'
 import {prelink} from './prelink.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
 import {fitRailBearings} from './rail-bearings.js'
-import {fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
+import {recessSouth,fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
 import {fitPostReturns} from './post-returns.js'
 import {panPass} from './roof-finish.js'
 import {fitPanBed} from './pan-bed.js'
@@ -46,7 +48,7 @@ import {prepareWood} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
-import {windowHeads} from './eaves.js'
+import {windowHeads,terminals,terminalKey} from './eaves.js'
 
 // Initialize Vercel Web Analytics
 inject()
@@ -132,6 +134,7 @@ function matStates(){
 // tower has hundreds of meshes. A late sculpture is attached synchronously.
 function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   separateScreens(root)
+  recessSouth(root)
   if(sectionable)shareVertexLayout(root)
   const plain=new Map()
   let panDepth
@@ -140,6 +143,8 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   for(const node of meshes){
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)
+    fitSleeve(node.geometry,node.material)
+    fitRidgeCreature(node.geometry,node.material)
     fitPanBed(node.geometry,node.material)
     if(node.material.userData.surface==='pan'){
       panDepth??=panPass(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}))
@@ -333,7 +338,7 @@ const groups={
   south:{south:'南立面',east:'东立面',north:'北立面',west:'西立面',gate:'南门',balcony:'平座',rail:'护栏'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',ironwork:'覆钵与相轮',lotus:'砖刹座',bell:'风铃'},
   frame:{frame:'副阶',shoulder:'柱肩',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','infill-wall':'副阶灰壁','eave-wall':'一层灰壁',backbeam:'二层灰壁',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','infill-wall':'副阶灰壁','eave-wall':'一层灰壁',backbeam:'二层灰壁',wall3:'三层灰壁',wall4:'四层灰壁',wall5:'五层灰壁','seat-south':'南面枋间',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -554,6 +559,9 @@ const roofViews={
   'hip-mask':['套兽','二层 · 角梁套兽特写'],
   'hip-three':['三层脊','三层 · 脊侧叠瓦与兽座'],
   'hip-ridge':['垂脊','四层 · 垂脊'],
+  ...Object.fromEntries(['副阶','一层','二层','三层','四层','五层'].map((label,i)=>[
+    terminalKey(i),[label+'翼角正视',label+' · '+['南面东端','东面南端','东面南端','南面西端','南面东端','西北面西端'][i]+'翼角与双铎']
+  ])),
   'hip-low':['卷尾','四层 · 南檐西端短颈脊兽'],
   'hip-four-east':['短吻','四层 · 东檐南端套兽'],
   'hip-five':['五层脊','五层 · 圆封头与牵链'],
@@ -591,13 +599,13 @@ const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='st
 const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ironwork'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
-const infillPhotos={'infill-wall':'porch','eave-wall':'e1',backbeam:'b2'}
+const infillPhotos={'infill-wall':'porch','eave-wall':'e1',backbeam:'b2',wall3:'c3',wall4:'wing4',wall5:'e5'}
 const studyPhotos={
   kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',ironwork:'ironwork',finial:'ironwork',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
@@ -623,6 +631,10 @@ const details={
   lotus:[0,54.86,0,-38,2,5.15,4.92,23,6],
   'infill-wall':[15.05,8.99,1.11,89,-10,1.81,3.1,23,1],
   'eave-wall':[11.61,13.49,1.133,95,-15,2.07,3.2,23,1],
+  wall3:[-2.98,30.93,10.71,-12,-9,2.15,3.44,18,3],
+  wall4:[5.39,39.66,9.16,35,-9,2.14,3.15,18,4],
+  wall5:[9.74,47.22,2.71,85,-11,1.72,2.95,20,5],
+  'seat-south':[0,42.56,9.9,0,-6,2.12,7.9,17,5],
   backbeam:[-3.05,22.16,11.06,-9,-10,2.92,3.64,18,2],
   'brick-skirt':[10.638,4.094,-7.385,149,5,1.57,1.93,42,1],
   'brick-gate':[4.27,4.108,-12.744,182,4,1.75,2.18,42,1],
@@ -688,6 +700,12 @@ const details={
   'hip-beast':[-6.07,23.54,14.67,-69,9,2.28,1.91,25,2],
   'hip-head':[-5.892,24.198,14.224,-72,4,.54,.43,22,2],
   'hip-mask':[-6.369,22.938,15.243,-52,8,.455,.421,22,2],
+  'hip-pair0':[7.43,9.73,17.94,22.5,-19,2.24,1.42,11,1],
+  'hip-pair1':[15.59,14.25,6.46,67.5,-19,2.24,1.42,11,1],
+  'hip-pair2':[14.88,23.00,6.16,67.5,-19,2.24,1.42,11,2],
+  'hip-pair3':[-5.77,31.62,13.93,-22.5,-19,2.24,1.42,11,3],
+  'hip-pair5':[-12.48,47.84,-5.17,-112.5,-19,2.24,1.42,11,5],
+  'hip-pair':[5.43,40.10,13.17,22.9,-26,2.14,1.38,8,4],
   'hip-low':[-5.100,41.16,12.312,-91,6,.555,.485,23,4],
   stone:[-6.77,2.54,18.25,-29,9,4.22,3.6,21,0],
   'stone-stairs':[19.15,2.52,5.02,26,28,4.92,7.64,20,0],
@@ -1403,7 +1421,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}
@@ -1502,6 +1520,11 @@ function bindShared(){
   const modal=$('modal')
   for(const kind of ['alignment','draw','photos','about'])$(kind).onclick=()=>{
     if(kind==='alignment'&&(wallView(preset)||cofferView(preset)))return display('interior-art',preset)
+    if(kind==='alignment'&&preset.startsWith('hip-pair')){
+      const id=terminals.find((_,i)=>terminalKey(i)===preset)
+      if(id)return openComparison(id,id==='crest4'?undefined:'terminal')
+    }
+    if(kind==='alignment'&&preset==='seat-south')return openComparison('e4','recess')
     if(kind==='alignment'&&preset==='window-south4')return openComparison('e4','jambs')
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)

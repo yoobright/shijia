@@ -18,6 +18,48 @@ const near=(a,b)=>Math.abs(a-b)<.00006
 const mitre=Math.SQRT2-1
 const ids={under:30,timber_wood31:31,timber_wood55:55}
 
+// In so4 (frontal) and e4 (oblique) the backing under the five south
+// bearings is set back. Keep the stock depth at that one elevation. This
+// is the static run, without a streamed replacement. The stripped and
+// textured models, their shadows and section cuts all use the same faces.
+export function recessSouth(root){
+  const {base,r}=bays[3],extra=[]
+  // Called after separateScreens, which updates the root world matrices.
+  root.traverse(o=>{
+    if(!o.isMesh||o.material.name!=='under'||o.geometry.userData.southRebate)return
+    const g=o.geometry
+    if(g.userData.chunk)return
+    if(!g.boundingBox)g.computeBoundingBox()
+    const {min,max}=g.boundingBox
+    if(min.y>base||max.y<base||max.x<3.98)return
+    const matrix=o.matrixWorld.clone(),batch=o.isInstancedMesh
+    const p=g.attributes.position
+    let found=false
+    for(let i=0;i<p.count&&!found;i++)found=near(p.getY(i),base-.004)&&near(p.getZ(i),r-.088)
+    if(!found)return
+    for(let k=0;k<(batch?o.count:1);k++){
+      if(batch){o.getMatrixAt(k,matrix);matrix.premultiply(o.matrixWorld)}
+      if(matrix.elements[10]<.999)continue
+      const split=batch&&o.count>1
+      const target=split?o.clone():o
+      target.geometry=g.clone()
+      target.geometry.userData={...g.userData,southRebate:true}
+      if(split){
+        const data=o.instanceMatrix.array
+        target.count=1
+        target.instanceMatrix.array.set(data.subarray(16*k,16*k+16),0)
+        data.copyWithin(16*k,16*(k+1),16*o.count)
+        o.count--
+        o.instanceMatrix.needsUpdate=target.instanceMatrix.needsUpdate=true
+        o.boundingSphere=o.boundingBox=target.boundingSphere=target.boundingBox=null
+        extra.push([o.parent,target])
+      }
+      break
+    }
+  })
+  for(const [parent,mesh] of extra)parent.add(mesh)
+}
+
 export function fitBalconySeats(g,m){
   const id=typeof m==='number'?m:ids[m?.name]
   if(![30,31,55].includes(id)||fitted.has(g))return
@@ -54,7 +96,7 @@ export function fitBalconySeats(g,m){
           // The lower backing was recessed 165 mm, leaving a black slot
           // below the sill in e3. Preserve a recessed red fascia.
           if(!near(depth,-.088)||!(near(y,base-.004)||near(y,base+.300)))continue
-          nextZ=r+.043
+          if(!g.userData.southRebate)nextZ=r+.043
         }else if((near(y,start+k*pitch)||near(y,upper))&&(near(depth,.077)||near(depth,-.107))){
           if(depth>0)nextZ=r+.100
           if(near(y,upper))nextY=seat+k*step
@@ -131,7 +173,18 @@ export function seatFinish(m,turned=false){
     float exposurePatch=.34*bloom+.42*flank+.37*agePatch+.21*scuff+.12*pit;
     float barePatch=step(41.,memberHeight)*lowLip*smoothstep(.16,.37,exposurePatch+.13*heel);
     redWear=mix(redWear,vec3(.37,.252,.17)*(1.+.55*pit+.37*agePatch),barePatch);
-    grainRough+=.104*barePatch*onFace*redStrip;
+    float reveal=1.-smoothstep(.004,.038,abs(unseat+.013*pit+.018*scuff));
+    float veil=reveal*redStrip*onFace*smoothstep(-.28,.27,.61*agePatch+.72*flank+.44*pit);
+    redWear=mix(redWear,vec3(.21,.166,.129)*(.94+.31*pit),.52*veil);
+    grainRough+=.104*barePatch*onFace*redStrip+.135*veil;
+    // Recessed back of the four bays at the south face. The sunk
+    // surface takes light and real occlusion from the shoulders above.
+    if(unseat>-.005 && unseat<.30 && abs(offsetSeat+.088)<.001 && onFace>.94){
+      float tuck=smoothstep(.006,.095,min(unseat,.195-unseat));
+      stockColour*=vec3(.28,.255,.24)*(.68+.32*tuck);
+      grainRough+=.09;
+    }
+    ${outsideBearer}
     `:''}
     stockColour=mix(stockColour,redWear,(.94-.26*heel)*onFace*redStrip);
     float settledLip=1.-smoothstep(.002,.032,abs(edgeSeat+.017*agePatch+.009*pit));
@@ -257,3 +310,49 @@ export function fitSharedSeats(g,m){
   }
   g.setIndex(keep)
 }
+
+// The lowest sill below the brackets is ordinary timber, a different
+// draw from either the red backing or the short transverse arms.
+const onDeck=fn=>bays.map((v,i)=>(i<3?'memberHeight<'+[22,31,39][i]+'.?':'')+fn(v,i)+(i<3?':':'')).join('')
+export const sillFinish=`
+  vec2 sill=${onDeck(({r,base})=>'vec2('+r+','+base+')')};
+  float dropSill=sill.y-memberHeight;
+  float edgeSill=vLocalPoint.z-sill.x;
+  if(dropSill>=-.001 && dropSill<.171 && edgeSill>.04 && edgeSill<.186){
+    float lip=1.-smoothstep(.002,.034,abs(dropSill+.013*agePatch+.012*scuff));
+    float cheek=step(.183,edgeSill)*max(0.,vTimberNormal.z);
+    float tray=max(0.,vTimberNormal.y);
+    float silvered=smoothstep(-.23,.43,.67*flank+.46*scuff+.62*loss+.31*pit);
+    float rub=1.-smoothstep(.002,.025,abs(.165-dropSill+.009*scuff));
+    vec3 chestnut=mix(vec3(1.84,.78,.62),vec3(1.38,1.03,.91),silvered);
+    vec3 faded=chestnut*(1.08*valueWood+.018)*(1.+.41*rub*silvered);
+    stockColour=mix(stockColour,faded,.77*cheek);
+    float grains=.44+.36*silvered+.18*agePatch;
+    boardDust=grains*max(lip*cheek,tray*(1.-smoothstep(.08,.18,edgeSill)));
+    grainRough+=cheek*(.125*silvered-.06);
+  }
+`
+
+// The liner above these visible faces projects beyond them. Limit
+// the pale runnels to the actual exposed height, not the hidden stock.
+const outsideBearer=`
+  vec3 rim=${onDeck((v,i)=>'vec3('+[decks[i][0]-.302,decks[i][2]-.175,decks[i][4]-.078].map(k=>k.toFixed(5)).join(',')+')')};
+  float fall=rim.x+rim.z-memberHeight;
+  float depth=rim.y-vLocalPoint.z;
+  if(fall>-.001 && fall<rim.z+.001 && depth>-.002 && depth<.24){
+    float front=step(depth,.002)*onFace;
+    float scrape=1.-smoothstep(.002,.026,abs(fall-rim.z+.012*scuff+.006*threads));
+    float abrasion=smoothstep(-.19,.46,loss+.39*pit+.61*flank);
+    float silver=abrasion*(.52+.48*scrape);
+    vec3 face=mix(vec3(1.94,.72,.52),vec3(1.51,1.07,.89),silver);
+    vec3 coat=face*(1.04*valueWood+.025+.037*scrape*abrasion);
+    stockColour=mix(stockColour,coat,.82*front);
+    stockColour*=1.-.14*max(0.,-vTimberNormal.y);
+    grainRough+=front*(.11*abrasion-.054);
+    float trail=stain(vec2(vLocalPoint.x*127.+vTowerPoint.x*18.,memberHeight*8.));
+    float deposit=front*(1.-smoothstep(.001,.077,fall+.023*pit))*
+      smoothstep(.22,.49,trail+.14*scuff+.18*pit)*smoothstep(.05,.43,bloom+.5*agePatch);
+    stockColour+=vec3(.28,.243,.187)*deposit;
+    grainRough+=.16*deposit;
+  }
+`
