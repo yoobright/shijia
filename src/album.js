@@ -7,6 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
+  /^(?:e0|se0|ea0|ne0|no0|we0|sw0|so0|porch|up|air|side|north|compare)-model\.webp$/.test(file) ? '?v=porch97' :
   file.endsWith('-model.webp') ? '?v=crown94' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'

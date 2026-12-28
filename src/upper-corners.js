@@ -196,7 +196,7 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     g.computeBoundingBox()
     g.computeBoundingSphere()
   }
-  return {x,timber,dou,cheek,finish}
+  return {x,wood,timber,dou,cheek,finish}
 }
 
 function frame(g,level,arms){

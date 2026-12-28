@@ -67,7 +67,10 @@ for(const detail of [false,true]){
  }
  // Original lower bearing work plus two carved faces, minus
  // four cheeks where the oblique continues through the crossing.
- assert.equal(added,(detail?2176:1888)+8*(2*(detail?32:16)-(detail?48:8)))
+ assert.equal(added,detail?2304:1952)
+ const porchTris=(model[121].index.count+model[122].index.count)/3
+ assert(porchTris<=(detail?1330:1000),'porch corner budget')
+ console.log(detail?'detail':'overview','porch corner triangles per instance',porchTris)
  const r=14.9825,f=11.5375,R=Math.SQRT2-1
  for(const hand of [-1,1]){
   // Wall sets. Two posts beside the central intercolumnar set, plus
@@ -120,26 +123,45 @@ for(const detail of [false,true]){
     }
   }
   const atPorch=(u,v)=>[r*R+hand*c*u+s*v,r-hand*s*u+c*v]
-  seat(...atPorch(.704,.139),8.71244,121,122)
-  seat(...atPorch(1.066,.422),8.971778,122,711)
-  seat(...atPorch(1.066,.422),9.092778,121,122)
-  seat(...atPorch(1.425,.257),9.078936,121,122)
-  // Probe both ends of each oblique bed, not only the centre. The
-  // timber underside falls by about 8 mm between these sections.
-  for(const origin of [1.0664,1.42485]){
-    const v=.868203-.414275*origin
-    for(const end of [-.11,.11]){
-      const u=origin+c*end,w=v-s*end
-      const y=9.132903-.038923*u+.003423*w
-      const sample=q=>atPorch(u+s*q,w+c*q)
-      for(const offset of [-.05,.05])seat(...sample(offset),y,121,122)
-      for(const side of [-1,1]){
-        const ear=q=>hits(model[121],...sample(side*q)).some(([dir,h])=>dir==='+'&&Math.abs(h-y-.085)<.004)
-        assert(!ear(.082)&&ear(.085),JSON.stringify({detail,origin,hand,end,side}))
-      }
-    }
+  // The porch hip is not a fourth-floor fan. Test both sides of
+  // each joint against its own timber and the first-jump void.
+  const lateral=l=>atPorch(c*l,s*l)
+  const cross=t=>atPorch(c*t,.850/c-s*t)
+  const side1=.505*Math.SQRT2,side2=.850*Math.SQRT2
+  const hit=(id,pt,h)=>hits(model[id],...pt).some(([,y])=>Math.abs(y-h)<.00002)
+  for(const [pt,sole,bed] of [
+    [atPorch(.011,.505/c),8.467,8.577],
+    [lateral(side1),8.467,8.577],[lateral(-.54),8.467,8.577],
+    [atPorch(.011,.850/c),8.832,8.942],
+    [lateral(side2),8.832,8.942],[lateral(-1.134),8.832,8.942],
+    [atPorch(.011,1.117),9.197,9.307]]){
+    seat(...pt,sole,122,121)
+    seat(...pt,bed,121,bed>9?121:122)
+    assert(!hit(711,pt,sole),'a detached underside survived')
   }
-  seat(...atPorch(.015,1.1),9.172871,121,711)
+  for(const t of [-.504,.572,side2,1.712]){
+    seat(...cross(t),9.197,121,121)
+    seat(...cross(t),9.307,121,121)
+  }
+  // Both long arms continue across the hip into the front returns.
+  for(const t of [-.530,-.29,.325,.88,1.61])
+    assert(hit(121,cross(t),9.197),'discontinuous crossed linggong')
+  for(const t of [.245,.33]){
+    const firstJump=atPorch(c*t,.505/c-s*t)
+    for(const id of [121,122])
+      assert(!hits(model[id],...firstJump).some(([,h])=>h>8.57&&h<8.84),'blocked first jump')
+  }
+  for(const l of [side2,1.41,1.60,1.97,2.041])
+    assert(hit(122,lateral(l),8.942),'missing horizontal shuatou bed')
+  const tip=l=>Math.max(...hits(model[122],...lateral(l)).map(([,h])=>h))
+  assert(Math.abs(tip(1.67)-9.134)<.00001&&Math.abs(tip(2.043)-8.965)<.001)
+  // Normal sections through the oblique socket. The ear must clear
+  // BOTH through members, while remaining outside their intersection.
+  const diagonal=(l,w)=>atPorch(c*(side2+l)-s*w,s*(side2+l)+c*w)
+  for(const j of [-1,1]){
+    const ear=(l,w)=>hit(121,diagonal(j*l,j*w),9.027)
+    assert(!ear(.045,.082)&&ear(.045,.090)&&!ear(-.102,.102))
+  }
  }
  console.log(detail?'detail':'overview','lower eaves triangle change',added)
 }
