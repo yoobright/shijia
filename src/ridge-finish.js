@@ -6,8 +6,31 @@ import {weatherField} from './weather.js'
 // when wrapped round the tail. Leave the scale and cheek islands intact.
 const scroll=`
   ${mineralField}
-  float repair=smoothstep(.678,.706,vMapUv.y)*(1.-smoothstep(.783,.809,vMapUv.y));
+  float repair=float(ornament==0)*smoothstep(.678,.706,vMapUv.y)*(1.-smoothstep(.783,.809,vMapUv.y));
   vec3 clay=vec3(.224,.238,.240);
+`
+
+// The hovering camera at 16–18 s separates the pale upper edges of
+// the scrolls from the shadow of the mouth. Side photographs bell-three,
+// bell-four and bell-five show the worn relief and surviving blue-green
+// glaze. The socket, jaws, crown and tongue use two unrelated atlases.
+// Keep one mineral field over all four parts and all eight rotations.
+const relief=`
+  float up=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
+  float ridge=smoothstep(.05,.84,up+.23*dust);
+  float glaze=float(vLocalPoint.y>46.)*smoothstep(-.26,.23,dust+.39*pits+.54*firing);
+  float mouth=float(ornament==3);
+  float horn=float(ornament==2);
+  float exposed=(.16+.84*ridge)*(1.-.88*mouth);
+  float scuff=smoothstep(.017,.39,dust+.56*pits+.47*chipped+.18*firing);
+  float lime=exposed*(.15+.74*scuff+.11*horn)*(1.-.74*glaze);
+  // Pale grit breaks up on the brows and turns over the nose. Preserve
+  // the original occlusion in the nostril, tooth roots and undercut.
+  vec3 fired=diffuseColor.rgb;
+  fired*=1.+.29*dust+.21*pits+.16*chipped-.16*stainEdge;
+  fired*=mix(vec3(1.),vec3(.62,1.14,1.12),glaze);
+  fired*=1.+.23*horn-.26*mouth;
+  diffuseColor.rgb=mix(fired,vec3(.56,.526,.427)*(1.+.31*pits+.22*chipped),.55*lime);
 `
 
 // The upper two storeys stretch each 46 mm slice of the
@@ -166,14 +189,19 @@ function hipClay(m){
 export function ridgeFinish(m){
   if(!m.map||!m.normalMap)return
   if(m.name==='cap2_ceramic47'||m.name==='trim_lime46')return hipClay(m)
-  const type=m.name==='beast'?scroll:m.name==='course'?seat:
+  const ornament=['beast','maskSkin','maskCrown','maskMouth'].indexOf(m.name)
+  const type=ornament>=0?scroll:m.name==='course'?seat:
     m.name==='ridge_lime44'&&m.roughnessMap&&m.metalnessMap?bed:null
   if(!type)return
   const prior=m.onBeforeCompile
-  m.customProgramCacheKey=()=> 'ridge-'+m.name
+  m.customProgramCacheKey=()=>type===scroll?'ridge-beast':'ridge-'+m.name
   m.onBeforeCompile=(shader,renderer)=>{
     prior.call(m,shader,renderer)
-    if(type===scroll)weatherField(shader)
+    if(type===scroll){
+      weatherField(shader)
+      shader.uniforms.ornament={value:ornament}
+      shader.fragmentShader='uniform int ornament;\n'+shader.fragmentShader
+    }
     if(type===seat){
       const varying='varying float vSeat;\n'
       shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -184,7 +212,7 @@ export function ridgeFinish(m){
       shader.fragmentShader=varying+shader.fragmentShader
     }
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <color_fragment>',type+grain+(type===seat?`
+      .replace('#include <color_fragment>',type+grain+(type===scroll?relief:'')+(type===seat?`
         // Replace the strip's diagonal vertex ramp with the shadow of
         // the upper course. Preserve the contact of the horizontal seat.
         vec3 mortarColour=diffuseColor.rgb;
@@ -195,6 +223,9 @@ export function ridgeFinish(m){
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.849+.058*pits+.07*dust+.057*crust,repair);
+        ${type===scroll?`
+        roughnessFactor=clamp(roughnessFactor+.14*lime+.05*mouth-.21*glaze,.43,.99);
+        `:''}
       `)
       .replace('#include <normal_fragment_maps>',`
         // A shallow irregularity in tower space, independent of the
@@ -202,6 +233,9 @@ export function ridgeFinish(m){
         vec3 firedNormal=normalize(normal+mat3(viewMatrix)*vec3(pits,chipped,dust)*.112);
         #include <normal_fragment_maps>
         normal=normalize(mix(normal,firedNormal,repair));
+        ${type===scroll?`
+        normal=normalize(normal+mat3(viewMatrix)*vec3(chipped,pits,-dust)*(.049+.13*lime));
+        `:''}
         ${type===seat?`
         // Lift just the surviving edges of the beds. Minification already
         // fades both the mask and the corresponding colour.

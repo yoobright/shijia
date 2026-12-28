@@ -115,6 +115,7 @@ export function lipFinish(m){
       float loss=ageing.y*smoothstep(-.16,.38,.62*wash-.52*chips+.39*pores);
       float socketDirt=ageing.x*(.53+.47*stainEdge);
       float polishLoss=0.;
+      float diePatina=0.;
       if(lipPart==0){
         // Recover the stamp centre in each quadrant of the 2x2 atlas.
         const float rowR[6]=float[6](${radii(diameterMm)});
@@ -135,14 +136,18 @@ export function lipFinish(m){
         shallow=(radius-.617)*groove*(1.-.51*loss);
         float bead=smoothstep(.61,.72,radius)*(1.-smoothstep(.85,.93,radius));
         polishLoss=bead*loss*dieFocus;
+        // The SE detail shows dark sockets between the beads. Recover
+        // the recesses from the actual die roughness (bake-seal.py), so
+        // they follow the different impressions and the missing beads.
+        if(!inset)diePatina=dieFocus*(.47+.53*bead)*(1.-.73*loss);
         float arris=dieFocus*(1.-smoothstep(.008,.047,abs(radius-.905+.024*chips)));
         float stainLine=smoothstep(.19,.81,disc.y+.28*wash);
         // Most faces retain the dark grey clay of the die recess. The
         // occasional cream fleck on the rim is material lost from the bed.
         float slate=smoothstep(.12,.47,-firing-.25*wash);
-        diffuseColor.rgb*=vec3(1.025,1.088,1.11)*(1.+.47*firing+.19*wash);
+        diffuseColor.rgb*=vec3(1.036,1.056,1.073)*(1.+.47*firing+.19*wash);
         diffuseColor.rgb*=1.+.13*rim-.155*groove-.16*stainLine+.09*fleck;
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.965,.96),slate);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.88,.94,.966),slate);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.521,.45),
                               rim*chalking*(hip?.46:.31)*(1.-.6*dieEdge));
         // The thin outer ring survives in islands. A few of the bead
@@ -150,7 +155,11 @@ export function lipFinish(m){
         diffuseColor.rgb*=1.+.36*arris*(1.-loss)-.38*groove*socketDirt
                               -.36*socketDirt*stainLine-.21*dieEdge;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.335,.314,.268),.49*polishLoss);
-        tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge+.14*polishLoss;
+        // Worn lower rim and broken, paler ceramic above it. The upper
+        // and lower edges are in the face chart, independent of slope.
+        float nick=dieFocus*rim*smoothstep(.29,.56,-fleck-.47*chips+.30*stainLine);
+        diffuseColor.rgb*=1.-.41*nick-.17*stampFocus*(1.-rim)*(.69+.31*slate);
+        tooth+=.06*groove+.043*stainLine-.06*rim+.083*dieEdge+.14*polishLoss+.10*nick;
       }else if(lipPart==1){
         // Stamp coordinates are absent on the cylinder collar and the
         // folded return. Register the bleached lip in the same chart
@@ -171,7 +180,10 @@ export function lipFinish(m){
         // The trough disappears behind both collars. Recess the last
         // few cm of the relief, independent of the two mesh resolutions.
         float socket=stamped*smoothstep(.275,.483,abs(vDrip.x-.5));
-        diffuseColor.rgb*=1.-.21*socket*faceLip*stampFocus;
+        // Pockets behind the discs are darker than the open, washed
+        // centre of the SE drip. Follow the actual fold on the return.
+        float inner=stampFocus*socket*(.46+.54*faceLip);
+        diffuseColor.rgb*=1.-inner*(.53+.18*stainEdge);
         tooth+=.054*socket*faceLip;
         diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),faceLip)
                           *(1.+.26*wash+.11*fleck);
@@ -182,7 +194,9 @@ export function lipFinish(m){
                             +underside*(.17+.32*socketDirt)+.53*socket*faceLip*socketDirt);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.206,.194,.175),
                               loss*folded*faceLip*(.21+.52*stainEdge));
-        tooth+=faceLip*(.056*folded-.025)+.054*underside+.074*throat*sleeve;
+        float skirt=stampFocus*folded*smoothstep(.03,.33,chips+.47*fleck+.26*wash);
+        diffuseColor.rgb*=1.+.27*skirt-underside*stampFocus*(.16+.22*stainEdge);
+        tooth+=faceLip*(.056*folded-.025)+.054*underside+.074*throat*sleeve+.068*skirt;
       }else if(lipPart==3){
         // Unglazed clay at the back of the circular end and below the drip.
         diffuseColor.rgb*=vec3(.926,.955,.948)*(1.+.315*wash+.13*fleck);
@@ -200,7 +214,10 @@ export function lipFinish(m){
       diffuseColor.rgb*=1.+outerLip*(.21*chips-.29*stainEdge);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.475,.38),outerLip*salt*.42);
       tooth+=outerLip*(.078*salt-.033*stainEdge);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.338,.342,.329)*(1.+.28*wash+.19*fleck),wrapClay);
+      // Carry the dark socket across the sleeve. A uniform grey mix
+      // used to bleach the root and erase the shading behind the disc.
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.338,.342,.329)*(1.+.28*wash+.19*fleck),
+                            wrapClay*(1.-.82*sleeve*stampFocus));
     `).replace('#include <color_fragment>',`
       vec3 bareClay=diffuseColor.rgb;
       #include <color_fragment>
@@ -233,6 +250,11 @@ export function lipFinish(m){
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
+      #ifdef USE_ROUGHNESSMAP
+        float recess=diePatina*smoothstep(.802,.891,texelRoughness.g);
+        diffuseColor.rgb*=1.+.105*diePatina-.49*recess;
+        tooth+=.071*recess;
+      #endif
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);
     `)
     flowerFinish(shader)

@@ -71,9 +71,6 @@ nav{padding:6px;border-radius:15px;gap:3px}
   /* Long secondary rows must not stretch the primary bar into the compass. */
   nav{margin-inline:auto;width:max-content;max-width:100%}
 }
-@media(min-width:596px) and (max-width:835px){
-  #angles:has([data-key=corner4]) button{padding-inline:clamp(3px,calc((94vw - 503px)/22),13px)}
-}
 @media(min-width:881px) and (max-width:960px){#about span{display:none}}
 nav button{letter-spacing:.06em;border-radius:10px;height:44px;padding:0 16px;min-width:89px}
 nav button svg{width:22px;height:22px;stroke-width:1.6}
@@ -204,8 +201,8 @@ body:has(#angles:not([hidden])) #orientation{left:10px}
 body:has(#angles:not([hidden])) #about{right:13px}
 }
 @media(max-width:595px) and (orientation:portrait){
-body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east])) #orientation{bottom:calc(140px + var(--safe))}
-body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east])) #about{bottom:calc(155px + var(--safe))}
+body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east],[data-key=near])) #orientation{bottom:calc(140px + var(--safe))}
+body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east],[data-key=near])) #about{bottom:calc(155px + var(--safe))}
 }
 @media(min-width:1151px) and (max-width:1290px){nav button{min-width:79px;padding:0 11px}}
 @media(min-width:881px) and (max-width:1150px){nav button{min-width:69px;padding:0 9px;gap:6px}}
@@ -324,15 +321,11 @@ body:has(#angles :is([data-key=plaque],[data-key=buddha],[data-key=east])) #abou
   body:has(#angles.bell-views) #about{bottom:calc(205px + var(--safe))}
 }
 @media(max-width:595px){
-  #dock:has(#angles [data-key=corner4]) #angles:not([hidden]){
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;
-    width:min(94vw,390px);max-width:100%;padding:3px
+  #dock:has(#angles [data-key=near]) #angles:not([hidden]){
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;
+    width:min(94vw,330px);max-width:100%;padding:3px
   }
-  #angles:has([data-key=corner4]) button{padding:3px 1px;min-height:30px}
-}
-@media(max-width:595px) and (orientation:portrait){
-  body:has(#angles [data-key=corner4]) #orientation{bottom:calc(202px + var(--safe))}
-  body:has(#angles [data-key=corner4]) #about{bottom:calc(217px + var(--safe))}
+  #angles:has([data-key=near]) button{padding:3px 1px;min-height:34px}
 }
 
 #modalBody .folio {

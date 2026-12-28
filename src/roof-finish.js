@@ -262,12 +262,16 @@ function tiles(m,roll){
         // Smoke-grey replacement tiles and iron-rich older clay. Most of
         // the difference is chromatic. Keep lighting out of the albedo.
         vec3 tint=vec3(.316,.025,-.336)*iron*(.84+.36*warm);
-        float charcoal=smoothstep(.29,.49,-fire-.21*iron);
+        // The long runs in the aerial (17 s and 34 s) read continuously,
+        // even where a darker firing survives. Group the cool pieces by
+        // lane and favour the sheltered end of the short roofs.
+        float kilnRun=.36*laneDrift+.22*spacing;
+        float charcoal=smoothstep(.33,.54,-fire-.19*iron+kilnRun+.07*root);
         // At 16–18 s individual blue-black firings interrupt the warm
         // rolls, even on the side where the sun cannot reach the pans.
-        float kilnSkin=.45*fire-.29*charcoal;
-        tint+=vec3(-.115,-.026,.078)*charcoal;
-        clay*=1.+lapMask*(tint+kilnSkin);
+        float kilnSkin=.34*fire-.21*charcoal;
+        tint+=vec3(-.085,-.026,.045)*charcoal;
+        clay*=1.+lapMask*(tint+kilnSkin)-.24*resolve*kilnRun;
         float spall=smoothstep(.19,.53,grit-.48*pore+.48*chip)*resolve;
         clay*=1.+.166*chip+.157*pore-.36*pocks+.143*limeSpot
                   +resolve*(.19*grit+.22*spall);
@@ -291,6 +295,12 @@ function tiles(m,roll){
         clay=mix(clay,mix(vec3(.54,.55,.54),vec3(.684,.644,.553),warm),.56*frost);
         // Break the vertical reflection into individual duller segments.
         float breakage=smoothstep(-.33,.32,scatter-.38*fire);
+        // The crown is rubbed nearly flush on some covers. Carry the
+        // softer shoulder across the colour, slope and roughness cut.
+        // The trough still shows the full thickness of the pan.
+        float rubbed=cover?crown*(.36+.46*eroded):0.;
+        rimClay*=1.-.66*rubbed;
+        trough*=1.-.53*rubbed;
         clay*=1.+rimClay*(.044+.20*eroded+.095*wearEdge)
                    -trough*(cover?.42:.67)*(.52+.41*breakage+.25*wearEdge);
         clay*=1.+(.17+.12*warm)*resolve*breakage*(1.-trough);
@@ -303,7 +313,7 @@ function tiles(m,roll){
                  flake*(1.-trough)*(.36+.30*apron));
         clay*=1.-vec3(.52,.43,.32)*water;
         clay*=1.-undercut-lipWall*(.16+.24*lipFoot+.08*wearEdge);
-        lapRise=lapRise*(1.-.34*flake)+lipWall*(cover?.91:1.46);
+        lapRise=lapRise*(1.-.34*flake)+lipWall*(cover?.91-.38*rubbed:1.46);
         float crust=salt*(.12+.16*shoulder+.35*toHip+.18*lee)*(1.-.60*damp);
         clay=mix(clay,vec3(.529,.481,.381)*(1.+.29*chips+.24*pores),crust);
         clay*=1.-.26*wetJoint;
@@ -314,6 +324,17 @@ function tiles(m,roll){
         deposits=smoothstep(.409,.604,scale)*dusting;
         clay=mix(clay,vec3(.74,.721,.666),deposits);
         clay*=1.-.51*smoothstep(.448,.654,-scale+.12*grit)*dusting;
+        // On the pan, fine material settles at the ends of the exposed
+        // steps. Keep the centre of the channel open. A narrow dark
+        // crevice follows each barrel even where the step is worn away.
+        if(!cover){
+          float toe=smoothstep(.083,.225,abs(acrossLane+.023*chip));
+          float catchment=toe*rimClay*(.27+.73*trail)*(.5+.5*cut.z);
+          float tucked=resolve*smoothstep(.148,.26,abs(acrossLane)+.018*chip);
+          clay=mix(clay,vec3(.419,.372,.286)*(1.+.51*pore),.48*catchment);
+          clay*=1.-tucked*(.17+.25*trail)-toe*trough*.17;
+          deposits+=catchment;
+        }
         // Dark marks recur on the first cover behind each end tile at
         // 17.0 and 17.68 s. Estimate diameter from the disc; the footage
         // does not establish the fixing type. Only shade a shallow pit.
@@ -325,7 +346,11 @@ function tiles(m,roll){
           float rim=radius-.009-.003*laneDrift+.0016*pore;
           float socket=(1.-smoothstep(-aaPit,aaPit,rim))*visible;
           float bevel=(1.-smoothstep(.001,.005+aaPit,abs(rim)))*visible;
-          clay*=1.-.904*socket+.25*bevel;
+          // The margins of the dark spots vary from clean clay to a
+          // mottled pale rim. Break up the previously even bright ring.
+          float halo=visible*smoothstep(.0,.016,rim)*(1.-smoothstep(.016,.042,rim));
+          float wornRim=smoothstep(-.26,.27,scatter-.32*laneDrift);
+          clay*=1.-.904*socket+(.06+.37*wornRim)*bevel+halo*(.45*wornRim-.22);
           pitSlope=-pit*(.54*bevel/max(.005,radius));
           deposits+=socket;
         }
@@ -535,7 +560,12 @@ function lime(m){
         float stipple=stain(p.xy*96.+wallID);
         float limeDust=smoothstep(.43,.635,stipple+.39*chalk+.23*drip);
         float voids=smoothstep(.38,.565,-stipple-.42*chalk+.25*mineral);
-        powder=pointingPatch*(.44+.32*salt)+limeDust*(.36+.48*head);
+        // Below the gallery (60 s) the crown of the flashing sheds fine
+        // lime in short vertical fans. Keep them on the upright courses.
+        float fan=smoothstep(.175,.43,drip+.21*chalk+.09*stipple)*(1.-turn);
+        float streak=fan*smoothstep(.16,.79,h+.21*ash+.16*mineral);
+        powder=pointingPatch*(.44+.32*salt)+limeDust*(.36+.48*head)+.34*streak;
+        base*=1.-.19*head*(1.-pointingPatch)-.13*fan*cut*grooves;
         base=mix(base,vec3(.587,.548,.457)*(1.+.42*chips+.31*pores),min(.91,powder));
         base*=1.-voids*(.34+.25*pointingPatch);
         // Hairlines cross multiple courses. Keep each anchored to a

@@ -2,12 +2,12 @@ import {hipStudies} from './roof-tiles.js'
 import {ridgeViews,tileViews,tileGroups,tickGuide} from './tile-views.js'
 import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
-import {eaves, eaveViews, windowHeads, terminals, terminalKey} from './eaves.js'
+import {bracketPhotos, eaves, eaveViews, windowHeads, terminals, terminalKey} from './eaves.js'
 import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  file.endsWith('-model.webp') ? '?v=beam85' :
+  file.endsWith('-model.webp') ? '?v=film86' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -46,6 +46,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
   const lastFloor = floor?.id || state.lastFloor || eaves[0].id
   const lastFrame = frame?.id || state.lastFrame || frames[0].id
   const headView = floor && windowHeads[current.id]?.[0] === angle.id ? windowHeads[current.id][1] : null
+  const brackets = Object.entries(bracketPhotos).filter(([, [id]]) => id === angle?.id)
   const south = angle?.id === 'south'
   const fileFor = part => (angle.prefix || angle.id) + '-' + part + '.webp'
   const views = compare ? [[angle.full || '全图'], ...angle.spots] : []
@@ -350,7 +351,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('h3').textContent = title
     $('.fo-caption').textContent = caption
     $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
-    if (terminals.includes(angle?.id) || angle?.view || angle?.infillView || angle?.jambView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
+    if (brackets.length || terminals.includes(angle?.id) || angle?.view || angle?.infillView || angle?.jambView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
     if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
   }
@@ -373,14 +374,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     const values = angle.measures?.[level]
     const ridge=spot?.[6]==='ridge'
     const corner=spot?.[6]==='right-end'&&hipStudies[angle.id]
-    const dest=corner?corner.key:ridge?ridgeViews[tile.level]:
+    const bracket=brackets.find(([, [,part]])=>part===spot?.[6]&&(part||!activeView))
+    const dest=bracket?bracket[0]:corner?corner.key:ridge?ridgeViews[tile.level]:
       spot?.[6]==='terminal'?terminalKey(terminals.indexOf(angle.id)):
       spot?.[6]==='recess'?'seat-south':
       spot?.[6]==='jambs'?angle.jambView:
       spot?.[6]==='casement'?headView:
       spot?.[6]==='infill'?angle.infillView:
       angle.id==='e5'&&spot?.[6]==='soffit'?'tier5':
-      angle.id==='e5'&&spot?.[6]==='bearing'?'seat5':
       angle.id==='porch'&&spot?.[6]==='shoulder'?'shoulder':
       angle.id==='so3'&&spot?.[6]==='apron'?'courses':
       angle.id==='roofseat'&&spot?.[6]==='bay'?'channel':

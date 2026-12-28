@@ -67,12 +67,70 @@ export function railFinish(material){
       }else{
         edgeBand=min(abs(footY+.12),abs(footY+.378));
       }
-      float rubEdge=(1.-smoothstep(.001,.012,edgeBand+.006*fray))*
-        (1.-smoothstep(.005,.022,fwidth(footY)+fwidth(vRail.x)));
+      float railDetail=1.-smoothstep(.005,.022,fwidth(footY)+fwidth(vRail.x));
+      float rubEdge=(1.-smoothstep(.001,.012,edgeBand+.006*fray))*railDetail;
       float rubValue=dot(diffuseColor.rgb,vec3(.30,.55,.15));
       vec3 exposedWood=rubValue*vec3(1.39,1.02,.78)+vec3(.058,.041,.027);
       diffuseColor.rgb=mix(diffuseColor.rgb,exposedWood,rubEdge*(.49+.32*fray));
       roughnessFactor=mix(roughnessFactor,.75+.15*fray,rubEdge*.68);
+
+      // railphoto, fourth-floor west and the return at 01:00. Work on
+      // the existing grain and filtered wear fields. No filmed shadows.
+      bool highRail=vLocalPoint.y>41.;
+      float middleRail=step(23.,vLocalPoint.y)-step(41.,vLocalPoint.y);
+      float stripped=smoothstep(-.23,.42,flank+.48*agePatch+.35*scuff+.23*fray);
+      float wear=0.;
+      if(woodBand<480.){
+        // The recessed upper plank retains the red wash under the bar.
+        // The lower one weathers to grey along the run of its fibres.
+        float lowerPlank=smoothstep(236.,244.,woodBand);
+        float shelter=1.-smoothstep(.553,.655,vRail.y+.040*agePatch);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.71,.74),shelter);
+        if(!highRail){
+          diffuseColor.rgb*=mix(vec3(.86,.79,.79),vec3(.72,.83,.87),lowerPlank*stripped);
+          wear=middleRail*lowerPlank*(.16+.34*stripped);
+        }
+      }else if(woodBand<928.){
+        // The broad silver crown rolls into the darker lacquer below.
+        float polish=1.-smoothstep(.018,.067,vRail.y+.012*flank+.004*fray);
+        wear=polish*(.44+.30*middleRail+.17*stripped);
+        diffuseColor.rgb*=.81+.24*polish;
+        roughnessFactor=mix(roughnessFactor,.51+.09*stripped,.56*polish);
+      }else if(woodBand<1232.){
+        // The atlas also covers the much thinner projecting deck trim.
+        // Its stretched, bright pink grain should read as worn red wood.
+        if(footY<0.&&vLocalPoint.z>2.41421356*vRailEnds.x+.20){
+          diffuseColor.rgb*=highRail?vec3(.78,.77,.68):vec3(.58,.64,.67);
+          wear=.19+.42*stripped;
+        }else{
+          float shoulder=1.-smoothstep(.002,.025,edgeBand+.01*flank);
+          wear=(.16+.63*stripped)*max(shoulder,.45*middleRail);
+          // The short collar directly below the round grip loses more
+          // colour than the long bar, particularly on its front cheek.
+          if(vRail.y<.19)wear=max(wear,.30+.42*stripped);
+        }
+      }else if(woodBand<1584.){
+        // Pale short balusters flank the darker, rain-streaked corner.
+        float cornerPost=smoothstep(-.169,-.065,abs(vRail.x)-vRailEnds.x);
+        float neck=smoothstep(.52,.66,footY);
+        wear=(.15+.44*neck+.29*stripped)*(.46+.54*middleRail);
+        diffuseColor.rgb*=1.-.30*cornerPost*middleRail;
+      }else if(footY<-.12&&woodBand<1940.){
+        // A closing check runs along the lower arris of the fascia
+        // (railphoto). Fade its width and relief before it turns subpixel.
+        float line=footY+.318+.016*bloom+.010*agePatch+.004*fray;
+        float opening=railDetail*middleRail*smoothstep(-.16,.24,bloom+.32*stock)*
+          (1.-smoothstep(.001,.008,abs(line)));
+        diffuseColor.rgb*=1.-.68*opening;
+        roughnessFactor=mix(roughnessFactor,.96,opening);
+      }else if(woodBand>=1940.&&footY<-.12){
+        // The front cuts on the three joists are free of red paint.
+        // The diagonal at the outer return remains the darker of the two.
+        float joist=1.-smoothstep(.09,.14,postX);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.48,1.24,1.03),joist);
+      }
+      vec3 paleWood=rubValue*vec3(1.32,1.11,.96)+vec3(.035,.031,.026);
+      diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,wear);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       normal=normalize(mix(normal,nonPerturbedNormal,.64*railSeam+.15*rubEdge));

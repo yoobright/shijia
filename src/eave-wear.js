@@ -31,7 +31,9 @@ export function paintWear(upper){
     // Anchor board identity to the scarf and the true rotation. Facade
     // visibility, explosion offsets and movable lights never enter the key.
     int side=eaveSide(vLocalPoint,vTowerPoint.xz);
-    vec2 stockKey=vec2(floor(segment/2.73)*13.+float(side)*29.,float(level)*41.+${upper?'23.':'91.'});
+    // The seam lies half a stock length from each plank centre. Use
+    // its exact wandering cut for the colour boundary on both returns.
+    vec2 stockKey=vec2(floor(scarf/2.73+.5)*13.+float(side)*29.,float(level)*41.+${upper?'23.':'91.'});
     float plank=textureLod(firingField,(stockKey+.5)/256.,0.).r-.5;
     float tilt=q.x/(.41421356*vLocalPoint.z);
     float wing=smoothstep(.68,1.,abs(tilt));
@@ -58,20 +60,23 @@ export function paintWear(upper){
     // layers. Retain the scanned grain and the contact at both seats.
     float wornEdge=1.-smoothstep(.002,.022,abs(q.y)+.013*wash+.008*fibre);
     float wear=lossRate[level]+.21*plank+.38*broad+.20*woodPatch+.13*wing+.12*jointLoss;
-    float bare=smoothstep(.39,.73,wear+.67*fibre+.26*wash+.08*pore+
-              ${upper?'.17*(1.-h)-.19*shelter':'.17*(1.-h)+.27*wornEdge'}+.15*streak);
+    float bare=smoothstep(.46,.81,wear+.51*fibre+.24*wash+.08*pore+
+              ${upper?'.12*(1.-h)-.23*shelter':'.06*(1.-h)+.35*wornEdge'}+.15*streak);
     float bleach=smoothstep(.05,.80,wear+.22*fibre+.27*wash+.24*wornEdge);
     float grey=greyWood[level];
-    vec3 redLayer=mix(vec3(1.08,.87,.79),vec3(.99,.98,.98),bleach);
+    vec3 redLayer=mix(vec3(1.02,.94,.96),vec3(.93,1.,1.04),bleach);
     vec3 paint=wood*redLayer;
     float value=dot(wood,vec3(.27,.58,.15));
-    vec3 dust=vec3(1.57,1.01,.81)*(1.+.24*grey);
-    vec3 raw=mix(vec3(1.97,1.24,.68),vec3(1.22,1.13,1.04),grey);
+    vec3 dust=vec3(1.29,.90,.82)*(1.+.17*grey);
+    vec3 raw=mix(vec3(1.66,1.09,.75),vec3(1.18,1.08,1.),grey);
     paint=mix(paint,dust*value,(.30+.56*grey)*bleach);
     paint=mix(paint,raw*value*(1.03+.30*fibre+.16*nick),bare*.91);
     wood=mix(wood,paint,face);
-    wood*=1.+face*(.19*plank+.14*broad-.38*streak-.13*jointLoss);
+    // A broken, light tide mark follows selected watercourses at the
+    // foot. It dies out again under the step and at the scarf.
+    float tide=streak*(1.-jointLoss)*(1.-smoothstep(.002,.021,abs(q.y-.008+.011*wash)));
+    wood*=1.+face*(.24*plank+.18*broad-.42*streak-.16*jointLoss+.51*tide);
     roughnessFactor=clamp(roughnessFactor+face*(.07*bare+.05*bleach-.044*streak-.046),.65,.978);
-    wornBevel-=.00048*face*bare*visible;
+    wornBevel-=.00038*face*bare*visible;
   `
 }

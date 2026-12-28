@@ -48,7 +48,7 @@ import {prepareWood} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
-import {windowHeads,terminals,terminalKey} from './eaves.js'
+import {bracketPhotos,windowHeads,terminals,terminalKey} from './eaves.js'
 
 // Initialize Vercel Web Analytics
 inject()
@@ -338,7 +338,7 @@ const groups={
   south:{south:'南立面',east:'东立面',north:'北立面',west:'西立面',gate:'南门',balcony:'平座',rail:'护栏'},
   top:{top:'俯瞰',roof:'攒尖顶',finial:'塔刹',ironwork:'覆钵与相轮',lotus:'砖刹座',bell:'风铃'},
   frame:{frame:'副阶',shoulder:'柱肩',aisle:'廊内',beam:'柱头',joint:'转角'},
-  near:{near:'柱头',infill:'补间',corner:'转角',grain:'木纹','infill-wall':'副阶灰壁','eave-wall':'一层灰壁',backbeam:'二层灰壁',wall3:'三层灰壁',wall4:'四层灰壁',wall5:'五层灰壁','seat-south':'南面枋间',seat5:'散斗承托',tier5:'平座承枋',corner4:'四层角',corner5:'五层角','east-eave':'一层东檐',soffit:'檐下仰视'},
+  near:{near:'柱头',infill:'补间',corner:'转角',backbeam:'灰壁',seat5:'承托',soffit:'檐下'},
   section:{section:'南北对分',buddha:'大佛',coffer:'藻井',interior:'内槽梁架',wall:'内壁'},
   wood:{wood:'木构',paint:'彩饰',window:'门窗',tile:'瓦面',stone:'台基',plaque:'匾额',stele:'碑刻'}
 }
@@ -594,7 +594,15 @@ const stoneDetail=key=>stoneView(key)&&key!=='stone'
 const roofView=key=>Object.hasOwn(roofViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
-const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],name))
+// Keep the measured detail cameras addressable from the album, notes
+// and shared links. In the dock, highlight their representative view.
+const nearStudies={
+  grain:'corner',corner4:'corner',corner5:'corner','east-eave':'near',
+  'infill-wall':'backbeam','eave-wall':'backbeam',wall3:'backbeam',wall4:'backbeam',wall5:'backbeam',
+  'seat-south':'seat5',tier5:'seat5'
+}
+const nearKey=key=>Object.hasOwn(nearStudies,key)?nearStudies[key]:key
+const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],nearKey(name)))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
 const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ironwork'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
@@ -605,7 +613,7 @@ const hipPhotos={
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
 }
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
-const infillPhotos={'infill-wall':'porch','eave-wall':'e1',backbeam:'b2',wall3:'c3',wall4:'wing4',wall5:'e5'}
+const infillPhotos={'infill-wall':'porch','eave-wall':'e1',backbeam:bracketPhotos.backbeam[0],wall3:'c3',wall4:'wing4',wall5:'e5'}
 const studyPhotos={
   kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',ironwork:'ironwork',finial:'ironwork',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
@@ -857,7 +865,7 @@ function renderNav(){
   alignment.hidden=bells
   const opts=bells?bellMenu(preset):groups[group]
   wind?.view(preset)
-  if(studyView(preset)||studyView(location.hash.slice(1))){
+  if(group==='near'||category(location.hash.slice(1))==='near'||studyView(preset)||studyView(location.hash.slice(1))){
     const hash=preset==='main'?'':'#'+preset
     if(hash!==location.hash)history.replaceState(history.state,'',location.pathname+location.search+hash)
   }
@@ -880,7 +888,7 @@ function renderNav(){
       b.onclick=()=>openChoices(b)
       b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openChoices(b)}}
     }else{
-      active(b,preset===key || (bells && bellLevel(key)===bellLevel(preset) && !/-(close|mouth)$/.test(key)))
+      active(b,nearKey(preset)===key || (bells && bellLevel(key)===bellLevel(preset) && !/-(close|mouth)$/.test(key)))
       b.onclick=()=>{
         selectPreset(key)
         menu.querySelector('[data-key="'+key+'"]').focus({preventScroll:true})
@@ -1079,7 +1087,7 @@ function focusCamera(animate=false,retargetAt){
 const localSunCenter=new T.Vector3()
 let shadowRadius=0
 function detailShadows(){
-  const timber=preset==='rail'||frameView(preset)||Object.hasOwn(groups.near,preset)||preset==='wood'||roofView(preset)
+  const timber=preset==='rail'||frameView(preset)||Object.hasOwn(groups.near,nearKey(preset))||preset==='wood'||roofView(preset)
   const masonry=stoneView(preset)
   const facade=preset==='gate'||preset==='balcony'||Object.hasOwn(windowViews,preset)
   const span=!flight&&cam===persp
@@ -1529,7 +1537,7 @@ function bindShared(){
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)
     if(kind==='alignment'&&preset==='tier5')return openComparison('e5','soffit')
-    if(kind==='alignment'&&preset==='seat5')return openComparison('e5','bearing')
+    if(kind==='alignment'&&Object.hasOwn(bracketPhotos,preset))return openComparison(...bracketPhotos[preset])
     if(kind==='alignment'&&preset==='shoulder')return openComparison('porch','shoulder')
     if(kind==='alignment'&&Object.hasOwn(infillPhotos,preset))return openComparison(infillPhotos[preset],'infill')
     if(kind==='alignment'&&preset==='courses')return openComparison('so3','apron')
