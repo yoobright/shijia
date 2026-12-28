@@ -1,5 +1,6 @@
 import {BufferGeometry} from 'three'
-import {stock,append} from './upper-corners.js'
+import {sideSlots} from './mid-bearing.js'
+import {stock,append,carveCrossArm} from './upper-corners.js'
 
 const fitted=new WeakSet()
 const near=(a,b)=>Math.abs(a-b)<.000012
@@ -100,6 +101,10 @@ function returns(g){
   const {x,timber,dou,finish}=stock(extra,{r:first,width:.168,block:[.2795,.2953,.19,.21]},false,g.userData.sid!=null)
   for(const hand of [-1,1]){
     const at=(t,d)=>hand<0?[x-t,first+d]:[x+(t+d)*Math.SQRT1_2,first+(d-t)*Math.SQRT1_2]
+    // Restore the two unblocked ears lost in the compact mesh.
+    // The existing sole and neck are turned by sideSlots.
+    if(g.userData.sid===158)
+      dou(at(.804,.850),at(2,.850),13.36331,.10069,false,true,0,.168,.192,0,hand)
     for(const [origin,u,bed] of [[12.754,.457,13.109],[13.109,.804,13.467]]){
       timber(at(.015,.024),at(u+.105,.024),origin,.168,.255,.255,156)
       // The lower dou takes the 168 mm wall arm 24 mm out from the
@@ -118,9 +123,29 @@ export function fitLowerBearing(g,m){
   if((id!==31&&id!==32&&id!==133)||fitted.has(g))return
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
+  if(id===133&&min.y<13.364&&max.y>13.363&&max.z>12.2){
+    sideSlots(g,1)
+    fitted.add(g)
+  }
   if(max.z<11.4||min.y>12.76||min.y<8)return
   fitted.add(g)
-  if(id===31&&near(min.y,12.531)&&min.x>2.7)return returns(g)
+  if(id===31&&near(min.y,12.531)&&min.x>2.7){
+    sideSlots(g,1)
+    returns(g)
+    // The reduced profile retained a sample 13 mm up the roll
+    // across the entire bed, leaving the lower arms above their ears.
+    if(g.userData.sid===158){
+      const p=g.attributes.position
+      for(let i=0;i<p.count;i++){
+        const y=p.getY(i)
+        for(const bed of [13.462,13.466,13.815,13.819]){
+          if(near(y,bed+.013052))p.setY(i,bed)
+        }
+      }
+    }
+    carveCrossArm(g,first,.934,13.464,.251,.265,.228,.102)
+    return
+  }
   if(id===31&&min.x<0&&(near(min.y,8.012)||near(min.y,12.531)))wall(g,min.y<10?porch:first)
   else if(id===32&&(g.userData.sid===120||g.userData.sid===157))axial(g)
   else if(id===32&&near(min.y,12.754)&&min.x>2.8)behind(g)

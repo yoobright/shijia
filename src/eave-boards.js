@@ -32,12 +32,25 @@ const heads=[52,47,43,41,39,37]
 const pitches=courses.map(([,r],i)=>((heads[i]-1)/(2*(1-.305/(K*r)))).toFixed(6))
 const names={28:'cedar',37:'eave_red37',38:'end'}
 const parts=new Set(Object.values(names))
+const roundFits=new WeakSet()
 
 // Fit the two edge boards. The lower one shares its material with
 // the flying rafters and the hip beam, whose grain runs inwards instead.
 // Both LODs retain the station positions, even when their faces are merged.
 export function fitEaveBoards(g,material){
   const name=typeof material==='number'?names[material]:material?.name
+  if(material===26||name==='timber'){
+    if(roundFits.has(g))return
+    roundFits.add(g)
+    if(!g.boundingBox)g.computeBoundingBox()
+    const {min,max}=g.boundingBox
+    if(courses.some(([e,r])=>min.y<e+.85&&max.y>e&&max.z>r-.8&&max.z<r+.05)
+        &&fitTips(g,null,courses,false,true)){
+      g.computeBoundingBox()
+      g.computeBoundingSphere()
+    }
+    return
+  }
   if(!parts.has(name)||g.hasAttribute('eavePart'))return
   const {position:p,normal:n,uv,tangent:t}=g.attributes
   const mark=new BufferAttribute(new Uint8Array(p.count*3),3,true)

@@ -19,10 +19,10 @@ function fit(f,far){
   fitUpperCorners(g,m)
   fitFanSeat(g,m)
   fitBearerContact(g,m)
-  const p=g.attributes.position,before=p.clone(),indices=g.index.array
+  const before=g.attributes.position.clone(),indices=g.index.array
   fitMidBearing(g,m)
-  const marker=g.index,used=new Set(g.index.array)
-  const loss=sid===340?(far?0:16):sid===235?(far?36:84):sid===338?(far?68:84):sid===712||sid===713?4:0
+  const p=g.attributes.position,marker=g.index,used=new Set(g.index.array)
+  const loss=sid===236||sid===341?(far?-32:-64):sid===340?(far?0:16):sid===235?(far?36:84):sid===338?(far?68:84):sid===712||sid===713?4:0
   assert.equal((indices.length-g.index.count)/3,loss,'unexpected triangle delta '+sid)
   for(let k=0;k<indices.length;k+=3){
     const tri=indices.slice(k,k+3)
@@ -65,10 +65,18 @@ for(const far of [true,false]){
   // disconnected second-eave underside in the packed geometry.
   for(const right of [false,true]){
     const at=(sid,y,x,z)=>{
-      const r=sid===340?10.6585:11.037
+      const r=sid===340||sid===341?10.6585:11.037
       const X=r*(Math.SQRT2-1)+(right?(z-x)*Math.SQRT1_2:x)
       const Z=r+(right?(z+x)*Math.SQRT1_2:z)
       return height(sid,y).some(p=>near(p.x,X)&&near(p.z,Z))
+    }
+    // Front cheek tips are in their own fascia planes. Verify the
+    // relief as well as the unchanged paired flat seats, in both LODs.
+    for(const [sid,y,d,t,span,h] of [[236,22.205,.9235,.315,.284,.114],[341,30.948526,.8735,.314,.262,.098]]){
+      const bed=y+(right?.002:-.002)
+      assert(at(sid,bed+h,-t,d),'missing transverse cusp')
+      assert(at(sid,bed,-t,d+.014),'missing projecting edge')
+      for(const sign of [-1,1])assert(at(sid,bed,-t+sign*span,d),'cut intersects socket')
     }
     for(const sign of [-1,1])for(const hand of [-1,1]){
       const x=-.795+sign*.085,z=.83+hand*.0935

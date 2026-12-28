@@ -46,6 +46,42 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     }
     return {length,polygon}
   }
+  // Two concave cuts meeting at a point on the outward cheek.
+  // Keep the flat bed through the socket. Replace the cheek itself so
+  // that the bevel turns in the light without a coplanar overlay.
+  function carved(polygon,face,w,carving){
+    const [hand,centre,span,rise,depth=.016]=carving
+    const plane=hand*w/2
+    const bevel=[],rim=[]
+    const cuts=far?[[-1,0],[-.35,.225],[0,1],[.35,.225],[1,0]]:
+      [[-1,0],[-.56,.086],[-.25,.31],[-.085,.61],[0,1],[.085,.61],[.25,.31],[.56,.086],[1,0]]
+    for(const [u,f] of cuts){
+      const d=centre+u*span
+      // Protected wood above the edge is darker than its worn lip.
+      rim.push([d,f*rise,plane,1-.36*Math.sqrt(f)])
+      bevel.push([d,f*rise-Math.min(.032,f*rise*.72),plane+hand*depth*(1-Math.abs(u))])
+    }
+    // A fan from the cusp sees both halves of the compound
+    // curve. Preserve the same grain coordinates across the carving.
+    const j=face.findIndex(q=>q[1]===0)+1
+    const fan=(points,gain=1)=>polygon(hand>0?points:[points[0],...points.slice(1).reverse()],false,false,gain,plane)
+    const mid=(rim.length-1)/2
+    fan([...rim.slice(mid),...face.slice(j),...face.slice(0,j),...rim.slice(0,mid)])
+    const end=rim.length-1,base=[centre,0,plane+hand*depth]
+    for(let i=0;i<end;i++){
+      const edge=[bevel[i],bevel[i+1]]
+      if(i+1!==end)edge.push(rim[i+1].slice(0,3))
+      if(i!==0)edge.push(rim[i].slice(0,3))
+      fan(edge,1.56)
+    }
+    fan([base,...bevel.slice().reverse()],1.41)
+    const floor=[rim[0],rim[end],base]
+    polygon(hand>0?floor:floor.reverse(),false,true)
+  }
+  function cheek(a,b,y,profile,cut,light){
+    const {polygon}=wood(a,b,y,light)
+    carved(polygon,profile,0,cut)
+  }
   // A squared root, horizontal upper bed and rolled underside, or a
   // shallow blade with its top pared away. The blade is a separate timber.
   function timber(a,b,y,w,h,roll,light,tip=null,both=false,carving=null){
@@ -75,41 +111,9 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     if(!tip)profile.push([0,h])
     const side=j=>profile.map(([d,t])=>[d,t,w*j/2])
     const lo=side(-1),hi=side(1)
-    // Two concave cuts meeting at a point on the outward cheek.
-    // Keep the flat bed through the socket. Replace the cheek itself so
-    // that the bevel turns in the light without a coplanar overlay.
-    function carved(face){
-      const [hand,centre,span,rise]=carving
-      const plane=hand*w/2,depth=.016
-      const bevel=[],rim=[]
-      const cuts=far?[[-1,0],[-.35,.225],[0,1],[.35,.225],[1,0]]:
-        [[-1,0],[-.56,.086],[-.25,.31],[-.085,.61],[0,1],[.085,.61],[.25,.31],[.56,.086],[1,0]]
-      for(const [u,f] of cuts){
-        const d=centre+u*span
-        // Protected wood above the edge is darker than its worn lip.
-        rim.push([d,f*rise,plane,1-.36*Math.sqrt(f)])
-        bevel.push([d,f*rise-Math.min(.032,f*rise*.72),plane+hand*depth*(1-Math.abs(u))])
-      }
-      // A fan from the cusp sees both halves of the compound
-      // curve. Preserve the same grain coordinates across the carving.
-      const j=face.findIndex(q=>q[1]===0)+1
-      const fan=(points,gain=1)=>polygon(hand>0?points:[points[0],...points.slice(1).reverse()],false,false,gain,plane)
-      const mid=(rim.length-1)/2
-      fan([...rim.slice(mid),...face.slice(j),...face.slice(0,j),...rim.slice(0,mid)])
-      const end=rim.length-1,base=[centre,0,plane+hand*depth]
-      for(let i=0;i<end;i++){
-        const edge=[bevel[i],bevel[i+1]]
-        if(i+1!==end)edge.push(rim[i+1].slice(0,3))
-        if(i!==0)edge.push(rim[i].slice(0,3))
-        fan(edge,1.56)
-      }
-      fan([base,...bevel.slice().reverse()],1.41)
-      const floor=[rim[0],rim[end],base]
-      polygon(hand>0?floor:floor.reverse(),false,true)
-    }
-    if(carving?.[0]===1)carved(hi)
+    if(carving?.[0]===1)carved(polygon,hi,w,carving)
     else polygon(hi)
-    if(carving?.[0]===-1)carved(lo)
+    if(carving?.[0]===-1)carved(polygon,lo,w,carving)
     else polygon(tip?[lo[0],...lo.slice(1).reverse()]:[...lo].reverse())
     for(let j=0;j<hi.length;j++){
       const k=(j+1)%hi.length
@@ -121,7 +125,7 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
   // Tapered dou with a straight neck, split ears and an actual bearing
   // surface. Both the axial and oblique blocks end at the next arm.
   function dou(p,dir,y,height,large=false,through=false,hand=0,
-    gap=large?.19:width,socket=.17,eccentricity=0){
+    gap=large?.19:width,socket=.17,eccentricity=0,openDiagonal=0){
     const lateral=hand!==0
     // The diagonal seats have longer, shouldered sides in the
     // oblique photographs. Keep the small square purlin blocks separate.
@@ -148,17 +152,20 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     const collar=!large&&flatNeck?flatNeck:height*.32
     const low=ring(w,d,0),neck=ring(W,D,height-collar),top=ring(W,D,height)
     // The octagonal array of large blocks retains its original bottom cap.
-    if(!large)polygon(low,false,true)
-    if(far&&!large)link(low,top)
-    else{link(low,neck);link(neck,top)}
-    polygon(top.reverse())
-    if(far&&!lateral)return
+    if(!openDiagonal){
+      if(!large)polygon(low,false,true)
+      if(far&&!large)link(low,top)
+      else{link(low,neck);link(neck,top)}
+      polygon(top.reverse())
+      if(far&&!lateral)return
+    }
     // Li et al., tables 7–8. The reported 102.5/107.7 mm includes
     // the straight neck. Only the balance rises above the bed.
-    const ear=large?.139:crown?crown-collar:.082
+    const ear=openDiagonal?.085:large?.139:crown?crown-collar:.082
     for(const j of [-1,1])for(const k of through?[-1,1]:[0]){
       // On the compact model retain the exterior shoulder visible
       // from the eaves. The far cheek is screened by both timbers.
+      if(openDiagonal&&j*k!==-openDiagonal)continue
       if(far&&k===j*hand)continue
       const offset=k?(D+socket)*k*.25:0
       // Keep both outer arrises at the edges of the neck when an
@@ -189,7 +196,7 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     g.computeBoundingBox()
     g.computeBoundingSphere()
   }
-  return {x,timber,dou,finish}
+  return {x,timber,dou,cheek,finish}
 }
 
 function frame(g,level,arms){
@@ -260,7 +267,9 @@ function frame(g,level,arms){
       // wing, and the longer outer arm passing across the hip line.
       const d=wing.at(-1)
       timber(at(-.964,d),at(five?1.21:1.323,d),cap,face,top-.003,.325,158,null,true,
-        five?null:[sign,.964+.34,.382,.092])
+        // Wing5 (#215) has a much shallower return behind the blade.
+        // Preserve the surveyed 162.6 mm transverse and its flat seat.
+        five?[sign,.964+.252,.219,.082,.010]:[sign,.964+.34,.382,.092])
       if(!five)timber(at(-.035,.441),at(.975,.441),cap+.005+dz,face,top-.01,.274,126)
     }else{
       const d=wing.at(-1)
@@ -408,4 +417,52 @@ export function fitUpperCorners(g,m){
     const bottom=level.base+(id===31?0:.223+(level.axis.length===1?.1346:0))
     if(Math.abs(min.y-bottom)<.0001)frame(g,level,id===32)
   }
+}
+
+// E1 (#13), E2/C2 (#217, #74), B3/E3 (#56, #88). Local coordinates
+// along the fascia, measured from the corner. The cusp comes from
+// the photographs; the existing cross sections govern both sockets.
+// Replace only the outward cheek, tracing the actual rolled ends of
+// this LOD. The opposite face, bottom and all bearing blocks stay put.
+export function carveCrossArm(g,r,d,base,height,t,span,rise){
+  const p=g.attributes.position,ix=g.index.array
+  const far=g.userData.sid!=null,patch=new BufferGeometry()
+  const {x,cheek,finish}=stock(patch,{r},false,far),removed=new Set()
+  for(const hand of [-1,1]){
+    const y=base+hand*.002
+    const at=u=>hand<0?[x-u,r+d]:[x+(u+d)*Math.SQRT1_2,r+(d-u)*Math.SQRT1_2]
+    const points=new Map(),cut=[]
+    for(let i=0;i<p.count;i++){
+      const h=p.getY(i)-y
+      if(h<-.00001||h>height+.00001)continue
+      const a=p.getX(i)-x,b=p.getZ(i)-r
+      if(Math.abs((hand<0?b:(a+b)*Math.SQRT1_2)-d)>.00001)continue
+      points.set(i,[hand<0?-a:(a-b)*Math.SQRT1_2,Math.abs(h)<.00001?0:h,0])
+    }
+    // The oblique wing splits individual facet normals, so one
+    // position may occur in several UV islands in the source.
+    const profile=new Map()
+    for(let i=0;i<ix.length;i+=3){
+      if(!points.has(ix[i])||!points.has(ix[i+1])||!points.has(ix[i+2]))continue
+      cut.push(i)
+      for(let k=i;k<i+3;k++){
+        const q=points.get(ix[k])
+        profile.set(Math.round(q[0]*1e4)+Math.round(q[1]*1e4)*1e5,q)
+      }
+    }
+    if(profile.size!==cut.length+2||!cut.length)continue
+    const ring=[...profile.values()]
+    const angle=([u,h])=>Math.atan2(h-height/2,u-t)
+    ring.sort((a,b)=>angle(a)-angle(b))
+    const bed=ring.filter(q=>!q[1])
+    if(bed.length!==2||bed[0][0]>=t-span||bed[1][0]<=t+span)continue
+    for(const i of cut)removed.add(i)
+    cheek(at(0),at(1),y,ring,[hand,t,span,rise,.014],185)
+  }
+  if(!removed.size)return
+  const keep=[]
+  for(let i=0;i<ix.length;i+=3)if(!removed.has(i))keep.push(ix[i],ix[i+1],ix[i+2])
+  g.setIndex(keep)
+  finish()
+  append(g,patch)
 }

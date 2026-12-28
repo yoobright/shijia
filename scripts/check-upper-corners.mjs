@@ -76,6 +76,15 @@ export function checkUpperCorners(doc,attribute,name){
     const index=g.index
     fitUpperCorners(g,material)
     assert.equal(index,g.index)
+    if(!four&&m===32){
+      const r=9.638,x=r*Math.tan(Math.PI/8),t=.252
+      for(const d of [.7523,.7623]){
+        const y=47.2118+(d<.76?.082:0)
+        for(const [X,Z] of [[x-t,r+d],[x+(d+t)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]])
+          assert(index.array.some(i=>Math.abs(p.getY(i)-y)<.00001&&
+            Math.hypot(p.getX(i)-X,p.getZ(i)-Z)<.00001),'missing wing5 shallow cut')
+      }
+    }
     if(four){
       // Undo the 45 degree turn on the second face. The new small blocks
       // must sit on the lower cross arms and reach the old upper return.
@@ -140,8 +149,8 @@ export function checkUpperCorners(doc,attribute,name){
   }
   assert.deepEqual(counts,[1,2,2,2])
   checkWingSlots(...corners,overview)
-  // Each of four transverse faces gains 4 or 8 curved segments.
-  const extra=4*(overview?16:32)
+  // Each of six transverse faces gains 4 or 8 curved segments.
+  const extra=6*(overview?16:32)
   assert(delta<=(overview?250:460)+extra,'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

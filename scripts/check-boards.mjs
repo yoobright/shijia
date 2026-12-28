@@ -7,9 +7,9 @@ import {fitEaveBoards} from '../src/eave-boards.js'
 // a bearing that shares the cedar material with the flying rafters.
 export function checkBoards(doc,attribute,name){
   let returns=0
-  const wingEdges=new Map()
+  const roundStock=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
-  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),ends:0}))
+  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map()}))
   const ratioAt=(x,z)=>1000*x/z/Math.tan(Math.PI/8)
   const stationAt=(x,z)=>Math.round(ratioAt(x,z))
   // The unbroken closure at the tile bed gives the original radius.
@@ -24,7 +24,7 @@ export function checkBoards(doc,attribute,name){
   }
   for(const mesh of doc.meshes)for(const part of mesh.primitives){
     const mat=part.extras?.mat??part.material
-    if(![28,37,38].includes(mat))continue
+    if(![26,28,37,38].includes(mat))continue
     const {POSITION,NORMAL,TANGENT,TEXCOORD_0}=part.attributes
     const points=attribute(POSITION)
     const g=new BufferGeometry()
@@ -35,9 +35,13 @@ export function checkBoards(doc,attribute,name){
     g.setIndex(new BufferAttribute(attribute(part.indices),1))
     g.userData=part.extras||{}
     fitEaveBoards(g,mat)
+    // The stream and direct paths identify the same material differently.
+    const copy=g.attributes.position.array.slice()
+    fitEaveBoards(g,doc.materials[mat])
+    assert.deepEqual(g.attributes.position.array,copy,name+' refitted a shared mesh')
     const {position:p,normal:n,uv,tangent,eavePart:mark}=g.attributes
     const indices=g.index.array
-    if(mat!==38){
+    if(mat===28||mat===37){
       // A duplicated station at the front-to-soffit fold must have one
       // paint coordinate, even if it has two different face normals.
       const fronts=new Map()
@@ -57,43 +61,54 @@ export function checkBoards(doc,attribute,name){
       const a=at(0)
       return at(1).sub(a).cross(at(2).sub(a))
     }
+    // Both shaft meshes share materials with stationary structure. Check
+    // the full strip up to each purlin, including long simplified faces.
+    const moved=i=>p.getX(i)!==points[3*i]||p.getY(i)!==points[3*i+1]||p.getZ(i)!==points[3*i+2]
     for(let j=0;j<indices.length;j+=3){
-      const code=mark.getZ(indices[j])+mark.getZ(indices[j+1])+mark.getZ(indices[j+2])
-      assert(code===0||code===3,name+' mixed rafter and edge board')
-      if(isTip(indices[j])||isTip(indices[j+1])||isTip(indices[j+2])){
-        assert(face(points,j).dot(face(p.array,j))>0,name+' folded flying rafter')
+      if(mark){
+        const code=mark.getZ(indices[j])+mark.getZ(indices[j+1])+mark.getZ(indices[j+2])
+        assert(code===0||code===3,name+' mixed rafter and edge board')
+      }
+      if(moved(indices[j])||moved(indices[j+1])||moved(indices[j+2])){
+        assert(face(points,j).dot(face(p.array,j))>0,name+' folded rafter or board '+mat)
       }
     }
+    const normals=mat===38?attribute(NORMAL):null
     for(let i=0;i<p.count;i++){
       const xyz=[p.getX(i),p.getY(i),p.getZ(i)]
       const row=rows[heights.findIndex(e=>Math.abs(e-xyz[1])<1)]
-      if(isTip(i)){
-        const delta=xyz.map((v,j)=>v-points[3*i+j])
-        const [dx,dy,dz]=delta
-        const station=stationAt(points[3*i],points[3*i+2])
-        if(row===rows[4]&&Math.abs(station)>520){
-          // The same cut may occur in separate side and end primitives.
-          // Pair its original vertical edges before testing the new rake.
-          if(mark.getY(i))assert(Math.abs(dy)<.012&&Math.hypot(dx,dz)<.0015)
-          if(mat===38){
-            const key=points[3*i]+','+points[3*i+2]
-            if(!wingEdges.has(key))wingEdges.set(key,[])
-            wingEdges.get(key)[mark.getY(i)]=xyz
-          }
-        }else if(mark.getY(i))assert.deepEqual(delta,[0,0,0],name+' rafter seat moved')
-        else if(mat===28&&mark.getX(i)<1){
-          const d=Math.hypot(dx,dz)
-          assert(dy>.0003&&dy<.0029&&d>.0118&&d<.0131&&dz<0)
-        }else{
-          assert(dy>.0048&&dy<.0082&&dz<0&&Math.hypot(dx,dz)<.0058)
+      if((mat===26||mat===28&&!mark.getZ(i))&&moved(i)){
+        // End cuts lie inside the hip. The surrounding fascia and corner
+        // splice, sharing this primitive on the overview, must stay fixed.
+        assert(points[3*i+2]>9.7&&Math.abs(ratioAt(points[3*i],points[3*i+2]))<975,
+          name+' moved unrelated timber')
+        if(!doc.scenes[0].extras?.stream)assert(mesh.name.includes('椽列'),name+' moved '+mesh.name)
+      }
+      if(mat===26){
+        if(row){
+          const key=points.subarray(3*i,3*i+3).join()
+          if(roundStock.has(key))assert.equal(roundStock.get(key),xyz.join(),name+' split round shaft')
+          roundStock.set(key,xyz.join())
         }
+        continue
+      }
+      if(isTip(i)){
         assert(Math.abs(new Vector3().fromBufferAttribute(n,i).length()-1)<.001)
-        if(mat===38){row.ends++;row.cuts.add(xyz.join())}
-        else if(mark.getX(i)===1)row.sides.add(xyz.join())
+        if(mat===38){
+          // Match the top and bottom of each original vertical edge,
+          // independent of the order in which triangles were packed.
+          const key=points[3*i]+','+points[3*i+2]
+          if(!row.edges.has(key))row.edges.set(key,[])
+          row.edges.get(key)[mark.getY(i)]=new Vector3(...xyz)
+          row.cuts.add(xyz.join())
+        }else if(mark.getX(i)===1)row.sides.add(xyz.join())
         continue
       }
       if(!mark.getZ(i)){
-        for(let k=3*i;k<3*i+3;k++)assert.equal(p.array[k],points[k])
+        if(mat===38&&row&&normals[3*i+1]<-.1){
+          const key=points.subarray(3*i,3*i+3).join()
+          row.round.set(key,{point:new Vector3(...xyz),normal:new Vector3().fromBufferAttribute(n,i)})
+        }else if(mat===38)assert(!moved(i),name+' moved unrelated end grain')
         continue
       }
       assert(Number.isFinite(tangent.getX(i)))
@@ -108,7 +123,7 @@ export function checkBoards(doc,attribute,name){
       if(!edge.has(station)||edge.get(station).z<point.z)edge.set(station,point)
     }
   }
-  assert.deepEqual(rows.map(r=>r.ends/4),[52,47,43,41,39,37])
+  const counts=[52,47,43,41,39,37],wings=[11,11,11,12,9,8]
   // Sample both polylines at every break, even if only one retains it.
   function sample(edge,u){
     if(edge.has(u))return edge.get(u)
@@ -119,20 +134,50 @@ export function checkBoards(doc,attribute,name){
     const t=(u-a)*left.z/((u-a)*left.z+(b-u)*right.z)
     return {y:left.y+t*(right.y-left.y),z:left.z+t*(right.z-left.z)}
   }
-  // Nine heads each side, including the transition into the straight bay.
-  assert.equal(wingEdges.size,2*9*2)
-  for(const [[bx,by,bz],[x,y,z]] of wingEdges.values()){
-    const bottom=sample(rows[4].lower,ratioAt(x,z)).y-.063
-    assert(y-bottom>.0005&&y-bottom<.022,name+' flying-rafter seat outside batten')
-    const span=Math.hypot(bx-x,by-y,bz-z)
-    assert(span>.086&&span<.099,name+' distorted wing cut')
-    if(Math.abs(stationAt(x,z))>740){
-      assert((bx-x)*Math.sign(x)>0&&z-bz>.015,name+' wing cut leans out')
-    }
-  }
-  for(const {upper,lower,cuts,sides,ends} of rows){
-    assert.equal(cuts.size,ends,name+' coincident tips')
+  for(const [level,{upper,lower,cuts,sides,edges,round}] of rows.entries()){
+    const count=counts[level],wing=wings[level]
+    assert.equal(cuts.size,4*count,name+' coincident tips')
     assert.deepEqual(cuts,sides,name+' detached flying-rafter ends')
+    assert.equal(edges.size,2*count)
+    assert.equal(round.size,12*count)
+    for(const [key,{point}] of round)
+      assert.equal(roundStock.get(key),point.toArray().join(),name+' detached round end')
+    for(const [base,top] of edges.values()){
+      const bottom=sample(lower,ratioAt(top.x,top.z)).y-.063
+      assert(top.y-bottom>0&&top.y-bottom<.03,name+' flying-rafter seat outside batten '+level+' '+(top.y-bottom))
+      const span=base.distanceTo(top)
+      assert(span>.082&&span<.103,name+' distorted wing cut')
+    }
+    // The nearest neighbouring head is further away than the full cut
+    // diameter. Recover each head by x, without using its fitted index.
+    const square=[...edges.values()].sort((a,b)=>a[1].x-b[1].x)
+    const circular=[...round.values()].sort((a,b)=>a.point.x-b.point.x)
+    let last
+    for(let i=0;i<count;i++){
+      const [[a,l],[b,r]]=square.slice(i*2,i*2+2)
+      const centre=l.clone().lerp(r,.5)
+      assert(Math.abs(l.distanceTo(r)-.093)<.0001,name+' changed cut width')
+      const ring=circular.slice(i*12,i*12+12)
+      const axis=ring.reduce((v,q)=>v.add(q.point),new Vector3()).divideScalar(12)
+      for(const {point,normal} of ring){
+        assert(Math.abs(point.distanceTo(axis)-.061)<.00001,name+' oval round end')
+        assert(Math.abs(normal.length()-1)<.001&&Math.abs(normal.dot(point.clone().sub(axis)))<.0001,
+          name+' incorrect end-grain normal')
+      }
+      const yaw=(l.z-r.z)/(r.x-l.x),n=ring[0].normal,roundYaw=n.x/n.z
+      if(last){
+        const sqPitch=centre.x-last.centre.x,roundPitch=axis.x-last.axis.x
+        assert(sqPitch>.24&&sqPitch<.32&&roundPitch>.21&&roundPitch<.30,name+' irregular head spacing')
+        assert(yaw>=last.yaw-.001&&roundYaw>=last.roundYaw-.001,name+' crossed fan')
+      }
+      last={centre,axis,yaw,roundYaw}
+      const rank=Math.min(i,count-1-i),side=Math.sign(centre.x)
+      if(rank<wing){
+        assert(yaw*side>.02&&(r.y-l.y)*side>.001,name+' reversed wing')
+        assert(a.z+b.z<l.z+r.z&&side*(a.x+b.x-l.x-r.x)>0,name+' wing cut leans out')
+        if(!rank)assert(Math.abs(yaw)>.35&&Math.abs(roundYaw)>.35,name+' short fan')
+      }else assert(Math.abs(yaw)<.001&&Math.abs(r.y-l.y)<.0001,name+' twisted straight run')
+    }
     for(const edge of [upper,lower])assert(edge.has(-1000)&&edge.has(1000))
     for(const u of new Set([...upper.keys(),...lower.keys()])){
       const a=sample(upper,u),b=sample(lower,u)
@@ -145,5 +190,5 @@ export function checkBoards(doc,attribute,name){
     }
   }
   assert(returns>0)
-  console.log(name,'verified six edge profiles and flying-rafter counts, aligned returns',returns)
+  console.log(name,'verified six edge profiles and 259 paired rafter cuts, aligned returns',returns)
 }

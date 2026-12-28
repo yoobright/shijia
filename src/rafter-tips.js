@@ -1,73 +1,65 @@
 import {Vector3} from 'three'
+import {rafterLayout} from './rafter-layout.js'
 
-// Side and end grain live in different primitives. Both retain the exact
-// 97 mm vertical cut edges, even when the overview collapses the next
-// cross section (104 mm). Match those edges before changing either skin.
-export function fitTips(g,mark,courses,end){
-  const {position:p,normal:n}=g.attributes,lines=new Map()
-  const groups=new Map()
+// Three materials share the same ring transforms. In an overview primitive
+// the shafts may be merged with the hip beam and both sets of cuts merged
+// across storeys. Match physical sections, independent of vertex ordering.
+export function fitTips(g,mark,courses,end,round=false){
+  const {position:p,normal:n,tangent:t}=g.attributes
+  let changed=false,level=-1,layout
+  const touched=round?null:new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
-    if(end&&Math.abs(n.getY(i))>.09)continue
+    if(!end&&!round&&mark.getZ(i))continue
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    const key=Math.round(x*1e5)*1e7+Math.round(z*1e5)
-    let edge=lines.get(key)
-    if(!edge)lines.set(key,edge={x,z,lo:y,hi:y,ids:[]})
-    edge.lo=Math.min(edge.lo,y)
-    edge.hi=Math.max(edge.hi,y)
-    edge.ids.push(i)
-  }
-  for(const edge of lines.values()){
-    const h=Math.round((edge.hi-edge.lo)*10000)
-    if(h!==970&&(end||h!==1040))continue
-    const level=courses.findIndex(([e])=>Math.abs(edge.lo-e)<.9)
-    if(level<0)continue
-    const key=level*2+Number(h===1040)
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(edge)
-  }
-  if(!groups.size)return false
-  const touched=new Uint8Array(p.count)
-  for(const [key,edges] of groups){
-    const shoulder=key%2,width=shoulder ? .101 : .093
-    edges.sort((a,b)=>a.x-b.x)
-    for(let j=1;j<edges.length;j+=2){
-      const a=edges[j-1],b=edges[j]
-      const u=(b.x-a.x)/width,v=(b.z-a.z)/width
-      if(Math.abs(Math.hypot(u,v)-1)>.001)continue
-      // Fourth-storey wing. Wang's 3DM, flying rafter #21642, retreats
-      // 26.42 for a drop of 75.51 in the facade plane. Use that rake
-      // and fit the roll separately to the two photographed cheeks.
-      // Pivot both skins about the seat and leave the shaft root fixed.
-      const station=(a.x+b.x)/((a.z+b.z)*Math.tan(Math.PI/8))
-      const t=(key>>1)===4?Math.max(0,Math.min(1,(Math.abs(station)-.52)/.4)):0
-      const sweep=t*t*(3-2*t),roll=Math.sign(station)*.224*sweep
-      const rake=26.42/75.51*sweep,scale=1/Math.hypot(1,rake)
-      const sin=Math.sin(roll),cos=Math.cos(roll)
-      for(const [side,edge] of [a,b].entries()){
-        const wear=Math.sin(edge.x*77.2+edge.lo*21.9)
-        const inset=(1-2*side)*((shoulder ? .0057 : .0036)+.0012*wear)
-        const rise=shoulder ? .0016+.0012*wear : .0065+.0016*wear
-        const back=shoulder ? .011 : .003
-        for(const id of edge.ids){
-          const top=Number(p.getY(id)>edge.lo)
-          if(end)mark.setXYZ(id,side,top,1)
-          else mark.setXY(id,shoulder ? .97 : 1,top)
-          if(roll){
-            const half=(side-.5)*width
-            const across=half+(top?0:inset),drop=top?0:(edge.hi-edge.lo-rise)*scale
-            const shift=across*cos+drop*sin-half,depth=top?0:back
-            p.setXYZ(id,edge.x+u*shift+v*depth,edge.hi+across*sin-drop*cos,edge.z+v*shift-u*depth-drop*rake)
-            touched[id]=1
-          }else if(!top){
-            p.setXYZ(id,edge.x+u*inset+v*back,edge.lo+rise,edge.z+v*inset-u*back)
-            touched[id]=1
-          }
+    if(level<0||Math.abs(courses[level][0]-y)>2.9){
+      level=courses.findIndex(([e])=>y>=e-.25&&y<e+2.9)
+      if(level<0)continue
+      layout=rafterLayout(level,courses)
+    }
+    const circular=round||end&&Math.abs(n.getY(i))>.09
+    const side=x<0?-1:1,list=layout[+circular][Math.floor(Math.abs(x)*5)]
+    if(!list)continue
+    for(const m of list){
+      const dx=Math.abs(x)-m.x,dy=y-m.y,dz=z-m.z
+      if(Math.abs(dx*dx+dy*dy+dz*dz-m.radius)>8e-7)continue
+      const X=side*(m.X+dx*m.cos+dz*m.sin),Y=m.Y+dy,Z=m.Z+dz*m.cos-dx*m.sin
+      changed=true
+      if(circular){
+        p.setXYZ(i,X,Y,Z)
+        for(const a of [n,t]){
+          const nx=a.getX(i),nz=a.getZ(i)
+          a.setX(i,nx*m.cos+side*nz*m.sin)
+          a.setZ(i,nz*m.cos-side*nx*m.sin)
         }
+      }else if(m.i>=2){
+        p.setXYZ(i,X,Y,Z)
+        touched[i]=1
+      }else{
+        // Pivot the cut and its small chamfer about the top edge.
+        // The shoulder and end stay together on the two separate UVs.
+        const shoulder=m.i===1,top=Number(dy>0),right=Number(x>side*m.x)
+        const half=(right-.5)*(shoulder?.101:.093)
+        const u=(X-side*m.X)/half,v=(Z-m.Z)/half
+        const wear=Math.sin(x*77.2+(m.y-Math.abs(dy))*21.9)
+        const inset=(1-2*right)*((shoulder?.0057:.0036)+.0012*wear)
+        const rise=shoulder?.0016+.0012*wear:.0065+.0016*wear
+        const across=half+(top?0:inset),back=top?0:shoulder?.011:.003
+        const drop=top?0:(-2*dy-rise)/Math.hypot(1,m.rake)
+        const sin=side*Math.sin(m.roll),cos=Math.cos(m.roll)
+        const shift=across*cos+drop*sin-half
+        // On the two widest eaves the simplified board spans longer
+        // chords. Seat the heads just inside its underside in the overview.
+        const bed=g.userData.sid!=null&&level<2?.006:0
+        p.setXYZ(i,X+u*shift+v*back,m.Y+bed+Math.abs(dy)+across*sin-drop*cos,Z+v*shift-u*back-drop*m.rake)
+        if(end)mark.setXYZ(i,right,top,1)
+        else mark.setXY(i,shoulder?.97:1,top)
+        touched[i]=1
       }
+      break
     }
   }
-  refitFaces(g,touched,end,mark)
-  return true
+  if(changed&&!round)refitFaces(g,touched,end,mark)
+  return changed
 }
 
 // Preserve the hard seams and UV charts. Refresh only faces meeting a

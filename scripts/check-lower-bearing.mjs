@@ -58,7 +58,6 @@ for(const detail of [false,true]){
   }
   added+=(ix.count-before)*8/3
  }
- assert.equal(added,detail?2176:1888)
  function seat(x,z,y,lower,upper){
   const values=(id,dir)=>hits(model[id],x,z).filter(([s,h])=>s===dir&&Math.abs(h-y)<.0025).map(q=>q[1])
   const top=Math.max(...values(lower,'+')),bottom=Math.min(...values(upper,'-'))
@@ -66,6 +65,9 @@ for(const detail of [false,true]){
     JSON.stringify({detail,x,z,y,lower,upper,top,bottom}))
   tested++
  }
+ // Original lower bearing work plus two carved faces, minus
+ // four cheeks where the oblique continues through the crossing.
+ assert.equal(added,(detail?2176:1888)+8*(2*(detail?32:16)-(detail?48:8)))
  const r=14.9825,f=11.5375,R=Math.SQRT2-1
  for(const hand of [-1,1]){
   // Wall sets. Two posts beside the central intercolumnar set, plus
@@ -85,6 +87,19 @@ for(const detail of [false,true]){
   }
   // Two lower return arms and the roll of the third projecting member.
   const at=(u,v)=>hand<0?[f*R-u,f+v]:[f*R+(u+v)*Math.SQRT1_2,f+(v-u)*Math.SQRT1_2]
+  const present=(id,u,d,y)=>{
+    const [x,z]=at(u,d),g=model[id],p=g.attributes.position
+    return g.index.array.some(i=>Math.abs(y-p.getY(i))<.00001&&Math.hypot(x-p.getX(i),z-p.getZ(i))<.00001)
+  }
+  const bed=13.464+hand*.002
+  assert(present(158,.265,.934,bed+.102)&&present(158,.265,.948,bed),'first transverse carving')
+  for(const side of [-1,1]){
+    assert(present(158,.805+side*.105,.9,13.36331),'skew bearing foot')
+    assert(present(711,.805+side*.105,.9,13.36331),'detached skew bearing underside')
+    // Opposed ears only. The other two quadrants carry the diagonal.
+    assert(present(158,.804+side*.096,.85-side*.084,13.549),'missing shoulder')
+    assert(!present(158,.804+side*.096,.85+side*.084,13.549),'blocked diagonal')
+  }
   seat(...at(.131,.03),12.754,158,158)
   for(const [u,sole,bed,next] of [[.457,13.007,13.109,158],[.804,13.362,13.467,159]]){
     seat(...at(u,.05),sole,158,158)

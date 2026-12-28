@@ -7,7 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  file.endsWith('-model.webp') ? '?v=survey91' :
+  file.endsWith('-model.webp') ? '?v=fan92' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -68,13 +68,17 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     const corner = selector === '.fo-floors' && (angle.id === 'crest4' || angle.id === 'crest5' || views[activeView]?.[6] === 'terminal')
     const infill = selector === '.fo-floors' && views[activeView]?.[6] === 'infill'
       && eaveViews.find(v => (v.floor || v.id) === id && v.infillView)
-    if (corner) id = terminals[group.findIndex(g => g.id === id)]
+    const rafters = selector === '.fo-floors' && floor &&
+      (views[activeView]?.[6] === 'end-cut' || (angle.id === 'wing4' && views[activeView]?.[6] === 'soffit'))
+    if (rafters) id = id === 'e4' ? 'wing4' : id === 'e5' ? 'crest5' : id
+    else if (corner) id = terminals[group.findIndex(g => g.id === id)]
     if (infill) id = infill.id
     if (casement) id = casement[0]
     if (id === angle.id) return
     savePosition()
     const paired=angle?.id.startsWith('wing4')&&id.startsWith('wing4')
-    const spot=paired?'bracket':corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
+    const spot=rafters?(id==='wing4'?'soffit':'end-cut'):
+      paired?'bracket':corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
     onCamera?.(id,spot)
     // Carry just the last displayed bitmap across rapid camera changes.
     openAlbum(kind, id, onCamera, {previous: previous || (ready && bitmap),

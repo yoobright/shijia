@@ -18,6 +18,7 @@ export function checkHipSleeve(doc,attribute,name){
   const fixed=new Set(),lower=beamEnds.map(()=>new Set()),upper=feet.map(()=>new Set())
   const tiles=beamEnds.map(()=>Infinity),sleeves=beamEnds.map(()=>-Infinity)
   const cuts=[19.734326,17.197198,16.421123,15.400427,14.504206,13.829876]
+  const shoulders=beamEnds.map(()=>[0,0,0])
   let tip=-Infinity,seat=-Infinity
   let ear=0,neck=0,breast=0,lip=0,faces=0
   const a=new Vector3(),b=new Vector3(),d=new Vector3(),before=new Vector3()
@@ -70,7 +71,18 @@ export function checkHipSleeve(doc,attribute,name){
       }
       if(a.equals(b))continue
       moved[i]=1
-      const level=beamEnds.findIndex(y=>Math.abs(y-a.y)<.17)
+      const level=beamEnds.findIndex(y=>Math.abs(y-a.y)<(id===28?.37:.17))
+      if(id===28){
+        assert(level>=0,'upper beam outside a roof')
+        const d=cuts[level]-radius(a)
+        if(d>.2){
+          assert(d<1.5&&side(a)<=.13501,'moved unrelated cedar')
+          assert(Math.abs(radius(b)-radius(a))<.00001,'beam axis changed')
+          if(d>.39)assert.equal(a.y,b.y,'moved upper beam seat')
+          const j=d<.39?0:d<1.1?1:2
+          shoulders[level][j]=Math.max(shoulders[level][j],2*side(b)/side(a)*[.124,.135,.134][j])
+        }
+      }
       if(level>=0){
         assert([28,38,48,49,50,51].includes(id))
         lower[level].add(id)
@@ -120,6 +132,13 @@ export function checkHipSleeve(doc,attribute,name){
   for(const row of lower)assert.deepEqual(row,new Set([28,38,48,49,50,51]))
   for(const row of upper)assert.deepEqual(row,new Set([45,48,49,50,51]))
   assert.equal(fixed.size,12)
+  for(const [level,[mouth,pin,back]] of shoulders.entries()){
+    // The fifth overview joins the pin directly to the last ring.
+    const short=doc.scenes[0].extras?.stream&&level===5
+    assert(mouth>.16&&pin>mouth&&(short?back===0:back>pin&&back<.24),
+      name+' upper beam taper '+level+' '+shoulders[level])
+    if(level===4)assert(Math.abs(pin-.185)<.001,'fourth timber silhouette at #73')
+  }
   // Vertical separation of the two silhouettes, not the 3D distance
   // between the parts. Allow the small difference between LODs.
   const gaps=tiles.map((y,i)=>Math.round(1000*(y-sleeves[i])))

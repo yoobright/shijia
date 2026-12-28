@@ -1,4 +1,5 @@
 import {BufferAttribute,BufferGeometry} from 'three'
+import {carveCrossArm} from './upper-corners.js'
 
 // b2/c2, b3/c3. The lower arm determines where the foot goes, not
 // which way to cut the two channels. Local u crosses the diagonal,
@@ -12,26 +13,36 @@ const wings=[
   [1.162167,1.260289,1.154,1.153,1.153,.083]
 ]
 const sideAng=[[.83231,.933,.799,.799,.83,.0935]]
-function sideSlots(g,second){
+const firstFork=[[.83231,.933,.805,.805,.85,.084]]
+export function sideSlots(g,level){
+  const first=level===1,second=level===2
   const {position:p,normal:n,tangent:t,uv}=g.attributes
-  const base=second?21.272:30.034,r=second?11.037:10.6585
+  const base=first?12.531:second?21.272:30.034,r=first?11.5375:second?11.037:10.6585
   const x0=r*(Math.SQRT2-1),s=Math.SQRT1_2
   const patch=new BufferGeometry(),ids=new Map(),points=[],seam=new Set()
   for(let i=0;i<p.count;i++){
     const h=p.getY(i)-base
     if(h<.47||h>1.346)continue
-    for(const [foot,bed,inset,out,d,b] of second?sideAng:wings){
+    for(const [foot,bed,inset,out,d,b] of first?firstFork:second?sideAng:wings){
       if(!near(h,foot)&&!near(h,foot+.7*(bed-foot))&&!near(h,bed)&&
          !near(h,bed-.004)&&!near(h,bed+.085))continue
       const x=p.getX(i)-x0,z=p.getZ(i)-r,right=x>0
       const X=(right?(z-x)*s:x)+inset,Z=(right?(z+x)*s:z)-out
       const u=(X+Z)*s,v=(Z-X)*s,a=Math.abs(u),q=Math.abs(v)
       const low=near(h,foot),ear=near(h,bed-.004)||near(h,bed+.085)
-      const W=second?.145:.1465,D=second?.1315:.14
-      if(Math.abs(a-(low?.105:W))>.001&&!(ear&&Math.abs(a-(second?.0895:.08025))<.001))continue
-      if(Math.abs(q-(low?.095:D))>.001&&!(ear&&Math.abs(q-(second?.085:.083))<.001))continue
+      const W=first?.14765:second?.145:.1465,D=first?.13975:second?.1315:.14
+      if(Math.abs(a-(low?.105:W))>.001&&!(ear&&Math.abs(a-(first?.0935:second?.0895:.08025))<.001))continue
+      if(Math.abs(q-(low?.095:D))>.001&&!(ear&&Math.abs(q-(first?.084:second?.085:.083))<.001))continue
       let A=X-inset,B=Z+out
-      if(second){
+      if(first){
+        // #13: a third diagonal continues between the transverse
+        // and projecting arms. Retain only the two clear corners.
+        // The foot stays centred on the second diagonal. Offset
+        // the top to match the 192 x 168 mm crossing above it.
+        if(ear&&(u*v<0||g.userData.sid===158))seam.add(i)
+        A=-(low?.805:.804)+Math.sign(u)*(low?.105:a>.11?W:.096)
+        B=(low?out:d)+Math.sign(v)*(low?.095:q>.11?D:b)
+      }else if(second){
         // The 170 mm side ang and 187 mm transverse cross square.
         // Turn the sole with the body, including its separate cap.
         A=-.795+Math.sign(u)*(low?.105:a>.11?W:.085)
@@ -79,6 +90,7 @@ function sideSlots(g,second){
   }
   for(const [i,j] of ids){
     const normal=patch.attributes.normal,tan=patch.attributes.tangent
+    if(first&&seam.has(i))continue
     n.setXYZ(i,normal.getX(j),normal.getY(j),normal.getZ(j))
     if(tan)t.setXYZW(i,tan.getX(j),tan.getY(j),tan.getZ(j),tan.getW(j))
   }
@@ -194,11 +206,12 @@ export function fitMidBearing(g,m){
   const id=typeof m==='number'?m:m?.name==='timber_wood31'?31:m?.name==='cedar_wood32'?32:m?.name==='puzuoUnder'?133:0
   if((id!==31&&id!==32&&id!==133)||done.has(g))return
   const sid=g.userData.sid
-  if(id===32&&!beds[sid])return
+  if(id===32&&sid!=null&&!beds[sid])return
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
+  if(id===32&&sid==null&&!near(min.y,21.495)&&!near(min.y,30.257))return
   if(id===133){
-    if(min.y<22.78&&max.y>22.79&&max.z>12){meet(g,false,true);sideSlots(g,true)}
+    if(min.y<22.78&&max.y>22.79&&max.z>12){meet(g,false,true);sideSlots(g,2)}
     if(min.y<30.81&&max.y>30.82&&max.z>11)wallJoint(g,true)
     done.add(g)
     return
@@ -218,7 +231,7 @@ export function fitMidBearing(g,m){
     if(fourth){done.add(g);return}
   }
   if(id===31&&min.x>2.69&&min.z>9.85&&near(min.y,30.034)){
-    sideSlots(g,false)
+    sideSlots(g,3)
     done.add(g)
     g.computeBoundingBox()
     g.computeBoundingSphere()
@@ -231,7 +244,7 @@ export function fitMidBearing(g,m){
     if(second)meet(g,corner,false)
     else wallJoint(g,false)
   }
-  if(id===31&&corner&&second)sideSlots(g,true)
+  if(id===31&&corner&&second)sideSlots(g,2)
   const p=g.attributes.position,table=beds[sid]
   for(let i=0;i<p.count;i++){
     const h=p.getY(i)-base
@@ -241,6 +254,10 @@ export function fitMidBearing(g,m){
     if(id===31&&h>1.2&&h<1.31&&(second||Math.abs(p.getX(i))<.081)){
       seatHead(g.attributes,i,base,h,second?corner?1.201195:1.200637:1.206779)
     }
+  }
+  if(id===32&&min.x>2.69){
+    if(near(min.y,21.495))carveCrossArm(g,11.037,.9235,22.205,.251,.315,.284,.114)
+    if(near(min.y,30.257))carveCrossArm(g,10.6585,.8735,30.948526,.244,.314,.262,.098)
   }
   g.computeBoundingBox()
   g.computeBoundingSphere()
