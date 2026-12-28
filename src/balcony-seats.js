@@ -326,10 +326,19 @@ export const sillFinish=`
     float rub=1.-smoothstep(.002,.025,abs(.165-dropSill+.009*scuff));
     vec3 chestnut=mix(vec3(1.84,.78,.62),vec3(1.38,1.03,.91),silvered);
     vec3 faded=chestnut*(1.08*valueWood+.018)*(1.+.41*rub*silvered);
-    stockColour=mix(stockColour,faded,.77*cheek);
-    float grains=.44+.36*silvered+.18*agePatch;
+    // 15–17 s and 58–62 s. The stone flashing is much lighter than
+    // the sill above. Retain the warm front on five and the greyed
+    // fibres around the bearing on the lower galleries. A narrow
+    // seam at the foot interrupts the weathered surface.
+    float fifth=step(42.,memberHeight);
+    float worn=smoothstep(-.23,.37,.52*agePatch+.57*flank+.39*scuff);
+    float footLine=smoothstep(.121,.17,dropSill+.015*flank+.007*pit);
+    faded*=mix(vec3(.87,.97,1.03),vec3(1.07,.92,.83),fifth);
+    faded*=1.-footLine*(.42-.19*worn)+.21*lip*worn;
+    stockColour=mix(stockColour,faded,.89*cheek);
+    float grains=(.29+.43*silvered+.18*agePatch)*(.74+.41*worn);
     boardDust=grains*max(lip*cheek,tray*(1.-smoothstep(.08,.18,edgeSill)));
-    grainRough+=cheek*(.125*silvered-.06);
+    grainRough+=cheek*(.125*silvered+.067*footLine-.06);
   }
 `
 

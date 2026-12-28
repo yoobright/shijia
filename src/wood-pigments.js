@@ -267,7 +267,12 @@ const posts=`
     float deckMark=step(45.,memberHeight)*step(9.,vTowerPoint.x);
     float cornerMark=step(20.,memberHeight)*step(memberHeight,22.)*
       smoothstep(3.19,4.22,abs(vLocalPoint.x));
-    float scale=mix(.42,1.,max(deckMark,cornerMark));
+    // e5 and beam show a much darker cap under the plaster, flecked
+    // from above. Follow the true 185 mm face, not the overhanging
+    // blocks or the vertical column behind. Retain the lower red beam.
+    float fascia=1.-smoothstep(.002,.008,abs(vLocalPoint.z-wallRadius-.185));
+    float lowPorch=1.-step(10.,memberHeight);
+    float scale=mix(.31,1.,max(deckMark,cornerMark));
     float cluster=smoothstep(-.11,.22,agePatch+.57*bloom+.19*flank);
     float reach=(.028+.114*cluster)*scale;
     float trail=1.-smoothstep(.003,reach,drop+.015*pit+.033*scuff);
@@ -276,8 +281,19 @@ const posts=`
     float arris=detail*(1.-smoothstep(.002,.024,abs(drop+.017*agePatch)));
     vec3 bare=mix(vec3(1.21,1.03,.96)*valueWood,vec3(.24,.178,.124),.32);
     stockColour=mix(stockColour,bare,chip*(.24+.64*arris));
-    stockColour+=streak*vec3(.31,.265,.221);
-    grainRough+=.154*streak+.071*chip;
+    // Oxide survives on the sheltered lower return. On the porch,
+    // pale specks interrupt its darker violet-brown surface. Only the
+    // east fifth-storey plate carries closely spaced chalky trails.
+    float lowerEdge=smoothstep(.123,.166,drop+.011*scuff+.006*pit);
+    float ashSpot=detail*smoothstep(.34,.54,pit+.5*scuff+.3*flank);
+    float chalk=deckMark*detail*smoothstep(-.06,.32,line+.28*scuff+.2*pit)
+                *(1.-smoothstep(.035,.158,drop+.061*agePatch+.028*scuff));
+    float deposit=fascia*min(1.,.73*chalk+.42*ashSpot*(lowPorch+deckMark)+streak);
+    vec3 film=mix(vec3(.88,.9,.96),vec3(.55,.63,.83),max(lowPorch,deckMark));
+    stockColour*=mix(vec3(1.),film*(1.-.30*lowerEdge),fascia);
+    stockColour=mix(stockColour,vec3(.52,.462,.385)*(.91+.48*pit+.27*scuff),deposit);
+    grainRough+=.14*deposit+.071*chip-.056*lowerEdge*fascia;
+    grainAge.a+=.19*deposit*pit;
   }
 
 `
@@ -321,6 +337,7 @@ const stackFinish=`
   float above=memberHeight-course.x;
   float pixelRail=max(.0005,fwidth(memberHeight));
   float backEdge=course.w-depthRail;
+  float shelfWidth=${byHeight(c=>(c.board-c.wall).toFixed(5))};
   float limit=${byHeight(c=>(pitchOf(c)*c.n).toFixed(6))};
   if(above>-.001 && above<limit+.001 && backEdge>-.002 && backEdge<.086){
     float rise=mod(above+.0001,course.y);
@@ -334,8 +351,16 @@ const stackFinish=`
     // The upper surface receives dust, and the edge carries a broken
     // spill. On the vertical face leave the lower arris largely bare.
     float drip=1.-smoothstep(.002,.019+.020*exposure,abs(up+displacement));
-    float bank=smoothstep(.001,.049,backEdge);
-    boardDust=visible*(.34+.48*exposure)*max(drip*face,lip*(.68+.32*bank));
+    // Work back from the exposed lip to the actual lime return. The
+    // visible ledge on five is less than half the width on two.
+    float run=shelfWidth-backEdge;
+    float bank=1.-smoothstep(.003,.024+.015*exposure,run+.006*scuff);
+    float pinch=1.-smoothstep(.001,.009,run);
+    float tread=lip*step(-.001,run);
+    float scatter=smoothstep(-.2,.36,.58*agePatch+.49*flank+.37*pit);
+    float ledge=visible*(.33+.54*exposure)*(.54+.61*scatter);
+    boardDust=ledge*max(drip*face,tread*(.47+.53*bank)*(1.-.91*pinch));
+    stockColour*=1.-.41*pinch*tread;
     float wear=visible*(1.-smoothstep(.001,.014,abs(rise+displacement)))*exposure;
     float sheltered=1.-smoothstep(.0,.039,rise);
     // Faded brown fibres are visible below the orange remnant on b2.
@@ -345,9 +370,16 @@ const stackFinish=`
     vec3 wood=stockColour*pale+vec3(.029,.017,.012)*(.6+exposure);
     float oldFinish=smoothstep(.06,.51,.55*bloom-.49*agePatch+.32*flank-.27*loss);
     wood*=mix(vec3(1.),vec3(1.16,.77,.70),oldFinish*(.31+.55*sheltered));
-    wood*=1.-.24*sheltered+.38*wear;
+    // In b2/c3 the last strips of pigment sit in the recess above
+    // the front board. Desaturate its exposed fibres, strongest on
+    // the low porch and third storey. Leave the undercut warm.
+    float faded=memberHeight<11.?.69:memberHeight<16.?.32:memberHeight<25.?.45:
+                memberHeight<34.?.67:memberHeight<42.?.35:.21;
+    float dryGrain=faded*(.47+.53*scatter)*(1.-.74*sheltered);
+    wood=mix(wood,vec3(1.25,1.06,.92)*(valueWood+.04),dryGrain);
+    wood*=1.-.29*sheltered+.33*wear-.18*smoothstep(.59,1.,above/limit);
     stockColour=mix(stockColour,wood,face);
-    grainRough+=face*(.052*exposure-.066*oldFinish+.071*wear);
+    grainRough+=face*(.092*dryGrain+.055*exposure-.084*oldFinish+.073*wear);
   }
 `
 

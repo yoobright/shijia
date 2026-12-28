@@ -86,20 +86,30 @@ const bearing=`
   float setback=balcony?(memberHeight<21.?.212:memberHeight<30.?.104:
     memberHeight<38.?.0325:.0744):0.;
   float reach=radial-setback;
-  float outside=smoothstep(.119,.153,reach)*step(7.4,memberHeight);
+  // In the clear bays the short wall arms finish at +108 mm and the
+  // feet just above at +129…140 mm. The former 119 mm cutoff erased
+  // their entire shelf. Keep the +118 mm balcony seat on its own map.
+  float outside=(balcony?smoothstep(.119,.153,reach):smoothstep(.067,.106,reach))*step(7.4,memberHeight);
   float nose=smoothstep(.28,1.16,reach);
   float endCut=1.-vSeason.w;
   float scoured=smoothstep(-.23,.47,.67*bloom+.76*agePatch+.48*scuff+.34*fines);
   // The line of contact is still dark. Fines collect beside the foot
   // and drift over the arris, but the free nose is more easily washed.
   float socket=1.-smoothstep(.10,.46,cornerColour.g);
-  float bank=(.015+.025*scoured+.014*socket)*(1.-.33*nose);
+  // The shoulder is wider on the sheltered side of the bearing. A
+  // nearly closed mortise remains dark even when there is loose dust
+  // on the adjacent ledge. The broken edge follows the stock in 3D.
+  float loose=smoothstep(-.36,.37,.71*fines+.59*agePatch+.33*grains);
+  float bank=(.009+.023*scoured+.020*socket+.015*loose)*(1.-.38*nose);
   float overhang=min(1.,dot(lipSide,1.-smoothstep(vec4(.001),vec4(bank),vBoardEdge)));
   float rollDust=1.-smoothstep(.001,bank,distanceWood);
   float top=upward*(.28+.26*rollDust+.27*socket+.14*scoured);
   float drift=max(top,overhang*(.39+.37*scoured+.15*socket));
   float hold=balcony?.93:memberHeight<11.?1.13:memberHeight<16.?.79:
     memberHeight<25.?1.16:memberHeight<34.?1.07:memberHeight<42.?.88:.96;
+  float openLip=smoothstep(.076,.29,cornerColour.g);
+  float sheltered=outside*(1.-smoothstep(.14,.36,reach));
+  drift*=mix(.64,1.35,loose)*(.17+.83*openLip);
   powder=max(powder,drift*outside*detail*hold*(1.-.43*nose*endCut));
 
   // e0 and porch show pale lower shoulders. e2 / corner and c3 show
@@ -111,9 +121,14 @@ const bearing=`
   float undercut=outside*smoothstep(.12,.72,-vTimberNormal.y);
   float ash=balcony?.30:memberHeight<11.?.46:memberHeight<16.?.24:
     memberHeight<25.?.58:memberHeight<34.?.52:memberHeight<42.?.37:.18;
-  stockColour=mix(stockColour,valueWood*vec3(2.19,1.63,1.20),ash*rubbed);
-  stockColour*=1.-.16*undercut;
-  grainRough+=.105*ash*rubbed-.048*undercut;
+  // In e0, b2, e3 and wing4 the exposed, rolled ends are less red than
+  // the protected body. The lower hollow retains dark wood, even where
+  // the lip has lost most of its colour. Do not brighten the joint.
+  float rollWear=outside*vRollWear*openLip*(.29+.41*loose+.23*scoured);
+  float chalked=ash*rubbed+(.21+.55*ash)*rollWear*cheek;
+  stockColour=mix(stockColour,valueWood*vec3(2.14,1.78,1.39),min(.82,chalked));
+  stockColour*=1.-(.16+.19*socket)*undercut-.14*sheltered*(1.-openLip);
+  grainRough+=.14*chalked-.048*undercut;
 
   // b2, c2. Two tiers of projecting ang. Their sloping cuts have
   // greyed fibres while some red survives on the sheltered upper cheeks.
@@ -123,17 +138,44 @@ const bearing=`
     float upper=smoothstep(.96,1.39,-down-.17);
     float remnant=upper*outerAng*cheek*vSeason.w*
       smoothstep(.03,.49,.41*stock-.62*flank-.57*scuff-.33*pit);
-    stockColour=mix(stockColour,valueWood*vec3(1.36,1.11,.93),cut);
-    stockColour*=mix(vec3(1.),vec3(1.29,.70,.55),remnant);
-    grainRough+=.092*cut-.086*remnant;
+    float wash=outerAng*cheek*(.23+.51*loose)*(1.-.64*remnant);
+    stockColour=mix(stockColour,valueWood*vec3(1.32,1.12,.99),max(cut,wash));
+    stockColour*=mix(vec3(1.),vec3(1.16,.77,.64),remnant);
+    grainRough+=.11*cut-.069*remnant+.067*wash;
   }
   // e3 / e4 and the balcony in 00:53–01:02. Mottled cut ends, strongest
   // on the outer jump. Keep the exposed face distinct from its lower cut.
   if(balcony){
     float checks=detail*smoothstep(.18,.55,.53*pit+.63*grit+.47*agePatch);
     float tip=outside*nose*endCut;
+    // Short blocks under the balconies. Their exposed lower cheeks
+    // grey over on three and four; the deeply sheltered fifth remains
+    // warm in the low side light at 01:00.
+    float pale=outside*cheek*(.13+.47*scoured)*smoothstep(25.,26.,memberHeight)
+      *(1.-smoothstep(36.,37.,memberHeight));
+    stockColour=mix(stockColour,valueWood*vec3(1.92,1.54,1.32),pale);
     stockColour*=1.-tip*(.14+.49*checks);
     grainRough+=tip*(.063+.13*checks);
+  }
+  // wing4 / wing5: a thin pale edge along the pared upper cut, a dark
+  // lower plane. Use the two mirrored diagonal members in upper-corners,
+  // including the 34 mm nose. The stronger broken deposit in wing5 is
+  // confined to the photographed end of the east facade.
+  if(!balcony && memberHeight>39. && vLocalPoint.x>2.64){
+    bool five=memberHeight>46.;
+    float dx=vLocalPoint.x-.41421356*wallRadius;
+    float axis=dx<0.?.5*(reach-dx):.70710678*dx;
+    float crossArm=dx<0.?.70710678*abs(reach+dx):abs(reach);
+    float run=(five?1.10:1.365)-axis;
+    float lipY=(five?47.093:39.625)+(dx<0.?-.0015:.0015);
+    float plane=memberHeight-lipY-.034-run*(five?.853:.554);
+    float blade=step(-.002,run)*(1.-smoothstep(.06,.34,run))
+      *step(crossArm,.091)*(1.-smoothstep(.018,.052,abs(plane+.009*fines)));
+    float eastTip=five && vTowerPoint.x>10. && vTowerPoint.z<0.?1.:0.;
+    float fleck=blade*detail*(.22+.49*eastTip)*(.34+.66*loose);
+    powder=max(powder,fleck);
+    stockColour+=fleck*vec3(.19,.158,.096);
+    grainRough+=.15*fleck;
   }
   // beam / e5. Only the two east capitals have this reference. Their
   // ears and the projecting end above have short pale vertical deposits.

@@ -78,5 +78,32 @@ export function paintWear(upper){
     wood*=1.+face*(.24*plank+.18*broad-.42*streak-.16*jointLoss+.51*tide);
     roughnessFactor=clamp(roughnessFactor+face*(.07*bare+.05*bleach-.044*streak-.046),.65,.978);
     wornBevel-=.00038*face*bare*visible;
+    // Upper strip meets the projecting batten at a small horizontal
+    // shelf. Match the broken light-grey dust line in bell-three/four.
+    // Rain thins it below a drip. Keep the nearly black joint intact.
+    float dryBed=smoothstep(-.32,.35,broad+.31*plank+.41*wash+.27*nick-.67*wet);
+    ${upper?`
+    float pocket=face*smoothstep(.002,.012,q.y+.003*nick)*
+      (1.-smoothstep(.010,.036,q.y+.010*wash+.005*fibre));
+    float chalk=pocket*dryBed*(.32+.50*grey);
+    // A cooler broken crust below the sockets on the deeper boards
+    // contrasts with the red wood remaining away from the tile line.
+    float crumb=visible*smoothstep(.15,.52,fibre+.58*nick-.38*pore)*
+      head*face*(.27+.56*tall)*dryBed;
+    wood=mix(wood,vec3(.242,.214,.185)*(1.+.54*fibre+.27*pore),.60*chalk+.49*crumb);
+    roughnessFactor=mix(roughnessFactor,.98,max(chalk,crumb));
+    wornBevel+=.00048*visible*chalk+.00036*crumb;
+    `:`
+    float shelf=smoothstep(.60,.94,vTimberNormal.y)*(1.-smoothstep(.008,.021,bend));
+    float settled=shelf*dryBed*(.41+.41*grey);
+    wood=mix(wood,vec3(.251,.218,.184)*(1.+.38*nick+.36*fibre),settled);
+    // The lower board retains islands of dark red under the step,
+    // especially on the porch and first storey. Leave bare areas alone.
+    float lacquer=face*smoothstep(.19,.84,h)*(1.-bare)*(1.-grey)*
+      smoothstep(-.38,.12,woodPatch*.16-broad+.27*longGrain+.19*nick);
+    wood*=mix(vec3(1.),vec3(.86,.63,.55),lacquer);
+    roughnessFactor=clamp(roughnessFactor+.11*settled-.105*lacquer,.61,.984);
+    wornBevel+=.00045*visible*settled;
+    `}
   `
 }

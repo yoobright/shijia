@@ -181,8 +181,16 @@ const cuts=`
     vec3 heart=mix(vec3(.82,.814,.776),vec3(.77,.68,.59),core);
     vec3 ochre=vec3(.206,.120,.062)*(.24+.76*vColor.g)*(1.+.39*chip+.20*grain);
     vec3 endTone=diffuseColor.rgb*heart*(1.+.23*chip)+ochre*amber*(1.-.46*core);
+    // On the recessed row (petals and bell-one) the ragged upper fibres
+    // stay shaded under the flying rafters. V runs down the sloping cut.
+    // Keep the offsets of the individual piths and the surviving checks.
+    float hood=1.-smoothstep(.348,.482,vMapUv.y+.022*chip+.013*wear);
+    float fray=hipFine*smoothstep(.73,1.14,radiusCut+.29*chip)*
+      smoothstep(.05,.43,-chip+.32*grain-.27*wear);
+    endTone*=1.-.36*hood-.29*fray;
     diffuseColor.rgb=mix(diffuseColor.rgb,endTone,roundEnd);
-    roughnessFactor=mix(roughnessFactor,.945,roundEnd*(.42+.4*core));
+    roughnessFactor=mix(roughnessFactor,.884+.063*hood+.04*fray,roundEnd*(.68+.26*core));
+    wornBevel-=.00046*roundEnd*fray;
   }else{
     ${returnGrain}
     vec2 tip=vEavePart.xy;
@@ -227,9 +235,15 @@ const cuts=`
     cut=mix(cut,cut*vec3(1.09,.911,.767),flake*(.5+.43*lossEdge));
     roughnessFactor=clamp(roughnessFactor+.09*nick+.095*flake-.042,.61,.985);
     float turn=(1.-smoothstep(.0,.079+.064*foldLoss,min(edge.x,edge.y)))*detail;
+    // The wash ends at a different height on either cheek. In petals
+    // some pale flecks cling to just one side of the square end.
+    float sideLoss=smoothstep(.12,.56,(2.*tip.x-1.)*twist+.51*woodPatch+.27*streak);
+    float sideChip=detail*sideLoss*(1.-smoothstep(.025,.29,edge.x+.062*torn));
+    cut=mix(cut,exposedCut*(.78+.35*grain),.86*sideChip);
+    roughnessFactor=mix(roughnessFactor,.94,sideChip);
     // The open fissure is recessed. Suppress roughness sparkle after
     // the corresponding chip in the colour layer has faded.
-    wornBevel=-.0025*turn*turn-(.0007*nick+.00023*flake*coat)*detail;
+    wornBevel=-.0025*turn*turn-(.0007*nick+.00023*flake*coat)*detail-.00039*sideChip;
     roughnessFactor=mix(.867,roughnessFactor,detail);
     diffuseColor.rgb=mix(cut,foldWood,turn*.79);
     roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
@@ -263,6 +277,15 @@ const cheeks=`
   float oxide=protectedFace*smoothstep(-.24,.39,flank+.48*scuff+.31*loss);
   bare*=mix(vec3(1.),vec3(.91,.66,.70),oxide*(.51+.49*low));
   bare*=1.-.32*(1.-low)*smoothstep(.65,.98,vEavePart.y);
+  // Break the bright orange line under the ends (bell-three/four).
+  // A few of the short pale fibres continue from the end onto the side.
+  // Keep that return off the underside and out of the back of the bay.
+  float dustLip=(1.-low)*smoothstep(.91,.984,along+.016*scuff)*
+    smoothstep(-.11,.32,.72*flank+.5*foldGrain+.24*loss)*residue;
+  bare=mix(bare,ash*(1.+.30*scuff),.79*dustLip);
+  float heel=low*smoothstep(.73,.962,along);
+  bare*=mix(vec3(1.),vec3(.63,.77,.90),heel*(.83+.24*weatherGrey));
+  roughnessFactor=mix(roughnessFactor,.92,max(dustLip,heel*.71));
   // The side mark runs from .97 at the shoulder to 1 at the cut.
   float turn=smoothstep(.971-.012*foldLoss,1.,along)*
     (1.-smoothstep(.016,.068,fwidth(along)));
@@ -340,6 +363,13 @@ function board(upper){
     wornBevel-=.0014*fixing*hole;
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
+    // The projecting strip stands 50 mm in front of the flying rafter
+    // cut. Localise contact on the underside above each 93 mm end.
+    float halfSeat=abs(pin.x+.005*strike);
+    float pad=smoothstep(.017,.056,bend+.004*wash)*max(0.,-vTimberNormal.y)*
+      (1.-smoothstep(.043,.081,halfSeat+.005*nick));
+    wood*=1.-.54*pad;
+    roughnessFactor=mix(roughnessFactor,.96,pad);
     `}
     ${paintWear(upper)}
     wood*=1.-.65*splice*visible;

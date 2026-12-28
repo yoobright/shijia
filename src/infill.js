@@ -13,13 +13,14 @@ export const eastURL='assets/murals/east-porch.webp?v=1'
 
 // Project the distance to the timber lips before the atlas UVs change
 // between the overview and the close-up. On the painted front the last
-// component measures height from the plate, independent of atlas layout.
+// component measures fractional height above the plate, independent of
+// atlas layout. In particular the top storey's painted band is taller.
 const limeFaces=courses.map(level=>{
   const {base,h,cap,reveal,n}=level
   const pitch=pitchOf(level)
   return `
     if(normal.z>.98 && position.y>${base-.005} && position.y<${base+h+.005}){
-      vInfill.w=position.y-${base};
+      vInfill.w=(position.y-${base})/${h};
     }else if(normal.z>.98 && position.y>${base+h+.005} && position.y<${(base+cap).toFixed(5)}){
       vInfill=vec4((${base+h}-position.y)/${pitch},${reveal/pitch},${n}.,
                    dot(face.xz,vec2(.67,1.)));
@@ -56,6 +57,7 @@ export function infillFinish(m){
     shader.fragmentShader=vary+'uniform sampler2D eastPaint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float infillRough=0.;
+      vec2 infillSlope=vec2(0.);
       if(vInfill.z>1.5){
         // Sheltered plaster darkens under the beam. Powder collects
         // along the lower arris. Neither follows the camera or the sun.
@@ -70,7 +72,10 @@ export function infillFinish(m){
         float contact=.39+.61*smoothstep(.0,.58,edge);
         contact*=1.-.36*smoothstep(.79,1.,edge);
         contact=mix(.75,contact,fineEdge);
-        float dust=smoothstep(.60,.93,edge)*smoothstep(-.23,.38,plasterWear+.6*grit)*fineEdge;
+        // The lower lip hides a very thin dark line below the friable
+        // shoulder. Let the chalk break up before it reaches this line.
+        float dust=smoothstep(.52,.86,edge)*(1.-smoothstep(.92,1.05,edge))
+                  *smoothstep(-.23,.38,plasterWear+.6*grit)*fineEdge;
         vec3 lime=diffuseColor.rgb*vec3(.97,1.,1.08);
         lime*=.84+.44*plasterWear+.33*grit+.49*fines;
         // Ochre shows through the patchy red wash. The sheltered top
@@ -89,15 +94,26 @@ export function infillFinish(m){
                       vLocalPoint.y<25.?.81+.11*sheltered:
                       vLocalPoint.y<34.?.38+.48*south:
                       vLocalPoint.y<42.?.22+.16*sheltered:.13;
-        float red=pigment*(.16+.84*trace);
+        // B2 and C3 retain short stretches of vermilion in the upper
+        // gap, with earth exposed one lift down. E1 retains a second
+        // red trace. Break the wash at the timber's undercut and where
+        // lime shows through, keeping the scale independent of pitch.
+        float second=step(16.,vLocalPoint.y)*(1.-step(34.,vLocalPoint.y));
+        float shelteredRed=1.-(.37+.39*second)*(1.-sheltered);
+        float fleckMask=smoothstep(-.21,.15,bloom+.36*plasterWear+.14*grit);
+        float broken=mix(.31,1.,fleckMask);
+        float red=pigment*shelteredRed*mix(.64,broken,fineEdge)*(.14+.86*trace);
+        red*=1.-.67*dust-.29*(1.-smoothstep(0.,.3,edge))*fineEdge;
         float upper=step(29.,vLocalPoint.y);
         vec3 ground=lime*mix(vec3(.82),vec3(.65,.53,.44),upper);
         vec3 redEarth=lime*vec3(1.22,.32,.33)+vec3(.092,.006,.003);
         vec3 worn=mix(ground,redEarth,red);
-        diffuseColor.rgb=contact*(worn+dust*vec3(.069,.063,.055));
+        float line=smoothstep(.87,1.,edge)*fineEdge;
+        diffuseColor.rgb=contact*((1.-.28*line)*worn+dust*vec3(.093,.082,.067));
         // A thin surviving wash reflects more tightly than friable lime.
         // The same noise drives the chalk and broken, matte dust rim.
         infillRough=.035+.051*grit+.12*dust-.146*red*(1.-dust);
+        infillSlope=vec2(grit-fines,plasterWear+fines)*(.039+.074*dust)*(1.-.73*red);
       }else if(vInfill.z>.5){
         vec4 motif=texture2D(eastPaint,vInfill.xy);
         vec3 paint=max(vec3(.06),1.24*motif.rgb-.066);
@@ -116,18 +132,46 @@ export function infillFinish(m){
         float rise=vInfill.w;
         float grain=stain(vec2(vLocalPoint.x+.17*vTowerPoint.z,vLocalPoint.y)*vec2(29.,71.));
         float chalk=smoothstep(-.27,.33,grain+.12*sampledDiffuseColor.g);
-        float sill=(1.-smoothstep(.005,.049,rise+.018*grain))*chalk;
+        float sill=(1.-smoothstep(.012,.103,rise+.032*grain))*chalk;
         float faded=vLocalPoint.y<10.?.59:vInfill.z>.12?.86:.12;
         float intact=step(11.,vLocalPoint.y)*(1.-step(25.,vLocalPoint.y));
         vec3 base=diffuseColor.rgb;
         vec3 powder=vec3(.24,.222,.194)*(.4+.6*chalk);
-        diffuseColor.rgb=base*(1.-.12*intact)+
-          powder*(.22*faded+.18*sill)*smoothstep(.014,.12,base.g);
-        infillRough=.085*faded*chalk+.105*sill-.025*intact;
+        // Follow the actual upper timber joint. The worn lower edge is
+        // visible on the east porch and beam close-ups; across wing4 the
+        // charcoal lines of the painted field survive the dusty deposit.
+        float topLip=smoothstep(.854,.992,rise+.034*grain);
+        float exposed=smoothstep(.018,.134,base.g);
+        float ochre=max(0.,base.r-base.g);
+        float lower=1.-smoothstep(.07,.52,rise+.13*grain);
+        float ash=faded*(.23+.51*lower)+sill*.28;
+        // E1 and B2: bright restored-looking oranges previously merged
+        // with the timber. Keep the pale outline against the grey ground.
+        base.r-=.32*intact*ochre;
+        base.b+=.14*intact*ochre;
+        if(vLocalPoint.y<10.){
+          base*=vec3(1.14,1.11,1.12);
+        }else if(vLocalPoint.y>45. && vInfill.z>.12){
+          // The fifth east panel has warm remnants near its head, but
+          // the lower ground has almost entirely faded to pale lime.
+          base*=mix(vec3(1.13,.92,.85),vec3(.94,.96,1.06),lower);
+          base=mix(base,vec3(.424,.399,.361),.42*lower*exposed);
+        }else if(vLocalPoint.y>37.){
+          base*=.88;
+        }
+        diffuseColor.rgb=(base*(1.-.12*intact)+powder*ash*exposed)*(1.-.39*topLip);
+        infillRough=.115*ash+.085*sill+.064*topLip-.025*intact;
+        infillSlope=vec2(grain,grain*.53)*(.034+.099*ash);
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor+=infillRough;
+      roughnessFactor=clamp(roughnessFactor+infillRough,.36,1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      // Only the crumbly lime disturbs the scanned normal. Up stays
+      // vertical when the viewer orbits or the light rotates.
+      vec3 limeUp=viewMatrix[1].xyz;
+      normal=normalize(normal+infillSlope.x*cross(limeUp,nonPerturbedNormal)+infillSlope.y*limeUp);
     `)
   }
 }
