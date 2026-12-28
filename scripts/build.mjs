@@ -22,13 +22,18 @@ const { outputFiles } = await build({
   legalComments: 'none'
 })
 const js = outputFiles[0].text
+const overview = (await build({
+  entryPoints:['src/overview-worker.js'], bundle:true, minify:true,
+  write:false, target:'es2022', legalComments:'none'
+})).outputFiles[0].text
 const css = ['catalog','album','daylight'].map(key=>read('src/'+key+'.css')).join('\n')
 const worker = read('src/cover-worker.js')
-const version = createHash('sha256').update(js).update(css).update(worker).digest('hex').slice(0, 12)
+const version = createHash('sha256').update(js).update(overview).update(css).update(worker).digest('hex').slice(0, 12)
 writeFileSync('catalog.js', js)
 writeFileSync('catalog.css', css)
 writeFileSync('assets/cover-worker.js', worker)
-writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', version))
+writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', version)
+  .replace("'@@overview@@'",()=>JSON.stringify(overview).replaceAll('<','\\u003c')))
 
 // Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
 const pages = [

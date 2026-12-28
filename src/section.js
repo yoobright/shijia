@@ -25,12 +25,22 @@ const kernel={value:new Float32Array([
 ])}
 const directional='getDirectionalLightInfo( directionalLight, directLight );'
 
+// The tower's base, roughness and normal maps use a single chart. Do
+// not coalesce unrelated glTF channels or independently transformed maps.
+function sameUV(a,b){
+  return a.channel===b.channel&&a.matrixAutoUpdate===b.matrixAutoUpdate&&
+    (a.matrixAutoUpdate?a.offset.equals(b.offset)&&a.repeat.equals(b.repeat)&&
+      a.center.equals(b.center)&&a.rotation===b.rotation:a.matrix.equals(b.matrix))
+}
+
 // The shared program has a view-space plane, just like Three's clipping
 // chunk. A zero normal disables the cut. Front/back raster culling still
 // follows material.side on every draw, including after returning outside.
 export function prepareSectionMaterial(m,plane){
   const key=m.customProgramCacheKey(),prior=m.onBeforeCompile
-  m.customProgramCacheKey=()=>key+'-section'+(m.metalness===0?'-nonmetal':'')
+  const joint=m.metalness===0&&m.map&&m.normalMap&&m.roughnessMap&&
+    sameUV(m.map,m.normalMap)&&sameUV(m.map,m.roughnessMap)
+  m.customProgramCacheKey=()=>key+'-section'+(m.metalness===0?'-nonmetal':'')+(joint?'-uv':'')
   m.onBeforeCompile=function(s,r){
     prior.call(this,s,r)
     s.doubleSided=true
@@ -44,6 +54,17 @@ export function prepareSectionMaterial(m,plane){
       // RE_Direct_Physical multiplies by saturate(dot(N,L)). Back-lit
       // wood receives the same bounce but needs no direct shadow sample.
       .replace(directional,directional+'\n directLight.visible=dot(geometryNormal,directLight.direction)>0.;')
+    // Avoid handing the GLSL translator inactive transmission, iridescence
+    // and environment chunks on every standard, directly lit material.
+    if(m.isMeshStandardMaterial&&!m.isMeshPhysicalMaterial&&!m.envMap&&!s.envMap){
+      s.fragmentShader=s.fragmentShader.replace(/#include <(?:iridescence_fragment|cube_uv_reflection_fragment|envmap_common_pars_fragment|envmap_physical_pars_fragment|transmission_pars_fragment|transmission_fragment|iridescence_pars_fragment)>/g,'')
+    }
+    // A single live interpolator, with all three texture fetches and
+    // derivatives intact. Fired tiles already remap their own coordinates.
+    if(joint&&!s.fragmentShader.includes('#define vNormalMapUv')){
+      s.fragmentShader=s.fragmentShader.replace('#include <uv_pars_fragment>',
+        '#include <uv_pars_fragment>\n#define vNormalMapUv vMapUv\n#define vRoughnessMapUv vMapUv\n')
+    }
     if(m.metalness===0)s.fragmentShader=s.fragmentShader.replace('#include <metalnessmap_fragment>','float metalnessFactor=0.;')
   }
 }
@@ -69,6 +90,9 @@ export function sectionPass(looks,crop){
     mesh.onBeforeShadow=function(renderer,object,camera,light,geometry,depth,group){
       previous.call(this,renderer,object,camera,light,geometry,depth,group)
       depth.clippingPlanes=active?planes:null
+      // Opaque depth packing has no colour contribution. Alpha-tested
+      // ironwork keeps its exact silhouette and texture coordinates.
+      if(depth.isMeshDepthMaterial&&!depth.alphaTest&&!depth.alphaHash)depth.map=null
     }
   }
   return function update(camera,cut){

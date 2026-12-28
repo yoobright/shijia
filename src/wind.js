@@ -174,7 +174,7 @@ function listeners(looks,angles,bodies){
   return points
 }
 
-export function windChimes(looks,redraw,camera){
+export function windChimes(looks,redraw,camera,canAnimate){
   const audio=createChime(),reduced=matchMedia('(prefers-reduced-motion:reduce)')
   const angles=new Float32Array(48*4),bodies=new Float32Array(48*2)
   const points=listeners(looks,angles,bodies)
@@ -237,6 +237,12 @@ export function windChimes(looks,redraw,camera){
     // Wait for the next draw rather than adding more work while geometry
     // and textures are still transferring. Keep the audio timer independent.
     if(delay&&document.body.dataset.detail!=='refining'){
+      // Don't park a whole-tower redraw in front of the next gesture.
+      // Pose is sampled from the same clock on the next accepted frame.
+      if(!canAnimate()){
+        if(!timer)timer=setTimeout(tick,delay)
+        return
+      }
       if(!pattern)requested=performance.now()
       redraw(false,true)
     }

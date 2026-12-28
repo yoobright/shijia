@@ -59,3 +59,44 @@ try {
 } finally {
   Object.assign(globalThis, { fetch, DecompressionStream })
 }
+
+// Worker transfer must preserve the actual bytes and handle a CDN that
+// has already decompressed the response. The packed layout has a small
+// delta-coded region followed by a 12-byte reversible filter descriptor.
+const saved=globalThis.self
+try{
+  const out=[]
+  globalThis.self={postMessage:(data,transfer)=>out.push([data,transfer])}
+  await import('../src/overview-worker.js')
+  const model=Buffer.alloc(36)
+  model.write('glTF')
+  model.writeUInt32LE(model.length,8)
+  const stream=Buffer.concat([model,Buffer.alloc(12)])
+  for(let i=0;i<8;i++){
+    model[28+i]=i+1
+    stream[28+i]=1
+  }
+  stream.writeUInt32LE(28,36)
+  stream.writeUInt32LE(8,40)
+  stream.writeUInt16LE(1,44)
+  stream.writeUInt16LE(2,46)
+  for(const [path,data] of [['tower.pack.gz',stream],['tower.glb.gz',model]]){
+    for(const payload of [data,gzipSync(data)]){
+      out.length=0
+      load(payload.subarray(0,1),payload.subarray(1))
+      await self.onmessage({data:path})
+      const [result,transfer]=out.at(-1)
+      assert.equal(out.at(-2)[0][0],payload.length)
+      assert.equal(result,transfer[0])
+      assert.deepEqual(Buffer.from(result,0,model.length),model)
+    }
+  }
+  load(stream.subarray(0,30))
+  await self.onmessage({data:'bad.pack.gz'})
+  assert.equal(out.at(-1)[0],null)
+  console.log('Verified worker transfer, packed and ordinary GLB, transparent gzip and fallback')
+}finally{
+  globalThis.fetch=fetch
+  if(saved===undefined)delete globalThis.self
+  else globalThis.self=saved
+}

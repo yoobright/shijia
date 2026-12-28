@@ -1,5 +1,5 @@
 import {BufferAttribute} from 'three'
-import {eaveGrid} from './lip.js'
+import {eaveGrid,bindEaves} from './lip.js'
 import {endWear,paintWear} from './eave-wear.js'
 import {fitTips} from './rafter-tips.js'
 
@@ -409,6 +409,7 @@ export function eaveBoardFinish(m){
       ? 'float wearCut=sin(vCutOrigin*13.8);'+cuts
       : 'if(vEavePart.z>.5){'+board(m.name==='eave_red37')+'}'+
         (stock?'else if(vEavePart.x>.0){'+cheeks+'}':'')
+    if(stock)bindEaves(shader)
     // The other two materials already receive eaveGrid via dripShadow.
     shader.fragmentShader=vary+(stock?eaveGrid:'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>

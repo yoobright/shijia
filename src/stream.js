@@ -266,7 +266,51 @@ export function createStream(root,renderer,unpack,redraw){
     }
   }
   const probe=visibility(rows)
-  const decks=deckCull(rows,views,rotations)
+  // A rotation can be hidden by both the slab and the camera crop. Combine
+  // the two before reordering the instance buffer, so a stationary mask
+  // never produces a round-trip matrix upload.
+  const decks=deckCull(rows,views,(row,mask)=>{row.deckMask=mask})
+  const ring=rows.filter(r=>r.original)
+  let cropped=false
+  function overviewMask(camera){
+    decks(camera)
+    if(!camera){
+      if(cropped)for(const row of ring)rotations(row,(1<<row.instances.length)-1)
+      cropped=false
+      return
+    }
+    cropped=true
+    project(camera)
+    for(const row of ring){
+      const {instances,bounds,surface}=row
+      let mask=row.deckMask??(1<<instances.length)-1
+      // Tile pans, flying tongues and the screen-space chain have animated extents.
+      // Only resident, fixed members have reliable local overview bounds.
+      if(surface!=='pan'&&!surface?.startsWith('wind')&&row.base.userData.chunk!=='L6-chains'&&row.mesh.geometry===row.base){
+        for(let i=0;i<instances.length;i++){
+          if((mask&(1<<i))&&!instances[i].frustum.intersectsBox(bounds))mask&=~(1<<i)
+        }
+      }
+      rotations(row,mask)
+    }
+  }
+  // Three normally visits zero-count instanced meshes all the way to
+  // drawElementsInstanced. Elide them only for this synchronous render.
+  const hidden=[]
+  function hideEmpty(){
+    const shadows=renderer.shadowMap.needsUpdate
+    for(const row of ring){
+      const m=row.mesh
+      if(!row.count&&(!shadows||!row.shadowCount)&&m.visible&&!m.children.length){
+        m.visible=false
+        hidden.push(m)
+      }
+    }
+  }
+  function restoreEmpty(){
+    for(const m of hidden)m.visible=true
+    hidden.length=0
+  }
 
   const poseCache=new Map()
   let pose='',occlusion,probing=false,epoch=0,lastPaint=0,lastTurn=0,turnScene='',recull=false
@@ -549,14 +593,7 @@ export function createStream(root,renderer,unpack,redraw){
     }
     nextUpload()
   }
-  function plan(camera,opt,preload=false,onlyCull=false){
-    const {section,clay,distance,pixels,level,span,offset}=opt
-    const scale=.5*pixels*camera.projectionMatrix.elements[5]
-    const persp=camera.isPerspectiveCamera
-    const queue=onlyCull?null:new Map()
-    function include(file,rank){
-      if(!queue.has(file)||queue.get(file)>rank)queue.set(file,rank)
-    }
+  function project(camera){
     camera.updateMatrixWorld()
     for(const v of views){
       if(!v.level.visible)continue
@@ -565,6 +602,16 @@ export function createStream(root,renderer,unpack,redraw){
       v.clip.multiplyMatrices(camera.projectionMatrix,v.camera)
       v.frustum.setFromProjectionMatrix(v.clip)
     }
+  }
+  function plan(camera,opt,preload=false,onlyCull=false){
+    const {section,clay,distance,pixels,level,span,offset}=opt
+    const scale=.5*pixels*camera.projectionMatrix.elements[5]
+    const persp=camera.isPerspectiveCamera
+    const queue=onlyCull?null:new Map()
+    function include(file,rank){
+      if(!queue.has(file)||queue.get(file)>rank)queue.set(file,rank)
+    }
+    project(camera)
     const focus=level!==undefined
     // Avoid streaming the far side of the tower through a nearby wall.
     const farLimit=focus&&!section?distance+Math.max(3.2,span*1.15):Infinity
@@ -674,10 +721,10 @@ export function createStream(root,renderer,unpack,redraw){
       if(!flight&&!near&&!previewing&&!pose&&!recull&&!wanted.size&&!section&&
         level===undefined&&Math.min(span,nearest)>=48){
         clearTimeout(timeout)
-        decks(options.intact?camera:null)
+        overviewMask(options.intact?camera:null)
         return 'overview'
       }
-      decks(null)
+      overviewMask(null)
       // Never carry a cropped set of instances into another camera pose.
       if(near||previewing||pose||recull||section||level!==undefined||(!overview&&Math.min(span,nearest)<48)){
         plan(camera,options,false,true)
@@ -710,10 +757,10 @@ export function createStream(root,renderer,unpack,redraw){
         trim()
         nextUpload()
       }
-      decks(options.intact?camera:null)
+      overviewMask(options.intact?camera:null)
       return 'overview'
     }
-    decks(null)
+    overviewMask(null)
     near=true
     const now=performance.now(),scene=sceneKey(options)
     // Only throttle the orbit itself. A layer, cut or finish change must
@@ -765,5 +812,5 @@ export function createStream(root,renderer,unpack,redraw){
     settled=degraded?'fallback':'full'
     return settled
   }
-  return {update,preload,motion,quiet,drawn,available,shadowCasters}
+  return {update,preload,motion,quiet,drawn,available,shadowCasters,hideEmpty,restoreEmpty}
 }

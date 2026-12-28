@@ -100,6 +100,11 @@ export function infillFinish(m){
         // lime shows through, keeping the scale independent of pitch.
         float second=step(16.,vLocalPoint.y)*(1.-step(34.,vLocalPoint.y));
         float shelteredRed=1.-(.37+.39*second)*(1.-sheltered);
+        // C3: the first gap between the corner and column blocks retains
+        // a broken red wash. Keep it off the timber and the other bays.
+        float bay=1.-smoothstep(.26,.48,abs(vLocalPoint.x+3.15));
+        float lift=1.-smoothstep(.057,.085,abs(vLocalPoint.y-30.796));
+        shelteredRed=mix(shelteredRed,1.,south*bay*lift);
         float fleckMask=smoothstep(-.21,.15,bloom+.36*plasterWear+.14*grit);
         float broken=mix(.31,1.,fleckMask);
         float red=pigment*shelteredRed*mix(.64,broken,fineEdge)*(.14+.86*trace);

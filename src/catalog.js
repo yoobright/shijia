@@ -414,7 +414,23 @@ function loadBuddha(background=false){
       return null
     })
 }
-let overviewMbps=0,staged=false,staging=false,statueMaps
+let overviewMbps=0,staged=false,staging=false,statueMaps,chainLink
+// The transparent distant silhouette never needs the iron link shader.
+// Acquire the real layout on intent or during idle statue staging. Keep
+// the fallback in draw for a direct cut or an interrupted warm-up.
+function prepareChain(){
+  if(!chainStudy||chainLink||clay||!ready||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  // Three builds the cache key *before* onBeforeCompile. A front-side
+  // warm-up misses the double-sided cut, causing a synchronous link after
+  // most of the shadow and colour commands are already in the queue.
+  const mesh=chainStudy,material=mesh.material,side=material.side
+  material.side=T.DoubleSide
+  try{
+    chainLink=renderer.compileAsync(mesh,cam,world).then(()=>{
+      if(chainStudy)renderer.properties.get(material).currentProgram?.getUniforms()
+    }).catch(()=>{chainLink=null})
+  }finally{material.side=side}
+}
 function anticipateSection(){
   const link=navigator.connection
   // The statue contains 40 megapixels. Do not speculate on metered, slow
@@ -447,6 +463,12 @@ async function mountBuddha(scene,background=false){
     const idle=()=>!flight&&stream.quiet()&&(!pending&&!rotating||needsBuddha())&&stream.available()
     const allowed=()=>ready&&(needsBuddha()||background&&autoView&&!clay&&!rotating&&!flight&&!document.hidden)
     const tick=()=>new Promise(requestAnimationFrame)
+    if(!allowed())return
+    // Submit the links before the atlas transfers. No glFinish or other
+    // synchronous status check while a previous frame is in flight.
+    prepareChain()
+    const programs=!clay&&renderer.extensions.has('KHR_parallel_shader_compile')
+      ? renderer.compileAsync(scene,cam,world).catch(()=>null) : null
     while(statueMaps.size){
       await tick()
       if(!allowed())return
@@ -457,15 +479,17 @@ async function mountBuddha(scene,background=false){
       stream.drawn()
       renderer.getContext().flush()
     }
-    if(!clay&&renderer.extensions.has('KHR_parallel_shader_compile')){
-      await renderer.compileAsync(scene,cam,world)
-    }
+    const compiled=programs&&await programs
     while(!idle()){
       if(!allowed())return
       await tick()
     }
     if(!allowed())return
-    await batches(renderer.info.programs,program=>program.getUniforms())
+    if(compiled){
+      const materials=new Set()
+      scene.traverse(m=>{if(m.isMesh)materials.add(m.material)})
+      await batches(materials,m=>renderer.properties.get(m).currentProgram?.getUniforms())
+    }
     staged=true
     if(needsBuddha())attachStatue(scene)
   }catch(error){
@@ -1182,7 +1206,7 @@ function draw(time){
   // links. Resolve that program before drawing hundreds of opaque meshes.
   if(section&&!clay&&chainStudy){
     renderer.compile(chainStudy,cam,world)
-    for(const program of renderer.info.programs)program.getUniforms()
+    renderer.properties.get(chainStudy.material).currentProgram?.getUniforms()
     chainStudy=null
   }
   const detail=stream.update(cam,options(cam,controls.getDistance(),nearest))
@@ -1193,7 +1217,8 @@ function draw(time){
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null,section?crop.constant:Infinity)
   const sounding=wind.frame(status)
   const restore=chains(cam,renderer.domElement.height,clay||section)
-  try{renderer.render(world,cam)}finally{restore?.()}
+  stream.hideEmpty()
+  try{renderer.render(world,cam)}finally{stream.restoreEmpty();restore?.()}
   stream.drawn(gesture&&status==='overview')
   stats?.frame(section,status,!!buddha?.visible)
   if(!waiting&&!flight&&!rotating&&!sounding&&stream.quiet())dissolve.present(status)
@@ -1593,7 +1618,9 @@ function bind(){
   // Intent gives the statue a head start even on constrained connections.
   for(const el of [$('cut'),tabs.find(b=>b.dataset.preset==='section')]){
     el.addEventListener('pointerdown',e=>{
-      if(e.isPrimary&&e.button===0&&!section&&!buddhaTask&&performance.now()>buddhaRetry)loadBuddha()
+      if(!e.isPrimary||e.button!==0||section)return
+      if(!buddhaTask&&performance.now()>buddhaRetry)loadBuddha()
+      prepareChain()
     })
   }
   for(const id of ['layers','day'])$(id).onclick=()=>panel($(id).getAttribute('aria-expanded')==='true'?'':id)
@@ -1684,12 +1711,20 @@ async function start(){
     while($('modal').open)await new Promise(done=>$('modal').addEventListener('close',done,{once:true}))
   }
   // Run network, inflate and grain generation in parallel with GL setup.
-  const started=performance.now()
+  const job=window.towerOverview
+  delete window.towerOverview
+  const started=job?.started??performance.now()
   const modelURL=document.documentElement.dataset.model||'assets/overview.glb.gz?v=roof51b'
-  const overview=unpack(modelURL,undefined,(bytes,total)=>{
+  function progress(bytes,total){
     overviewMbps=.008*bytes/Math.max(1,performance.now()-started)
     received(bytes,total)
-  })
+  }
+  async function local(){
+    const bytes=await unpack(modelURL,undefined,progress)
+    return modelURL.includes('.pack.gz')?restoreOverview(bytes):bytes
+  }
+  if(job)job.progress=progress
+  const overview=job?job.done.then(bytes=>bytes||local()):local()
   const woodReady=prepareWood()
   loadTimberLight(unpack).then(()=>requestDraw(false,true))
   if(!ui.canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})){
@@ -1702,34 +1737,29 @@ async function start(){
   const startKey=location.hash.slice(1)
   const initialBuddha=buddhaView(startKey)||doorway(startKey)||exteriorDoor(startKey)||startKey==='section'?loadBuddha():null
   const whole=!details[startKey]&&startKey!=='clay'
-  // The transfer can finish before the grain worker. Continue to offer
-  // the unused GPU queue work through parsing and assembly. Real uniforms
-  // (and GPU buffers) are always supplied by the model, never the stand-ins.
-  let release,scenePending=true
+  // Schedule links while the two workers prepare the GLB and wood
+  // field. Stand-ins have no grain texture and issue no draw calls.
+  let release
   if(whole&&startKey!=='section'&&renderer.extensions.has('KHR_parallel_shader_compile')){
-    woodReady.then(()=>{
-      if(!scenePending)return
-      try{
-        release=prelink(renderer,world,persp)
-        if(release)renderer.getContext().flush()
-      }catch(err){console.warn('材质将随模型一同加载',err)}
-    })
+    try{
+      release=prelink(renderer,world,persp)
+      if(release)renderer.getContext().flush()
+    }catch(err){console.warn('材质将随模型一同加载',err)}
   }
   const bytes=await overview
-  if(modelURL.includes('.pack.gz'))restoreOverview(bytes)
   stage('正在装配木构')
   await yieldInput()
   root=(await loader.parseAsync(bytes,'')).scene
   await yieldInput()
   await batches(prepareMaterials(root),mesh=>mesh.updateMatrix())
-  scenePending=false
   await woodReady
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
   chains=distantChains(root)
   chainStudy=looks.find(({mesh})=>mesh.geometry.userData.chunk==='L6-chains')?.mesh
-  wind=windChimes(looks,requestDraw,()=>cam)
+  wind=windChimes(looks,requestDraw,()=>cam,()=>
+    !pending&&!flight&&!rotating&&!cutPending&&!transition&&stream.quiet()&&stream.available())
   updateSection=sectionPass(looks,crop)
   indexModel();makeRuler();bind()
   stage('正在铺设材质')

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#e7e7df">
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="catalog.js?v=a316ef1dd78f" as="script">
+<link rel="preload" href="catalog.js?v=a987bc3cf6db" as="script">
 <script>
   // A photo, drawing or info link can be used without opening the 3D viewer.
   if (!/^#(about|tea|gallery|photos|draw|compare|alignment)(\/|$)/.test(location.hash)) {
@@ -18,11 +18,38 @@
     model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
     light.href = 'assets/timber-light.bin.gz?v=shelter35'
-    document.head.append(model, light)
+    document.head.append(light)
+    // Keep model reception and decompression moving while WebGL starts.
+    // On a blocked worker the viewer falls back to its regular loader.
+    if (window.Worker && window.DecompressionStream && window.TransformStream) {
+      let url
+      try {
+        url = URL.createObjectURL(new Blob(["(()=>{var p=(r,e)=>r[0]===31&&(r[1]??e?.[0])===139;async function w(r,e,n){let g=r.getReader(),i=[];try{let t=0;for(;t\u003c2;){let{done:l,value:c}=await g.read();if(l)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");c.length&&i.push(c),t+=c.length}}finally{g.releaseLock()}let o=0;function a(t,l){n&&n(o+=t.byteLength),l.enqueue(t)}let s=r.pipeThrough(new TransformStream({start(t){for(let l of i)a(l,t)},transform:n?a:void 0}),{signal:e});return p(...i)&&(s=s.pipeThrough(new DecompressionStream(\"gzip\"),{signal:e})),new Response(s).arrayBuffer()}function d(r){let e=new DataView(r),n=e.getUint32(8,!0);if(n\u003c28||n>r.byteLength||(r.byteLength-n)%12)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");let g=new Uint8Array(r,0,n),i=new Uint8Array(0);for(let o=n;o\u003cr.byteLength;o+=12){let a=e.getUint32(o,!0),s=e.getUint32(o+4,!0),t=e.getUint16(o+8,!0),l=e.getUint16(o+10,!0);if(!t||s%t||a+s>n||l>5)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u6570\\u636E\\u5757\");let c=g.subarray(a,a+s);if(l&1){s>i.length&&(i=new Uint8Array(s)),i.set(c);let f=0;for(let h=0;h\u003ct;h++)for(let u=h;u\u003cs;u+=t)c[u]=i[f++]}if(l&2)for(let f=t;f\u003cs;f++)c[f]+=c[f-t];if(l&4)for(let f=t;f\u003cs;f++)c[f]^=c[f-t]}return r}self.onmessage=async({data:r})=>{try{let e=await fetch(r);if(!e.ok||!e.body)throw Error(\"overview\");let n=e.headers.get(\"content-encoding\")?0:Number(e.headers.get(\"content-length\"))||0,g=0,i=0,o=await w(e.body,void 0,a=>{g=a,a-i>=131072&&(i=a,self.postMessage([a,n]))});r.includes(\".pack.gz\")&&d(o),self.postMessage([g,n]),self.postMessage(o,[o])}catch{self.postMessage(null)}};})();\n"], {type:'text/javascript'}))
+        const worker = new Worker(url)
+        const job = {started:performance.now(), progress:null}
+        job.done = new Promise(resolve => {
+          function finish(buffer) {
+            worker.terminate()
+            URL.revokeObjectURL(url)
+            resolve(buffer)
+          }
+          worker.onerror = worker.onmessageerror = () => finish(null)
+          worker.onmessage = ({data}) => {
+            if (Array.isArray(data)) job.progress?.(...data)
+            else finish(data)
+          }
+          worker.postMessage(model.href)
+        })
+        window.towerOverview = job
+      } catch {
+        if (url) URL.revokeObjectURL(url)
+      }
+    }
+    if (!window.towerOverview) document.head.append(model)
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=a316ef1dd78f">
+<link rel="stylesheet" href="catalog.css?v=a987bc3cf6db">
 </head>
 <body>
 <div id="wash" aria-hidden="true"></div>
@@ -230,6 +257,6 @@
     <p>全塔视角保留建筑轮廓。放大或剖切时，所在楼层的构件与贴图会随视角逐步细化。</p>
   </article>
 </template>
-<script defer src="catalog.js?v=a316ef1dd78f"></script>
+<script defer src="catalog.js?v=a987bc3cf6db"></script>
 </body>
 </html>

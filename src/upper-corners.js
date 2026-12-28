@@ -1,7 +1,8 @@
-// Fourth and fifth eaves only. Dimensions in metres at the intersection
+// Third to fifth eaves. Dimensions in metres at the intersection
 // of two faces. Keep one corner per course; the viewer instances it eight
 // times. The plans of a long and a short jump are NOT interchangeable.
-import {BufferAttribute} from 'three'
+import {BufferAttribute,BufferGeometry} from 'three'
+import {fitThirdDou} from './third-dou.js'
 
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const levels=[
@@ -17,11 +18,8 @@ const levels=[
 
 // The X axis of each local timber runs along its grain. Faces must never
 // interpolate from a side into one of the six end-grain islands at V>.75.
-function frame(g,level,arms){
-  const {r,base,foot,axis,wing,wall,width,face,arm,step,cut,edge,block}=level
-  const five=axis.length===1,far=g.userData.sid!=null
+function stock(g,{r,width,block},five=false,far=false){
   const x=r*s/c,position=[],uv=[],color=[],indices=[]
-  const axisAt=d=>[x+s*d,r+c*d]
   let seed=five?9:0
   function wood([x0,z0],[x1,z1],y,exposure,soft=false){
     const length=Math.hypot(x1-x0,z1-z0),u=(x1-x0)/length,v=(z1-z0)/length
@@ -86,7 +84,7 @@ function frame(g,level,arms){
     // oblique photographs. Keep the small square purlin blocks separate.
     const [W,D,w,d]=large?[.620,.620,.470,.470]:
       lateral?[block[0],five?.417:.466,block[2],five?.305:.34]:block
-    const {polygon}=wood(p,dir,y,large||lateral?234:192,large||lateral)
+    const {polygon}=wood(p,dir,y,large||lateral?234:r>10.6?226:192,large||lateral)
     function ring(a,b,h){
       return [[-b,h,-a],[b,h,-a],[b,h,a],[-b,h,a]].map(([q,y,z])=>[q/2,y,z/2])
     }
@@ -120,6 +118,26 @@ function frame(g,level,arms){
       polygon(lid.reverse())
     }
   }
+  function finish(){
+    g.setAttribute('position',new BufferAttribute(new Float32Array(position),3))
+    g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+    g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
+    g.setIndex(indices)
+    g.setAttribute('normal',new BufferAttribute(new Float32Array(position.length),3))
+    g.deleteAttribute('tangent')
+    g.computeVertexNormals()
+    g.computeTangents()
+    g.computeBoundingBox()
+    g.computeBoundingSphere()
+  }
+  return {x,timber,dou,finish}
+}
+
+function frame(g,level,arms){
+  const {r,base,foot,axis,wing,wall,width,face,arm,step,cut,edge}=level
+  const five=axis.length===1
+  const {x,timber,dou,finish}=stock(g,level,five,g.userData.sid!=null)
+  const axisAt=d=>[x+s*d,r+c*d]
   const blockTop=base+foot
   const start=blockTop+(five?.1346:0),cap=start+step*axis.length
   const top=five?.255:.249
@@ -129,7 +147,7 @@ function frame(g,level,arms){
   for(let k=0;k<axis.length;k++){
     const y=start+step*k
     if(arms)timber(axisAt(-.48),axisAt(axis[k]+.117),y,width,arm,.348,188)
-    else dou(axisAt(axis[k]),axisAt(2),y+arm,step-arm,false,k===axis.length-1)
+    else dou(axisAt(axis[k]),axisAt(2),y+arm,step-arm,false,true)
   }
   if(!arms){
     const d=cap+top+(five?.113:.125)
@@ -144,6 +162,14 @@ function frame(g,level,arms){
     // Mirror about the hip, not about either facade's own perpendicular.
     const at=(t,d)=>sign<0?[x-t,r+d]:[x+(t+d)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]
     const dz=sign*.0015
+    // wing4: between the first hip and wing seats a cross arm carries
+    // a dou under the existing short return. Keep both bearings in the
+    // sockets of the first wing and the short return above, respectively.
+    if(!five){
+      const bed=start+step+dz
+      if(arms)timber(at(-.225,.404),at(.610,.404),bed,face,arm,.174,183)
+      else dou(at(.219,.441),at(1,.441),bed+arm,step-arm+.005)
+    }
     // On five the diagonal sits on a short arm above the large block.
     if(five&&!arms)timber(at(-.065,-.065),at(.343,.343),blockTop+dz,.1726,.1346,.214,173)
     for(let k=0;k<axis.length;k++){
@@ -180,14 +206,69 @@ function frame(g,level,arms){
       }
     }
   }
-  g.setAttribute('position',new BufferAttribute(new Float32Array(position),3))
-  g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
-  g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
-  g.setIndex(indices)
-  g.setAttribute('normal',new BufferAttribute(new Float32Array(position.length),3))
-  g.deleteAttribute('tangent')
-  g.computeVertexNormals()
-  g.computeTangents()
+  finish()
+}
+
+// On three, the corner already owns the large block and the three
+// oblique arms. Only the two lower wall returns were missing (c3, e3).
+// Their end blocks share the beds of the adjoining column assembly.
+// Lengths are photo estimates using the 1.16 / 1.84 m arm family.
+const third={r:10.6585,base:30.034,width:.166,block:[.28,.293,.19,.21]}
+const beds=[
+  // old half-length, new half-length, block underside, next bearing
+  [.459,.580,.440325,.536562],
+  [.7955,.920,.776888,.873125]
+]
+function thirdReturns(g){
+  const extra=new BufferGeometry()
+  const {r,base}=third
+  const {x,timber,dou,finish}=stock(extra,third)
+  for(const sign of [-1,1]){
+    const at=(t,d=0)=>sign<0?[x-t,r+d]:[x+(t+d)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]
+    let course=.223
+    for(const [,end,sole,seat] of beds){
+      // Inset the root into the corner, keep the front clear of the
+      // wall and leave 2 mm of engagement beneath the end block.
+      timber(at(.015,.025),at(end,.025),base+course,.166,sole-course+.002,.257,150)
+      dou(at(end-.105),at(2),base+sole,seat-sole)
+      course=seat
+    }
+  }
+  finish()
+  // Append to the existing eight-way instance, retaining the original
+  // split faces, vertex exposure, normalized shorts and grain direction.
+  const start=g.attributes.position.count
+  for(const [name,a] of Object.entries(g.attributes)){
+    const b=extra.attributes[name],size=a.itemSize
+    const values=new a.array.constructor((start+b.count)*size)
+    const joined=new BufferAttribute(values,size,a.normalized)
+    if(a.isInterleavedBufferAttribute){
+      for(let i=0;i<start;i++)for(let k=0;k<size;k++)
+        values[i*size+k]=a.array[i*a.data.stride+a.offset+k]
+    }else values.set(a.array)
+    for(let i=0;i<b.count;i++)for(let k=0;k<size;k++)
+      joined.setComponent(start+i,k,b.getComponent(i,k))
+    g.setAttribute(name,joined)
+  }
+  g.setIndex([...g.index.array,...Array.from(extra.index.array,i=>i+start)])
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+// Continue the neighbouring wall arms towards the corner only. Translate
+// the whole rolled end and its small dou, including the separately batched
+// bottom cap. Leave the large block, centre bay and projecting arms alone.
+function thirdEnds(g){
+  const {position:p}=g.attributes
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),t=Math.abs(x)-1.899,y=p.getY(i)-third.base,z=p.getZ(i)-third.r
+    if(t<.17||t>.838||y<.1999||y>.959||Math.abs(z)>.141)continue
+    const face=Math.abs(z-.0855)<.0001||Math.abs(z+.0805)<.0001
+    const j=face?+(t>.51):+(y>.622)
+    const [old,end,sole]=beds[j]
+    if(!face&&(y<sole-.0001||t<old-.252))continue
+    p.setX(i,x+Math.sign(x)*(end-old))
+  }
   g.computeBoundingBox()
   g.computeBoundingSphere()
 }
@@ -222,6 +303,14 @@ export function fitUpperCorners(g,m){
   fitted.add(g)
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
+  if(id===31&&Math.abs(min.y-third.base)<.0001&&min.z>10){
+    fitThirdDou(g,m)
+    if(min.x>2.69)thirdReturns(g)
+    else if(min.x<0)thirdEnds(g)
+    return
+  }
+  if(id===133&&min.y<third.base+.44&&max.y>third.base+.77&&min.x<0&&max.z>third.r)
+    thirdEnds(g)
   if(max.y<38.74)return
   if(id===133){
     // In the overview the underside primitive spans the entire storey.

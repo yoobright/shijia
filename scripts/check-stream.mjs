@@ -154,6 +154,23 @@ async function until(check,limit=200){
   assert.equal(flow.update(view,far),'overview')
   const all=transforms.map((_,i)=>i)
   checkPasses(null,undefined,all,all)
+  const intact={...far,intact:true}
+  flow.update(view,intact)
+  checkPasses(null,undefined,[0,1,2,3,7],[0,1,2,3,7,4,5,6])
+  view.position.x=100
+  flow.update(view,intact)
+  checkPasses(null,undefined,[],all)
+  renderer.shadowMap.needsUpdate=true
+  flow.hideEmpty()
+  assert(mesh.visible,'an offscreen caster still has a shadow draw')
+  flow.restoreEmpty()
+  renderer.shadowMap.needsUpdate=false
+  flow.hideEmpty()
+  assert(!mesh.visible)
+  flow.restoreEmpty()
+  assert(mesh.visible)
+  flow.update(view,far)
+  prefix(all)
   console.log('Verified moving cut bounds, rotated members, offscreen shadow casters and instance restoration')
 }
 

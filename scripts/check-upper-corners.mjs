@@ -36,6 +36,9 @@ export function checkUpperCorners(doc,attribute,name){
   const counts=[0,0,0,0]
   let delta=0
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
+    // Third-storey additions need the full vertex layout and are
+    // checked against both source meshes in check-third-dou.
+    if(mesh.name?.startsWith('L3_'))continue
     const m=f.material
     if(![23,31,32,133].includes(m))continue
     const g=new BufferGeometry()
@@ -70,6 +73,30 @@ export function checkUpperCorners(doc,attribute,name){
     const index=g.index
     fitUpperCorners(g,material)
     assert.equal(index,g.index)
+    if(four){
+      // Undo the 45 degree turn on the second face. The new small blocks
+      // must sit on the lower cross arms and reach the old upper return.
+      for(const sign of [-1,1]){
+        const x=10.2255*Math.tan(Math.PI/8),h=39.333+sign*.0015
+        function has(t,d,y){
+          const X=sign<0?x-t:x+(t+d)*Math.SQRT1_2
+          const Z=sign<0?10.2255+d:10.2255+(d-t)*Math.SQRT1_2
+          for(let i=0;i<p.count;i++){
+            if(Math.abs(p.getY(i)-y)<.00001&&Math.hypot(p.getX(i)-X,p.getZ(i)-Z)<.00001)return true
+          }
+          return false
+        }
+        for(const side of [-1,1]){
+          if(m===31){
+            assert(has(.219+.095,.441+side*.102,h+.255),'lower block seat')
+            assert(has(.219+.129,.441+side*.14715,h+.370),'upper block seat')
+          }else{
+            assert(has(.61,.404+side*.083,h+.255),'lower cross-arm bed')
+            assert(has(-.035,.441+side*.083,h+.370),'upper cross-arm bed')
+          }
+        }
+      }
+    }
     if(m===31){
       counts[2]++
       continue
@@ -92,6 +119,9 @@ export function checkUpperCorners(doc,attribute,name){
     }
   }
   assert.deepEqual(counts,[1,2,2,2])
-  assert(delta<=(overview?100:310),'corner triangle budget')
+  // Two new rolled returns + seated dou on four. Keep their budget
+  // separate from the original work on the two upper eaves.
+  const extra=overview?2*(20+12):2*(28+36)+8
+  assert(delta-extra<=(overview?100:310),'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

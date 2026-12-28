@@ -1,5 +1,5 @@
 import {mineralField,hipFoot,lapUV,panCollar,collarNormal} from './roof-patina.js'
-import {eaveGrid} from './lip.js'
+import {eaveGrid,bindEaves} from './lip.js'
 import {slope,tileRegistration} from './roof-tiles.js'
 import {weatherField} from './weather.js'
 
@@ -54,6 +54,7 @@ const referenceNormal=`
 export function panPass(m){
   m.customProgramCacheKey=()=> 'channel-section'
   m.onBeforeCompile=shader=>{
+    bindEaves(shader)
     shader.vertexShader='attribute vec2 panBed;\nconst bool tileCover=false;\n'+eaveGrid+
       shader.vertexShader
         .replace('#include <uv_vertex>','#include <uv_vertex>\n'+profile)
@@ -75,6 +76,7 @@ function tiles(m,roll){
   // colour jumps within that tile sheet, then allow runs to weather together.
   m.customProgramCacheKey=()=> 'roof-tiles'
   m.onBeforeCompile=shader=>{
+    bindEaves(shader)
     shader.uniforms.tileCover={value:roll}
     shader.uniforms.tileBase={value:roll?[.319,.322,.320]:[.268,.280,.284]}
     shader.uniforms.tileGain={value:roll?[1.018,.85]:[1.,1.19]}

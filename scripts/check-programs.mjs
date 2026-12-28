@@ -67,4 +67,29 @@ for(const [name,props] of Object.entries({
   for(const [flag,value] of Object.entries(props))
     assert.equal(materials.get(name).uniforms[flag].value,value,name+' '+flag)
 }
+function program(edit=()=>{}){
+  const m=new MeshStandardMaterial({map:new Texture(),normalMap:new Texture(),roughnessMap:new Texture()})
+  edit(m)
+  const shader={...ShaderLib.standard,uniforms:{}}
+  prepareSectionMaterial(m,{value:null})
+  m.onBeforeCompile(shader)
+  return [m.customProgramCacheKey(),shader.fragmentShader]
+}
+const [key,shared]=program()
+const alias='#define vNormalMapUv vMapUv'
+assert(shared.includes(alias))
+assert(!shared.includes('#include <transmission_fragment>'))
+for(const edit of [
+  m=>m.normalMap.channel=1,
+  m=>m.roughnessMap.repeat.x=2,
+  m=>m.normalMap.matrixAutoUpdate=false,
+  m=>m.metalness=.4
+]){
+  const [other,shader]=program(edit)
+  assert.notEqual(other,key)
+  assert(!shader.includes(alias))
+}
+assert(program(m=>m.envMap=new Texture())[1].includes('#include <envmap_physical_pars_fragment>'))
+assert.equal(materials.get('timber').uniforms.timberBoxes.value.length,4*10)
+assert.equal(materials.get('timber').uniforms.timberFrames.value.length,4*10)
 console.log('Verified shared shader sources, shadow kernel and per-material selectors')

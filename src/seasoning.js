@@ -265,8 +265,8 @@ export function seasonWood(m){
       shader.uniforms.capPlateWood={value:pigment.plate}
       shader.fragmentShader='uniform bool capPlateWood;\n'+shader.fragmentShader
     }
-    mask??=grainMask(drawGrain())
-    shader.uniforms.seasoning=mask
+    if(!m.userData.prelink)mask??=grainMask(drawGrain())
+    shader.uniforms.seasoning=mask??{value:null}
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
       .replace('#include <uv_vertex>',woodVertex(profile,m.name))
     // Reduce strong parallel colour bands on the curved arms, leaving

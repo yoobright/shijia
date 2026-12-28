@@ -11,10 +11,11 @@ const {ordinaryPerFace,diameterMm,cornerDiameterMm,shoulders}=eaves
 const sectors=['S','SE','E','NE','N','NW','W','SW']
 // Each fit gives the inwards displacement at the two end rolls, in mm.
 // Use the same taper at the edge of the contact shadow as on the mesh.
-const endFit=sectors.flatMap(key=>Array.from({length:6},(_,i)=>{
-  const q=shoulders[key]?.[i]
-  return q?'vec4('+q.map(x=>x.toFixed(1)).join(',')+')':'vec4(0.)'
-})).join(',')
+// Keep this indexed table in uniform storage. A dynamic index into a
+// 48-element GLSL constant can produce a chain of selects per fragment.
+const endFit={value:new Float32Array(sectors.flatMap(key=>Array.from({length:6},(_,i)=>
+  shoulders[key]?.[i]?.map(x=>+x.toFixed(1))??[0,0,0,0]).flat()))}
+export function bindEaves(shader){shader.uniforms.eaveShift=endFit}
 // At the western porch the rolls spread across the central bay. Invert
 // the same piecewise-linear offsets used by the 3D placement, in metres.
 const west=eaves.westPorchShiftMm
@@ -25,6 +26,7 @@ const spread=west.slice(1).map(([j,v],i)=>{
 }).join('\n').replaceAll('+-','-')
 const radii=values=>values.map(mm=>(mm*.0005).toFixed(5)).join(',')
 export const eaveGrid=`
+  uniform vec4 eaveShift[48];
   const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
   int eaveLevel(float h){
     return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
@@ -39,8 +41,7 @@ export const eaveGrid=`
     float count=float(ordinary[level]+1);
     float grid=x/pitch;
     float along=max(.5*count-1.-abs(grid),0.);
-    const vec4 shift[48]=vec4[48](${endFit});
-    vec4 d=shift[side*6+level];
+    vec4 d=eaveShift[side*6+level];
     vec2 offsets=x<0.?d.xy:d.zw;
     float shoulder=mix(offsets.x,offsets.y,min(along,1.));
     shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
@@ -79,6 +80,7 @@ export function lipFinish(m){
   m.customProgramCacheKey=()=> 'ceramic-lip'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
+    bindEaves(shader)
     shader.uniforms.lipPart={value:kind}
     const vary='varying float vLipFacing;\nvarying vec3 vLipAxis;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`

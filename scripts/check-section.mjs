@@ -49,6 +49,12 @@ for(const camera of [new PerspectiveCamera(),new OrthographicCamera()]){
   }
 }
 assert.equal(count,8)
+const mask={}
+for(const alphaTest of [0,.42]){
+  const packed={isMeshDepthMaterial:true,map:mask,alphaTest}
+  mesh.onBeforeShadow(null,null,null,null,null,packed)
+  assert.equal(packed.map,alphaTest?mask:null)
+}
 console.log('Verified shared section planes, side restoration, preserved finish and shadow callbacks')
 
 

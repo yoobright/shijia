@@ -16,7 +16,7 @@ export function prelink(renderer,world,camera){
   const keys=new Set()
   for(const [name,surface,flags,nominalRepeatMetres] of OVERVIEW_LAYOUTS){
     const m=new MeshStandardMaterial({name,vertexColors:true})
-    m.userData={surface,nominalRepeatMetres,geometryMaterial:name}
+    m.userData={prelink:true,surface,nominalRepeatMetres,geometryMaterial:name}
     if(flags&1)m.map=texture
     if(flags&2)m.normalMap=texture
     if(flags&4)m.roughnessMap=m.metalnessMap=texture

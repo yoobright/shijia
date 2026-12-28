@@ -18,7 +18,34 @@
     model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
     light.href = 'assets/timber-light.bin.gz?v=shelter35'
-    document.head.append(model, light)
+    document.head.append(light)
+    // Keep model reception and decompression moving while WebGL starts.
+    // On a blocked worker the viewer falls back to its regular loader.
+    if (window.Worker && window.DecompressionStream && window.TransformStream) {
+      let url
+      try {
+        url = URL.createObjectURL(new Blob(['@@overview@@'], {type:'text/javascript'}))
+        const worker = new Worker(url)
+        const job = {started:performance.now(), progress:null}
+        job.done = new Promise(resolve => {
+          function finish(buffer) {
+            worker.terminate()
+            URL.revokeObjectURL(url)
+            resolve(buffer)
+          }
+          worker.onerror = worker.onmessageerror = () => finish(null)
+          worker.onmessage = ({data}) => {
+            if (Array.isArray(data)) job.progress?.(...data)
+            else finish(data)
+          }
+          worker.postMessage(model.href)
+        })
+        window.towerOverview = job
+      } catch {
+        if (url) URL.revokeObjectURL(url)
+      }
+    }
+    if (!window.towerOverview) document.head.append(model)
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">

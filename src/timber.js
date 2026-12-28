@@ -1,6 +1,6 @@
 import {turnedMember} from './wood-turns.js'
 import {weatherField} from './weather.js'
-import {dripShadow} from './lip.js'
+import {dripShadow,bindEaves} from './lip.js'
 import cells from './timber-bounds.json' with {type:'json'}
 import {Data3DTexture,LinearFilter,RedFormat,ShaderChunk} from 'three'
 
@@ -32,17 +32,18 @@ export async function loadTimberLight(unpack){
 
 // Half width, floor, ceiling, inner/outer limits in model metres. Each
 // level occupies a padded cell so trilinear interpolation never crosses it.
-const locate=cells.map(([x,low,high,z,end],i)=>
-  `if(p.y>=${low.toFixed(3)} && p.y<=${high.toFixed(3)}) {
-    box = vec4(${low.toFixed(3)},${high.toFixed(3)},${z.toFixed(3)},${end.toFixed(3)});
-    // The porch roof meets the first eave inside the lower padding.
-    startY = ${Math.max(low,cells[i-1]?.[2]??low).toFixed(3)};
-    halfWidth = ${x.toFixed(3)};
-    cell = vec2(${i%5}.,${Math.floor(i/5)}.);
-  }`).join('else ')
+// Select the first ceiling above a point. In a gap or below the
+// lowest volume the lower gap is nonpositive; above the last volume
+// the upper one is nonpositive. Both return the unmodified room light.
+const boxes={value:new Float32Array(cells.flatMap(([,low,high,z,end])=>[low,high,z,end]))}
+const frames={value:new Float32Array(cells.flatMap(([x,low],i)=>
+  [Math.max(low,cells[i-1]?.[2]??low),x,i%5,Math.floor(i/5)]))}
+const ceilings=cells.slice(0,-1).map(([,,h])=>h.toFixed(3))
+const locate=ceilings.map(h=>`(1.-step(p.y,${h}))`).join('+')
 const vary='varying vec3 vTimberNormal;\n'
 const sample=`
   uniform highp sampler3D shelter;
+  uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
   uniform float diffuseSky;
   float timberLight(vec3 p,vec3 n,float tone) {
     // Four upper chambers seen through the lattice. Their joists continue
@@ -53,11 +54,10 @@ const sample=`
       float inside=wall-p.z;
       room=mix(1.,.19,smoothstep(.46,2.22,inside));
     }
-    vec4 box;
-    float halfWidth, startY;
-    vec2 cell;
-    ${locate}
-    else return room;
+    int band=int(${locate});
+    vec4 box=timberBoxes[band],frame=timberFrames[band];
+    float startY=frame.x,halfWidth=frame.y;
+    vec2 cell=frame.zw;
     // Preserve the original coordinates of the samples, but start blending
     // at the visible edge of the band, even where the padded cells overlap.
     float lower=(p.y-startY)*.28/(box.x+.28-startY);
@@ -78,7 +78,7 @@ const sample=`
     // Light reflected by the roof immediately below a balcony reaches
     // the exposed arms. The joints inboard still see little of that roof.
     float outward=max(0.,n.z);
-    float balcony=step(16.,p.y)*(1.-mod(cell.x+cell.y*5.,2.));
+    float balcony=step(16.,p.y)*float(1-(band&1));
     float reflected=smoothstep(.11,.58,access)*(.22+.78*outward);
     ambient+=reflected*(.22+.40*balcony)*(.65+.35*diffuseSky);
     ambient*=1.+.19*outward*outward*smoothstep(.21,.5,access);
@@ -246,6 +246,8 @@ export function timberFinish(m){
   m.customProgramCacheKey=()=>turned?'timber-turn':eave?'timber-eave':'timber-natural'
   m.onBeforeCompile=shader=>{
     shader.uniforms.shelter=field
+    shader.uniforms.timberBoxes=boxes
+    shader.uniforms.timberFrames=frames
     shader.uniforms.diffuseSky=diffuseSky
     // The weather field already carries the exact local vertex position.
     weatherField(shader)
@@ -254,6 +256,7 @@ export function timberFinish(m){
       vTimberNormal=normal;
     `)
     if(eave){
+      bindEaves(shader)
       const cut='varying float vCutOrigin;\n'
       shader.vertexShader=cut+shader.vertexShader.replace('#include <uv_vertex>',`
         #include <uv_vertex>
