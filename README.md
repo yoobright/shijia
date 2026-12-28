@@ -524,6 +524,33 @@ npm run check:stream
 
 ### 六道檐的风铎
 
+在[四层双铎叠合](https://shijia-ten.vercel.app/#compare/crest4/bell)拖动分界线，或从[三维近观](https://shijia-ten.vercel.app/#bell-four)切到仰视。外铎靠近梁端，内铎靠近塔身。沿肩部的棱线向下看，每面中央开拱，两面交界处垂足。四个足端齐平，低视点下能看见前后缘的投影高差。
+
+梁思成[《山西应县佛宫寺辽释迦木塔》](https://www.aisixiang.com/data/98146.html)在角梁段写道“梁下悬铁铎”。该段未列铎的尺寸或铸模。内外铎采用共通轮廓的依据是下列实拍。保留大小、挂点、朝向、孔纹及风叶差别，不推定实物出自同一模具。
+
+<details>
+<summary>九处实景的铎身高宽比</summary>
+
+每格依次列出实拍、旧版（91b4780）、本轮的投影高宽比，横线表示遮挡或缺少可辨轮廓。由肩顶量到最低可辨足端，除以最外两足的水平跨度，不计悬环、撞杆和风叶。模型使用相机投影中的全铎壳范围。
+
+| 取景与原片 | 外铎 | 内铎 |
+| --- | --- | --- |
+| [副阶转角 · 25](https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG) | 1.09 / 1.31 / 1.24 | 1.35 / 1.36 / 1.30 |
+| [二层南檐西端 · 69](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg) | 1.16 / 1.24 / 1.20 | 1.19 / 1.26 / 1.20 |
+| [二层东与东南角 · 217](https://commons.wikimedia.org/wiki/File:%E5%BA%94%E5%8E%BF%E6%9C%A8%E5%A1%942020_(6).jpg) | 1.41 / 1.30 / 1.38 | — |
+| [三层角部侧视 · 88](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg) | 1.26 / 1.32 / 1.30 | 1.39 / 1.37 / 1.17 |
+| [四层角部侧视 · 88](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg) | 1.03 / 1.26 / 1.23 | 1.17 / 1.36 / 1.20 |
+| [四层正视 · 73](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg) | 1.07 / 1.32 / 1.22 | 1.22 / 1.38 / 1.31 |
+| [四层斜视 · 56](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-46-36.jpg) | 1.23 / 1.34 / 1.22 | 1.41 / 1.36 / 1.37 |
+| [五层侧面 · 73](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg) | 1.39 / 1.36 / 1.30 | 1.31 / 1.35 / 1.30 |
+| [三层斜视 · 56](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-46-36.jpg) | 1.50 / 1.26 / 1.17 | — |
+
+实拍参与校准。16 项中有 12 项更接近实拍，逐项绝对偏差除以实拍比值后取平均，从 9.84% 降至 7.43%。四层 6 项均改善，平均从 14.60% 降至 7.79%。手取点的不确定性约 3 至 6 像素，背足可能隐在暗处。机位按建筑拟合，部分铎的中心仍偏离照片超过 100 像素。四层正面外铎仍比手量高约 14 像素，内铎约 7 像素。数据仅用于比较轮廓，不可据此反推实物尺寸。
+
+</details>
+
+[铎身截面](src/bell-profile.js)在总览和近景网格首次载入时应用。先消除旧铎壳按方位附加的形变，再从同一条半拱曲线生成四面，沿铎肩与四棱拆分法线。保留原三角形、贴图和八角实例。两档的风铎分别为 88,416 和 181,792 个三角面，含悬挂与撞杆。检查脚本按铎身局部坐标核对四足高度和半径，并在近景检查肩、腰各棱等距。
+
 同层八角旋转复用一组双铎，共 48 对。副阶与一层取 Gisling 照片，二层取南檐西端，三、四层取南檐东端，五层取西南面西端。原片链接与授权见 [照片来源](THIRD_PARTY_NOTICES.txt)。挂点落在模型梁底。铎身轮廓、透孔和风叶方向按照片推拟。五层内铎背光，孔形辨识有限。照片中个别残损及风叶存缺未逐角复原。金属表面由程序生成，颜色与粗糙度是视觉估计。
 
 [生成脚本](scripts/rebuild-bells.py)用现有 GLB 作输入，输出替换风铎后的完整模型和三张缩略贴图。建模时分开处理口沿内壁、穿孔、十字撞杆和风叶，六道檐共用颜色、法线和金属度／粗糙度贴图。近景随现有屋脊分块载入。`npm run check:parts` 同时核验两级模型的挂点、网格封闭性、面朝向、轮廓范围和孔洞数量。

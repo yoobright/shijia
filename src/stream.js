@@ -1,3 +1,4 @@
+import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
 import {fitTopBearing} from './top-bearing.js'
@@ -52,6 +53,7 @@ function* decodePart(buffer,part){
     geom.setIndex(new BufferAttribute(read(flags&2?Uint32Array:Uint16Array,indices),1))
     pos=(pos+3)&~3
     const mat=part.rows.get(sid).base.userData.mat
+    fitBell(geom,mat,part.rows.get(sid).base)
     seatSlope(geom,mat)
     fitRoof(geom,mat)
     fitSleeve(geom,mat)

@@ -7,7 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  file.endsWith('-model.webp') ? '?v=fan92' :
+  file.endsWith('-model.webp') ? '?v=bells93' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -381,6 +381,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     const corner=spot?.[6]==='right-end'&&hipStudies[angle.id]
     const bracket=brackets.find(([, [,part]])=>part===spot?.[6]&&(part||!activeView))
     const dest=bracket?bracket[0]:corner?corner.key:ridge?ridgeViews[tile.level]:
+      spot?.[6]==='bell'?'bell-four':
       spot?.[6]==='terminal'?terminalKey(terminals.indexOf(angle.id)):
       spot?.[6]==='recess'?'seat-south':
       spot?.[6]==='jambs'?angle.jambView:

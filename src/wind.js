@@ -1,3 +1,4 @@
+import {bellScales as scales,bellPivots} from './bell-profile.js'
 import {Vector3} from 'three'
 import {gusts,breeze,duration} from './gust.js'
 import {createChime} from './chime.js'
@@ -62,7 +63,6 @@ function eaveLight(shader){
 
 // The leaf eye lies 293 mm below the crossbar pin before scaling. Values
 // correspond to the scale and turn of each casting in rebuild-bells.py.
-const scales=[.82,1.05,.80,1,.82,.99,.94,1.11,.82,1.005,.84,1]
 const turns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.07,.23,1.13,.11]
 
 function windRig(pivots,angles,bodies){
@@ -150,7 +150,7 @@ function mountRig(material,rig,plaster,part){
 // visible corners without making the audio clock depend on the frame rate.
 const yAxis=new Vector3(0,1,0)
 function listeners(looks,angles,bodies){
-  const pivots=looks.find(p=>p.original.userData.surface==='windTongue').original.userData.pivots
+  const pivots=bellPivots(looks.find(p=>p.original.userData.surface==='windTongue').original.userData.pivots)
   const rig=windRig(pivots,angles,bodies)
   const points=[]
   const seen=new Set()

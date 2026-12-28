@@ -1,3 +1,4 @@
+import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
 import {restoreOverview} from './transport.js'
@@ -144,7 +145,9 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   let panDepth
   const meshes=[]
   root.traverse(node=>{if(node.isMesh)meshes.push(node)})
+  const pins=meshes.find(node=>node.material.userData.surface==='windTongue')?.material.userData.pivots
   for(const node of meshes){
+    fitBell(node.geometry,node.material,pins)
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)
     fitSleeve(node.geometry,node.material)
@@ -1463,7 +1466,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}
@@ -1576,6 +1579,7 @@ function bindShared(){
     if(kind==='alignment'&&Object.hasOwn(infillPhotos,preset))return openComparison(infillPhotos[preset],'infill')
     if(kind==='alignment'&&preset==='courses')return openComparison('so3','apron')
     if(kind==='alignment'&&preset==='channel')return openComparison('roofseat','bay')
+    if(kind==='alignment'&&bellLevel(preset)===4)return openComparison('crest4','bell')
     if(kind==='alignment'&&hipDetails[preset])return openComparison(hipDetails[preset],'right-end')
     if(kind==='alignment'&&hipPhotos[preset])return openComparison(hipPhotos[preset],'ridge')
     if(kind==='alignment')return openComparison(studyPhotos[preset],preset==='lotus'?'spire':undefined)
