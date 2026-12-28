@@ -7,8 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  /^(?:c3|e3|b3|wing4|e4|b4|c4|so3)-model\.webp$/.test(file) ? '?v=bearing88' :
-  file.endsWith('-model.webp') ? '?v=soffit87' :
+  file.endsWith('-model.webp') ? '?v=seats89' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'

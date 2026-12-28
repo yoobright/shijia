@@ -2,10 +2,13 @@ import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
 import {restoreOverview} from './transport.js'
 import {prelink} from './prelink.js'
+import {fitTopBearing} from './top-bearing.js'
+import {fitMidBearing} from './mid-bearing.js'
+import {fitLowerBearing} from './lower-bearing.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
 import {fitRailBearings} from './rail-bearings.js'
-import {recessSouth,fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
+import {recessSouth,fitGalleryBeds,fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
 import {fitPostReturns} from './post-returns.js'
 import {panPass} from './roof-finish.js'
 import {fitPanBed} from './pan-bed.js'
@@ -14,6 +17,7 @@ import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {fitPorchFoot} from './dado.js'
 import {fitEntryDoors} from './entry-doors.js'
+import {fitBaseDou} from './third-dou.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitRoof} from './roof-fit.js'
 import {fitDrips} from './drip.js'
@@ -154,6 +158,8 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitInfill(node.geometry,node.material)
     fitPorchFoot(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
+    fitBaseDou(node.geometry,node.material)
+    fitGalleryBeds(node.geometry,node.material)
     fitUpperCorners(node.geometry,node.material)
     fitFanSeat(node.geometry,node.material)
     fitPostReturns(node.geometry,node.material)
@@ -161,6 +167,9 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitBalconySeats(node.geometry,node.material)
     fitDeckBeams(node.geometry,node.material)
     fitBearerContact(node.geometry,node.material)
+    fitLowerBearing(node.geometry,node.material)
+    fitMidBearing(node.geometry,node.material)
+    fitTopBearing(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitRailBearings(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)

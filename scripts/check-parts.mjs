@@ -4,6 +4,7 @@ import {checkHipSleeve} from './check-hip-sleeve.mjs'
 import {checkBalconySeats} from './check-balcony-seats.mjs'
 import {checkPanBed} from './check-pan-bed.mjs'
 import {checkTurns} from './check-wood-turns.mjs'
+import {checkTopBearing} from './check-top-bearing.mjs'
 import {checkUpperCorners} from './check-upper-corners.mjs'
 // Rebuild the streamed scene in isolation using the published texture mipmaps.
 // Compare the decoded GLBs and check every generated file before removing the scratch copy.
@@ -180,6 +181,7 @@ function checkGeometry(glb, name, fullBells, drips) {
   checkEaveRows(doc, attribute, name, drips)
   checkBoards(doc, attribute, name)
   checkUpperCorners(doc, attribute, name)
+  checkTopBearing(doc, attribute, name)
   checkInfill(doc, attribute, name)
   checkWindows(doc, attribute, name)
   checkEntryDoors(doc, attribute, name)

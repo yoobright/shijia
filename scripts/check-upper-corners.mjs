@@ -90,8 +90,15 @@ export function checkUpperCorners(doc,attribute,name){
           if(m===31){
             assert(has(.219+.095,.441+side*.102,h+.255),'lower block seat')
             assert(has(.219+.129,.441+side*.14715,h+.370),'upper block seat')
+            // The camera-facing corner of the first cheek. Its two
+            // inner edges must meet the .166 and .178 timbers.
+            const d=.450+(side<0?.083:.129)
+            const lid=39.333+.1025-.1115*.32
+            for(const u of [.226,.178*Math.SQRT1_2]){
+              assert(has(d+.086-u,d,lid),'missing slanted first-wing cheek')
+            }
           }else{
-            assert(has(.61,.404+side*.083,h+.255),'lower cross-arm bed')
+            assert(has(.690,.450+side*.083,h+.255),'lower cross-arm bed')
             assert(has(-.035,.441+side*.083,h+.370),'upper cross-arm bed')
           }
         }
@@ -105,7 +112,10 @@ export function checkUpperCorners(doc,attribute,name){
     // Midpoints of the two thin lower edges in a local octant.
     const [r,cut,y]=four?[10.2255,1.365,39.625]:[9.638,1.1,47.093]
     const x=r*Math.tan(Math.PI/8)
-    for(const [X,Z] of [[x-cut,r+cut],[x+Math.SQRT2*cut,r]]){
+    // Preserve the radial cut; the width centre follows the newly
+    // aligned second blade by half of its facade offset on each axis.
+    const off=four?.043:0
+    for(const [X,Z] of [[x-cut-off,r+cut-off],[x+Math.SQRT2*cut,r-off*Math.SQRT2]]){
       const ends=new Set()
       for(let i=0;i<p.count;i++){
         if(Math.abs(p.getY(i)-y)>.002||Math.hypot(p.getX(i)-X,p.getZ(i)-Z)>.093)continue
@@ -122,6 +132,9 @@ export function checkUpperCorners(doc,attribute,name){
   // Two new rolled returns + seated dou on four. Keep their budget
   // separate from the original work on the two upper eaves.
   const extra=overview?2*(20+12):2*(28+36)+8
-  assert(delta-extra<=(overview?100:310),'corner triangle budget')
+  // Two visible cheeks on each of the six oblique blocks are retained
+  // even in the overview. No tessellation is added to the close parts.
+  const cheeks=overview?6*2*6:0
+  assert(delta-extra-cheeks<=(overview?100:310),'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

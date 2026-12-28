@@ -12,10 +12,45 @@ const near=(x,y)=>Math.abs(x-y)<.00001
 export function fitThirdDou(g,m){
   const {sid}=g.userData
   if((sid!==338&&sid!==340)||(m!==31&&m?.name!=='timber_wood31'))return
+  splitShoulders(g,sid===338?posts:corner,sid===338?3:7)
+}
+
+// Rest of the exterior bases. Use the dimensions of the corresponding
+// streamed members. Keys are overview primitive IDs, not floor numbers.
+// The porch has two extra side bays. The third gallery uses distinct
+// axial and diagonal infill meshes with four instances each.
+const bases={
+  119:[8.012,.042,.300],156:[12.531,.348],233:[21.272,.380],
+  458:[38.745,.042],582:[46.483,.136],
+  221:[16.720,.032],326:[25.5],374:[25.5,.032],385:[25.5,.032],
+  450:[34.210,.032],570:[42.375,.032]
+}
+const hips={121:8.012,158:12.531,223:16.720,235:21.272,328:25.5,452:34.210,572:42.375}
+
+export function fitBaseDou(g,m){
+  const {sid,chunk}=g.userData
+  // Streamed and plate GLBs have their own necks, as do the rebuilt
+  // fourth and fifth hips. Third eave is handled with its oblique blocks.
+  if(sid==null||(m!==31&&m?.name!=='timber_wood31'))return
+  const hip=hips[sid]
+  if(hip)return splitShoulders(g,[[hip,hip+.223,.65]],1)
+  const base=bases[sid]
+  if(!base)return
+  const [h,mid,side]=base,levels=[]
+  const centreOnly=sid===374||sid===385
+  if(!centreOnly)levels.push(sid===582?[h,h+.2293,.1514/.2293]:
+    [h,h+(chunk.includes('balcony')?.225:.20),.65])
+  if(mid)levels.push(sid===582?[h+mid,h+mid+.1893,.1128/.1893]:
+    [h+mid,h+mid+.18,11/18])
+  if(side)levels.push([h+side,h+side+.18,11/18])
+  splitShoulders(g,levels,(centreOnly?0:2)+(mid?1:0)+(side?2:0))
+}
+
+function splitShoulders(g,levels,blocks){
   const src=g.index.array,pos=g.attributes.position,faces=[]
   // Each old facet is two triangles AB-C, A-CD, sometimes split at the
   // diagonal by simplification. Never split a full profile a second time.
-  for(const [foot,top,f] of sid===338?posts:corner){
+  for(const [foot,top,f] of levels){
     for(let i=0;i+5<src.length;i+=3){
       if(!near(pos.getY(src[i]),foot)||!near(pos.getY(src[i+2]),top))continue
       if(!near(pos.getY(src[i+1]),foot)||!near(pos.getY(src[i+3]),foot)||
@@ -24,7 +59,7 @@ export function fitThirdDou(g,m){
       i+=3
     }
   }
-  if(faces.length!==(sid===338?12:28))return
+  if(faces.length!==blocks*4)return
 
   // Keep the original vertex formats, including the padded short normals.
   const count=pos.count+4*faces.length

@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import {Vector3} from 'three'
+import {doc,overview,detail as resident} from './bearing-fixtures.mjs'
+import {fitLowerBearing} from '../src/lower-bearing.js'
+import {fitPorch} from '../src/porch.js'
+import {fitBearerContact} from '../src/bearer-contact.js'
+import {fitInfill} from '../src/infill-geometry.js'
+import {fitBaseDou} from '../src/third-dou.js'
+
+function load(id,full){
+ const f=doc.meshes.flatMap(m=>m.primitives).find(f=>f.extras?.sid===id)
+ const g=full&&f.extras.chunk?resident(f):overview(f)
+ const m=full?f.material:doc.materials[f.material]
+ fitPorch(g,m);fitInfill(g,m);fitBaseDou(g,m);fitBearerContact(g,m)
+ return [g,m]
+}
+const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
+const a=new Vector3(),b=new Vector3(),d=new Vector3()
+function hits(g,x,z){
+ const p=g.attributes.position,ix=g.index.array
+ let out=[]
+ for(let i=0;i<ix.length;i+=3){
+   a.fromBufferAttribute(p,ix[i]); b.fromBufferAttribute(p,ix[i+1]).sub(a); d.fromBufferAttribute(p,ix[i+2]).sub(a)
+   const u=x-a.x,v=z-a.z,det=b.x*d.z-b.z*d.x
+   if(Math.abs(det)<1e-9)continue
+   const U=(u*d.z-v*d.x)/det,V=(b.x*v-b.z*u)/det
+   if(U>=-1e-6&&V>=-1e-6&&U+V<=1+1e-6)out.push([det>0?'-':'+',a.y+b.y*U+d.y*V])
+ }
+ return out
+}
+// Measure actual upper and lower surfaces at a point within each seat.
+// Keep the soffits, upper and lower timbers separate. Hidden wall boards
+// cannot accidentally satisfy the contact checks.
+let tested=0
+for(const detail of [false,true]){
+ const model={}
+ let added=0
+ for(const id of [119,120,121,122,156,157,158,159,711]){
+  const [g,m]=load(id,detail),before=g.index.count
+  fitLowerBearing(g,m)
+  const ix=g.index
+  fitLowerBearing(g,m)
+  assert.equal(g.index,ix)
+  model[id]=g
+  const {position:p,normal:n,tangent:t}=g.attributes
+  const point=(j,a=p)=>new Vector3().fromBufferAttribute(a,j)
+  for(let i=0;i<ix.count;i+=3){
+    const [j,k,l]=ix.array.subarray(i,i+3)
+    assert(point(k).sub(point(j)).cross(point(l).sub(point(j))).lengthSq()>1e-15)
+  }
+  for(let i=0;i<p.count;i++){
+    assert(g.boundingBox.containsPoint(point(i)))
+    assert(Math.abs(point(i,n).length()-1)<.001)
+    if(t){
+      assert(Math.abs(point(i,t).length()-1)<.001)
+      assert(Math.abs(point(i,t).dot(point(i,n)))<.001)
+    }
+  }
+  added+=(ix.count-before)*8/3
+ }
+ assert.equal(added,detail?2176:1760)
+ function seat(x,z,y,lower,upper){
+  const values=(id,dir)=>hits(model[id],x,z).filter(([s,h])=>s===dir&&Math.abs(h-y)<.0025).map(q=>q[1])
+  const top=Math.max(...values(lower,'+')),bottom=Math.min(...values(upper,'-'))
+  assert(bottom-top<=.00001&&bottom-top>-.0021,
+    JSON.stringify({detail,x,z,y,lower,upper,top,bottom}))
+  tested++
+ }
+ const r=14.9825,f=11.5375,R=Math.SQRT2-1
+ for(const hand of [-1,1]){
+  // Wall sets. Two posts beside the central intercolumnar set, plus
+  // the short column and raised block on the porch's two side bays.
+  for(const [id,axis,x,bed,nose,depth,upper] of [
+    [119,r,2.226,8.212,8.930611,.850,8.571305],
+    [119,r,4.215977,8.492,8.946449,.851827,8.719225],
+    [156,f,2.114,12.731,13.797952,1.795,13.086],
+    [119,r,0,8.234,8.928235,.850,8.581118],
+    [156,f,0,13.059,null,null,13.414]
+  ]){
+    seat(hand*(x+.038),axis+.02,bed,id,id)
+    seat(hand*(x+.038),axis+.02,bed,id,id+1)
+    seat(hand*(x+(x>4?.386:.466)),axis+.02,upper,id,id)
+    seat(hand*(x+.016),axis+.48,upper,id,id+1)
+    if(nose)seat(hand*(x+.016),axis+depth+.105,nose,id,id)
+  }
+  // Two lower return arms and the roll of the third projecting member.
+  const at=(u,v)=>hand<0?[f*R-u,f+v]:[f*R+(u+v)*Math.SQRT1_2,f+(v-u)*Math.SQRT1_2]
+  seat(...at(.131,.03),12.754,158,158)
+  for(const [u,sole,bed,next] of [[.457,13.007,13.109,158],[.804,13.362,13.467,159]]){
+    seat(...at(u,.05),sole,158,158)
+    seat(...at(u,.05),bed,158,next)
+  }
+  const atPorch=(u,v)=>[r*R+hand*c*u+s*v,r-hand*s*u+c*v]
+  seat(...atPorch(.704,.139),8.71244,121,122)
+  seat(...atPorch(1.066,.422),8.971778,122,711)
+  seat(...atPorch(1.066,.422),9.092778,121,122)
+  seat(...atPorch(1.425,.257),9.078936,121,122)
+  seat(...atPorch(.015,1.1),9.172871,121,711)
+ }
+ console.log(detail?'detail':'overview','lower eaves triangle change',added)
+}
+console.log('Verified',tested,'bearing probes across two lower eaves in both model resolutions')

@@ -6,10 +6,10 @@ import {fitThirdDou} from './third-dou.js'
 
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const levels=[
-  {r:10.2255,base:38.745,foot:.223,axis:[.5425,.9155],wing:[.404,.779],
+  {r:10.2255,base:38.745,foot:.223,axis:[.5425,.9155],wing:[.450,.815],
     wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
     cut:1.365,edge:39.625,block:[.2943,.258,.204,.190]},
-  {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.666],
+  {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.671],
     // The wall bearing follows the lateral seat. Extending it past that
     // seat pinches the upper part of the painted field (east bay, 2020).
     wall:[.666],width:.1723,face:.1626,arm:.2564,step:.3712,
@@ -18,7 +18,7 @@ const levels=[
 
 // The X axis of each local timber runs along its grain. Faces must never
 // interpolate from a side into one of the six end-grain islands at V>.75.
-function stock(g,{r,width,block},five=false,far=false){
+export function stock(g,{r,width,block},five=false,far=false){
   const x=r*s/c,position=[],uv=[],color=[],indices=[]
   let seed=five?9:0
   function wood([x0,z0],[x1,z1],y,exposure,soft=false){
@@ -79,12 +79,21 @@ function stock(g,{r,width,block},five=false,far=false){
   }
   // Tapered dou with a straight neck, split ears and an actual bearing
   // surface. Both the axial and oblique blocks end at the next arm.
-  function dou(p,dir,y,height,large=false,through=false,lateral=false){
+  function dou(p,dir,y,height,large=false,through=false,hand=0){
+    const lateral=hand!==0
     // The diagonal seats have longer, shouldered sides in the
     // oblique photographs. Keep the small square purlin blocks separate.
     const [W,D,w,d]=large?[.620,.620,.470,.470]:
-      lateral?[block[0],five?.417:.466,block[2],five?.305:.34]:block
-    const {polygon}=wood(p,dir,y,large||lateral?234:r>10.6?226:192,large||lateral)
+      lateral?[block[1],five?.417:.452,block[3],five?.305:.34]:block
+    const {polygon:face}=wood(p,dir,y,large||lateral?234:r>10.6?226:192,large||lateral)
+    // In wing4 the oblique and transverse timbers share the same seat.
+    // Cut the two slots at 45 degrees. A rectangular cross socket buried
+    // the outer pair of cheeks in the diagonal, exposing the inner pair.
+    // Shift the whole sloping bed, keeping both cheek faces parallel to
+    // the corresponding timber. Local +w runs backwards on the left.
+    const heel=!five&&y<39.3?.042:0
+    const polygon=lateral?(pts,...args)=>face(pts.map(([d,h,w])=>
+      [d+hand*w-(h===0?heel:0),h,w]),...args):face
     function ring(a,b,h){
       return [[-b,h,-a],[b,h,-a],[b,h,a],[-b,h,a]].map(([q,y,z])=>[q/2,y,z/2])
     }
@@ -100,10 +109,16 @@ function stock(g,{r,width,block},five=false,far=false){
     if(far&&!large)link(low,top)
     else{link(low,neck);link(neck,top)}
     polygon(top.reverse())
-    if(far)return
-    const gap=large?.19:width,ear=large?.139:five?.0796:.082
+    if(far&&!lateral)return
+    const gap=lateral?(five?.1626:.166):large?.19:width
+    // Li et al., tables 7–8. The reported 102.5/107.7 mm includes
+    // the straight neck. Only the balance rises above the bed.
+    const ear=lateral?(five?.1077:.1025)-height*.32:large?.139:five?.0796:.082
     for(const j of [-1,1])for(const k of through?[-1,1]:[0]){
-      const socket=lateral?.27:.17
+      // On the compact model retain the exterior shoulder visible
+      // from the eaves. The far cheek is screened by both timbers.
+      if(far&&k===j*hand)continue
+      const socket=lateral?width*Math.SQRT2:.17
       const offset=k?(D+socket)*k*.25:0
       const band=h=>ring((W-gap)/2,k?(D-socket)*.5:D,h)
         .map(([d,t,w])=>[d+offset,t,w+j*(W+gap)/4])
@@ -161,30 +176,34 @@ function frame(g,level,arms){
     // t points inwards along one facade, d outwards perpendicular to it.
     // Mirror about the hip, not about either facade's own perpendicular.
     const at=(t,d)=>sign<0?[x-t,r+d]:[x+(t+d)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]
-    const dz=sign*.0015
+    const dz=sign*.0015,shift=five?0:.086
     // wing4: between the first hip and wing seats a cross arm carries
     // a dou under the existing short return. Keep both bearings in the
     // sockets of the first wing and the short return above, respectively.
     if(!five){
       const bed=start+step+dz
-      if(arms)timber(at(-.225,.404),at(.610,.404),bed,face,arm,.174,183)
+      if(arms)timber(at(-.225,wing[0]),at(.690,wing[0]),bed,face,arm,.174,183)
       else dou(at(.219,.441),at(1,.441),bed+arm,step-arm+.005)
     }
     // On five the diagonal sits on a short arm above the large block.
     if(five&&!arms)timber(at(-.065,-.065),at(.343,.343),blockTop+dz,.1726,.1346,.214,173)
     for(let k=0;k<axis.length;k++){
       const y=start+k*step,t=wing[k]
+      // The second oblique is offset 86 mm along the facade. This puts
+      // the forward arris of the first cheek at t=.47, d=.58 (wing4
+      // and the oblique return). The fifth has only one oblique.
       if(arms){
-        timber(at(-.065,-.065),at(t+.076,t+.076),y+dz,width,arm,.356,220)
+        const offset=k?shift:0
+        timber(at(offset-.065,-.065),at(t+offset+.119,t+.119),y+dz,width,arm,.356,220)
       }else{
-        timber(at(0,.018),at(wall[k]+.11,.018),y+.004+dz,face,arm-.007,.30,143)
-        dou(at(t,t),at(t+1,t),y+arm,step-arm,false,true,true)
+        timber(at(0,.018),at(wall[k]+.11,.018),y,face,arm-.003,.30,143)
+        dou(at(t+shift,t),at(t+1,t),y+arm-.0015,step-arm+.0015,false,true,sign)
         dou(at(wall[k],0),at(2,0),y+arm-.003,step-arm+.003)
       }
     }
     if(arms){
       const t=wing.at(-1)
-      timber(at(t-.253,t-.253),at(cut,cut),cap+dz,width,top-.005,0,129,
+      timber(at(t-.253+shift,t-.253),at(cut+shift/2,cut-shift/2),cap+dz,width,top-.005,0,129,
         [edge-cap,.034,five?.555:.723])
       // The transverse members belong ABOVE the diagonals. A short rear
       // wing, and the longer outer arm passing across the hip line.
@@ -235,6 +254,10 @@ function thirdReturns(g){
     }
   }
   finish()
+  append(g,extra)
+}
+
+export function append(g,extra){
   // Append to the existing eight-way instance, retaining the original
   // split faces, vertex exposure, normalized shorts and grain direction.
   const start=g.attributes.position.count
