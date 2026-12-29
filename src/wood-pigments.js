@@ -119,7 +119,7 @@ const rail=`
 // or highlight is baked into the grain. The three puzuo stocks share the
 // same map, including the end-grain islands in its last quarter.
 const bracket=`
-  float reach=smoothstep(.13,1.35,vLocalPoint.z-wallRadius);
+  float reach=smoothstep(.13,1.35,stockDepth);
   float endWood=1.-vSeason.w;
   float bare=smoothstep(-.16,.49,loss+.22*flank+.12*threads+.15*reach);
   float flake=smoothstep(.02,.46,.32*stock-.79*agePatch-.65*flank+.24*pit-.17*reach);
@@ -133,12 +133,10 @@ const bracket=`
   vec3 hue=mix(earth,worn,rub);
   if(memberHeight>45.)hue*=vec3(1.08,.965,1.055);
   stockColour=mix(stockColour,valueWood*hue*(1.11+.13*rub),.88);
-  // Porch cheeks show discontinuous red low in the sheltered grain.
-  // Anchor remnants to coating loss, not a fixed stripe at an old bed.
-  if(memberHeight<11.){
-    float redFleck=flake*(1.-bare)*vSeason.w;
-    stockColour*=mix(vec3(1.),vec3(1.47,.51,.38),redFleck);
-  }
+  // Film follows the sheltered long grain. Keep the same mask through
+  // the dust and lighting stages. End cuts and eroded rolls are porous.
+  timberFilm=outerStock*vSeason.w*(1.-bare)*(.26+.74*flake)
+    *(1.-.72*scuffed)*(.48+.52*red)*(1.-.47*reach);
   grainRough+=.064*bare+.073*endWood-.021*flake;
 `
 
@@ -252,6 +250,14 @@ const posts=`
   stockColour=mix(stockColour,valueWood*surfaceWood,.67);
   stockColour*=1.105+.09*flank+.10*agePatch-.06*nearJoint;
   grainRough+=.078*stripped-.034;
+  if(memberHeight<11.){
+    // The shaded porch beam has a cooler red ground below the plate.
+    float intact=beam*(1.-.75*stripped);
+    stockColour*=mix(vec3(1.),vec3(.94,1.09,1.43),intact);
+    float lowerBeam=smoothstep(.012,.084,gap)*(1.-smoothstep(.147,.278,gap));
+    stockColour*=1.+.49*lowerBeam*beam;
+    timberFilm=outerStock*intact*.42;
+  }
   // Narrow pale losses in the upper posts, b4 and c4. The bright broad
   // streak in the scan must not repeat across every bay as a white patch.
   float caseRed=step(17.,memberHeight)*step(.0,gap);
@@ -294,7 +300,9 @@ const posts=`
                 *(1.-smoothstep(.035,.158,drop+.061*agePatch+.028*scuff));
     float deposit=fascia*min(1.,.73*chalk+.42*ashSpot*(lowPorch+deckMark)+streak);
     vec3 film=mix(vec3(.88,.9,.96),vec3(.55,.63,.83),max(lowPorch,deckMark));
+    film=mix(film,vec3(.82,1.18,1.81),lowPorch);
     stockColour*=mix(vec3(1.),film*(1.-.30*lowerEdge),fascia);
+    timberFilm*=1.-max(chip,deposit);
     stockColour=mix(stockColour,vec3(.52,.462,.385)*(.91+.48*pit+.27*scuff),deposit);
     grainRough+=.14*deposit+.071*chip-.056*lowerEdge*fascia;
     grainAge.a+=.19*deposit*pit;
@@ -328,6 +336,12 @@ const natural=`
   stockColour=mix(stockColour,valueWood*pig,.68);
   stockColour*=1.16+.10*stock+.118*agePatch;
   grainRough+=.07*raw;
+  // The continuous beam behind the top jump is much darker than the
+  // exposed lip. Follow the porch course, including its returned ends.
+  if(memberHeight>9.20 && memberHeight<9.85){
+    float canopy=smoothstep(9.20,9.33,memberHeight)*(1.-smoothstep(9.65,9.85,memberHeight));
+    stockColour*=mix(vec3(1.),vec3(.77,.82,1.09),canopy);
+  }
 `
 
 // The six sets of rear rails share their section with the fitter.
@@ -382,6 +396,7 @@ const stackFinish=`
     float dryGrain=faded*(.47+.53*scatter)*(1.-.74*sheltered);
     wood=mix(wood,vec3(1.25,1.06,.92)*(valueWood+.04),dryGrain);
     wood*=1.-.29*sheltered+.33*wear-.18*smoothstep(.59,1.,above/limit);
+    if(memberHeight<11.)wood*=vec3(.95,1.09,1.48);
     stockColour=mix(stockColour,wood,face);
     grainRough+=face*(.092*dryGrain+.055*exposure-.084*oldFinish+.073*wear);
   }
@@ -429,7 +444,11 @@ export function woodPigment(m){
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:
         memberHeight<25.?11.037:memberHeight<34.?10.6585:memberHeight<42.?10.2255:9.638;
-      float outerStock=${ring?'smoothstep(-1.1,-.34,vLocalPoint.z-wallRadius)':'1.'};
+      // At an octagonal hip the reflected wing belongs to the next
+      // facade. Physical exposure uses the outer envelope of both.
+      float stockDepth=vLocalPoint.z-wallRadius;
+      ${turned?'if(bracketWood)stockDepth=max(stockDepth,.70710678*(abs(vLocalPoint.x)+vLocalPoint.z)-wallRadius);':''}
+      float outerStock=${ring?'smoothstep(-1.1,-.34,stockDepth)':'1.'};
       float valueWood=dot(diffuseColor.rgb,vec3(.30,.56,.14));
       vec3 stockColour=diffuseColor.rgb;
       float boardDust=0.;

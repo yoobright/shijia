@@ -112,6 +112,8 @@ export function infillFinish(m){
         float upper=step(29.,vLocalPoint.y);
         vec3 ground=lime*mix(vec3(.82),vec3(.65,.53,.44),upper);
         vec3 redEarth=lime*vec3(1.22,.32,.33)+vec3(.092,.006,.003);
+        // Porch: cool, muted red in the narrow reveals of the east bay.
+        if(vLocalPoint.y<11.)redEarth*=vec3(.74,1.02,1.89);
         vec3 worn=mix(ground,redEarth,red);
         float line=smoothstep(.87,1.,edge)*fineEdge;
         diffuseColor.rgb=contact*((1.-.28*line)*worn+dust*vec3(.093,.082,.067));

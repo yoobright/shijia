@@ -186,6 +186,11 @@ export function seatFinish(m,turned=false){
     }
     ${outsideBearer}
     `:''}
+    // Four-storey gallery, b3 and 00:15–16. Worn wood stays lighter
+    // than the interrupted oxide behind it. Do not tint the mortises.
+    float fourthSeat=step(34.,memberHeight)*step(memberHeight,36.);
+    redWear*=mix(vec3(1.),vec3(1.72,1.91,2.11),fourthSeat);
+    stockColour*=1.+.75*fourthSeat*onFace*seatFront;
     stockColour=mix(stockColour,redWear,(.94-.26*heel)*onFace*redStrip);
     float settledLip=1.-smoothstep(.002,.032,abs(edgeSeat+.017*agePatch+.009*pit));
     float gather=settledLip*(.62+.27*scuffed)+.29*apronSeat*heel;

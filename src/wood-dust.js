@@ -86,7 +86,7 @@ const bearing=`
   bool balcony=down>1.;
   float setback=balcony?(memberHeight<21.?.212:memberHeight<30.?.104:
     memberHeight<38.?.0325:.0744):0.;
-  float reach=radial-setback;
+  float reach=stockDepth-setback;
   // In the clear bays the short wall arms finish at +108 mm and the
   // feet just above at +129…140 mm. The former 119 mm cutoff erased
   // their entire shelf. Keep the +118 mm balcony seat on its own map.
@@ -100,15 +100,13 @@ const bearing=`
     vec2 opening=${opening.map((v,i)=>i===5?v:`memberHeight<${[11,16,25,34,42][i]}.?${v}:`).join('\n      ')};
     float riseFraction=(-down-.17)/opening.x;
     float cover=smoothstep(.28,.88,riseFraction);
-    // At a hip either adjacent facade may be the closest one.
-    float projection=max(vLocalPoint.z,.70710678*(abs(vLocalPoint.x)+vLocalPoint.z))-wallRadius;
-    float outboard=smoothstep(-.06,.46,projection);
+    float outboard=smoothstep(-.06,.46,stockDepth);
     float socketLight=smoothstep(.08,.47,cornerColour.g);
     float lower=memberHeight>=11.&&memberHeight<25.?.95:1.;
     float aperture=mix(lower,opening.y,cover)*(.69+.31*outboard);
     // The short upper arms see the soffit. The inner cheek also
     // receives light returned from the roof below the open floor.
-    float elbow=smoothstep(.56,.97,projection);
+    float elbow=smoothstep(.56,.97,stockDepth);
     aperture*=1.-.23*elbow*(1.-cover);
     if(memberHeight<11.)aperture=mix(1.,aperture,smoothstep(.50,.78,riseFraction));
     // A broad ash-grey surface on the lower shoulders, where the
@@ -120,7 +118,8 @@ const bearing=`
     vec3 ashWood=memberHeight<11.?vec3(2.83,2.56,2.14):vec3(2.48,2.13,1.73);
     stockColour=mix(stockColour,valueWood*ashWood,washed);
     grainRough+=.078*washed;
-    skyWood=vec2(aperture,outerStock*socketLight*(.935+.046*cover));
+    float broad=memberHeight<11.?.63+.29*cover:.91+.07*cover;
+    skyWood=vec2(aperture,outerStock*socketLight*broad);
   }
   float nose=smoothstep(.28,1.16,reach);
   float endCut=1.-vSeason.w;
@@ -162,6 +161,84 @@ const bearing=`
   stockColour*=1.-(.16+.19*socket)*undercut-.14*sheltered*(1.-openLip);
   grainRough+=.14*chalked-.048*undercut;
 
+  // Centimetre-scale islands of coating survive in the grain. The
+  // torn boundary uses the same filtered fields as the dust and checks.
+  // Bias losses towards the lower arris of a roll and the exposed nose.
+  // The innermost returned arm already belongs to the porch hip.
+  // Do not fade into the much darker wall bay across the same member.
+  float hip=memberHeight<11.?smoothstep(4.23,4.96,abs(vLocalPoint.x)):
+    smoothstep(.29,.40,abs(vLocalPoint.x)/wallRadius);
+  float lowEdge=rollWear*smoothstep(.0,.62,-vTimberNormal.y);
+  float chips=.83*agePatch+.53*flank+.36*scuff+.12*pit;
+  float islands=smoothstep(-.20,.37,chips+.24*edgeFibres+.25*lowEdge);
+  float missing=mix(.46,islands,detail);
+  float damage=clamp(.52*chalked+.25*endCut+.46*rollWear+.22*socket,0.,1.);
+  timberFilm=mix(timberFilm,(1.-damage)*(.28+.72*vSeason.w),.39)
+    *(1.-.94*missing)*outerStock;
+  stockColour*=mix(vec3(1.),vec3(1.16,.72,.77),timberFilm);
+  stockColour*=1.+(.09*cheek+.17*endCut+.23*lowEdge)*(missing-.46);
+  if(balcony){
+    // 00:15–16: broad return from the lower roof reaches the projecting
+    // face of the gallery arm, but not the recess immediately behind it.
+    float exposed=outside*openLip*smoothstep(.10,.57,reach);
+    skyWood=vec2(1.,.68*exposed);
+    stockColour*=mix(vec3(.93,.92,.94),vec3(1.65,1.73,1.84),exposed);
+  }else if(memberHeight<11.){
+    // Porch, front vs hip. Only the lowest bearing is broadly stripped.
+    // The rolled edge of the arms and the ends of the jumps are broken
+    // into islands of pale fibres in a much darker reddish ground.
+    float riseWood=-down-.17;
+    float foot=1.-smoothstep(.132,.209,riseWood+.036*agePatch+.019*fines);
+    float head=smoothstep(.82,1.02,riseWood);
+    float mouth=smoothstep(.29,.43,reach);
+    float trunk=mouth*(1.-head);
+    float inner=1.-smoothstep(.14,.24,reach);
+    // At the spring of the upper roll there is a fine rubbed ridge.
+    // Keep the broad cheek continuous above it, with short losses only
+    // on the lower return. Avoid a stipple screen over the entire bay.
+    float turnedEdge=smoothstep(.22,.87,-vTimberNormal.y)*rollWear;
+    float scratch=(.24+.76*missing)*max(turnedEdge,.63*edgeFibres);
+    float tear=clamp(.74*foot+.51*scratch+.45*missing*trunk,0.,1.);
+    float value=dot(stockColour,vec3(.30,.56,.14));
+    vec3 base=vec3(1.25,.925,.92);
+    vec3 bare=mix(vec3(1.40,1.08,.95),vec3(1.56,1.16,.84),foot);
+    vec3 bay=value*mix(base,bare,tear);
+    // The broad face on the lower arm is exposed. Only its joint keeps
+    // the dark coating. The projecting block is paler at the rolled toe.
+    float lowerArm=inner*(1.-smoothstep(.31,.48,riseWood));
+    float dry=1.+1.12*foot+1.12*inner*socket+.39*lowerArm;
+    float cap=1.-.26*head*smoothstep(1.02,1.16,reach);
+    float cut=mix(1.03,.53,mouth)*(1.-.52*inner*endCut);
+    float exposedSide=1.-smoothstep(.19,.49,abs(vLocalPoint.x));
+    float tip=mix(.83,1.48,exposedSide);
+    bay*=dry*cap*cut*mix(1.,tip,trunk);
+    bay*=1.+(.05+.25*trunk)*(missing-.46)+.23*scratch;
+    // Continuous, sheltered colour on the broad faces. Release wood
+    // only at interrupted edges, with the film thinned at the same spots.
+    float remnant=(1.-tear)*(1.-.69*trunk);
+    float exposedRim=detail*edgeFibres*openLip*
+      smoothstep(-.06,.27,.77*agePatch+.55*flank+.26*scuff);
+    bay*=mix(vec3(1.),vec3(1.62,1.29,1.17),head*remnant);
+    bay+=valueWood*vec3(1.46,1.08,.76)*exposedRim*(.72+.47*head);
+    timberFilm=mix(timberFilm,.59*remnant,.66*(1.-hip))*(1.-exposedRim);
+    bay+=valueWood*vec3(1.16,.87,.63)*(.43*scratch+.17*tear+.62*turnedEdge);
+    vec3 corner=stockColour*mix(vec3(1.63,1.64,1.34),vec3(2.25,2.65,2.25),tear);
+    // In the hip photograph the lower horizontal grain and exposed
+    // rolled tip are pale. The axial cut above the foot stays darker.
+    float wornSide=cheek*(1.-vRollWear)*openLip;
+    float returned=smoothstep(.74,1.03,reach);
+    corner*=1.+.27*inner*cheek-.18*trunk+wornSide*(.50*(1.-head)+.28*returned);
+    stockColour=mix(bay,corner,hip);
+    timberFilm*=1.-.82*tear;
+  }else{
+    // Dry end grain, oxidised sides and the cooler upper east bays.
+    vec3 aged=memberHeight<16.?vec3(1.16,1.14,1.34):
+      memberHeight<25.?vec3(1.36,1.32,1.25):memberHeight<34.?vec3(1.50,1.57,1.68):
+      memberHeight<42.?mix(vec3(1.28,1.22,1.15),vec3(.82,.88,.82),hip):
+      vec3(1.45,1.41,1.51);
+    stockColour*=aged;
+  }
+
   // Broken grain and small dark losses on the exposed cheeks.
   // Reuse the filtered wood-space mask and the finer deposit field.
   // Only a small fraction of the raised fibres retain pale flecks.
@@ -177,6 +254,7 @@ const bearing=`
   stockColour*=1.-.22*socket*edgeFibres;
   grainAge.b*=.68+.51*lift;
   grainRough+=.097*scar+.041*speck;
+  timberFilm*=1.-max(scar,speck);
 
   // b2, c2. Two tiers of projecting ang. Their sloping cuts have
   // greyed fibres while some red survives on the sheltered upper cheeks.
@@ -189,6 +267,7 @@ const bearing=`
     float wash=outerAng*cheek*(.23+.51*loose)*(1.-.64*remnant);
     stockColour=mix(stockColour,valueWood*vec3(1.32,1.12,.99),max(cut,wash));
     stockColour*=mix(vec3(1.),vec3(1.16,.77,.64),remnant);
+    timberFilm=mix(timberFilm,.53*remnant,max(cut,wash));
     grainRough+=.11*cut-.069*remnant+.067*wash;
   }
   // e3 / e4 and the balcony in 00:53–01:02. Mottled cut ends, strongest
@@ -212,8 +291,8 @@ const bearing=`
   if(!balcony && memberHeight>39. && vLocalPoint.x>2.64){
     bool five=memberHeight>46.;
     float dx=vLocalPoint.x-.41421356*wallRadius;
-    float axis=dx<0.?.5*(reach-dx):.70710678*dx;
-    float crossArm=dx<0.?.70710678*abs(reach+dx):abs(reach);
+    float axis=dx<0.?.5*(radial-dx):.70710678*dx;
+    float crossArm=dx<0.?.70710678*abs(radial+dx):abs(radial);
     float run=(five?1.10:1.365)-axis;
     float lipY=(five?47.093:39.625)+(dx<0.?-.0015:.0015);
     float plane=memberHeight-lipY-.034-run*(five?.853:.554);
@@ -230,8 +309,8 @@ const bearing=`
   // Do not transfer them to the dark groove, the arms or adjacent facets.
   if(memberHeight>46.708 && vTowerPoint.x>9.76 && vTimberNormal.z>.98){
     float dx=abs(abs(vLocalPoint.x)-1.8245);
-    float ear=step(.084,dx)*step(dx,.277)*step(abs(reach-.2576),.002);
-    float head=step(dx,.086)*step(abs(reach-.99086),.002);
+    float ear=step(.084,dx)*step(dx,.277)*step(abs(radial-.2576),.002);
+    float head=step(dx,.086)*step(abs(radial-.99086),.002);
     float drop=mix(46.85,47.47,head)-memberHeight;
     vec2 scale=vec2(131.,17.)/256.;
     float trail=textureGrad(firingField,vLocalPoint.xy*scale,dxWood.xy*scale,dyWood.xy*scale).r;
@@ -241,6 +320,7 @@ const bearing=`
       smoothstep(.46,.83,track+.11*head);
     stockColour=mix(stockColour,valueWood*vec3(5.05,4.42,3.67),chalk*openLip);
     grainRough+=.16*chalk;
+    timberFilm*=1.-chalk;
   }
 `
 
@@ -312,7 +392,8 @@ export function settledWood(m){
   // front, narrow return and upper face all have a nonzero sampling area.
   const radialPlane='vTowerPoint.xz*(1.+.84*down/max(1.,length(vTowerPoint.xz)))'
   const flatPlane='vTowerPoint.xz+memberHeight*vec2(.71,-.83)'
-  const plane=turned?`(paintedWood&&!capPlateWood) ? ${radialPlane} : ${flatPlane}`:
+  const plane=turned?`(paintedWood&&!capPlateWood) ? ${radialPlane} :
+    vTowerPoint.xz+memberHeight*(bracketWood?vec2(1.22,-.506):vec2(.71,-.83))`:
     windowLeaf?'vTowerPoint.xz+memberHeight*vec2(.73,-.87)':post?radialPlane:flatPlane
   const head=`if (capPlateWood) {${capPlate}} else {${postTop}}`
   const coverage=turned?`if(paintedWood){${head}}else if(bracketWood){${bearing}}`:

@@ -174,6 +174,7 @@ const mixedStock=[`
 const profiles=new Map([
   ['turned',[`
     vec2 skyWood=vec2(0.);
+    float timberFilm=0.;
     if(bracketWood){
       silver=smoothstep(.04,.54,loss);
     }else{${mixedStock[0]}}

@@ -251,12 +251,17 @@ export function finishTurns(m){
         normal=normalize(normal-gradWood*((bracketWood?.19:.59)*focusWood/max(1.,length(gradWood))));
         // A rounded return on weathered timber is still porous. Keep
         // the dust roughness and attenuate the grazing lobe as well.
-        if(bracketWood)roughnessFactor=max(roughnessFactor,.88+.06*dustCover);
+        // A broken dielectric coating fills the grain, but not open
+        // checks. Subpixel patches blend into the rough wood response.
+        float binder=clamp(timberFilm*(1.-dustCover)*(1.-checkWood),0.,1.);
+        if(bracketWood)roughnessFactor=max(roughnessFactor,.88);
         else roughnessFactor=mix(roughnessFactor,.78,.38*lipWood);
+        roughnessFactor=mix(roughnessFactor,.51+.12*silver,binder);
+        normal=normalize(mix(normal,nonPerturbedNormal,.39*binder));
         #include <lights_physical_fragment>
         if(bracketWood){
-          material.specularColor*=.29;
-          material.specularF90*=.18*(1.-.54*dustCover);
+          material.specularColor*=mix(.22,.94,binder);
+          material.specularF90*=mix(.16,.90,binder)*(1.-.54*dustCover);
         }
       `)
   }

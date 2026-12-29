@@ -96,6 +96,20 @@ const lighting=ShaderChunk.lights_fragment_begin.replace(directional,`
     directLight.color *= bounced;
   #endif
 `)
+// The court is a broad secondary source. Keep its diffuse return,
+// but do not reproduce a second sharp image of the sun on old paint.
+// The shadow-casting directional light is evaluated at full strength.
+const timberLighting=lighting.replace('directLight.color *= bounced;',`
+  directLight.color *= bounced;
+  #if NUM_DIR_LIGHT_SHADOWS > 0
+    if(bracketWood){
+      float scatter=.82-.20*binder;
+      reflectedLight.directDiffuse+=scatter*saturate(dot(geometryNormal,directLight.direction))*
+        directLight.color*BRDF_Lambert(material.diffuseColor);
+      directLight.color*=1.-scatter;
+    }
+  #endif
+`)
 // Local elevations of the junction between each architrave and the
 // bearing board. The outer ring of posts stops below the projecting board.
 const paintJoint=`
@@ -133,6 +147,9 @@ const eaveCuts=`
     vec3 wood=diffuseColor.rgb;
     float faded=smoothstep(.12,.61,wear+.68*rub);
     wood=mix(wood,vec3(.17,.115,.084),faded*.35);
+    // The low fascia above the porch has a thin, discontinuous wash.
+    // A dark recess runs above the pale flying rafter cuts.
+    if(vLocalPoint.y<11.)wood*=mix(vec3(.54,.60,.71),vec3(.82,.84,.88),faded);
     diffuseColor.rgb=mix(diffuseColor.rgb,wood*(.72+.25*wear+.23*rub-.37*contact),face);
   }else if(abs(tipNormal.x)<.38245){
     // The sloped round ends have a downward component, the square
@@ -213,7 +230,7 @@ export function timberFinish(m){
         float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y);':''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
-        ${lighting}
+        ${turned?timberLighting:lighting}
       `)
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
