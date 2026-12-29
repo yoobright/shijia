@@ -71,9 +71,18 @@ def samples(parts):
     scenes=[rtcore_scene.EmbreeScene() for _ in range(2 if alternating else 1)]
     meshes=[]
     selected=[]
+    blockers=[]
+    # The fourth inner arm now runs through only in the four bays
+    # without a main N-S beam. No common face may depend on it.
+    removed=json.loads((ROOT/'src/eave-stock.json').read_text())[-1]['588']['near']
     for sid,start,pos,normals,idx in parts:
         p=np.array(pos,dtype='f')
         t=np.array(idx,dtype='i').reshape(-1,3)
+        present=np.ones(len(t),dtype=bool)
+        if sid==588:
+            assert start==0 and len(t)==removed[0]
+            for first,count in zip(removed[1::2],removed[2::2]):
+                present[first:first+count]=False
         # Both sides of the same corner. A plate seen straight on has
         # one post in a neighbouring octant on either side.
         for angle in (0,-np.pi/4,np.pi/4):
@@ -83,8 +92,9 @@ def samples(parts):
                 local=bool(diagonal) ^ (angle!=0)
                 if sid in (383,384) and local or sid in (389,390) and not local:
                     continue
-                meshes.append(TriangleMesh(scene,xyz,t))
+                meshes.append(TriangleMesh(scene,xyz,t[present]))
         if start is not None:
+            blockers.append(present[t[:,0]>=start])
             selected.append((p[start:],np.array(normals,dtype='f')[start:],t[t[:,0]>=start]-start))
     assert len(selected) in (3,5,7),len(selected)
     result=[]
@@ -110,10 +120,11 @@ def samples(parts):
     # borrow a diagonal bay from its cardinal neighbour either.
     shared=sum(len(t) for _,_,t in selected[:5])
     common=tris[:shared]
-    copies=[common]
+    permanent=common[np.concatenate(blockers[:5])]
+    copies=[permanent]
     for angle in (-np.pi/4,np.pi/4):
         c,s=np.cos(angle),np.sin(angle)
-        copies.append(common@np.array([[c,0,s],[0,1,0],[-s,0,c]]))
+        copies.append(permanent@np.array([[c,0,s],[0,1,0],[-s,0,c]]))
     mask=covers(common,np.vstack(copies))
     if len(tris)>shared:
         local=tris[shared:]
@@ -130,5 +141,13 @@ def samples(parts):
 if __name__=='__main__':
     data=subprocess.check_output(['node','--input-type=module','-e',fixtures],cwd=ROOT).splitlines()
     lights,masks=zip(*(samples(json.loads(row)) for row in data))
-    (ROOT/'src/return-mask.json').write_text(json.dumps(masks,separators=(',',':'))+'\n')
-    (ROOT/'src/return-access.json').write_text(json.dumps(lights,separators=(',',':'))+'\n')
+    import sys
+    for name,rows in [('mask',masks),('access',lights)]:
+        path=ROOT/f'src/return-{name}.json'
+        code=json.dumps(rows,separators=(',',':'))+'\n'
+        if '--check'in sys.argv:
+            assert path.read_text()==code,name
+        else:
+            temp=path.with_suffix('.new')
+            temp.write_text(code)
+            temp.replace(path)

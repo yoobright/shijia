@@ -1,6 +1,6 @@
 import {fitIronwork} from './ironwork.js'
 import {ironFinish} from './piercing.js'
-import {fitLotus} from './lotus-geometry.js'
+import {fitLotus,mastSocket} from './lotus-geometry.js'
 import {weatherField} from './weather.js'
 
 // The export assigns a tile roughness atlas even to unpainted iron. These
@@ -187,6 +187,7 @@ export function fitSpire(g,m){
     return copy
   }
   const drum=baseNames.has(m.name)&&aperture(g,m.name)
+  if(drum&&m.name==='ridge')mastSocket(g)
   if(!drum&&!lotus)return m
   // Primitive-local materials keep the chains, door hardware, roof ridges
   // and the ground floor independent of the drum and the brick corbels.

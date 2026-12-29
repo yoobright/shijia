@@ -1,3 +1,4 @@
+import {fitHipCrossing} from './eave-joints.js'
 import {hasPlanes,horizontal,sortHorizontals} from './horizontal.js'
 import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
@@ -34,6 +35,42 @@ import {deckCull} from './deck-cull.js'
 // Files are decoded off the render path and bound only at a frame boundary.
 import {BufferAttribute,BufferGeometry,Frustum,FrontSide,Matrix4,Source,Vector3} from 'three'
 
+// Shared with the offline tests. The detail buffer has no stream ID or
+// normalised attributes until it has been fitted against the resident row.
+export function fitStreamPart(geom,base,sid){
+  const mat=base.userData.mat
+  fitBell(geom,mat,base)
+  seatSlope(geom,mat)
+  fitRoof(geom,mat)
+  fitSleeve(geom,mat)
+  fitRidgeCreature(geom,mat)
+  fitPanBed(geom,mat)
+  fitPorch(geom,mat)
+  fitInfill(geom,mat)
+  fitPorchFoot(geom,mat)
+  fitEntryDoors(geom,mat)
+  fitUpperCorners(geom,mat)
+  fitFanSeat(geom,mat)
+  fitPostReturns(geom,mat)
+  fitSharedSeats(geom,mat)
+  fitBalconySeats(geom,mat)
+  fitDeckBeams(geom,mat)
+  fitBearerContact(geom,mat)
+  fitLowerBearing(geom,mat)
+  fitMidBearing(geom,mat)
+  fitTopBearing(geom,mat)
+  fitPairedSeats(geom,mat)
+  fitEaveJoints(geom,mat,sid)
+  continueDouCut(geom,mat)
+  fitRailBearings(geom,mat)
+  fitGallery(geom,mat,sid)
+  fitHipCrossing(geom,mat,sid)
+  fitEaveBoards(geom,mat)
+  fitDrips(geom,mat)
+  if(!geom.boundingBox)geom.computeBoundingBox()
+  if(!geom.boundingSphere)geom.computeBoundingSphere()
+}
+
 // Keep the parsed rows private until the *entire* chunk has passed validation.
 // Between rows a newer camera can supersede it without changing the scene.
 function* decodePart(buffer,part){
@@ -57,36 +94,14 @@ function* decodePart(buffer,part){
     if(flags&1)add('tangent',4)
     geom.setIndex(new BufferAttribute(read(flags&2?Uint32Array:Uint16Array,indices),1))
     pos=(pos+3)&~3
-    const mat=part.rows.get(sid).base.userData.mat
-    fitBell(geom,mat,part.rows.get(sid).base)
-    seatSlope(geom,mat)
-    fitRoof(geom,mat)
-    fitSleeve(geom,mat)
-    fitRidgeCreature(geom,mat)
-    fitPanBed(geom,mat)
-    fitPorch(geom,mat)
-    fitInfill(geom,mat)
-    fitPorchFoot(geom,mat)
-    fitEntryDoors(geom,mat)
-    fitUpperCorners(geom,mat)
-    fitFanSeat(geom,mat)
-    fitPostReturns(geom,mat)
-    fitSharedSeats(geom,mat)
-    fitBalconySeats(geom,mat)
-    fitDeckBeams(geom,mat)
-    fitBearerContact(geom,mat)
-    fitLowerBearing(geom,mat)
-    fitMidBearing(geom,mat)
-    fitTopBearing(geom,mat)
-    fitPairedSeats(geom,mat)
-    fitEaveJoints(geom,mat,sid)
-    continueDouCut(geom,mat)
-    fitRailBearings(geom,mat)
-    fitGallery(geom,mat,sid)
-    fitEaveBoards(geom,mat)
-    fitDrips(geom,mat)
-    if(!geom.boundingBox)geom.computeBoundingBox()
-    if(!geom.boundingSphere)geom.computeBoundingSphere()
+    // The replacement of the former radial roof frame is already
+    // full resolution. Parse its old slot but keep the axial mesh.
+    const base=part.rows.get(sid).base
+    if(base.userData.roofFrame){
+      geometries.set(sid,base)
+      continue
+    }
+    fitStreamPart(geom,base,sid)
     if(turnedMember(part.rows.get(sid).material))woodLookup(geom)
     packReturnFaces(geom)
     if(part.rows.get(sid).band)sortHorizontals(geom,true)

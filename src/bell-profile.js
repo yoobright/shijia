@@ -1,4 +1,4 @@
-import {Vector3} from 'three'
+import {BufferAttribute,Vector3} from 'three'
 import {addVanes,fitBellMask} from './bell-vane.js'
 
 // The source castings are described in scripts/rebuild-bells.py. Each
@@ -377,13 +377,18 @@ function splitArrises(g,pair){
       ix[k]=table[key]
     }
   }
-  for(const attr of Object.values(g.attributes)){
-    const {array,itemSize}=attr
+  for(const [name,attr] of Object.entries(g.attributes)){
+    // The overview stores three normal components and a padding word.
+    // Read the actual stride and replace the attribute, not its getter.
+    const {array,itemSize,normalized}=attr
+    const stride=attr.isInterleavedBufferAttribute?attr.data.stride:itemSize
     const data=new array.constructor(source.length*itemSize)
     let cursor=0
-    for(const id of source)for(let k=0;k<itemSize;k++)data[cursor++]=array[id*itemSize+k]
-    attr.array=data
-    attr.count=source.length
+    for(const id of source){
+      const start=id*stride+(attr.offset||0)
+      for(let k=0;k<itemSize;k++)data[cursor++]=array[start+k]
+    }
+    g.setAttribute(name,new BufferAttribute(data,itemSize,normalized))
   }
   return faces
 }

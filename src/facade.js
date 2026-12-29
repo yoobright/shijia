@@ -166,8 +166,14 @@ function plaster(m){
         float arris=smoothstep(.056,.088,abs(seam.x)+.021*grain);
         float gritBed=.39*grain+.30*grit+.14*flake+.45*lift;
         float toe=1.-smoothstep(1.248,1.312,p.y-21.272);
-        float edge=smoothstep(.135,.52,gritBed+.25*arris+.16*toe);
-        diffuseColor.rgb=mix(baseRender*paint,ground*vec3(1.12,.868,.708),edge*.84)*(1.+.22*grit+.14*lift);
+        float nose=smoothstep(2.453,2.49,seam.y);
+        float cheek=1.-smoothstep(.044,.097,abs(seam.x));
+        float roughToe=1.-smoothstep(1.306,1.506,p.y-21.272+.113*flake+.091*grit+.064*lift);
+        float west=step(12.,vTowerPoint.z)*step(2.,-vTowerPoint.x);
+        float lowerCheek=nose*(.22+.78*cheek)*roughToe*(.13+1.2*west);
+        float peel=1.-smoothstep(1.244,1.281,p.y-21.272+.039*lift);
+        float edge=smoothstep(.161,.585,gritBed+.168*arris+.085*toe+.49*lowerCheek+.11*peel);
+        diffuseColor.rgb=mix(baseRender*paint,ground*vec3(1.38,1.13,.931),edge*.84)*(1.+.22*grit+.14*lift);
         access=vec3(.37+.42*smoothstep(2.25,2.48,seam.y));
       }
     `).replace('#include <roughnessmap_fragment>',`

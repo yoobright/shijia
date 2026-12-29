@@ -1,0 +1,255 @@
+// Offline, complementary lap cuts at the outer hips. Use one template for
+// the stream and the packed overview. No CSG or per-frame mesh changes.
+import {BufferAttribute,BufferGeometry} from 'three'
+import stock from './eave-stock.json' with {type:'json'}
+import visibility from './eave-access.json' with {type:'json'}
+import {decodeReturns} from './return-codec.js'
+import {replaceStock} from './paired-seats.js'
+import {editContacts} from './return-seats.js'
+import {railProfile} from './corner-dou.js'
+import {courses} from './infill-geometry.js'
+
+const [rings,...floors]=decodeReturns(stock)
+const cuts=Object.assign({},...floors),rows=Object.entries(cuts)
+const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
+const used=new WeakSet(),cache=new Map()
+let purlin
+const types={dark:25,under:30,timber:26,timber_wood31:31,cedar_wood32:32,puzuoUnder:133}
+
+export function member(sid,row){
+  if(cache.has(sid))return cache.get(sid)
+  const {level,mat,frame}=row,{base,r}=courses[level],x=r*s/c
+  const pos=[],uv=[],color=[],indices=[]
+  const [values,hidden]=visibility[sid]??[]
+  const light=atob(values||'')
+  let number=0
+  for(const [key,[k,slope,points,faces]] of Object.entries(row.stock)){
+    const id=frame?number++:Number(key)
+    const a=Math.cos(k*Math.PI/8),b=Math.sin(k*Math.PI/8),cos=1/Math.sqrt(1+slope*slope)
+    const phase=(Number(id)*.117+level*.297+mat*.147)%1
+    const ids=new Map()
+    let vmin=Infinity,vmax=-Infinity,hmin=Infinity,hmax=-Infinity
+    for(let i=0;i<points.length;i+=3){
+      const v=a*points[i+1]-b*points[i]
+      const h=cos*(points[i+2]-slope*(a*points[i]+b*points[i+1]))
+      vmin=Math.min(v,vmin);vmax=Math.max(v,vmax)
+      hmin=Math.min(h,hmin);hmax=Math.max(h,hmax)
+    }
+    const centre=(vmin+vmax)*.5,mid=(hmin+hmax)*.5
+    const board=mat===26||mat===30||frame
+    // Integer U periods identify the painted pieces without a new vertex
+    // stream. The wood still repeats at the same metric coordinates.
+    // The longest original cedar UV reaches 15.051 before instance shift,
+    // so reserve the whole first 24 periods for unpainted timbers.
+    const stripe=!frame?0:/^(ridge|lowOct|upperOct|square|dwarf|button|wallHead)/.test(key)?32:
+      /^(triangle|wallPost|sideBack|cheek|shortBoard|lining|wallPanel|five|upper-|upper1)/.test(key)?64:0
+    // Grain follows the inclined timber even through its shoulder.
+    // Crosscuts on one block share the same pith and ring projection.
+    const uScale=Math.min(.00000355,.145/(vmax-vmin))
+    const hScale=Math.min(.00000445,.208/(hmax-hmin))
+    const band=.344+.068*phase
+    for(let j=0;j<faces.length;j+=3){
+      const i=3*faces[j],l=3*faces[j+1],m=3*faces[j+2]
+      const u=points[l]-points[i],v=points[l+1]-points[i+1],h=points[l+2]-points[i+2]
+      const U=points[m]-points[i],V=points[m+1]-points[i+1],H=points[m+2]-points[i+2]
+      const nx=v*H-h*V,nv=h*U-u*H,ny=u*V-v*U
+      const mag=Math.sqrt(nx*nx+nv*nv+ny*ny)
+      const normal=a*nx+b*nv,side=Math.abs(a*nv-b*nx)
+      const along=cos*(normal+slope*ny),height=cos*(ny-slope*normal)
+      const end=Math.abs(along)>Math.max(.87*side,.82*Math.abs(height))
+      const flat=!end&&Math.abs(height)>side
+      const cell=((Number(id)*5+level+(along>0?2:0))%6+.5)/6
+      const normalId=Math.round(nx/mag*100)*65536+Math.round(nv/mag*100)*256+Math.round(ny/mag*100)
+      const faceId=(normalId*8+(end?1:flat?2:0))*4096
+      for(let n=0;n<3;n++){
+        // u,v,h -> x,y,z swaps the last two axes. Reverse winding.
+        const p=faces[j+(3-n)%3],label=faceId+p
+        let index=ids.get(label)
+        if(index===undefined){
+          index=pos.length/3
+          ids.set(label,index)
+          const start=3*p,t=points[start],d=points[start+1],y=points[start+2]
+          if(frame)pos.push(t*1e-5,46+y*1e-5,d*1e-5)
+          else pos.push(x+(c*t+s*d)*1e-5,base+y*1e-5,r+(c*d-s*t)*1e-5)
+          const run=a*t+b*d,w=a*d-b*t-centre
+          const L=cos*(run+slope*y),z=cos*(y-slope*run)-mid
+          if(k===8)uv.push((Math.abs(ny)>Math.max(Math.abs(nx),Math.abs(nv))?t:y)/226000+phase+stripe,
+            (Math.abs(nv)>Math.abs(nx)?t:d)/113000+.57)
+          else if(frame){
+            const tint=key.startsWith('lid')&&ny<-.65*mag?48:stripe
+            uv.push((end?w:L)/226000+phase+tint,(flat?w:-z)/113000+.57)
+          }
+          else if(board)uv.push((end?w:run)/226000+.181,(flat?w:-y)/113000+.57)
+          else if(end)uv.push(cell+w*uScale,.875+z*hScale)
+          else uv.push(phase+L/240000,band+(flat?w:z)/160000)
+          const openness=light?((light.charCodeAt(index>>1)>>(4*(index&1)))&15)/15:.68
+          const shade=.39+.72*openness
+          const tone=frame?(mat===68?222:flat?161:172):(mat===30?140:board?149:mat===31?175:161)*(end?1.02:flat?.89:1)
+          const shade8=Math.min(247,Math.round(tone*shade*(.95+phase*.08)))
+          color.push(shade8,Math.round(1.006*shade8),Math.round(1.014*shade8),255)
+        }
+        indices.push(index)
+      }
+    }
+  }
+  const g=new BufferGeometry()
+  g.setAttribute('position',new BufferAttribute(new Float32Array(pos),3))
+  g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+  g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  g.computeTangents()
+  g.userData.contacts={faces:indices.length/3,mask:atob(hidden||'')}
+  if(!frame)cache.set(sid,g)
+  return g
+}
+
+export function hipStock(){
+  return Object.fromEntries(rows.filter(([,row])=>row.mat!==133&&Object.keys(row.stock).length).map(([sid,row])=>[sid,member(sid,row)]))
+}
+function match(g,rule,y){
+  if(!g.index||g.index.count!==3*rule[0])return false
+  let low=Infinity
+  const p=g.attributes.position,idx=g.index.array
+  for(let i=1;i<rule.length;i+=2){
+    const limit=3*(rule[i]+rule[i+1])
+    for(let j=rule[i]*3;j<limit;j++)low=Math.min(low,p.getY(idx[j]))
+  }
+  return Math.abs(1000*low-y)<1
+}
+// Rim of the fifth roof. Round tails stop on the vertical cheeks of
+// the 310 mm hip. Slide only the cut rings down their own raking axes.
+// Three intervening polygon rings would fold behind that bevel. Keep
+// them at least 60 mm further down the roof along the same generators.
+function fall(z){
+  return .75151*z-.1278*Math.max(0,z-3.52355)
+    -.1035*Math.max(0,z-5.6627)-.059*Math.max(0,z-7.6574)
+}
+// Lower chords on the rectangular roof purlins. The first one
+// follows the sweep towards the hip. Heights include the 46 m datum.
+function rise(x){
+  if(x<1.99)return x*.004/1.99
+  if(x<3.01)return .004+(x-1.99)*.006/1.02
+  if(x<3.53)return .010+(x-3.01)*.006/.52
+  return .016+(Math.min(x,4.1)-3.53)*.011/.57
+}
+const beds=[
+  [9.63655,48.232,.462,.012],[7.65735,49.151,.48,.012],
+  [5.66265,50.1888,.57,.024],[3.52355,51.523,.673,.012]
+]
+function land(p,n,t,uv,i,x,z){
+  const y=p.getY(i)
+  if(z<1.4){
+    // Scribe the three through rafters to the plinth. At the adjacent
+    // two corners one point falls on the intersection with the hip.
+    const end=y-.75151*(1.4-z)
+    if(x>.40)p.setX(i,Math.sign(p.getX(i))*(s*1.4-.155)/c)
+    p.setY(i,end<53.111?53.106:end)
+    p.setZ(i,1.4)
+    if(x<.40&&n.getZ(i)<-.76){
+      n.setXYZ(i,0,0,-1)
+      if(t){
+        const a=t.getX(i),b=t.getY(i)+t.getZ(i)*.75151
+        const d=Math.hypot(a,b)
+        if(d)t.setXYZ(i,a/d,b/d,0)
+      }
+    }
+    return
+  }
+  // Points on the cheek are already on their correct oblique cut.
+  if(s*z-c*x<=.156)return
+  for(let j=0;j<4;j++){
+    const [r,h,pitch,step]=beds[j]
+    if(Math.abs(z-r)>=.056)continue
+    const top=h+(j===0?rise(x):0)
+    if(y-top+(z-r)*pitch<=.003){
+      p.setZ(i,r-step)
+      p.setY(i,top)
+      uv.setX(i,uv.getX(i)+(z-r+step)*Math.sqrt(1+pitch*pitch)/2.26)
+    }
+    break
+  }
+}
+function hipTails(g){
+  const {position:p,normal:n,tangent:t,uv}=g.attributes
+  const seen=new Uint8Array(p.count)
+  for(const i of g.index.array){
+    if(seen[i])continue
+    seen[i]=1
+    const x=Math.abs(p.getX(i)),z=p.getZ(i)
+    const target=(c*x+.155)/s
+    if(z>=target+.06){land(p,n,t,uv,i,x,z);continue}
+    const ring=x>1.27&&x<1.42&&z>3.48||x>2.09&&x<2.24&&z>5.5||x>2.87&&x<3.02&&z>7.5
+    const trim=ring?target+.06:target
+    if(z>=trim){land(p,n,t,uv,i,x,z);continue}
+    const dz=trim-z,dy=fall(z)-fall(trim)
+    if(n.getZ(i)<-.76){
+      // The back cut has its own normal, separate from the radial
+      // normals of the round shaft. Incline its UV frame with the cut.
+      const side=p.getX(i)<0?-1:1
+      n.setXYZ(i,side*c,0,-s)
+      if(t){
+        const u=t.getX(i),w=side*c/s*u,v=t.getY(i)+(w-t.getZ(i))*dy/dz
+        const inv=1/Math.hypot(u,v,w)
+        t.setXYZ(i,u*inv,v*inv,w*inv)
+      }
+    }else uv.setX(i,uv.getX(i)-Math.hypot(dz,dy)/2.26)
+    p.setY(i,p.getY(i)+dy)
+    p.setZ(i,trim)
+    land(p,n,t,uv,i,x,trim)
+  }
+  if(!g.userData.sid){
+    g.computeBoundingBox()
+    g.computeBoundingSphere()
+  }
+}
+export function fitHipCrossing(g,m,sid=g.userData.sid){
+  if(used.has(g))return
+  let row,rule
+  if(sid==null){
+    // The unbatched fallback GLB keeps dark bottoms by storey and
+    // has no stream IDs. Match material, index count and bed height.
+    const mat=types[m.name]
+    if(!mat)return
+    if(mat===26&&g.index?.count===4546*3){
+      if(!g.boundingBox)g.computeBoundingBox()
+      if(g.boundingBox.min.y>47&&g.boundingBox.max.y<54){
+        used.add(g)
+        hipTails(g)
+        return true
+      }
+    }
+    for(const [id,spec] of rows){
+      if(spec.mat===mat&&spec.extra&&match(g,...spec.extra)){
+        used.add(g)
+        editContacts(g,spec.extra[0],[])
+        return true
+      }
+      if(spec.mat!==mat)continue
+      if(match(g,spec.full,spec.y))rule=spec.full
+      else if(spec.backs&&match(g,...spec.backs))rule=spec.backs[0]
+      else continue
+      sid=id
+      row=spec
+      break
+    }
+    if(!rule)return
+  }else{
+    row=cuts[sid]
+    if(!row)return
+    sid=String(sid)
+    rule=g.index.count===3*row.near[0]?row.near:row.far
+    if(g.index.count!==3*rule[0])return
+  }
+  used.add(g)
+  const patches=[]
+  if(Object.keys(row.stock).length)patches.push(member(sid,row))
+  // Brackets and corner stock are separate downloads. The first six
+  // intervals at either end of this purlin must retain the same soffit
+  // even when only one of those two downloads has completed.
+  if(sid==='586'&&rule===row.far)patches.push(purlin??=railProfile(rings))
+  editContacts(g,rule,patches.map(p=>p.userData.contacts||{faces:p.index.count/3}))
+  if(sid==='598'&&g.index.count)hipTails(g)
+  if(patches.length)replaceStock(g,...patches)
+  return true
+}

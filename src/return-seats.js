@@ -306,6 +306,28 @@ export function registerContacts(g,parts){
     cuts.set(g,parts)
   }
 }
+// A replacement can land inside an already masked run (the original
+// return at the back of an arm). Shift those bits along with the retained
+// triangles, then append masks for each new patch.
+export function editContacts(g,ranges,add){
+  const old=cuts.get(g)||[],count=g.index.count/3
+  const removed=new Uint8Array(count)
+  for(let i=1;i<ranges.length;i+=2)removed.fill(1,ranges[i],ranges[i]+ranges[i+1])
+  let j=count-old.reduce((n,p)=>n+p.faces,0)
+  const keep=[],a=g.index.array,mask=new Uint8Array(Math.ceil(count/8))
+  let remaining=0
+  for(let i=0;i<j;i++)if(!removed[i])keep.push(a[3*i],a[3*i+1],a[3*i+2])
+  for(const part of old)for(let i=0;i<part.faces;i++,j++){
+    if(removed[j])continue
+    keep.push(a[3*j],a[3*j+1],a[3*j+2])
+    if(part.mask&&part.mask.charCodeAt(i>>3)&(1<<(i&7)))mask[remaining>>3]|=1<<(remaining&7)
+    remaining++
+  }
+  g.setIndex(keep)
+  cuts.delete(g)
+  if(remaining)add.unshift({faces:remaining,mask:String.fromCharCode(...mask.subarray(0,Math.ceil(remaining/8)))})
+  registerContacts(g,add)
+}
 export function hasReturnFaces(g){
   return cuts.has(g)||g.userData.exposedCount!=null
 }

@@ -54,7 +54,7 @@ function solids(g,sid){
   }
   return result.sort()
 }
-let count=0,placed=0,rows=0
+let count=0,placed=0,rows=0,retired=0,cut=0
 for(const node of doc.nodes){
   if(node.mesh==null)continue
   const batch=node.extensions?.EXT_mesh_gpu_instancing
@@ -68,16 +68,34 @@ for(const node of doc.nodes){
       fitEaveJoints(g,m,sid)
       continueDouCut(g,m)
       fitRailBearings(g,m)
+      // The four inner gallery rows used to repeat the outer
+      // bracket arms and ears on top of the inner column. Count
+      // their removal separately. Never lower the exterior target.
+      const inside=[226,331,455,575].includes(sid)
+      if(inside)assert.equal(solids(g,sid).length,36)
+      const recut=sid===374||sid===450
+      const original=recut?solids(g,sid).length:0
       fitGallery(g,m,sid)
+      // Four isolated rectangular ears are now two continuous
+      // splayed blocks with a diagonal slot. Check both versions.
+      if(recut){
+        const target=sid===374?25:89
+        assert.deepEqual([original,solids(g,sid).length],[sid===374?37:109,target-4])
+      }
+      if(inside)assert.equal(solids(g,sid).length,0)
       return solids(g,sid)
     }
     const lo=fitted(overview(f).clone(),doc.materials[f.material])
     const hi=fitted(detail(f),f.material)
     assert.equal(lo.length,hi.length,'block count '+sid)
     for(let j=0;j<lo.length;j++)assert.equal(lo[j],hi[j],'bearing edge or winding differs at '+sid+' #'+j)
+    if([226,331,455,575].includes(sid))retired+=36*copies
+    if(sid===374||sid===450)cut+=4*copies
     count+=lo.length
     placed+=lo.length*copies
   }
 }
-assert.deepEqual([rows,count,placed],[33,1363,10652])
+assert.equal(retired,1152)
+assert.equal(cut,48)
+assert.deepEqual([rows,count,placed+retired+cut],[33,1211,10652])
 console.log(rows,'material rows,',count,'blocks,',placed,'installed')

@@ -296,7 +296,7 @@ def collar(roof):
     return whole - (other(b) - low), (other(b) - (b ^ low)) - roof
 
 
-def closing(cap, roof, beam):
+def closing(cap, roof, beam, west=False):
     """A separate earthen solid over a scribed timber return.
 
     The red filling ends above a recessed step, with a rounded, slightly
@@ -372,15 +372,35 @@ def closing(cap, roof, beam):
         .extrude(940)
         .transform([[1, 0, 0, 0], [0, 0, 1, 1780], [0, 1, 0, 0]])
     )
-    return stock, infill ^ end
+    if not west:
+        return stock, infill ^ end
+    # The relief at the west end of the south eave rolls over both arrises.
+    # Leave the timber visible in the centre, as in the upward view.
+    # Chamfer and side rise are estimates, not dimensions of the seat.
+    turn = across(
+        [(2380, LAND - 1), (2469, LAND - 38), (2486, LAND - 35),
+         (2496, LAND - 26), (2502, LAND - 5), (2498, LAND + 15),
+         (2468, LAND + 63), (2380, LAND + 47)], 109
+    )
+    contour = [(87, 2378), (98, 2435), (98, 2477),
+               (95, 2490), (87, 2499), (73, 2502)]
+    side = CrossSection([contour + [(-w, d) for w, d in contour[::-1]]])
+    section = [(0, LAND - 10), (55, LAND - 11), (71, LAND - 15),
+               (81, LAND - 24), (86, LAND - 34), (102, LAND - 43),
+               (98, LAND + 13), (86, LAND + 60), (72, LAND + 74)]
+    # Transverse section extruded in the outward direction.
+    cut = CrossSection([section+[(-w,h) for w,h in section[-1:0:-1]]])
+    edge = cut.extrude(360).transform([[1,0,0,0],[0,0,1,2310],[0,1,0,0]])
+    skin = turn ^ side.extrude(1400) ^ edge
+    return stock, (infill ^ end) + (skin - stock)
 
 
-def make():
+def make(west=False):
     roof = cover()
     left, right, nose, cap = seats()
     a, b = collar(roof)
     beam = a + b
-    cap, infill = closing(cap, roof, beam)
+    cap, infill = closing(cap, roof, beam, west)
     pieces = [
         ("cap", cap, (0, 1)),
         ("upper-ang", nose, (0, 1)),
@@ -414,8 +434,8 @@ def make():
     return pieces, roof
 
 
-def shapes():
-    pieces, roof = make()
+def shapes(west=False):
+    pieces, roof = make(west)
     result = []
     for i, (name, body, _) in enumerate(pieces):
         solid = body.simplify(0.002)
@@ -511,6 +531,11 @@ if __name__ == "__main__":
     raw = script()
     profiles = shapes()
     data = dict(profiles=profiles, rings=raw["rings"], access=ambient_field(profiles))
+    # #69, #211 and #218 all show the same southwest corner. Do not
+    # propagate this local return of the finish to the other seven.
+    alt = shapes(west=True)
+    assert all(p == q for i, (p, q) in enumerate(zip(alt, profiles)) if i != 6)
+    data["west"] = [alt[6], ambient_field(alt)["212-crowns"]]
     encoded = json.dumps(data, separators=(",", ":")) + "\n"
     if args.check:
         assert args.out.read_text() == encoded, "regenerate corner-stock.json"

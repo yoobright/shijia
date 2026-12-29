@@ -1,3 +1,4 @@
+import {deckPart} from '../src/gallery-deck.js'
 import {fitGalleryCaps} from '../src/gallery-caps.js'
 // Exercise the scheduler with deliberately out-of-order network, bitmap and
 // visibility completions. No real GPU, external network or browser required.
@@ -219,27 +220,32 @@ for(const fitted of [false,true]){
   const group=new Group(),levels=Array.from({length:6},()=>new Group())
   group.add(...levels)
   group.userData.stream={chunks:{},textures:{},murals:{}}
-  const ids=[214,319,443,563],floors=[]
+  const ids=[214,319,443,563],floors=[],plugs=[]
   for(const node of doc.nodes){
     if(node.mesh===undefined)continue
-    const p=doc.meshes[node.mesh].primitives.find(p=>ids.includes(p.extras.sid))
-    if(!p)continue
-    const g=new BufferGeometry()
-    g.setAttribute('position',new BufferAttribute(values(p.attributes.POSITION,3),3))
-    g.setIndex(new BufferAttribute(values(p.indices,1),1))
-    g.userData=p.extras
-    if(fitted){
-      const outer=()=>g.attributes.position.getZ(g.index.getX(1))
-      const original=outer()
-      fitGalleryCaps(g,p.material)
-      assert(outer()<original && original-outer()<.30)
+    for(const p of doc.meshes[node.mesh].primitives){
+      if(!ids.includes(p.extras.sid)&&!(fitted&&ids.includes(p.extras.sid+7)))continue
+      const g=new BufferGeometry()
+      g.setAttribute('position',new BufferAttribute(values(p.attributes.POSITION,3),3))
+      g.setIndex(new BufferAttribute(values(p.indices,1),1))
+      const post=!ids.includes(p.extras.sid)
+      g.userData={...p.extras,chunk:''}
+      if(fitted){
+        const outer=()=>g.attributes.position.getZ(g.index.getX(1))
+        const original=outer()
+        fitGalleryCaps(g,p.material)
+        const part=deckPart(g)
+        assert(part&&part.posts===post)
+        if(!post)assert(part.r<original&&original-part.r<.30)
+      }
+      g.computeBoundingBox()
+      const deck=new InstancedMesh(g,new MeshStandardMaterial(),8)
+      const q=values(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION,4)
+      for(let i=0;i<8;i++)deck.setMatrixAt(i,new Matrix4().makeRotationFromQuaternion(new Quaternion().fromArray(q,i*4)))
+      if(post)plugs.push(deck)
+      else floors.push(deck)
+      levels[ids.indexOf(p.extras.sid+(post?7:0))+2].add(deck)
     }
-    g.computeBoundingBox()
-    const deck=new InstancedMesh(g,new MeshStandardMaterial(),8)
-    const q=values(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION,4)
-    for(let i=0;i<8;i++)deck.setMatrixAt(i,new Matrix4().makeRotationFromQuaternion(new Quaternion().fromArray(q,i*4)))
-    floors.push(deck)
-    levels[ids.indexOf(p.extras.sid)+2].add(deck)
   }
   assert.equal(floors.length,4)
   function sample(z,y=25,surface='wood'){
@@ -275,6 +281,15 @@ for(const fitted of [false,true]){
   aim(180*Math.tan(Math.PI/8),120,180)
   assert.equal(middle.count,2)
   aim(0,120,180)
+  if(fitted){
+    assert.equal(plugs.length,4)
+    plugs[2].visible=false
+    aim(0,120,180)
+    assert.equal(middle.count,2)
+    plugs[2].visible=true
+    aim(0,120,180)
+    assert.equal(middle.count,0)
+  }
   floors[0].visible=false
   flow.update(cam,view)
   assert.equal(middle.count,2)

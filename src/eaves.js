@@ -5,6 +5,7 @@ const east = n => photo('ScareCriterion12','应县木塔2020_('+n+').jpg','by-sa
 // Keep the dock and the return links in the overlay on the same member.
 export const bracketPhotos={
   'wing-joint':['corner','wing'],'ang-grain':['b2','corner-ang'],
+  'nw-rail':['nw3','nw-rail'],
   'hip-seat':['ea1','hip-seat'],'hip-third':['ea2','hip-seat'],'west-grille':['we0','west-grille'],
   near:['b2','column'],infill:['c2','bracket'],corner:['c2','side-ang'],
   backbeam:['b2','infill'],seat5:['e5','bearing'],soffit:['c2']

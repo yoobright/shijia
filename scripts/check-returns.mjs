@@ -8,9 +8,15 @@ import {packReturnFaces} from '../src/return-seats.js'
 import masks from '../src/return-mask.json' with {type:'json'}
 import {prepareReturn,rows} from './return-fixtures.mjs'
 import light from '../src/return-access.json' with {type:'json'}
+import attic from '../src/roof-frame.json' with {type:'json'}
+import hip from '../src/eave-stock.json' with {type:'json'}
+import rails from '../src/gallery-rails.json' with {type:'json'}
 import models from '../src/return-data.json' with {type:'json'}
 
 assert.deepEqual(decodeReturns(packReturns(models)),models)
+assert.deepEqual(decodeReturns(packReturns(rails)),rails)
+assert.deepEqual(decodeReturns(packReturns(hip)),hip)
+assert.deepEqual(decodeReturns(packReturns(attic)),attic)
 const shapes=new Map()
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 let hits=0,blocks=0

@@ -23,12 +23,13 @@ function facet(t){
   return {t,n:n.map(v=>-v/len),magnitude:len,
     bounds:a.map((x,i)=>[Math.min(x,b[i],c[i]),Math.max(x,b[i],c[i])])}
 }
-function mesh(sid,far){
+function mesh(sid,far,west=true){
   const f=source.get(sid)
   assert.equal(f.material,materials[sid])
   const g=far||!f.extras.chunk?overview(f):detail(f)
   const mat=far||!f.extras.chunk?doc.materials[f.material]:f.material
   prepareCorner(g,mat)
+  if(sid===212)g.userData.westToe=west
   const before=g.index.count
   fitCornerDou(g,mat,sid)
   const after=g.index
@@ -161,10 +162,33 @@ function bedding(tag,item,support,axis,at,expect,matchBoth=false){
   assert(loss<1,tag+' gap or penetration')
   return covered
 }
+// Cast along the hip in the local elevation. A dark stripe in the
+// texture must never count as a visible timber return.
+function frontDepth(faces,u,h){
+  let max=-Infinity
+  for(const {t} of faces){
+    const [a,b,c]=t.map(local)
+    const s=vec(a,b),r=vec(a,c),x=u-a[0],y=h-a[2]
+    const denom=s[0]*r[2]-s[2]*r[0]
+    if(Math.abs(denom)<1e-7)continue
+    const i=(x*r[2]-y*r[0])/denom,j=(y*s[0]-x*s[2])/denom
+    if(i>=-1e-7&&j>=-1e-7&&i+j<=1.0000001)
+      max=Math.max(max,a[1]+s[1]*i+r[1]*j)
+  }
+  return max
+}
 function toe(stage,board,ang,earth){
+  // The exposed centre is taller than the two rolled arrises. The
+  // silhouette turns the corner over solid wood at both sides.
+  for(const u of [-90,-38,0,38,90]){
+    const lip=h=>frontDepth(board,u,h)-frontDepth(earth,u,h)
+    assert(frontDepth(board,u,1223)>2480&&lip(1223)>1,stage+' toe closed at '+u)
+    assert(lip(1258)<-1,stage+' nose missing at '+u)
+    assert(Math.abs(u)>85?lip(1239)<-1:lip(1239)>1,stage+' straight lip at '+u)
+  }
   const bed=bedding('level ang seat',board,ang,2,1208,24531,true)
   const stop=bedding('ang shoulder',board,ang,1,2342.5,12613,true)
-  const foot=bedding('earth foot',earth,board,2,1264,18958)
+  const foot=bedding('earth foot',earth,board,2,1264,21312)
   bedding('lower earth return',earth,board,1,2377.5,10578)
   bedding('upper earth return',earth,board,1,2401,10066)
   const plate=station(board,2,1208).flatMap(f=>f.t)
@@ -194,7 +218,10 @@ for(const far of [false,true]){
   const ids=Object.keys(materials).map(Number)
   const parts=Object.fromEntries(ids.map(id=>[id,mesh(id,far)]))
   const a=split(parts[158],[36,36],'first eave')
-  const walls=split(parts[212],[counts[6]],'earth')
+  const walls=split(parts[212],[302],'west return')
+  const ordinary=mesh(212,far,false)
+  const plain=split(ordinary,[counts[6]],'continuous lip')[1]
+  assert.equal(plain.length,158)
   const lower=[36,36,far?36:40]
   const upper=counts.slice(7)
   const b=split(parts[235],[32,32,counts[0],counts[4],counts[5],
@@ -238,7 +265,7 @@ for(const far of [false,true]){
   assert.equal(walls[0].length,12)
   // Every triangle of the new solid must use the red render, even on
   // its inside step. No ordinary panel may acquire that finish.
-  assert.equal(earth.length,158)
+  assert.equal(earth.length,302)
   const pocket=([,z,y])=>y>22460&&y<23200&&z>12700
   for(const f of earth)assert(f.t.every(pocket),stage+' missed part of earth return')
   for(const f of walls[0])assert(!f.t.some(pocket),stage+' tinted an ordinary mud panel')
@@ -248,8 +275,13 @@ for(const far of [false,true]){
     assert(max[1]<=22.46||min[1]>=23.2||max[2]<=12.7,'unrelated panel in hip mask')
   }
   toe(stage,b[3],arms[3],earth)
+  bedding('unrolled earth foot',plain,b[3],2,1264,18958)
+  near(contact(plain,b[3],-1).covered,67477,3,'unrolled return')
+  for(const u of [-90,0,90]){
+    assert(frontDepth(b[3],u,1258)>frontDepth(plain,u,1258),'lost continuous lip')
+  }
   const foot=contact(earth,b[3],-1),upperEdge=contact(earth,[...hip,b[4],b[5]].flat(),1)
-  near(foot.covered,67477,3,'board under filling')
+  near(foot.covered,69831,4,'board under filling')
   near(upperEdge.covered,10579,3,'return against the hip')
   const crown=contact(b[3],arms[3],-1)
   near(crown.covered,83191,3,'timber board on upper ang')
@@ -264,12 +296,14 @@ for(const far of [false,true]){
     const rotations=nodes[0].extensions.EXT_mesh_gpu_instancing.attributes.ROTATION
     const count=doc.accessors[rotations].count
     assert.equal(count,8)
-    delta+=count*parts[id].added
+    delta+=id===212?parts[id].added+7*ordinary.added:count*parts[id].added
   }
-  assert.equal(delta,far?11232:7008,stage+' instanced triangle budget')
+  // #237 carries six extra hexagonal stations to support the post caps.
+  const postSoffit=6*6*2*8
+  assert.equal(delta,(far?11232+postSoffit:7008)+(302-158),stage+' instanced triangle budget')
   figures.push(scores)
   console.log(stage,scores.length,'seats per corner, max unmatched projection',peak.toFixed(2),
-    'mm², earth bottom and top',foot.covered.toFixed(1),upperEdge.covered.toFixed(1),'mm², triangle change',delta)
+    'mm², summed earth patches under and above',foot.covered.toFixed(1),upperEdge.covered.toFixed(1),'mm², triangle change',delta)
 }
 for(const [i,score] of figures[0].entries())for(let j=0;j<2;j++)
   near(score[j],figures[1][i][j],.6,'LOD shift '+i)

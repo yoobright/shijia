@@ -134,6 +134,19 @@ function checkLotus(doc,attribute,name){
       assert.deepEqual(attr.array,packed.attributes[key].array)
       assert(attr.array.every(Number.isFinite))
     }
+    if(mat.name==='iron'){
+      // Count crests of the supporting iron lotus independently of the
+      // sixteen meridians and the two octagonal brick courses below.
+      const petals=new Set()
+      for(let j=0;j<position.count;j++){
+        const x=position.getX(j),z=position.getZ(j)
+        if(Math.abs(position.getY(j)-56.635)>.0001||Math.hypot(x,z)<1.1305)continue
+        const phi=Math.atan2(x,z)*9/Math.PI
+        assert(Math.abs(phi-Math.round(phi))<.0001)
+        petals.add((Math.round(phi)+18)%18)
+      }
+      assert.equal(petals.size,18,name+' iron petals')
+    }
     const idx=g.index.array
     assert.deepEqual(idx,packed.index.array)
     assert(fitLotus(g,mat)&&g.index.array===idx)

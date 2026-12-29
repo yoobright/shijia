@@ -21,7 +21,7 @@ const field={value:volume(new Uint8Array([117]),1,1,1)}
 export const shelterTexture=()=>field.value.image.width===W?field.value:null
 export async function loadTimberLight(unpack){
   try{
-    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter35')
+    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter106')
     if(bytes.byteLength!==W*H*D*10)throw Error('Invalid light volume')
     const prior=field.value
     field.value=volume(new Uint8Array(bytes),W,H*5,D*2)
@@ -46,9 +46,10 @@ const sample=`
   uniform highp sampler3D shelter;
   uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
   uniform float diffuseSky;
-  float timberLight(vec3 p,vec3 n,float tone,vec3 eye) {
+  float timberLight(vec3 p,vec3 n,float tone,vec3 eye,out float well) {
     // Four upper chambers seen through the lattice. Their joists continue
     // well behind the sampled eave volumes, where the sky is occluded.
+    well=1.;
     float room=1.;
     if(p.y>18.){
       float wall=p.y<25.?11.16:p.y<33.?10.73:p.y<41.?10.25:9.71;
@@ -90,7 +91,27 @@ const sample=`
     float reflected=smoothstep(.11,.58,access)*(.22+.78*outward);
     ambient+=reflected*(.22+.40*balcony)*(.65+.35*diffuseSky);
     ambient*=1.+.19*outward*outward*smoothstep(.21,.5,access);
-    return min(room,mix(1.,ambient,smoothstep(0.,.28,edge)));
+    float blend=smoothstep(0.,.28,edge);
+    // Distance beneath the boards matters even for two openings with
+    // the same local visibility. Behind an arm the sky is mostly cut off,
+    // while the roof below still lights its projecting underside. Use
+    // the same surface point on either side of a rolled edge. The 85 mm
+    // normal bias is only for the fine probe, not the broad return.
+    // Over a hip a member can project beyond its own face. Use the
+    // nearer opening across the mitre to measure its effective depth.
+    float face=max(p.z,.70710678*(abs(p.x)+p.z));
+    vec2 bay=(vec2(p.y,face)-box.xz)/(box.yw-box.xz);
+    float recess=bay.x+.51*(.5-bay.y);
+    float rear=smoothstep(.398,.645,bay.x+.78*(.48-bay.y));
+    float deck=smoothstep(.46,.597,recess);
+    float hidden=mix(.601*rear,.748*deck,balcony);
+    // The narrow gap behind paired heads sees only the adjacent wood.
+    // Keep the roof reflection out of the slot even when an exposed
+    // shoulder carries much lighter vertex colours.
+    float enclosed=1.-smoothstep(.12,.39,access);
+    well=1.-step(1.,float(band))*blend*max(.53*enclosed,
+      hidden*(1.-.34*smoothstep(.35,.64,access)));
+    return min(room,mix(1.,ambient,blend));
   }
 `
 
@@ -240,8 +261,10 @@ export function timberFinish(m){
     }
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
-        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition);
+        float well;
+        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,well);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y);':''}
+        openSky*=well;
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${turned?timberLighting:lighting}
       `)

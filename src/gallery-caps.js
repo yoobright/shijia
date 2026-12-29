@@ -1,12 +1,16 @@
+import {bore,closedWedge} from './gallery-deck.js'
+import {fitGalleryPanels} from './gallery-panels.js'
 // Each gallery in local coordinates before instancing. The top of the
 // radial arm is the datum for each sole, not the bottom of the floor.
 import {BufferAttribute,BufferGeometry} from 'three'
 import {remove,replaceStock} from './paired-seats.js'
 import {registerContacts} from './return-seats.js'
-import fork from './gallery-fork.json' with {type:'json'}
+import {decodeReturns} from './return-codec.js'
+import packed from './gallery-rails.json' with {type:'json'}
 import spurs from './gallery-spurs.json' with {type:'json'}
 import access from './gallery-access.json' with {type:'json'}
 
+const rails=decodeReturns(packed)
 const done=new WeakSet(),C=Math.cos(Math.PI/8),S=Math.sin(Math.PI/8),s=Math.SQRT1_2,t=Math.SQRT2-1
 const courses=[
   // post line, underside of binder, floor edge, station, old jump,
@@ -31,9 +35,9 @@ function timber({r,y,i,lip},tag){
   const [sky,mask]=access[i+'-'+tag]||[]
   const values=sky&&atob(sky)
   const positions=[],uv=[],color=[],index=[]
-  function member(X,axis,key,turn=false,axisU=0,axisH=0,origin=r){
+  function member(X,axis,key,turn=false,axisU=0,axisH=0,origin=r,endW=.365,endH=.455){
     const ca=Math.cos(axis),sa=Math.sin(axis),phase=(key*.382+i*.833)%1
-    function face(poly,axis,sign,light,cut=axis===1,flat=axis===2,pathOffset=null){
+    function face(poly,axis,sign,light,cut=axis===1,flat=axis===2,end=sign){
       const k=positions.length/3
       const [a,b,c]=poly, u=(axis+1)%3,v=(axis+2)%3
       const orientation=(b[u]-a[u])*(c[v]-a[v])-(b[v]-a[v])*(c[u]-a[u])
@@ -41,7 +45,10 @@ function timber({r,y,i,lip},tag){
       const reverse=(orientation*sign>0)!==turn
       for(const [w,q,h] of poly){
         positions.push(X+w*ca+q*sa,y+h,origin+q*ca+(turn?1:-1)*w*sa)
-        if(tag==='rim'){
+        if(tag==='legs'){
+          if(axis===2)uv.push(((key+i)%6+.5)/6+w*.201,.883+q*.238)
+          else uv.push(phase+h/2.4,.383+(axis===0?q:w)*.638)
+        }else if(tag==='rim'){
           if(key===31){
             if(cut)uv.push(.049+w*.302,.984-(h-lip)*.469)
             else uv.push(.517+(q-1.38)/1.105,flat?.767-w*.445:.824-(h-lip)*.435)
@@ -50,10 +57,9 @@ function timber({r,y,i,lip},tag){
             if(cut)uv.push(.51+(w+1.35)*.176,.988-(h-lip)*.49)
             else uv.push(.13+x/3.5,flat?.768+(w+1.43)*.2:.8034-(h-lip)*.2778)
           }
-        }else if(cut)uv.push(((key*5+i+(sign>0?2:0))%6+.5)/6+(w-axisU)*.365,.875+(h-axisH)*.455)
+        }else if(cut)uv.push(((key*5+i+(end>0?2:0))%6+.5)/6+(w-axisU)*(tag==='throat'&&key===18?.211:endW),.875+(h-axisH)*endH)
         else{
-          const trace=pathOffset?pathOffset(q,h):q
-          uv.push(phase+trace/2.4,.24+.248*phase+(flat?w-axisU:h-axisH)/1.6)
+          uv.push(phase+q/2.4,.24+.248*phase+(flat?w-axisU:h-axisH)/1.6)
         }
         const j=color.length/4
         const open=values?((values.charCodeAt(j>>1)>>(4*(j&1)))&15)/15:1
@@ -292,11 +298,15 @@ function scribed(layer,member,part,opposite=false){
   const offset=plate?(opposite?-X:X):X
   const U=part<2?(part===0?-1:1)*(edge-r-.166):0
   const emit=member(offset,angle,28+part,false,U,.110)
+  putSolid(emit,verts,faces,angle,opposite,plate,end)
+}
+
+function putSolid(emit,verts,faces,angle,opposite=false,plate=false,end=false,base=0,rollCut=null){
   const ca=Math.cos(angle),sa=Math.sin(angle)
   const coords=[]
   for(let k=0;k<verts.length;k+=3){
     const u=(opposite?-1:1)*verts[k]*1e-6,d=verts[k+1]*1e-6
-    coords.push([u*ca-d*sa,u*sa+d*ca,verts[k+2]*1e-6])
+    coords.push([u*ca-d*sa,u*sa+d*ca,verts[k+2]*1e-6+base])
   }
   for(let k=0;k<faces.length;k+=3){
     const a=coords[faces[k]],b=coords[faces[k+(opposite?2:1)]],c=coords[faces[k+(opposite?1:2)]]
@@ -305,6 +315,16 @@ function scribed(layer,member,part,opposite=false){
       const u=(j+1)%3,v=(j+2)%3
       const x=(b[u]-a[u])*(c[v]-a[v])-(b[v]-a[v])*(c[u]-a[u])
       if(Math.abs(x)>Math.abs(mag)){axis=j;mag=x}
+    }
+    // The growth figure on the steep end continues around the
+    // cross-cut. Match the actual arc, not the distant rear mitre.
+    if(rollCut&&axis===2&&mag<0){
+      const [end,low]=rollCut
+      const outer=([,q,h])=>Math.abs(q)>end-.10002&&Math.abs(q)<end+.00002&&h<low+.10002&&h>low-.00002
+      if(outer(a)&&outer(b)&&outer(c)&&Math.max(a[2],b[2],c[2])-Math.min(a[2],b[2],c[2])>.00001){
+        emit([a,b,c],axis,-1,190,true,false,a[1])
+        continue
+      }
     }
     const light=plate?(axis===2?127:mag<0?229:123):end?(axis===1?243:149):
       axis===2?mag>0?102:190:axis===1?194:183
@@ -358,8 +378,6 @@ function outriggers(layer){
 
 // The outline data describe the endpoints, not an excavated lap or a
 // curve between the two endpoints. Preserve the original four roll cuts.
-const arc=[[0,0],[.382683,.07612],[.707107,.292893],[.92388,.617317],[1,1]]
-const oldRoll=[[0,0],[.34,.066],[.64,.221],[.86,.460],[1,.688]]
 function stations(layer){
   const {y,i}=layer,base=[16.720,25.500,34.210,42.375][i]
   const count=i===3?2:3,pitch=(y-base-.223)/count
@@ -369,43 +387,6 @@ function stations(layer){
     return {low,high:low+.718*pitch,source:[.590,.980,1.330][j],tip}
   })
 }
-function cornerArms(layer,far){
-  const {X,widths}=layer,w=widths[0]
-  const {member,finish}=timber(layer,far?'far':'near')
-  for(const [j,{low,high,source,tip}] of stations(layer).entries()){
-    for(let k=0;k<3;k++){
-      const hip=k===0
-      const face=member(X,hip?Math.PI/8:k===1?-Math.PI/4:Math.PI/2,8+j*3+k,k===2,0,low+.11)
-      const start=low+(hip?0:.002),end=high-(hip?0:.002)
-      const front=hip?source:tip
-      const tail=hip?j?-.834:-.520:-.25456
-      const path=[[tail,end]]
-      const stride=far?2:1
-      if(hip)for(let j=4;j>=0;j-=stride){
-        const [t,h]=oldRoll[j]
-        path.push([tail+.358*(1-t),start+h*(end-start)])
-      }
-      else path.push([tail,start])
-      for(let j=0;j<=4;j+=stride){
-        const [t,h]=arc[j]
-        path.push([front-.100*(1-t),start+h*.100])
-      }
-      path.push([front,end])
-      // Carry the underside along the true arc length at the cut.
-      const roll=(q,h)=>q<=front-.1?q:front-.1+.1*Math.atan2(q-front+.1,start+.1-h)
-      const side=d=>path.map(([q,h])=>[d,q,h])
-      const a=side(-w),b=side(w)
-      for(const d of [-1,1])face(d<0?a:b,0,d,183,false)
-      for(let j=0;j<path.length;j++){
-        const next=(j+1)%path.length,cap=next===0,left=j===0,right=j===path.length-2
-        face([a[j],b[j],b[next],a[next]],left||right?1:2,cap||right?1:-1,
-          cap?150:left?103:right?204:165,left||right,!left&&!right,cap?null:roll)
-      }
-    }
-  }
-  return finish()
-}
-
 // Intermediate slant dou. On an uninterrupted arm the side cheek
 // continues through. Only open the second slot when a transverse member
 // actually crosses the bed. The matched arm on the adjacent face stands
@@ -494,7 +475,334 @@ function lowerCaps(layer){
 // Mesh keys in the overview and the detailed streams. Each value is
 // [gallery index, stock family]. The two middle bays on the third
 // gallery have separate IDs. Undersides also have their own material.
+const sole=[16.72,25.5,34.21,42.375]
+const endPlane=[1.475,1.473,1.489,1.175]
+const innerDepth=[4.838084,4.562863,4.128305,3.91344]
+const hip=Math.PI/8,along=Math.PI/2
+
+// All courses use the same upward datum, including the small rise
+// between the straight and angular seats. Decode in the member's own
+// frame so the cut grain continues through the ears and hidden laps.
+function assembly(layer,tag){
+  const {i,y}=layer,b=sole[i]-y
+  const {member,finish}=timber(layer,tag)
+  const put=([v,f],x,angle,key,mirror=false,roll=null,offset=0)=>{
+    let low=Infinity,high=-Infinity
+    for(let j=2;j<v.length;j+=3){
+      low=Math.min(low,v[j]);high=Math.max(high,v[j])
+    }
+    const h=b+(low+high)*.5e-6
+    const face=member(x,angle,key,false,offset,h)
+    putSolid(face,v,f,angle,mirror,false,false,b,roll)
+  }
+  return {put,finish}
+}
+// Four cardinal and four intercardinal bays share the upper pair of
+// slants. Keep the lower alternatives in two small instanced meshes, so
+// a streamed replacement of the long beams cannot change the pattern.
+function branches(put,a,b,angle,offset,key){
+  put(a,0,angle,key,false,null,offset)
+  put(b,0,-angle,key+1,true,null,-offset)
+}
+const skew=.778605
+const sideOffset=.853*Math.cos(skew)-.830*Math.sin(skew)
+function fourthBays(name){
+  const {put,finish}=assembly(courses[2],name)
+  const [run,arm,wing,head,low,high,a,b]=rails[2].variant[name]
+  put(run,0,along,21,false,[courses[2].X+1.0469,stations(courses[2])[1].low+.002])
+  put(arm,0,0,10)
+  put(wing,0,along,52,false,null,-.46913)
+  put(head,0,0,13)
+  put(low,0,along,63,false,null,innerDepth[2])
+  if(high)put(high,0,along,65,false,null,innerDepth[2])
+  if(a)branches(put,a,b,skew,sideOffset,41)
+  const g=finish()
+  registerContacts(g,[g.userData.contacts])
+  g.userData.mat=32
+  g.userData.fourth=name
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+  return g
+}
+const bays=new WeakSet()
+export function separateFourthBays(root){
+  if(bays.has(root))return
+  bays.add(root)
+  const add=[],parts={},omit=[]
+  root.traverse(o=>{
+    if(!o.isMesh)return
+    const g=o.geometry
+    // The central floor frame has bilateral symmetry. Retain a
+    // single complete assembly aligned with the building, not eight
+    // radial copies. The editable GLB has eight distinct mesh nodes.
+    if(g.userData.sid!=null?ids[g.userData.sid]?.[1]===18:
+      o.material.name==='cedar_wood32'&&unpartitioned(g,o.material)?.[1]===18){
+      const matrix=o.matrixWorld.clone(),batch=o.isInstancedMesh
+      for(let j=0;j<(batch?o.count:1);j++){
+        if(batch){o.getMatrixAt(j,matrix);matrix.premultiply(o.matrixWorld)}
+        if(matrix.elements[10]<.99999)continue
+        if(batch){
+          o.instanceMatrix.array.copyWithin(0,j*16,j*16+16)
+          o.instanceMatrix.needsUpdate=true
+          o.count=1
+          o.boundingBox=o.boundingSphere=null
+        }
+        o.name='塔心承重梁与抹角梁'
+        return
+      }
+      omit.push(o)
+      return
+    }
+    if(g.userData.sid!=null?g.userData.sid!==451:
+      o.material.name!=='cedar_wood32'||unpartitioned(g,o.material)?.[1]!==14||
+      !nudge(g.boundingBox.min.y,sole[2]+.212))return
+    const batch=o.isInstancedMesh,matrix=o.matrixWorld.clone(),groups={}
+    for(let j=0;j<(batch?o.count:1);j++){
+      if(batch){o.getMatrixAt(j,matrix);matrix.premultiply(o.matrixWorld)}
+      const x=Math.abs(matrix.elements[8]),z=Math.abs(matrix.elements[10])
+      const key=Math.min(x,z)<.001?'cardinal':'chamfer'
+      let mesh=groups[key]
+      if(!mesh){
+        mesh=groups[key]=o.clone()
+        mesh.geometry=parts[key]??=fourthBays(key)
+        mesh.name=key==='cardinal'?'四平座 · 正面瓜子栱':'四平座 · 隅面翼形栱与斜栱'
+        if(batch){
+          mesh.count=0
+          mesh.boundingBox=mesh.boundingSphere=null
+        }
+        add.push([o.parent,mesh])
+      }
+      if(batch){
+        mesh.instanceMatrix.array.set(o.instanceMatrix.array.subarray(j*16,j*16+16),16*mesh.count++)
+        mesh.instanceMatrix.needsUpdate=true
+      }
+    }
+  })
+  for(const o of omit)o.removeFromParent()
+  for(const [parent,mesh] of add)parent.add(mesh)
+}
+
+function throat(layer){
+  const {i,X,pitch}=layer,levels=stations(layer)
+  const {put,finish}=assembly(layer,'throat')
+  const {rows,heads,fill}=rails[i]
+  for(const [j,[run,mid,post,angle,ears]] of rows.entries()){
+    const {source,tip,low}=levels[j]
+    if(run)put(run,0,along,17+j*4,false,[X+tip,low+.002])
+    if(mid)put(mid,0,0,7+j*3)
+    put(post,pitch,0,11+j*5)
+    put(post,-pitch,0,5+j*5,true)
+    put(angle,X,hip,14+j*5,false,[source,low])
+    if(ears)put(ears,X,hip+along,18)
+    put(fill[j],0,along,27+j)
+    put(fill[j],0,along,31+j,true)
+  }
+  if(i===2){
+    const [a,b]=rails[i].variant.upper
+    branches(put,a,b,skew,sideOffset,44)
+  }
+  for(const [j,k,g] of heads){
+    const x=[0,pitch,X][k],turn=k===2?hip:0
+    put(g,x,turn+along,36+j*4+k)
+    if(k===1)put(g,-x,along,39+j*4,true)
+  }
+  return finish()
+}
+function alternate(layer,forked){
+  const {put,finish}=assembly(layer,forked?'forked':'plain')
+  for(const [j,[arm,core,insert,relief]] of Object.values(rails[1].profiles).entries()){
+    put(forked?arm:core,0,0,10+j*3)
+    if(forked){
+      put(insert,0,along,28+j)
+      put(insert,0,along,32+j,true)
+    }else if(relief)put(relief,0,along,21+j*4)
+  }
+  const [a,b,slant,plain]=rails[1].branch
+  if(forked)branches(put,a,b,.918275,.853*Math.cos(.918275)-.805*Math.sin(.918275),24)
+  const {low,tip}=stations(layer)[2]
+  put(forked?slant:plain,0,along,25,false,[layer.X+tip,low+.002])
+  return finish()
+}
+function forks(layer){
+  const {i,X,pitch}=layer,{put,finish}=assembly(layer,'legs')
+  const [post,corner]=rails[i].stems
+  put(post,pitch,0,12)
+  put(post,-pitch,0,21,true)
+  put(corner,X,hip,23)
+  return finish()
+}
+// The two main beams and the diagonal pairs use the same vertex
+// contract as the gallery arms. Cut UVs stay inside one atlas cell.
+function floorFrame(layer){
+  const {i,y}=layer,b=sole[i]-y
+  const {member,finish}=timber(layer,'joists')
+  const {pieces,templates}=rails[i].inner.frame
+  for(let k=0;k<pieces.length;k++){
+    const [,shape,direction,across,along]=pieces[k],angle=direction*hip
+    const ca=Math.cos(angle),sa=Math.sin(angle)
+    const x=(across*ca+along*sa)*.000001,z=(along*ca-across*sa)*.000001
+    const [v,f]=templates[shape]
+    let span=0,low=Infinity,high=-Infinity
+    for(let j=0;j<v.length;j+=3){
+      span=Math.max(span,Math.abs(v[j]))
+      low=Math.min(low,v[j+2]);high=Math.max(high,v[j+2])
+    }
+    const width=Math.min(.365,64000/span),height=Math.min(.455,181000/(high-low))
+    const face=member(x,angle,k+62,false,0,b+(low+high)*.5e-6,z,width,height)
+    putSolid(face,v,f,0,false,false,false,b)
+  }
+  return finish()
+}
+function rearTies(layer,tag='rear'){
+  const {i,X,pitch}=layer,{put,finish}=assembly(layer,tag)
+  if(tag==='joists')return floorFrame(layer)
+  const {upper,ring}=rails[i].inner
+  if(tag==='crest'){
+    for(const [j,g] of ring.entries())if(g)put(g,0,along,61+j,false,null,innerDepth[i])
+  }else{
+    put(upper[0],0,along,10)
+    put(upper[1],0,0,12)
+    put(upper[2],pitch,0,13)
+    put(upper[2],-pitch,0,14,true)
+    put(upper[3],X,hip,15)
+  }
+  return finish()
+}
+// Retain the two real third-gallery patterns. The crossing housings
+// are carried with the arm that actually appears in that octant.
+function frontArms(layer,part){
+  const {i,pitch,X}=layer,third=part===4||part===5
+  const {put,finish}=assembly(layer,'front'+part)
+  const [mid,post,left,right]=rails[i].crosses
+  const jump=[.47196,.455,.46913,.47478][i]
+  if(part===2){
+    for(const [j,g] of left.entries())put(g,X,along,48+j,false,null,-(j?rear[i]:jump))
+    for(const [j,g] of right.entries())put(g,X,along+Math.PI/4,50+j,false,null,-(j?rear[i]:jump))
+  }else{
+    const centres=third?Object.values(rails[i].profiles).flatMap(q=>q[part]):mid
+    for(const [j,g] of centres.entries())put(g,0,along,52+j,false,null,-(j===1||i===2?rear[i]:jump))
+    if(!third)for(const [j,g] of post.entries()){
+      const d=j===1?rear[i]:jump
+      put(g,pitch,along,55+j,false,null,-d)
+      put(g,-pitch,along,60+j,true,null,-d)
+    }
+  }
+  return finish()
+}
+
+// The short blocks and their four-vertex soles are split between wood
+// and soffit materials. Both must rest at the same level. Original feet
+// were inset 2 mm into the receiving arms (more at stepped crossings).
+function dressSoles(g,part,{i,r,X,y,pitch}){
+  const p=g.attributes.position,b=sole[i],n=i===3?2:3
+  const first=[.47196,.455,.46913,.47478][i]
+  const under=(v,q)=>nudge(Math.abs(v-q),.095)
+  const foot=v=>under(v,first)||i<3&&under(v,rear[i])
+  const height=(h,t)=>{
+    const step=(y-b-t)/n
+    const j=Math.round((h-t)/step-.718)
+    return t+(j+.718)*step
+  }
+  for(let j=0;j<p.count;j++){
+    const x=p.getX(j),a=Math.abs(x),d=p.getZ(j)-r,h=p.getY(j)-b
+    if(h<.42||d<-.6||h>y-b)continue
+    if(part===2||part===5){
+      const seat=height(h,.223)
+      if(nudge(h,seat-.007)&&foot(d)||nudge(h,seat-.003)&&foot((x-X+d)*s)){
+        p.setY(j,b+h+.002)
+        continue
+      }
+    }
+    if(part===2||(!nudge(Math.abs(d),.095)&&!foot(d)))continue
+    const z=height(h,a<pitch*.5?.212:.225)
+    // The shared central seats of the fourth and fifth tiers are
+    // at the lower of the two beds, just inside the post-side limit.
+    if(nudge(h,z-.002)||nudge(h,z-.004)||nudge(h,z-.006)||
+       i>1&&a<1.2&&nudge(h,height(h,.212)-.002))p.setY(j,b+h+.002)
+  }
+}
+function angledBed(layer){
+  const {i}=layer,{put,finish}=assembly(layer,'angled')
+  const bed=rails[i].angled,offset=i===1?-.455:-.46913
+  put(bed,0,along,46,false,null,offset)
+  put(bed,0,along,47,true,null,offset)
+  return finish()
+}
+function clearArms(g,part,{i,r,X,pitch,y}){
+  if(part<2||part>4)return
+  const first=[.47196,.455,.46913,.47478][i],last=rear[i]
+  const test=(z,w)=>nudge(Math.abs(z-first),w)||i<3&&nudge(Math.abs(z-last),w)
+  const w=i===0?.085:.083,base=sole[i],n=i===3?2:3
+  remove(g,(x,h,z)=>{
+    if(h<base+.530||h>y-.072)return false
+    const v=z-r
+    if(part===2){
+      const edge=i===3?.0813:w
+      const seat=y-(y-base-.223)/n
+      return h>=seat-.0021&&h<seat+.72*(y-seat)&&
+        (test(v,edge)||test((v+x-X)*s,edge))
+    }
+    const mid=Math.abs(x)<pitch*.5,half=i===3?(mid?.0777:.0828):w
+    if(!test(v,half))return false
+    // The inner cheek of the dou is on this same plane. Preserve
+    // both shoulders, including the two faces against the arm.
+    const start=base+(mid?.212:.225),step=(y-start)/n
+    const offset=h-start-Math.floor((h-start)/step)*step
+    return offset>.0015&&offset<step*.72&&!nudge(offset,.085)
+  })
+}
+
+// Keep the existing 20-sided upper shaft and its lean. Only move the
+// junction of the four cheeks with the round upper shaft up to the cap.
+function liftNeck(g,{i,y,r}){
+  const p=g.attributes.position,base=sole[i],old=i===3?.935:1.050
+  const lean=[[-.019,-.030178],[-.020,-.002414],[-.007,.013279],[-.0025,.030178]][i]
+  const scale=(y+.164-base-old)/(endPlane[i]-.370)
+  for(let j=0;j<p.count;j++){
+    const x=p.getX(j),z=p.getZ(j)
+    if(z<r-.35||!nudge(p.getY(j),base+old))continue
+    const dx=x>3?t*lean[1]:Math.sign(x)*lean[0]
+    p.setXYZ(j,x+scale*dx,y+.164,z+scale*lean[1])
+  }
+  g.computeBoundingBox()
+  g.computeBoundingSphere()
+}
+
+// Retire the overlapping body and the old short front profiles. The
+// replacement runs through from the tip on one side to the opposite tip.
+function clearThroat(g,part,{i,r,X,pitch,widths,y}){
+  const b=sole[i]
+  if(part===1||part===0&&i===3){
+    remove(g,(x,h,z)=>nudge(Math.abs(z-r),.083)&&(nudge(h,y)||nudge(h,y+.170))||
+      nudge(h,y-.352)||nudge(h,y+.148)||
+      nudge(Math.abs(x),z*t)&&h>b+.19&&h<y-.005&&
+      (nudge(z,r-.107)||nudge(z,r+.100)||nudge(z,r-.093)||nudge(z,r+.060)))
+  }else if(part===0||part===10){
+    remove(g,(x,h,z)=>(nudge(h,b+.295)||nudge(h,y+.014))&&(nudge(z,r-.206)||nudge(z,r-.090)))
+  }else if(part===3||part===4){
+    const rear=i===0?-.0845:i===3?-.0801:-.0805
+    remove(g,(x,h,z)=>h>b+.2119&&h<y-.07&&
+      (nudge(z,r+.118)||nudge(z,r+rear)||(i===3&&nudge(z,r-.0699))))
+  }else if(part===2){
+    remove(g,(x,h,z)=>(nudge(h,b+.219)||nudge(h,b+.370))&&
+      Math.abs(x-X)<.406&&Math.abs(z-r)<.406)
+  }else if(part===9||part===14){
+    remove(g,(x,h,z)=>{
+      if(h<b+.2119||h>y-.07||z<r-.835||z>r+1.36)return false
+      const j=Math.round(x/pitch)
+      return Math.abs(j)<=1&&nudge(Math.abs(x-j*pitch),widths[j?1:2])
+    })
+  }
+}
+
 const ids={
+  217:[0,21],322:[1,21],446:[2,21],566:[3,21],
+  207:[0,15],312:[1,15],436:[2,15],556:[3,15],
+  208:[0,16],313:[1,16],437:[2,16],557:[3,16],
+  215:[0,19],320:[1,19],444:[2,19],564:[3,19],
+  227:[0,18],332:[1,18],456:[2,18],576:[3,18],
+  226:[0,17],331:[1,17],455:[2,17],575:[3,17],
+  222:[0,14],327:[1,14],376:[1,14],387:[1,14],451:[2,14],
   216:[0,0],321:[1,0],445:[2,0],574:[3,0],565:[3,10],571:[3,9],224:[0,11],329:[1,11],453:[2,11],573:[3,11],
   225:[0,1],330:[1,1],454:[2,1],
   223:[0,2],328:[1,2],452:[2,2],572:[3,2],
@@ -506,29 +814,26 @@ const ids={
   214:[0,8],319:[1,8],443:[2,8],563:[3,8]
 }
 function fitEdges(g,layer,part){
-  const {r,y,front,edge,lip,pitch,patch}=layer
+  const {i,r,y,front,edge,lip,pitch,patch}=layer
   const p=g.attributes.position
-  const floor=part===8
-  if(!floor){
-    // The return blocks and their covers have already been fitted.
-    // Trim only the abutting plank and the old diagonal end below it.
-    remove(g,(x,h,z)=>{
-      const d=h-y
-      if(nudge(Math.abs(x),t*z)&&
-        (nudge(z,edge-.46)||nudge(z,edge+.01))&&(nudge(d,lip)||nudge(d,lip+.26)))return true
-      return x>3&&nudge(Math.abs(C*x-S*z),.122)&&(nudge(d,lip+.002)||nudge(d,lip+.260))
-    })
+  if(part===8){
+    if(closedWedge(g,y+.231,edge-.240))bore(g,layer,sole[i],rails[i].floor)
+    return
   }
-  let moved=false
+  // The return blocks and their covers have already been fitted.
+  // Trim only the abutting plank and the old diagonal end below it.
+  remove(g,(x,h,z)=>{
+    const d=h-y
+    if(nudge(Math.abs(x),t*z)&&
+      (nudge(z,edge-.46)||nudge(z,edge+.01))&&(nudge(d,lip)||nudge(d,lip+.26)))return true
+    return x>3&&nudge(Math.abs(C*x-S*z),.122)&&(nudge(d,lip+.002)||nudge(d,lip+.260))
+  })
   for(let j=0;j<p.count;j++){
     const x=p.getX(j),z=p.getZ(j),h=p.getY(j)-y
-    if(floor&&nudge(Math.abs(x),t*z)&&nudge(z,edge-.24)&&(nudge(h,.164)||nudge(h,.298))){
-      p.setXYZ(j,Math.sign(x)*(r+front)*t,y+h,r+front)
-      moved=true
-    }else if(!floor&&(nudge(h,lip+.002)||nudge(h,lip+.293))&&
+    if((nudge(h,lip+.002)||nudge(h,lip+.293))&&
         nudge(Math.abs(x-pitch*Math.round(x/pitch)),.0955)&&Math.abs(x)<3){
       p.setXYZ(j,x,nudge(h,lip+.002)?y+lip:y+lip+.260,Math.max(z,r+front))
-    }else if(!floor&&nudge(z,edge-.210)&&nudge(Math.abs(x),t*z)&&
+    }else if(nudge(z,edge-.210)&&nudge(Math.abs(x),t*z)&&
         (nudge(h,lip+.260)||nudge(h,lip+.368))){
       // The 19 mm projecting trim covers the front of the floor.
       // The joists meet its base, never the inside of the floor.
@@ -536,11 +841,7 @@ function fitEdges(g,layer,part){
       p.setXYZ(j,Math.sign(x)*side*t,y+h,side)
     }
   }
-  if(!floor)install(g,patch.rim??=outerPlank(layer))
-  else if(moved){
-    g.computeBoundingBox()
-    g.computeBoundingSphere()
-  }
+  install(g,patch.rim??=outerPlank(layer))
 }
 // The finish floor, the bedding and the octagonal slab must be
 // consecutive courses. The original dark bedding extended through all
@@ -562,35 +863,103 @@ function fitBedding(g,{i,r,y,edge,front,lip}){
   }
 }
 
-// One of the two outside corners of each third-storey oblique arm
-// collapsed down the roll cut in the overview. Preserve the two arms
-// in the first draw, including the UVs on their end faces.
-function restoreFork(g){
-  if(!g.attributes.normal.normalized)return
-  if(!remove(g,(x,y,z)=>y>26.355&&y<26.583&&z>10.873&&z<11.695&&
-    [-1,1].some(d=>Math.abs(Math.abs((d*x-.853)*Math.cos(.918275)-
-      (z-11.567564)*Math.sin(.918275))-.08025)<.00002)))return
-  const patch=new BufferGeometry()
-  for(const [key,[size,bytes]] of Object.entries(fork)){
-    const data=Uint8Array.from(atob(bytes),c=>c.charCodeAt(0))
-    if(key==='index')patch.setIndex(new BufferAttribute(data,1))
-    else if(key==='color')patch.setAttribute(key,new BufferAttribute(data,size,true))
-    else patch.setAttribute(key,new BufferAttribute(new Float32Array(data.buffer),size))
+// Only 20 mm of the dark 410 mm strip is outside the red facing.
+// Break that moulding at the three projecting heads and two corner
+// blocks. Keep its original front, colour, UV phase and two elevations.
+// Some packed groups share material 25 with unrelated pieces.
+function trimFacing(g,{edge,pitch,y,lip}){
+  const {position:p,uv,normal,color}=g.attributes
+  const owns=h=>nudge(h,y+lip+.210)||nudge(h,y+lip+.247)
+  const source=Array.from(g.index.array).filter(j=>owns(p.getY(j)))
+  if(source.length!==36)return
+  const row=[...new Set(source)]
+  const a=pitch-.0955,b=pitch+.0955,c=(edge+.022)*t-.502
+  const position=[],tex=[],shade=[],index=[]
+  for(const [left,right] of [[-c,-b],[-a,-.0955],[.0955,a],[b,c]]){
+    const newIndex=position.length/3
+    for(const j of row){
+      const x=p.getX(j)<0?left:right,z=Math.max(edge+.010,p.getZ(j))
+      const end=Math.abs(normal.getX(j))>.9
+      const du=end?(z-edge-.030)/2.26:uv.getX(j)+(x-p.getX(j))/2.26
+      const dv=uv.getY(j)+normal.getY(j)*(z-p.getZ(j))/1.13
+      position.push(x,p.getY(j),z)
+      tex.push(du,dv)
+      for(let k=0;k<color.itemSize;k++)shade.push(Math.round(255*color.getComponent(j,k)))
+    }
+    for(const j of source)index.push(newIndex+row.indexOf(j))
   }
-  replaceStock(g,patch)
+  const strip=new BufferGeometry()
+  strip.setAttribute('position',new BufferAttribute(new Float32Array(position),3))
+  strip.setAttribute('uv',new BufferAttribute(new Float32Array(tex),2))
+  strip.setAttribute('color',new BufferAttribute(new Uint8Array(shade),color.itemSize,true))
+  strip.setIndex(index)
+  strip.computeVertexNormals()
+  strip.computeTangents()
+  remove(g,(x,h)=>owns(h))
+  replaceStock(g,strip)
 }
 
 export function fitGalleryCaps(g,m,sid=g.userData.sid){
-  if(sid===376&&!done.has(g)){
-    done.add(g)
-    restoreFork(g)
-    return
-  }
+
+  if(g.userData.fourth)return
   const id=sid==null?unpartitioned(g,m):ids[sid]
   if(!id||done.has(g))return
   done.add(g)
   const [i,part]=id,layer=courses[i]
   const {r,y,old,X,d,widths,pitch,patch}=layer
+  // Inner and outer columns have different load paths. At the
+  // inner line the upper column starts on the next floor. The sill
+  // and stacked ties below it replace the former post through them.
+  if(part===21)return trimFacing(g,layer)
+  if(part===15){
+    remove(g,(x,h,z)=>z<r-2)
+    replaceStock(g)
+    liftNeck(g,layer)
+    return bore(g,layer,sole[i],rails[i].floor,true)
+  }
+  if(part===16){
+    g.setIndex([])
+    return install(g,patch.legs??=forks(layer))
+  }
+  if(part===17||part===18){
+    g.setIndex([])
+    const key=part===17?'crest':'joists'
+    return install(g,patch[key]??=rearTies(layer,key))
+  }
+  if(part===19){
+    const p=g.attributes.position
+    for(let j=0;j<p.count;j++)
+      if(p.getZ(j)<r-2&&nudge(p.getY(j),y+.174))p.setY(j,y+.164)
+    return
+  }
+  if(part===20){
+    // The unpartitioned GLB retains the underside and longitudinal
+    // stock as separate meshes. In the stream both are bundled.
+    g.setIndex([])
+    return
+  }
+  if(part===5)remove(g,(x,h,z)=>z<r-2&&h<y+.18&&h>sole[i]-.02)
+  if(part===8){
+    // The original short octagon stops at 2040 mm. The two continuous
+    // NS beams carry this floor now. Keep the slab and the stair trim.
+    remove(g,(x,h,z)=>nudge(h,y-.066)||nudge(h,y+.173)||
+      (nudge(z,1.8)||nudge(z,2.04))&&Math.abs(x)<.846&&(nudge(h,y-.083)||nudge(h,y+.172)))
+    const p=g.attributes.position
+    for(let j=0;j<p.count;j++)if(nudge(p.getY(j),y+.172))p.setY(j,y+.164)
+  }
+  const variant=i===1&&part===14&&g.boundingBox.max.x<1.5
+  const forked=variant&&g.boundingBox.max.x>.8
+  if(variant)g.setIndex([])
+  const diagonalBay=part===4&&g.boundingBox.max.x<1
+  clearArms(g,part,layer)
+  clearThroat(g,part,layer)
+  if(part===14){
+    if(i===2)remove(g,(x,h,z)=>Math.abs(x)<1&&z>r+.12&&h>sole[i]+.86&&h<y-.091)
+    if(!variant)install(g,patch.throat??=throat(layer))
+    else install(g,patch['centre'+forked]??=alternate(layer,forked))
+    return
+  }
+  if(part===0&&i!==3||part===10)fitGalleryPanels(g,i)
   if(part===0||part===10||part===13)fitBedding(g,layer)
   if(part===13)return
   if(part===1||part===0&&i===3){
@@ -607,12 +976,10 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
     return
   }
   if(part===11){
-    const far=!!g.attributes.normal.normalized
     if(remove(g,(x,h,z)=>h<y+.002&&h>y-(i===3?.67:1.084))){
-      const arms=patch['arms'+far]??=cornerArms(layer,far)
       const oldPair=remove(g,(x,h,z)=>h>y+.011&&h<y+.186&&x>X-.04&&z>r+.87)
-      if(oldPair)install(g,arms,patch.tips??=crossTips(layer))
-      else install(g,arms)
+      if(oldPair)install(g,patch.tips??=crossTips(layer))
+      else replaceStock(g)
     }
     if(i!==3)return
   }
@@ -625,6 +992,7 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
       if(Math.abs(j)<=1)return nudge(Math.abs(x-j*pitch),widths[j?1:2])
       return nudge(Math.abs(x*C-z*S),widths[0])
     })
+    if(part===9)install(g,patch.throat??=throat(layer))
     return
   }
   if(part===10){
@@ -648,6 +1016,7 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
     if(removed){
       const shape=patch[part]??=(part?outriggers:binder)(layer)
       const add=[shape]
+      if(inboard)add.push(patch.rear??=rearTies(layer))
       if(i===3)add.push(patch.tails??=outriggers(layer))
       if(anchor)add.push(patch.lock??=heelLock(layer))
       install(g,...add)
@@ -692,10 +1061,20 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
     const a=Math.abs(u>0?v:(u+v)*s),b=(u>0?u:(v-u)*s)-d/s
     return Math.abs(b)<.143&&lip(a)
   })
+  const skewed=i===1&&(part===4&&!diagonalBay||part===6&&g.boundingBox.max.x>.95)||
+    i===2&&(part===3||part===5)
+  if(skewed){
+    const x0=i===1?.395:.497,d=i===1?.455:.46913
+    const h0=sole[i]+(i===1?.75948:.76864)
+    remove(g,(x,h,z)=>Math.abs(Math.abs(x)-x0)<.148&&Math.abs(z-r-d)<.141&&h>h0-.0001&&h<h0+.182)
+  }
+  dressSoles(g,part,layer)
   if(!removed||side)return
-  const pieces=[]
+  const which=diagonalBay?5:part
+  const pieces=[patch['front'+which]??=frontArms(layer,which)]
   if(across)pieces.push(patch.diag??=diagonal(layer),patch.hip??=radial(layer,0),patch.steps??=lowerCaps(layer))
   if(post)pieces.push(patch.post??=radial(layer,1))
+  if(skewed)pieces.push(patch.angled??=angledBed(layer))
   if(seen)pieces.push(patch.oblique??=obliqueCentre(layer))
   if(mid)pieces.push(patch.mid??=radial(layer,2))
   install(g,...pieces)
@@ -705,11 +1084,29 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
 // timber material and bounding box identify the same pieces, before
 // packaging combined the three underside groups into one.
 function unpartitioned(g,m){
-  const id={timber_wood31:31,puzuoUnder:133,cedar_wood32:32,under:30,timber_wood55:55,
+  const id={dark:25,post:22,cedar_red57:57,timber_wood31:31,puzuoUnder:133,cedar_wood32:32,under:30,timber_wood55:55,
     edge_red58:58,timber_red56:56,end_red59:59}[m?.name]
   if(!id)return
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
+  if(id===25){
+    const k=courses.findIndex(({edge,y,lip})=>nudge(min.y,y+lip+.210)&&nudge(max.y,y+lip+.247)&&nudge(max.z,edge+.030))
+    if(k>=0)return [k,21]
+    return
+  }
+  if(id===133||id===32||id===55||id===57){
+    const k=courses.findIndex(({r,y},i)=>id===133?
+      nudge(max.y,y+.175)&&max.z<r-3:id===32?
+      nudge(min.y,sole[i]+.225)&&max.z<r-2.85:id===57?
+      nudge(min.y,y+.110)&&min.z<r-3:nudge(max.y,y+.148)&&min.z<r-3)
+    if(k>=0)return [k,id===32?18:id===57?19:20]
+  }
+  if(id===22||id===55||id===31){
+    const k=courses.findIndex(({r,y},i)=>id===31?
+      nudge(max.y,y+.120)&&max.z<r-3.4:
+      nudge(min.y,sole[i]+(id===55?.364:i===3?.935:1.05))&&max.z>r+.20&&max.z<r+.36)
+    if(k>=0)return [k,id===22?15:id===55?16:17]
+  }
   const i=courses.findIndex(({r,y})=>max.y>y-.11&&min.y<y+.13&&max.z>r+.88)
   if(i<0)return
   const {r,y}=courses[i]
@@ -717,7 +1114,7 @@ function unpartitioned(g,m){
   if(id===133&&max.y<y-.07)return [i,i===1&&max.x<1.6?6:5]
   if(id===55&&nudge(max.y,y+.174))return [i,i===3?0:1]
   if(id===32&&min.x>2.85&&max.z>r+1.32&&max.x>5)return [i,11]
-  if(id===32&&i===3&&max.z>r+1.33)return [i,9]
+  if(id===32&&min.y<sole[i]+.226&&max.z>r+1.25)return [i,i===3?9:14]
   if(id===30&&nudge(max.y,y+courses[i].lip+.264))return [i,13]
   if(id===30&&nudge(max.y,y+.170)&&i===3)return [i,10]
   if(id===30&&nudge(max.y,y+.170))return [i,0]
@@ -730,9 +1127,13 @@ function unpartitioned(g,m){
 export function gallerySamples(index){
   const a=courses[index]
   return {
-    diagonal:diagonal(a),lower:lowerCaps(a),seat0:radial(a,0),seat1:radial(a,1),seat2:radial(a,2),
-    binder:binder(a),ties:outriggers(a),lock:heelLock(a),far:cornerArms(a,true),near:cornerArms(a,false),
-    ...((index===1||index===2)?{oblique:obliqueCentre(a)}:{}),
+    ...(index===2?{cardinal:fourthBays('cardinal'),chamfer:fourthBays('chamfer')}:{}),
+    throat:throat(a),diagonal:diagonal(a),lower:lowerCaps(a),seat0:radial(a,0),seat1:radial(a,1),seat2:radial(a,2),
+    binder:binder(a),ties:outriggers(a),lock:heelLock(a),
+    front2:frontArms(a,2),front3:frontArms(a,3),
+    legs:forks(a),rear:rearTies(a),crest:rearTies(a,'crest'),joists:rearTies(a,'joists'),
+    ...(index===1?{forked:alternate(a,true),plain:alternate(a,false),front4:frontArms(a,4),front5:frontArms(a,5)}:{}),
+    ...((index===1||index===2)?{oblique:obliqueCentre(a),angled:angledBed(a)}:{}),
     crossTips:crossTips(a),rim:outerPlank(index===3?{...a,front:1.3055}:a),
     ...(index===3?{edge:binder({...a,back:1.1838,front:1.3055})}:{})
   }

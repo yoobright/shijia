@@ -58,11 +58,45 @@ function check(g,mat,label,chain){
   if(mat===52||mat===54)assert(low>=60.25,label+' stock shell remains')
   if(mat===52)assert(Math.abs(high-65.77)<.001,label+' lost tip')
   if(mat===53){
-    assert(Math.abs(low-56.60)<.06&&Math.abs(shoulder-58.60)<.06,label+' vessel limits')
+    // The bowl bottom touches the top annulus of the iron lotus.
+    assert(Math.abs(low-56.711)<.0001&&Math.abs(shoulder-58.626)<.0001,label+' vessel limits')
+    const seams=new Set(),rows=new Set()
+    const uv=g.attributes.uv
+    for(let j=0;j<p.count;j++){
+      const h=p.getY(j)
+      if(h>58.7)continue
+      const edge=Math.abs(uv.getX(j)*2-Math.round(uv.getX(j)*2))
+      const course=uv.getY(j)*4%1
+      if(Math.abs(course-.964)<.0001)rows.add(Math.round(h*1e4))
+      if(edge>.021)continue
+      const a=Math.atan2(p.getX(j),p.getZ(j))
+      const u=(a*180/Math.PI+6.13)/22.5
+      assert(Math.abs(u-Math.round(u))<.0001,label+' seam off rib')
+      seams.add(Math.round(u))
+    }
+    assert.equal(seams.size,16)
+    assert.equal(rows.size,10)
+    assert.equal([...rows].filter(h=>h<575490).length,5)
     for(let i=0;i<5;i++){
       assert(Math.abs(radii[i]-(1.08-.031*i))<.04,label+' wheel radius '+i)
       assert(Math.abs(heights[i]-.21)<.01,label+' wheel height '+i)
     }
+  }
+  if(mat===68){
+    // Count actual flanks at the waist, not the meridian loop constant.
+    const ribs=new Set(),sides=new Set()
+    for(let j=0;j<p.count;j++){
+      if(Math.abs(p.getY(j)-57.549)>.0001)continue
+      const x=p.getX(j),z=p.getZ(j)
+      if(Math.abs(Math.hypot(x,z)-1.25)>.0002)continue
+      const a=Math.atan2(x,z),u=(a*180/Math.PI+6.13)/22.5
+      const k=Math.round(u),err=(u-k)*Math.PI/8
+      assert(Math.abs(Math.abs(err)-Math.atan(.013/1.25))<.00001)
+      ribs.add(k)
+      sides.add([k,Math.sign(err)].join())
+    }
+    assert.equal(ribs.size,16)
+    assert.equal(sides.size,32)
   }
   const once=snapshot()
   fitIronwork(g,mat)

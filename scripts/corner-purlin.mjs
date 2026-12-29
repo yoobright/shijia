@@ -39,14 +39,14 @@ function purlin(){
 function rail(sid){
   const f=source(sid)
   const g=detail(f),{position:p,uv:t,color:c}=g.attributes
-  const rings=sid===237?[2,3,4,5,6,7,8,12,16,20,24,25,26,27,28,29,30]:Array.from({length:11},(_,i)=>i)
+  const rings=sid===586?Array.from({length:33},(_,i)=>i):sid===237?[2,3,4,5,6,7,8,9,10,11,12,16,20,21,22,23,24,25,26,27,28,29,30]:Array.from({length:11},(_,i)=>i)
   const uv=j=>[Math.round(t.getX(j)*1e5),Math.round(t.getY(j)*1e5),Math.round(c.getX(j)*255)]
   const pos=j=>[p.getX(j),p.getY(j),p.getZ(j)].map(v=>Math.round(v*1e6))
   const a=g.index.array
   const data=[]
   for(const r of rings){
     for(let side=0;side<6;side++){
-      const j=Math.min(r,sid===237?31:9),i=36*j+6*side
+      const j=Math.min(r,sid===249?9:31),i=36*j+6*side
       const [l,m,n,o,u,v]=a.slice(i,i+6)
       assert.deepEqual(pos(l),pos(o));assert.deepEqual(pos(n),pos(u))
       const x=r===j?l:v,y=r===j?m:n
@@ -102,6 +102,6 @@ async function light(){
   }
   return {query,geometry}
 }
-const output=process.argv[2]==='light'?await light():
+const output=process.argv[2]==='fifth'?rail(586):process.argv[2]==='light'?await light():
   {beam:purlin(),roof:rafters(),rings:[rail(237),rail(249)]}
 console.log(JSON.stringify(output))

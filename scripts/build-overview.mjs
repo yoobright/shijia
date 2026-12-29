@@ -234,7 +234,24 @@ function reduce(name,prim,forced,refs){
     // Keep the front and side charts separate. Reprojecting a single
     // masonry vertex rotates a whole course when the near mesh arrives.
     const flags=bell||mat==='course'?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
-    const lock=bell?new Uint8Array(pos.length/3):null
+    const seats=name==='L5_五层·椽列与飞子'&&mat==='timber'
+    const lock=bell||seats?new Uint8Array(pos.length/3):null
+    // Preserve the lowest chord where a rafter crosses a purlin. Keeping
+    // the whole ring here nearly doubles the cost of the attic rafters.
+    if(seats){
+      // Two pairs of short rafters end on a hip cheek within the
+      // last two purlin widths. Preserve those cuts as well.
+      for(let i=0;i<lock.length;i++){
+        const x=Math.abs(pos[3*i]),z=pos[3*i+2]
+        if(x>.38&&x<.56&&z<1.62||x>1.255&&x<1.435&&z<3.80)lock[i]=1
+      }
+      for(const [r,y] of [[9.63655,48.232],[7.65735,49.151],[5.66265,50.1888],[3.52355,51.523],[1.33195,53.17]]){
+        for(let i=0;i<lock.length;i++){
+          const dz=pos[3*i+2]-r
+          if(Math.abs(dz)<.034&&pos[3*i+1]+dz*.6<y+(r>9?.028:.004))lock[i]=1
+        }
+      }
+    }
     for(let pass=0;pass<4;pass++){
       const [r,d]=simplify.simplifyWithAttributes(ix,pos,3,attrs,5,[.003,.003,.003,.001,.001],
         lock,Math.ceil(ix.length*.025)*3,e,flags)

@@ -1,3 +1,4 @@
+import {closedWedge,deckPart} from './gallery-deck.js'
 import {Vector3} from 'three'
 
 // In the resident model these are full octagonal slabs, unlike the roofs,
@@ -5,21 +6,9 @@ import {Vector3} from 'three'
 // scripts/check-stream verifies the closed wedges against the actual GLB.
 const templates=[[214,18.128,12.61],[319,26.906,12.24],[443,35.632,11.66],[563,43.483,11.05]]
 const octant=Math.PI/4
-const faceOrder=[0,1,4,0,4,3,1,2,5,1,5,4,2,0,3,2,3,5,0,2,1,4,5,3]
 function intactSlab(row,[,height,r]){
   if(!r||!row?.original||row.base.userData.mat!==56||row.instances.length!==8)return false
-  const {index,attributes:{position}}=row.base
-  if(!index||index.count<24)return false
-  // First eight triangles close the fan on all sides. If a new model
-  // introduces a stair opening or a missing wedge, disable the shortcut.
-  const s=r*Math.tan(octant/2)
-  for(let j=0;j<faceOrder.length;j++){
-    const corner=faceOrder[j],i=index.getX(j),k=corner%3
-    if(!Number.isFinite(position.getX(i)+position.getY(i)+position.getZ(i))||
-      Math.abs(position.getX(i)-(k===0?0:k===1?-s:s))>.00001||
-      Math.abs(position.getY(i)-height-(corner<3?-.067:.067))>.00001||
-      Math.abs(position.getZ(i)-(k===0?0:r))>.00001)return false
-  }
+  if(!closedWedge(row.base,height,r))return false
   return row.instances.every((v,i)=>aligned(v)&&
     Math.abs(v.transform.elements[10]-Math.cos(i*octant))<.00001&&
     Math.abs(v.transform.elements[8]-Math.sin(i*octant))<.00001)
@@ -47,19 +36,37 @@ function inside(min,max,view,t,r){
 
 export function deckCull(rows,views,rotations){
   const floors=templates.map(([sid])=>rows.find(row=>row.sid===sid))
-  // The fitted floor stops at the front face of its bearer. Read that
-  // radius once and require the complete octagon at the same radius.
+  // A board cut around the posts is solid only while the matching
+  // through sections are present and visible in those same octants.
+  const joint=new Set()
+  function fitted(row,index,post){
+    const g=row?.base,data=deckPart(g)
+    if(!data||data.index!==index||data.posts!==post||!row.original||row.instances.length!==8||
+      g.attributes.position!==data.position||g.index!==data.indices)return false
+    return row.instances.every((v,i)=>aligned(v)&&
+      Math.abs(v.transform.elements[10]-Math.cos(i*octant))<.00001&&
+      Math.abs(v.transform.elements[8]-Math.sin(i*octant))<.00001)
+  }
   const decks=templates.map(([sid,y,original],i)=>{
     const g=floors[i]?.base
-    const r=g?.attributes.position?.getZ(g.index?.getX(1))
+    let r
+    if(fitted(floors[i],i,false)){
+      const plug=rows.find(o=>o.sid===sid-7)
+      if(fitted(plug,i,true)&&deckPart(plug.base).r===deckPart(g).r){
+        r=deckPart(g).r
+        joint.add(plug)
+        joint.add(floors[i])
+      }
+    }else r=g?.attributes.position?.getZ(g.index?.getX(1))
     return [sid,y,r>original-.30&&r<original+.00001?r:0]
   })
   const descending=[...decks].reverse()
-  if(!floors.every((row,i)=>intactSlab(row,decks[i])))return ()=>{}
+  if(!floors.every((row,i)=>joint.has(row)?decks[i][2]>0:intactSlab(row,decks[i])))return ()=>{}
+  const masks=[...new Set([...floors,...joint])]
   const candidates=[]
   for(const row of rows){
     // Leave all moving, shader-displaced and replacement meshes alone.
-    if(!row.original||row.index<1||row.index>5||floors.includes(row)||
+    if(!row.original||row.index<1||row.index>5||masks.includes(row)||
       row.surface==='pan'||row.surface?.startsWith('wind')||!row.instances.every(aligned))continue
     const {min,max}=row.bounds
     const above=decks.find(d=>d[1]>max.y+.15)
@@ -74,7 +81,7 @@ export function deckCull(rows,views,rotations){
     active=false
   }
   return camera=>{
-    if(!camera?.isPerspectiveCamera||camera.parent||!floors.every(({mesh,level,base})=>
+    if(!camera?.isPerspectiveCamera||camera.parent||!masks.every(({mesh,level,base})=>
       level.visible&&!level.position.y&&mesh.visible&&mesh.geometry===base&&mesh.material.visible&&
       !mesh.material.transparent&&mesh.material.depthWrite&&mesh.layers.test(camera.layers)))return clear()
     const eye=camera.position

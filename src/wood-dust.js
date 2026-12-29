@@ -9,7 +9,7 @@ import {courses} from './infill-geometry.js'
 // shoulder by its height, radial position and the actual rise of the cut.
 const falloff=[.88,.48,.77,.62,.43,.68]
 const heads=courses.map(({base},i)=>`vec2(${(base-.17).toFixed(3)},${falloff[i]})`)
-const opening=courses.map(({cap},i)=>`vec2(${cap},${[.24,.52,.46,.193,.127,.214][i]})`)
+const opening=courses.map(({cap},i)=>`vec2(${cap},${[.24,.52,.55,.24,.175,.34][i]})`)
 const headLevel=`vec2 headData=${heads.map((v,i)=>i===5?v:`memberHeight<${[11,16,25,34,42][i]}.?${v}:`).join('\n    ')};
   float down=headData.x-memberHeight;
   float radial=vLocalPoint.z-wallRadius;
@@ -105,6 +105,9 @@ const bearing=`
     float socketLight=smoothstep(.08,.47,cornerColour.g);
     float lower=memberHeight>=11.&&memberHeight<25.?.95:1.;
     float aperture=mix(lower,opening.y,cover)*(.69+.31*outboard);
+    // The upper deck has no roof rising to its own soffit. The raked
+    // return reaches the nose more easily than the sheltered root.
+    aperture*=1.-.31*step(42.,memberHeight)*(1.-smoothstep(.2,.72,stockDepth));
     // The short upper arms see the soffit. The inner cheek also
     // receives light returned from the roof below the open floor.
     float elbow=smoothstep(.56,.97,stockDepth);
@@ -326,57 +329,55 @@ const bearing=`
     stockColour=mix(stockColour,valueWood*vec3(1.94,1.48,1.075),pale);
     stockColour*=1.-tip*(.14+.49*checks);
     grainRough+=tip*(.063+.13*checks);
-    // The two short heads above the ridge in crest4 are on the next
-    // gallery. Locate both heads on each of the four levels using
-    // their geometry, so an end check cannot cross onto a neighbouring dou.
+    // The two short heads above crest4. Measure the cut down from
+    // its own top and back from its free edge. Radii are those of
+    // the gallery posts, not the eave wall on the storey above.
     float x=dot(vLocalPoint.xz,vec2(.92387953,-.38268343));
     if(detail>0. && vLocalPoint.x>3.8 && abs(x)<.090){
       float station=dot(vLocalPoint.xz,vec2(.38268343,.92387953));
-      vec4 cap=memberHeight<21.?vec4(17.1713,.318,12.7987,13.1917):
-               memberHeight<30.?vec4(25.9508,.31735,12.2538,12.6326):
-               memberHeight<38.?vec4(34.6647,.32265,11.723,12.1136):
-                                vec4(42.8328,.327,11.1385,11.5338);
-      float tier=floor((memberHeight-cap.x+.246)/cap.y);
+      vec3 cap=memberHeight<21.?vec3(17.171324,.318,12.765860):
+               memberHeight<30.?vec3(25.950845,.317333,12.239315):
+               memberHeight<38.?vec3(34.664675,.322667,11.693172):
+                                vec3(42.832786,.327,11.102605);
+      float tier=floor((memberHeight-cap.x+.24)/cap.y);
       bool low=tier<.5;
-      float run=(low?cap.z:cap.w)-station;
+      float run=cap.z+.39*tier-station;
       float drop=cap.x+tier*cap.y-memberHeight;
       float face=dot(vTimberNormal.xz,vec2(.38268343,.92387953));
-      if(tier>=0. && tier<2. && min(run,drop)>-.002 && run<.254 && drop<.227 && face>.16){
-        // Down the vertical end and around its two slopes. The small
-        // diagonal checks radiate from a free edge. Keep the short
-        // red-brown return on the lower member local to this corner.
-        float t=2.58*drop+1.83*run;
+      if(tier>=0. && tier<2. && min(run,drop)>-.0001 && run<.1001 && drop<.718*cap.y+.0001 && face>.16){
+        // Shallow radial checks in the exposed cross section. Their
+        // openings peter out over the last facets of the 100 mm roll.
+        float t=drop/(.718*cap.y);
         float azimuth=dot(vTowerPoint.xz,vec2(.38268343,.92387953))/(station+.001);
         float phase=sin(6.7*cap.x+4.14*tier+3.73*sector+7.1*azimuth);
         float keeper=memberHeight>42.&&sector>.99?1.:0.;
         float turn=mix(phase,low?.53:-.34,keeper);
-        float bend=.015*(t-.62)*turn+.003*fines+.0017*grit;
-        float along=x+bend;
+        float bend=.004*fines+.002*grit+.0006*pit;
         float w=max(.00025,.53*max(length(dxWood),length(dyWood)));
-        float tip=low?smoothstep(.22,.77,t):smoothstep(.10,.55,t);
-        float opening=(.041-.008*turn)*turn;
-        float vein=abs(along+opening);
-        float split=(1.-smoothstep(.00125,.0032+w,vein))*tip*min(1.,.0035/w);
-        float curl=along-.049-.018*turn-.018*(t-.92);
-        float nick=(1.-smoothstep(.00055,.0031+w,abs(curl)))*
-          smoothstep(.35,.82,t+.13*fines)*min(1.,.0023/w);
+        float s=clamp((t-.28)/.66,0.,1.);
+        float lip=smoothstep(.34,.94,t+.21*phase+.11*fines);
+        float heart=(.041-.008*turn)*turn;
+        float vein=abs(x+heart+bend+s*.023*turn);
+        float split=(1.-smoothstep(.0,w+.0004+.0023*lip,vein))*lip*min(1.,.0022/w);
+        float nick=abs(x-.028-.015*turn-.025*s+.61*bend);
+        float fine=(1.-smoothstep(0.,.0018+w,nick))*smoothstep(.48,.91,t+.09*fines)*min(1.,.0016/w);
         float worn=smoothstep(.05,.40,.82*flank+.54*agePatch+.28*grit+.23*threads);
-        float band=1.-smoothstep(.066,.186,abs(t-(low?.32:.16)-.46*x+.128*fines+.065*pit+.065*agePatch));
+        float band=1.-smoothstep(.043,.25,abs(t-(low?.36:.20)-.43*x+.128*fines+.081*pit+.05*agePatch));
         float weak=band*(1.-.55*worn);
-        float paint=weak*mix(.21+.16*turn,low?.88:.24,keeper);
-        vec2 fibre=(vec2(119.*along,3.2*t)+vec2(7.43*phase,39.*tier)+.5)/256.;
-        float ribs=textureGrad(firingField,fibre,vec2(.92*w,0.),vec2(0.,.1*w)).r-.5;
-        float cool=mix(.34,.62,keeper);
+        float paint=weak*mix(.18+.14*turn,low?.82:.27,keeper);
+        vec2 fibre=(vec2(178.*(x+.49*bend),9.*t)+vec2(7.43*phase,39.*tier)+.5)/256.;
+        float ribs=textureGrad(firingField,fibre,vec2(1.39*w,0.),vec2(0.,.31*w)).r-.5;
+        float cool=mix(.32,.61,keeper);
         float patina=smoothstep(-.31,.39,.48*flank+.48*agePatch+.51*fines-.38*ribs);
-        float flake=smoothstep(.05,.34,1.18*ribs+.52*grit+.30*grains+.13*threads);
+        float flake=smoothstep(.05,.39,.86*ribs+.54*grit+.48*grains+.13*threads);
         float lifted=flake*(.54+.46*patina)*(1.-.75*weak)*min(1.,.006/w);
-        float age=detail*smoothstep(.18,.365,face)*(1.-smoothstep(.223,.251,run));
+        float age=detail*smoothstep(.14,.50,face)*(1.-smoothstep(.026,.099,run));
         vec3 bare=vec3(.221,.161,.126)*(.69+.45*patina+.21*ribs+.15*grit);
         vec3 oxide=vec3(.376,.196,.144)*(.92+.14*grains+.32*fines);
         vec3 timber=mix(mix(stockColour,bare,cool),oxide,paint);
-        float upper=abs(along+.046*turn+.023+.028*t);
-        float nick2=(1.-smoothstep(.0003,.0027+w,upper))*(1.-smoothstep(.04,.39,t+.12*fines))*min(1.,.0027/w);
-        timber*=max(.15,1.-.65*lifted-.66*max(split,max(nick,nick2))*(1.-.68*weak));
+        float upper=abs(x+bend+.046*turn+.013+.044*t);
+        float nick2=(1.-smoothstep(.0003,.0025+w,upper))*(1.-smoothstep(.04,.39,t+.12*fines))*min(1.,.0027/w);
+        timber*=max(.22,1.-.52*lifted-.76*max(split,max(fine,nick2))*(1.-.68*weak));
         stockColour=mix(stockColour,timber,age);
         grainRough+=age*(.11*lifted+.14*split-.079*paint);
         timberFilm=max(timberFilm,age*.51*paint);
@@ -411,6 +412,17 @@ const bearing=`
     float U=abs(dot(vLocalPoint.xz,vec2(axis.y,-axis.x)));
     float D=dot(vLocalPoint.xz,axis)-11.946363;
     float H=memberHeight-21.272;
+    // The bare face under the lime return is well above the ang cut.
+    // Loose material on the leading edge breaks up the short timber lip
+    // without extending the painted surface down the bevel.
+    if(D>2.475 && D<2.496 && H>1.208 && H<1.264 && U<.0926){
+      float rim=smoothstep(2.48,2.494,D);
+      float powder=smoothstep(-.36,.22,.78*grit+.51*fines+.48*agePatch+.19*grains+.051);
+      float flush=step(12.,vTowerPoint.z)*step(2.,-vTowerPoint.x);
+      float film=(.36+.52*powder)*rim*(.32+.68*flush);
+      stockColour=mix(stockColour,valueWood*vec3(2.27,1.74,1.18),film);
+      grainRough+=.085*film;
+    }
     float X=dot(vec2(U,D),vec2(.92387953,.38268343))-.782;
     float V=dot(vec2(U,D),vec2(-.38268343,.92387953))-.830;
     float L=dot(vec2(U,D-1.988),vec2(.92387953,.38268343))-.45;

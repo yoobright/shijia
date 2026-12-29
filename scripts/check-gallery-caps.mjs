@@ -1,26 +1,91 @@
 // Actual installed triangles, including the mate of the mitred run in
 // the next octant. The third gallery has two centre-bay variants.
+import {inspectFrame} from './gallery-frame.mjs'
 import assert from 'node:assert/strict'
-import {doc,overview,detail} from './bearing-fixtures.mjs'
+import {Group,Mesh,InstancedMesh,MeshStandardMaterial,Matrix4,Quaternion} from 'three'
+import {doc,overview,detail,read} from './bearing-fixtures.mjs'
 import {prepareCorner} from './corner-parts.mjs'
 import {fitEaveJoints} from '../src/corner-dou.js'
 import {packReturnFaces,hasReturnFaces} from '../src/return-seats.js'
-import {gallerySamples} from '../src/gallery-caps.js'
+import {separateFourthBays,gallerySamples} from '../src/gallery-caps.js'
 import {fitGallery} from '../src/gallery.js'
 import {fitRailBearings} from '../src/rail-bearings.js'
 import {continueDouCut} from '../src/dou-grain.js'
 import {area,moments,overlap,clearance,side} from './bearing-footprint.mjs'
+import fork from '../src/gallery-fork.json' with {type:'json'}
 import spurs from '../src/gallery-spurs.json' with {type:'json'}
 import access from '../src/gallery-access.json' with {type:'json'}
 const files=new Map(doc.meshes.flatMap(m=>m.primitives).map(f=>[f.extras.sid,f]))
 const radii=[11.249028,10.762564,10.257993,9.712381]
 const blocks=[[221,223,712],[326,328,713],[450,452,714],[570,572,715]]
 const beams=[[216,225],[321,330],[445,454],[565,574]]
+// The sweep contains eight orientations. The NS pair must appear
+// just once per floor, even when the identity is not the first entry.
+// Exercise the ordinary mesh path used for photographic exports too.
+function uniqueFrames(){
+  for(const batch of [false,true])for(const [,last] of beams){
+    const f=files.get(last+2),source=doc.nodes.find(n=>doc.meshes[n.mesh]?.primitives.includes(f))
+    const q=read(source.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION)
+    const root=new Group(),g=batch?overview(f):detail(f),m=new MeshStandardMaterial()
+    m.name=doc.materials[f.material].name
+    assert.equal(q.count,8)
+    const one=new InstancedMesh(g,m,q.count)
+    if(batch)root.add(one)
+    else delete g.userData.sid
+    for(let i=0;i<q.count;i++){
+      const turn=new Quaternion().fromBufferAttribute(q,(i+3)%q.count)
+      if(batch)one.setMatrixAt(i,new Matrix4().makeRotationFromQuaternion(turn))
+      else{
+        const arm=new Mesh(g,m)
+        arm.quaternion.copy(turn)
+        root.add(arm)
+      }
+    }
+    root.updateMatrixWorld(true)
+    separateFourthBays(root)
+    separateFourthBays(root)
+    assert.equal(root.children.length,1,String(last))
+    const o=root.children[0],matrix=o.matrixWorld.clone()
+    if(batch){
+      assert.equal(o.count,1)
+      o.getMatrixAt(0,matrix)
+    }
+    assert(matrix.elements.every((v,k)=>Math.abs(v-Number(k%5===0))<1e-6))
+  }
+}
+
+function fourth(){
+  const source=files.get(451)
+  const node=doc.nodes.find(n=>doc.meshes[n.mesh]?.primitives.includes(source))
+  const orientation=read(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION)
+  const root=new Group()
+  const batch=new InstancedMesh(overview(source),new MeshStandardMaterial(),orientation.count)
+  root.add(batch)
+  for(let j=0;j<orientation.count;j++)
+    batch.setMatrixAt(j,new Matrix4().makeRotationFromQuaternion(new Quaternion().fromBufferAttribute(orientation,j)))
+  root.updateMatrixWorld(true)
+  separateFourthBays(root)
+  separateFourthBays(root)
+  const map={}
+  for(const o of root.children){
+    if(o===batch)continue
+    const tag=o.geometry.userData.fourth
+    assert.equal(o.count,4)
+    for(let j=0;j<4;j++){
+      const m=new Matrix4()
+      o.getMatrixAt(j,m)
+      assert.equal(Math.min(Math.abs(m.elements[8]),Math.abs(m.elements[10]))<1e-5,tag==='cardinal')
+    }
+    map[tag]=o.geometry
+  }
+  assert.deepEqual(Object.keys(map).sort(),['cardinal','chamfer'])
+  return map
+}
 function fixture(i,hi){
   const [id,hip,under]=blocks[i],[first,tails]=beams[i]
   let change=0,saved=0
   const groups={}
-  for(const sid of [id,id+1,hip,hip+1,under,first-2,first,first+2,first+3,tails,...(i===1?[374,375,376,385,386,387]:[])]){
+  for(const sid of [id,id+1,hip,hip+1,under,first-9,first-8,first-6,first-1,tails+1,tails+2,first-2,first,first+1,first+2,first+3,tails,...(i===1?[374,375,376,385,386,387]:[])]){
     const f=files.get(sid),g=hi&&f.extras.chunk?detail(f):overview(f).clone()
     const mat=g.userData.sid==null?f.material:doc.materials[f.material]
     prepareCorner(g,mat)
@@ -29,11 +94,12 @@ function fixture(i,hi){
     assert(!hasReturnFaces(g),'a second mask would overwrite an existing joint')
     fitRailBearings(g,mat)
     const before=g.index.count
+    const copies=sid===tails+2?1:i===1&&sid>=374&&sid<=387?4:8
     fitGallery(g,mat,sid)
     const indices=g.index
     fitGallery(g,mat,sid)
     assert.equal(g.index,indices)
-    change+=(indices.count-before)/3*(i===1&&sid>=374&&sid<=387?4:8)
+    change+=(indices.count*copies-before*(sid===tails+2?8:copies))/3
     const p=g.attributes.position,ix=g.index.array
     const vertices=Array.from({length:p.count},(_,j)=>[p.getX(j),p.getY(j),p.getZ(j)])
     const faces=[]
@@ -48,8 +114,13 @@ function fixture(i,hi){
       const after=[]
       for(let j=0;j<ix.length;j+=3)after.push([vertices[ix[j]],vertices[ix[j+1]],vertices[ix[j+2]]])
       assert.deepEqual(faces.map(faceKey).sort(),after.map(faceKey).sort())
-      saved+=(ix.length-count)/3*(i===1&&sid>=374&&sid<=387?4:8)
+      saved+=(ix.length-count)/3*copies
     }
+  }
+  if(i===2)for(const [key,g] of Object.entries(fourth())){
+    groups[key]=pieces(g).flat()
+    change+=g.index.count/3*4
+    if(hasReturnFaces(g))saved+=(g.index.count-packReturnFaces(g))/3*4
   }
   return {groups,change,saved}
 }
@@ -61,26 +132,49 @@ function visible(i,groups,variant=374){
   for(const [name,faces] of Object.entries(groups)){
     const sid=Number(name)
     if(i===1&&(sid>=374&&sid<=387)&&(sid<variant||sid>variant+2))continue
+    if(i===2&&name===(variant===385?'cardinal':'chamfer'))continue
     out.push(...faces)
-    if([first,first+2,first-2,tails,id,id+1].includes(sid))
+    if([first,first+2,first-2,first-9,first-8,first-1,tails,tails+1,id,id+1,376,387].includes(sid)||name==='cardinal'||name==='chamfer')
       for(const f of faces)if(f.some(v=>v[0]<-1))out.push(f.map(rotate))
   }
   return out
 }
 
+// One floor frame, eight bays. A joist can hide a face on one
+// azimuth but leave it exposed on the other seven. Keep those faces
+// on all repeated stock. The two west windows and the recessed south
+// panel also cannot be used as common occluders.
 function samples(){
   const result=radii.map((_,i)=>{
-    const {groups}=fixture(i,true),parts=gallerySamples(i),geometry=visible(i,groups)
-    const query={}
+    const {groups}=fixture(i,true),parts=gallerySamples(i)
+    const [first,tails]=beams[i],query={}
     for(const [key,g] of Object.entries(parts)){
       query[key]=[Array.from(g.attributes.position.array),Array.from(g.attributes.normal.array),Array.from(g.index.array)]
     }
-    const far=fixture(i,false).groups
-    // Only opposing facets common to the two streams, and to both
-    // centre-bay variants, may be omitted in the exterior view.
-    const others=[visible(i,far)]
-    if(i===1)others.push(visible(i,groups,385),visible(i,far,385))
-    return {geometry,others,query}
+    function group(g){
+      const stock={...g}
+      delete stock[tails+2]
+      const near=visible(i,stock),alternate=i===1||i===2?visible(i,stock,385):null
+      let common=stock
+      if(i>=2){
+        const y=i===2?34.210:42.375
+        common={...stock,[first]:stock[first].filter(t=>t.every(v=>v[1]>y+.31))}
+      }
+      const refs=[visible(i,common)]
+      if(alternate)refs.push(visible(i,common,385))
+      const radial=[[],[]]
+      for(const [name,faces] of Object.entries(stock)){
+        const list=faces.filter(t=>t.some(([x,y,z])=>Math.hypot(x,z)<7.55))
+        const a=name==='cardinal'||[374,375,376].includes(+name)
+        const b=name==='chamfer'||[385,386,387].includes(+name)
+        if(!b)radial[0].push(...list)
+        if(!a)radial[1].push(...list)
+      }
+      return {refs,near,alternate,radial,core:g[tails+2]}
+    }
+    const {near,alternate,refs,radial,core}=group(groups)
+    const far=group(fixture(i,false).groups)
+    return {near,alternate,refs:[...refs,...far.refs],radial,core,outer:far.radial,distant:far.core,query}
   })
   process.stdout.write(JSON.stringify(result))
 }
@@ -221,6 +315,16 @@ function crossing(i,parts,groups){
   const tie=pieces(parts.ties).flat(),joists=pieces(parts.rim,true).flat()
   const h=[17.897,26.675,35.401,43.252][i],lip=[.098,.073,.088,.058][i],mid=h+(lip+.185)*.5
   const edge=[12.860,12.490,11.910,11.300][i]
+  // The old inner octagon overlapped the principal beams. Check
+  // all faces, including those near the tower axis and both skins.
+  const slab=groups[first-2]
+  assert.equal(slab.length,272,'unexpected plate sections')
+  for(const f of slab)for(const [x,y,z] of f)
+    assert(y>=h+.164-.00001&&y<=h+.298+.00001,'old octagon below floor')
+  const trim=groups[first+1].filter(f=>f.every(a=>a[1]>=h+lip+.20999&&a[1]<=h+lip+.24701))
+  assert.equal(trim.length,48)
+  for(const f of trim)for(const [x,y,z] of f)
+    assert(z>=edge-.00001&&z<=edge+.02001,'inset dark strip')
   const ends=rim.filter(t=>t.every(v=>v[2]>edge-.00002&&Math.abs(v[1]-h-.185)<.00001))
   const neighbor=ends.filter(t=>t.every(v=>v[0]<-1)).map(t=>t.map(rotate))
   const seat=[contact(L,tie,false),contact(R,tie,false)]
@@ -321,7 +425,18 @@ function compareFork(groups,hi){
   const seats=groups[374].filter(t=>t.every(([x,y,z])=>Math.abs(Math.abs(x)-.853)<.204&&
     y>26.58&&y<26.761&&Math.abs(z-11.567564)<.204))
   const pair=pieces(gallerySamples(1).oblique).flat()
-  assert.equal(arms.length,56)
+  // The roots are now housed into the cheeks of the radial arm.
+  // Verify each of the original sampled tip positions, on both sides.
+  const original=new Float32Array(Uint8Array.from(atob(fork.position[1]),c=>c.charCodeAt(0)).buffer)
+  const tips=new Set()
+  for(let j=0;j<original.length;j+=3){
+    const a=original.slice(j,j+3)
+    if(a[2]<11.09)continue
+    tips.add(a.join())
+    assert(arms.flat().some(b=>a.every((x,n)=>Math.abs(x-b[n])<.000008)),
+      'third gallery missing rolled corner '+a.join())
+  }
+  assert.equal(tips.size,24)
   assert.deepEqual(seats.map(faceKey).sort(),pair.map(faceKey).sort(),'duplicate oblique seat')
   const faces=[...arms,...seats].map(faceKey).sort()
   if(!hi)ordinaryFork=faces
@@ -336,7 +451,6 @@ function verify(i,hi){
   const parts=gallerySamples(i),installed=new Set(Object.values(groups).flat().map(faceKey))
   const fits=[]
   for(const [key,g] of Object.entries(parts)){
-    if(key==='near'&&!hi||key==='far'&&hi)continue
     const label=i+'-'+key
     assert.equal(atob(access[label][0]).length,Math.ceil(g.attributes.position.count/2),label+' lighting')
     const set=pieces(g,key==='rim')
@@ -351,21 +465,31 @@ function verify(i,hi){
     }
   }
   assert.equal(fits.length,i===3?9:i?16:14)
-  return {change,fits,saved,joint:crossing(i,parts,groups)}
+  const {contacts}=inspectFrame(i,groups,parts,{flat,opposed,faceKey})
+  return {change,fits,saved,contacts,joint:crossing(i,parts,groups)}
 }
-if(process.argv.includes('--light'))samples()
+if(process.argv.includes('--stock')){
+  const hi=process.argv.includes('--detail')
+  const all=radii.map((_,i)=>{
+    const {groups}=fixture(i,hi)
+    return inspectFrame(i,groups,gallerySamples(i),{flat,opposed,faceKey})
+  })
+  process.stdout.write(JSON.stringify(all))
+}else if(process.argv.includes('--light'))samples()
 else{
+  uniqueFrames()
   const book=[]
   for(const hi of [false,true]){
-    let delta=0,count=0,hidden=0
+    let delta=0,count=0,hidden=0,checked=0
     for(let i=0;i<4;i++){
-      const {change,fits,saved,joint}=verify(i,hi)
+      const {change,fits,saved,joint,contacts}=verify(i,hi)
       delta+=change
       hidden+=saved
       count+=fits.length*8-(i===1?8:0)
-      book.push({hi,level:i+2,change,saved,fits,joint})
+      checked+=Object.keys(contacts).length
+      book.push({hi,level:i+2,change,saved,fits,joint,contacts})
     }
-    if(!process.argv.includes('--report'))console.log(hi?'detail':'overview',count,'gallery seats,',delta,'added triangles,',hidden,'hidden at contact, net',delta-hidden)
+    if(!process.argv.includes('--report'))console.log(hi?'detail':'overview',count,'gallery seats,',checked,'member contacts,',delta,'added triangles,',hidden,'hidden at contact, net',delta-hidden)
   }
   if(process.argv.includes('--report'))process.stdout.write(JSON.stringify(book))
 }

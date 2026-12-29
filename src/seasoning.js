@@ -1,3 +1,4 @@
+import {ceilingPaint,wellFinish} from './caisson.js'
 import {sectionVertex,sectionAtlas,sectionStock} from './end-section.js'
 import {powderLight} from './wood-dust.js'
 import {turnedMember} from './wood-turns.js'
@@ -262,6 +263,7 @@ function finish(surface,pigment,turns){
     diffuseColor.rgb*=max(.33,1.+variation);
     ${pigment.dust?'diffuseColor.rgb=mix(diffuseColor.rgb,dustTone,dustCover);':''}
     diffuseColor.rgb*=1.-.79*checkWood;
+    ${pigment.id==='stock'?wellFinish:''}
   `
 }
 
@@ -295,9 +297,10 @@ export function seasonWood(m){
     }
     shader.uniforms.repeatMetres={value:nominalRepeatMetres}
     if(pigment.id==='stock'){
+      shader.uniforms.ceilingPaint=ceilingPaint
       shader.uniforms.doorLeaf={value:m.name==='dark'}
       shader.uniforms.doorSill={value:m.name==='cedar'}
-      shader.fragmentShader='uniform bool doorLeaf,doorSill;\n'+shader.fragmentShader
+      shader.fragmentShader='uniform sampler2D ceilingPaint; uniform bool doorLeaf,doorSill;\n'+shader.fragmentShader
     }
     if(pigment.seated!==undefined){
       shader.uniforms.seatedWood={value:pigment.seated}

@@ -251,13 +251,13 @@ function oldCrown(x,y,z,arm){
   return h>1.459&&t>.275&&t<1.315&&v>1.659&&v<1.95
 }
 
-function crown(material){
+function crown(material,west=false){
   const positions=[],uv=[],index=[]
   const part=stock.profiles
   function piece(id,hand,a,b){
     // Templates in the right handed transverse, outwards, up frame.
     // Conversion to Three.js swaps the last two axes.
-    const [points,faces]=part[id]
+    const [points,faces]=west?stock.west[0]:part[id]
     const pad=id>=7
     const tag=2*id+hand
     let low=Infinity,high=-Infinity,left=Infinity,right=-Infinity
@@ -316,7 +316,7 @@ function crown(material){
       for(const i of [10,11])piece(i,j,c,s)
     }
   }
-  return contact(finish(positions,uv,null,index),access[material===21?'212-crowns':material===31?'235-crowns':'236-crowns'],material===21)
+  return contact(finish(positions,uv,null,index),west?stock.west[1]:access[material===21?'212-crowns':material===31?'235-crowns':'236-crowns'],material===21)
 }
 
 function oldUpper(x,y,z){
@@ -335,8 +335,8 @@ const crosses=[],crowns=[],rails=[]
 // The coarser shell already has the same UV islands. Refit only its
 // purlin and hip rail to the cut surfaces before streaming. Each
 // hexagonal station stores xyz in microns and two sets of UV + shade.
-function rail(hip){
-  const stock=rings[hip],positions=[],uv=[],colors=[],index=[]
+export function railProfile(stock,hip=0){
+  const positions=[],uv=[],colors=[],index=[]
   const limit=stock.length-(hip?48:0)
   function add(i,a){
     positions.push(stock[i]*1e-6,stock[i+1]*1e-6,stock[i+2]*1e-6)
@@ -355,12 +355,49 @@ function rail(hip){
 }
 function installRail(g,hip){
   g.setIndex(new BufferAttribute(g.index.array.subarray((hip?48:52)*3),1))
-  replaceStock(g,rails[hip]??=rail(hip))
+  replaceStock(g,rails[hip]??=railProfile(rings[hip],hip))
 }
 // Used by the offline visibility bake on the same vertex order.
 export function cornerBlanks(){
   return {'212-crowns':crown(21),'235-crowns':crown(31),'235-crosses':joinery(false),
     '236-crowns':crown(32),'236-crosses':joinery(true)}
+}
+
+// Three photographs register the same short rolled edge at the west
+// end of the south eave. In the packed tower this is one of eight
+// instances. The unpartitioned tower uses a shared geometry instead.
+export function separateWestToe(root){
+  const split=[]
+  root.traverse(o=>{
+    if(!o.isMesh||o.material.name!=='mud')return
+    const g=o.geometry
+    if(g.userData.westToe||g.attributes.position.count!==24)return
+    if(!g.boundingBox)g.computeBoundingBox()
+    const {y,z}=g.boundingBox.max
+    if(y<=16.405||y>=16.415||z<=11.45)return
+    const matrix=o.matrixWorld.clone()
+    for(let i=0;i<(o.isInstancedMesh?o.count:1);i++){
+      if(o.isInstancedMesh){o.getMatrixAt(i,matrix);matrix.premultiply(o.matrixWorld)}
+      const {8:east,10:south}=matrix.elements
+      if(Math.abs(east+Math.SQRT1_2)>.001||Math.abs(south-Math.SQRT1_2)>.001)continue
+      const batch=o.isInstancedMesh&&o.count>1
+      const target=batch?o.clone():o
+      target.geometry=g.clone()
+      target.geometry.userData={...g.userData,westToe:true}
+      if(batch){
+        const a=o.instanceMatrix.array
+        target.count=1
+        target.instanceMatrix.array.set(a.subarray(i*16,i*16+16))
+        a.copyWithin(i*16,(i+1)*16,16*o.count)
+        o.count--
+        o.instanceMatrix.needsUpdate=target.instanceMatrix.needsUpdate=true
+        o.boundingBox=o.boundingSphere=target.boundingBox=target.boundingSphere=null
+        split.push([o.parent,target])
+      }
+      break
+    }
+  })
+  for(const [parent,o] of split)parent.add(o)
 }
 
 // The unpartitioned plate renderer has material names but no streaming
@@ -377,10 +414,11 @@ export function fitCornerDou(g,m,sid=g.userData.sid){
   const far=Number(!!g.attributes.normal.normalized)
   if(id===21){
     // The second storey's earthen panels are resident in the mesh.
-    // This pocket stays in their instanced batch for the entire visit.
+    // Both forms use the same ceramic-free mud material and shader.
     if(max.y>16.405&&max.y<16.415&&max.z>11.45){
       done.add(g)
-      replaceStock(g,crowns[21]??=crown(21))
+      const west=g.userData.westToe===true
+      replaceStock(g,crowns[west?'west':21]??=crown(21,west))
     }
     return
   }

@@ -1,4 +1,5 @@
-import {BufferAttribute,Vector3} from 'three'
+import {replaceStock} from './paired-seats.js'
+import {BufferGeometry,BufferAttribute,Vector3} from 'three'
 
 // The brick corbels and scalloped covers replace two separate primitives in
 // L6-foot. Keep the same silhouette when exchanging the two resolutions.
@@ -7,6 +8,10 @@ const fitted=new WeakSet()
 const side=(a,r,t,y)=>[r*Math.sin(a)+t*Math.cos(a),y,r*Math.cos(a)-t*Math.sin(a)]
 const corner=(a,r,y)=>side(a,r,-r*slope,y)
 
+function mastEdge(angle,y){
+  const x=Math.sin(angle),z=Math.cos(angle),r=.05/Math.max(Math.abs(x),Math.abs(z))
+  return [r*x,y,r*z]
+}
 export function fitLotus(g,m){
   const id=typeof m==='number'?m:m?.name
   const covers=id===54||id==='bronze'
@@ -78,7 +83,18 @@ export function fitLotus(g,m){
       const split=.24*Math.cos(3*i)+.045
       const point=(x,h,d=0)=>side(angle,r+d,r*slope*x,h)
       const top=y+thickness
-      face([point(-1,top),point(1,top),[0,top,0]],.74)
+      // The two upturned lotus courses are hollow. Keep the 100 mm
+      // square penetration aligned with the tower, including the half
+      // sector offset of the upper course.
+      const hole=(t,h=top)=>mastEdge(angle+t*eighth,h)
+      for(const t of [-.5,0]){
+        face([hole(t,y),hole(t),hole(t+.5),hole(t+.5,y)],.27)
+      }
+      for(const h of [top,y]){
+        const hi=h===top,a=point(-1,h),b=point(1,h),m=hole(0,h)
+        face([b,...hi?[hole(.5,h),m]:[m,hole(.5,h)]],hi?.74:.39)
+        face([a,...hi?[m,hole(-.5,h)]:[hole(-.5,h),m]],hi?.74:.39)
+      }
       for(let leaf=0;leaf<2;leaf++){
         const left=leaf?split:-1,right=leaf?1:split
         const width=right-left,n=width>1?6:4
@@ -89,22 +105,24 @@ export function fitLotus(g,m){
           const u=k/n,x=left+u*width
           const bow=4*u*(1-u),d=.016+depth*bow
           // Taper towards the outside, keeping each underside planar.
-          const lip=point(x,top-pitch*d,d),under=point(x,y+.031*d,d)
+          const lip=point(x,top-.027*.016-pitch*(d-.016),d),under=point(x,y+.031*d,d)
           const next=[point(x,y),under,lip,point(x,top)]
           if(previous){
+            face([previous[3],next[3],hole(0)],.74)
+            face([previous[0],hole(0,y),next[0]],.39)
             for(let edge=0;edge<3;edge++){
               face([previous[edge],next[edge],next[edge+1],previous[edge+1]],[.34,.88,.94][edge])
             }
-          }else face(next,.48)
+          }else if(!leaf)face(next,.48)
           previous=next
         }
-        face(previous.reverse(),.48)
+        if(leaf)face(previous.reverse(),.48)
       }
     }
   }
 
-  // The small metal collar is above the brickwork. The old tips shared
-  // the bronze primitive, so close its sixteen flutes in the iron mesh.
+  // The two brick courses follow the octagonal base. The iron lotus
+  // above them has eighteen petals and its own rhythm (Liang).
   function collar(){
     let row
     for(const [y,r,flute,light] of [
@@ -112,9 +130,9 @@ export function fitLotus(g,m){
       [56.535,1.03,.034,.81],[56.635,1.094,.037,.88],
       [56.711,1.094,.026,.92],[56.711,.97,0,.57]
     ]){
-      const ring=Array.from({length:64},(_,i)=>{
-        const angle=i*eighth/8
-        return side(angle,r+flute*(1+Math.cos(angle*16))*.5,0,y)
+      const ring=Array.from({length:72},(_,i)=>{
+        const angle=i*Math.PI/36
+        return side(angle,r+flute*(1+Math.cos(angle*18))*.5,0,y)
       })
       if(row)surround(row,ring,light)
       row=ring
@@ -144,4 +162,63 @@ export function fitLotus(g,m){
   g.computeBoundingBox()
   g.computeBoundingSphere()
   return true
+}
+
+// The seal over the brick octagon shares the ridge material with the
+// doorway. Bore only the two broad, horizontal faces of the seal.
+export function mastSocket(g){
+  const p=g.attributes.position,ix=g.index.array
+  const at=(i,h)=>Math.abs(p.getY(i)-h)<.0001
+  const keep=[]
+  for(let j=0;j<ix.length;j+=3){
+    const x=ix[j],y=ix[j+1],z=ix[j+2]
+    if(at(x,54.24)&&at(y,54.24)&&at(z,54.24)||
+       at(x,54.34)&&at(y,54.34)&&at(z,54.34))continue
+    keep.push(x,y,z)
+  }
+  if(keep.length===ix.length)return
+  // End the existing chamfer at the actual top of the masonry drum.
+  const lower=1.35+.065/3
+  for(let i=0;i<p.count;i++){
+    if(at(i,54.24))p.setXYZ(i,p.getX(i)*lower/1.35,54.255,p.getZ(i)*lower/1.35)
+    if(at(i,54.258))p.setY(i,54.255)
+  }
+  const pos=[],uv=[],shade=[],indices=[]
+  function face(a,b,c){
+    for(const v of [a,b,c]){
+      const [x,y,z]=v
+      indices.push(pos.length/3)
+      pos.push(...v)
+      uv.push((x+z*.04)/1.17,(z-y+54.34)/1.17)
+      const value=y>54.3?124:85
+      shade.push(value,value,value,255)
+    }
+  }
+  for(let j=0;j<8;j++){
+    const a=j*eighth,b=a+eighth/2,d=a-eighth/2
+    for(const top of [false,true]){
+      const h=top?54.34:54.255,r=top?1.415:lower
+      const x=corner(a,r,h),y=corner(a+eighth,r,h)
+      const u=mastEdge(d,h),v=mastEdge(a,h),w=mastEdge(b,h)
+      for(const [s,t,k] of [[x,y,v],[y,w,v],[x,v,u]]){
+        if(top)face(s,t,k)
+        else face(s,k,t)
+      }
+    }
+  }
+  for(let j=0;j<16;j++){
+    const a=eighth*.5*j,b=a+eighth*.5
+    const u=mastEdge(a,54.255),v=mastEdge(a,54.34)
+    const w=mastEdge(b,54.34),x=mastEdge(b,54.255)
+    face(u,v,w);face(u,w,x)
+  }
+  const patch=new BufferGeometry()
+  patch.setAttribute('position',new BufferAttribute(new Float32Array(pos),3))
+  patch.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+  patch.setAttribute('color',new BufferAttribute(new Uint8Array(shade),4,true))
+  patch.setIndex(indices)
+  patch.computeVertexNormals()
+  patch.computeTangents()
+  g.setIndex(keep)
+  replaceStock(g,patch)
 }
