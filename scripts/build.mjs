@@ -43,7 +43,8 @@ const pages = [
   'photoglyphs.html', 'plaques.html', 'windows.html'
 ]
 mkdirSync('public', { recursive: true })
-for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt']) {
+for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt',
+  'f2852fc6a9fad2215488b094cb5b4084.txt']) {
   cpSync(file, `public/${file}`)
 }
 // For repeat builds leave byte-identical model chunks and atlas files in
