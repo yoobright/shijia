@@ -5,7 +5,7 @@ const east = n => photo('ScareCriterion12','应县木塔2020_('+n+').jpg','by-sa
 // Keep the dock and the return links in the overlay on the same member.
 export const bracketPhotos={
   'wing-joint':['corner','wing'],'ang-grain':['b2','corner-ang'],
-  'nw-rail':['nw3','nw-rail'],
+  'nw-rail':['nw3','nw-rail'],'wing-tip':['wing5','tips'],
   'hip-seat':['ea1','hip-seat'],'hip-third':['ea2','hip-seat'],'west-grille':['we0','west-grille'],
   near:['b2','column'],infill:['c2','bracket'],corner:['c2','side-ang'],
   backbeam:['b2','infill'],seat5:['e5','bearing'],soffit:['c2']
@@ -165,7 +165,7 @@ export const eaveViews = [
     spots:[
       ['短栱',1267,844,677,484,'角柱上的短栱从栌斗里探出，露在较长的斜栱下方。','bracket'],
       ['栱端',915,657,878,500,'栱底在靠近斗的位置向上卷起。栱端的斗承接横栱和斜出的薄尖。尖底在斗口内留平，越过外沿才向下收削。','side-ang'],
-      ['薄尖',685,479,667,347,'薄尖上皮斜削。实拍中鸟雀停在旁边，浅色磨痕沿着端头分布。','tips']
+      ['薄尖与短肩',895,418,1030,482,'沿着鸽子脚下的薄尖向右看，两只斗之间露出一截斜肩。短肩下方留有三角空隙。藏在里面的接缝依外形推定。','tips']
     ]
   },
   {

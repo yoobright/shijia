@@ -200,10 +200,40 @@ def validate(level, solids, hi):
             seat(f"584:{310+236*shift}", cap, 45450)
             seat(f"584:{346+236*shift}", cap, 32750)
             seat("584:102", cap, 4690)
-            seat(cap, rail, 0, 176000)
+            seat(cap, rail, 0, 185700 if shift else 187180)
             seat(rail, "598:0", 0, 29500)
             seat(f"584:{230+236*shift}", f"585:{82+124*shift}", 26800)
             seat(f"585:{102+124*shift}", f"585:{82+124*shift}", 39600)
+
+            # Both top blocks sit on the horizontal arm. The short
+            # bevelled shoulder spans the lap without filling the side gap.
+            arm, lip, shoulder = f"585:{102+124*shift}", f"585:{82+124*shift}", f"584:{900+shift}"
+            seats = [f"584:{n+236*shift}" for n in (310, 346)]
+            seat(arm, seats[0], 31200)
+            seat(arm, seats[1], 31200)
+            seat(arm, shoulder, 17300)
+            seat(lip, shoulder, 50080)
+            seat(shoulder, cap, 72430)
+
+            def along(part):
+                a = p[part][0].reshape(-1, 3)
+                return rot(a * ([-1, 1, 1] if shift else [1, 1, 1]), -np.pi / 8)
+
+            a = along(lip)
+            edge = a[np.abs(a[:, 1] - 1068) < 0.03]
+            assert len(edge) > 0 and abs(np.ptp(edge[:, 0]) - np.sqrt(2) * 172.3) < 0.08
+            assert np.max(np.abs(bounds(edge)[:, 2] - [713, 747])) < 0.03
+            # The terminal, intermediate bevels and start of the flat
+            # run across the full lip. Its seat continues under the shoulder.
+            for d, h in ((956, 827), (864, 918), (816, 980.8)):
+                line = a[(abs(a[:, 1] - d) < 0.03) & (abs(a[:, 2] - h) < 0.03)]
+                assert len(line) > 0 and abs(np.ptp(line[:, 0]) - np.sqrt(2) * 172.3) < 0.08
+            q = along(shoulder)
+            assert np.max(np.abs(bounds(q)[:, 2] - [980.8, 1097])) < 0.03
+            assert np.max(np.abs(bounds(q)[:, 1] - [582, 818])) < 0.03
+            assert max(along(seats[1])[:, 0]) < min(q[:, 0]) - 42
+            assert max(q[:, 0]) < min(along(seats[0])[:, 0]) - 124
+            assert abs(max(along(arm)[:, 0]) - 752) < 0.035
         seat("585:102", "585:226", 37350)
         seat("583:104", "582:1374", 19100)
         seat("582:1374", "583:116", 0, 18800)

@@ -189,21 +189,89 @@ def reflect(x):
     return x.mirror((1, 0, 0))
 
 
+# Local station t follows the facade and d points out. The last crossing
+# ends at t=474.2. Retain the original web, grain and bearing height.
+# Only the rolls beyond the two outer seats are re-stationed. The 75,
+# 115 and 212 offsets fit the photo and are not surveyed dimensions.
+def fifth_arm(arm, right):
+    if right:
+        arm = reflect(arm)
+
+    def fit_ends(v):
+        q = rot(v, -np.pi / 8)
+        t = q[:, 0]
+        t[t < -880] -= 75
+        end = t > 600
+        t[end] = 515 + (t[end] - 639) * (752 - 515) / 325
+        return rot(q, np.pi / 8)
+
+    arm = arm.warp_batch(fit_ends)
+    return reflect(arm) if right else arm
+
+
+def fifth_tip(j, side):
+    # A diagonal timber cut across the line of the facade. A square cut
+    # across its own axis presents an extra tall, tilted face on both
+    # oblique views. Leave the 34 mm terminal flat over the full width.
+    j.skip(key(585, 82 + 124 * side))
+    billet = rz(box(-1840, -591.14, -86.15, 86.15, 600, 980.8), -1)
+    profile = section(
+        [
+            (203, 728.8),
+            (854, 728.8),
+            (1068, 713),
+            (1068, 747),
+            (956, 827),
+            (864, 918),
+            (816, 980.8),
+            (203, 980.8),
+        ],
+        750,
+        1770,
+        5,
+    )
+    tip = billet ^ profile
+    # The shallow shoulder is close to the outer cheeks in all three
+    # photographs. Model its uncertain seam separately, bearing on the
+    # flat crossing below and the underside of the cap above. Leave the
+    # triangular opening on the bay side and the recess near the corner.
+    shoulder = section(
+        [
+            (-988, 1097),
+            (-988, 1044),
+            (-904, 986),
+            (-887, 980.8),
+            (-566, 980.8),
+            (-531, 996),
+            (-512, 1023),
+            (-512, 1079),
+            (-554, 1097),
+        ],
+        700,
+        236,
+        1,
+    )
+    if side:
+        tip, shoulder = reflect(tip), reflect(shoulder)
+    j.put(key(584, 900 + side), shoulder, 7 if side else 1)
+    return tip
+
+
 def fifth_cap(j, right, soffit):
     d = 236 if right else 0
-    # Preserve the original stations of both top seats and their flat beds.
+    # Extend the cap 75 mm along with the outer seat.
     # A short tongue engages the centre block, without three tapered
     # shoulders trying to share the last few cm under the eave.
     j.skip(key(584, 382 + d))
     side = section(
         [
-            (-1230, 1120),
-            (-1215, 1111),
-            (-1189, 1102),
-            (-1152, 1097),
+            (-1305, 1120),
+            (-1290, 1111),
+            (-1264, 1102),
+            (-1227, 1097),
             (330, 1097),
             (330, 1220),
-            (-1230, 1220),
+            (-1305, 1220),
         ],
         671,
         167,
@@ -261,7 +329,7 @@ def fifth(j):
     j.put("585:178", a, 1)
     j.put("585:54", b, 7)
     j.put("585:302", c, 4)
-    arms = [j.take(n) for n in keys(585, 102, 226)]
+    arms = [fifth_arm(j.take(n), i) for i, n in enumerate(keys(585, 102, 226))]
     left, right, centre = three(*arms, j.take("585:26"), 812, 898)
     j.put("585:26", centre, 4)
     head = j.block("584:58", keys(584, 78, 84, 90, 96), (left, right, centre))
@@ -278,7 +346,7 @@ def fifth(j):
     sideCaps = []
     for i, arm in enumerate([left, right]):
         d = 236 * i
-        tip = j.take(key(585, 82 + 124 * i))
+        tip = fifth_tip(j, i)
         # Split the flat, full-height shank above each diagonal seat.
         # The tapered last 34 mm stay out of these cuts.
         joint, tip = lap(arm, tip, 854)
@@ -301,6 +369,8 @@ def fifth(j):
                 (cap,),
                 height=1127 if n == 346 + d else 1155,
                 foot=980.8,
+                delta=rot(np.array([-115 if n == 310 + d else -75, 0.0, 0.0]), np.pi / 8)
+                * ([-1, 1, 1] if i else [1, 1, 1]),
             )
             j.put(key(584, n), seat, 1 if not i else 7)
     mid = j.take("584:102")

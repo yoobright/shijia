@@ -591,7 +591,7 @@ const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.ha
 // and shared links. In the dock, highlight their representative view.
 const nearStudies={
   grain:'corner',corner4:'corner',corner5:'corner','east-eave':'near',
-  'dou-pair':'infill','dou-seat':'infill','wing-joint':'corner','ang-grain':'corner',
+  'dou-pair':'infill','dou-seat':'infill','wing-joint':'corner','ang-grain':'corner','wing-tip':'corner',
   'hip-seat':'corner','hip-third':'corner','west-grille':'backbeam','nw-rail':'backbeam',
   'infill-wall':'backbeam','eave-wall':'backbeam',wall3:'backbeam',wall4:'backbeam',wall5:'backbeam',
   'seat-south':'seat5',tier5:'seat5'
@@ -603,7 +603,7 @@ const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ir
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const bearingView=key=>key==='dou-seat'||key==='dou-pair'
-const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='hip-seat'||key==='hip-third'||key==='west-grille'||key==='nw-rail'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='wing-tip'||key==='hip-seat'||key==='hip-third'||key==='west-grille'||key==='nw-rail'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
@@ -652,6 +652,7 @@ const details={
   'dou-seat':[.34379,22.515,11.867,-54.33,-22.48,.658,.835,24,2],
   // The same two sightlines as the frontal and side photographs.
   'wing-joint':[13.18,22.44,5.459,67.48,-17.11,1.82,1.97,12,2],
+  'wing-tip':[10.453,47.46,-3.286,90.34,-34.5,1.53,1.93,12,5],
   'ang-grain':[-5.395,22.55,13.027,30.03,-13.89,1.53,1.88,12,2],
   'hip-seat':[12.369,17.658,4.069,92,-20,1.15,2.84,21.7,2],
   'hip-third':[11.883,26.436,3.868,92,-20,1.15,2.84,21.7,3],

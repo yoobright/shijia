@@ -21,7 +21,7 @@ const field={value:volume(new Uint8Array([117]),1,1,1)}
 export const shelterTexture=()=>field.value.image.width===W?field.value:null
 export async function loadTimberLight(unpack){
   try{
-    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter106')
+    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter107')
     if(bytes.byteLength!==W*H*D*10)throw Error('Invalid light volume')
     const prior=field.value
     field.value=volume(new Uint8Array(bytes),W,H*5,D*2)
