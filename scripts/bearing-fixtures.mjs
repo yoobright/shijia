@@ -8,7 +8,7 @@ import {BufferGeometry,BufferAttribute,InterleavedBuffer,InterleavedBufferAttrib
 const asset=file=>gunzipSync(readFileSync(new URL('../assets/'+file,import.meta.url)))
 const bytes=asset('overview.glb.gz'),size=bytes.readUInt32LE(12)
 export const doc=JSON.parse(bytes.toString('utf8',20,20+size))
-function read(id){
+export function read(id){
   const a=doc.accessors[id],v=doc.bufferViews[a.bufferView]
   const Type={5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5126:Float32Array}[a.componentType]
   const width={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],stride=v.byteStride/Type.BYTES_PER_ELEMENT||width

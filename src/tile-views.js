@@ -95,6 +95,12 @@ function view(id){
   if(id==='so3'||id==='so4')spots.push(['灰砖与筒瓦',size[0]*.48,mid-60,span*.61,span*.25,
     '从瓦当向上看筒瓦与灰砖的分界。斜脊附近的垄身逐渐收短。瓦宽按当面直径和垄距推拟。','apron'])
   if(id==='se3')spots.push(['四层角',624,99,964,274,'三层瓦口上方是四层。看「壯觀」两侧的转角，斜栱逐跳向外伸出，横栱在第二跳斗上方。','bracket'])
+  if(id==='ea1')spots.push(['二层交手栱',432,225,586,278,
+    '栏杆下方，两路斜栱伸向平座转角。顺着栱头往上看，斗底承在栱背上，斗口转向，托住外侧横枋。','hip-seat'])
+  if(id==='ea2')spots.push(['三层交手栱',327,238,470,250,
+    '从栏杆下缘找出两枚相邻的斗，再沿各自的斜栱往回看。外端相交处可见木头上下错开，内部开口按承接关系推拟。','hip-seat'])
+  if(id==='we0')spots.push(['西面格栅',1358,424,332,180,
+    '副阶瓦顶上方有一处透空。两侧灰壁之间可辨四根窄棂，分成五道空隙。下槛被瓦顶遮住，高度按墙间余量推拟。','west-grille'])
   if(face==='nw')spots.push(hips[level])
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
   return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],

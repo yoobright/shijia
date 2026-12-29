@@ -81,8 +81,8 @@ function* decodePart(buffer,part){
     fitPairedSeats(geom,mat)
     fitEaveJoints(geom,mat,sid)
     continueDouCut(geom,mat)
-    fitGallery(geom,mat)
     fitRailBearings(geom,mat)
+    fitGallery(geom,mat,sid)
     fitEaveBoards(geom,mat)
     fitDrips(geom,mat)
     if(!geom.boundingBox)geom.computeBoundingBox()
@@ -226,7 +226,7 @@ export function createStream(root,renderer,unpack,redraw){
         // The texture and its UVs must change on the very same frame.
         const wall={row,detail}
         walls.push(wall)
-        for(const file of row.files)file.wall=wall
+        for(const file of row.files)(file.walls??=[]).push(wall)
         if(murals[sid].row===1)row.east=maps(eastPaint,{value:eastURL})[0]
       }
       rows.push(row)
@@ -365,8 +365,7 @@ export function createStream(root,renderer,unpack,redraw){
         for(const {material,slot,old} of file.bindings)material[slot]=old
         file.live=false
       }
-      if(file.wall){
-        const {row}=file.wall
+      if(file.walls)for(const {row} of file.walls){
         row.mesh.geometry=row.base
         for(const sibling of row.files){
           for(const {material,slot,old} of sibling.bindings)material[slot]=old
@@ -485,7 +484,7 @@ export function createStream(root,renderer,unpack,redraw){
       const files=[...wanted.keys()]
       // Even when the last request failed, publish the terminal state so
       // the renderer can resume idle animation without a camera gesture.
-      if(files.some(f=>f.value&&!f.live&&(!f.wall||f.wall.row.files.every(s=>s.value)))||
+      if(files.some(f=>f.value&&!f.live&&(!f.walls||f.walls.every(w=>w.row.files.every(s=>s.value))))||
          (files.some(exhausted)&&files.every(f=>f.value||exhausted(f))))redraw()
     }
     reveal=setTimeout(show,done?0:Math.max(120,410-(performance.now()-lastPaint)))
@@ -655,7 +654,7 @@ export function createStream(root,renderer,unpack,redraw){
         mask|=1<<j
         if(onlyCull||(!part&&(clay||!files.length)))continue
         const paired=row.paired&&row.index===level
-        if(occlusion&&!occlusion.has(row.sid)&&!paired)continue
+        if(occlusion&&!occlusion.has(row.probeId)&&!paired)continue
         const m=v.camera.elements
         const depth=persp?Math.max(.02,-m[14]-
           m[2]*(m[2]<0?bounds.min.x:bounds.max.x)-
@@ -814,9 +813,9 @@ export function createStream(root,renderer,unpack,redraw){
         continue
       }
       if(file.live)continue
-      if(file.wall){
-        if(!file.wall.row.files.every(f=>f.value))continue
-        file.wall.row.mesh.geometry=file.wall.detail
+      if(file.walls){
+        if(file.walls.some(w=>w.row.files.some(f=>!f.value)))continue
+        for(const w of file.walls)w.row.mesh.geometry=w.detail
       }
       if(file.kind==='geometry'){
         for(const [id,row] of file.rows)row.mesh.geometry=file.value.get(id)

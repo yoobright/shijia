@@ -9,7 +9,7 @@
     "check:lunar": "node scripts/check-lunar.mjs",
     "check:wind": "node scripts/check-wind.mjs && node scripts/check-chime.mjs",
     "check:authenticity": "node scripts/check-authenticity.mjs",
-    "check:parts": "node scripts/check-parts.mjs && node scripts/check-finial.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs && node scripts/check-third-dou.mjs && node scripts/check-bearing-profile.mjs && node scripts/check-lower-bearing.mjs && node scripts/check-mid-bearing.mjs && node scripts/check-paired-seats.mjs && node scripts/check-corner-dou.mjs && node scripts/check-returns.mjs && node scripts/check-capitals.mjs && node scripts/check-return-draws.mjs"
+    "check:parts": "node scripts/check-parts.mjs && node scripts/check-finial.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs && node scripts/check-third-dou.mjs && node scripts/check-bearing-profile.mjs && node scripts/check-lower-bearing.mjs && node scripts/check-mid-bearing.mjs && node scripts/check-paired-seats.mjs && node scripts/check-corner-dou.mjs && node scripts/check-returns.mjs && node scripts/check-capitals.mjs && node scripts/check-return-draws.mjs && node scripts/check-gallery-caps.mjs && node scripts/preserve-gallery.mjs --check && node scripts/check-west-opening.mjs && node scripts/check-blocks.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

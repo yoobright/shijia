@@ -29,6 +29,7 @@ import {fitRoof} from './roof-fit.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards,edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
+import {openWest} from './west-opening.js'
 import {separateScreens} from './screens.js'
 import {fitGallery} from './gallery.js'
 import {fitSpire} from './spire.js'
@@ -146,6 +147,7 @@ function matStates(){
 function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
   separateScreens(root)
   recessSouth(root)
+  openWest(root)
   if(sectionable)shareVertexLayout(root)
   const plain=new Map()
   let panDepth,vaneDepth
@@ -182,8 +184,8 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitPairedSeats(node.geometry,node.material)
     fitEaveJoints(node.geometry,node.material)
     continueDouCut(node.geometry,node.material)
-    fitGallery(node.geometry,node.material)
     fitRailBearings(node.geometry,node.material)
+    fitGallery(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
     node.castShadow=node.receiveShadow=true
@@ -651,6 +653,7 @@ const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.ha
 const nearStudies={
   grain:'corner',corner4:'corner',corner5:'corner','east-eave':'near',
   'dou-pair':'infill','dou-seat':'infill','wing-joint':'corner','ang-grain':'corner',
+  'hip-seat':'corner','hip-third':'corner','west-grille':'backbeam',
   'infill-wall':'backbeam','eave-wall':'backbeam',wall3:'backbeam',wall4:'backbeam',wall5:'backbeam',
   'seat-south':'seat5',tier5:'seat5'
 }
@@ -661,7 +664,7 @@ const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ir
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const bearingView=key=>key==='dou-seat'||key==='dou-pair'
-const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='hip-seat'||key==='hip-third'||key==='west-grille'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
@@ -711,6 +714,9 @@ const details={
   // The same two sightlines as the frontal and side photographs.
   'wing-joint':[13.18,22.44,5.459,67.48,-17.11,1.82,1.97,12,2],
   'ang-grain':[-5.395,22.55,13.027,30.03,-13.89,1.53,1.88,12,2],
+  'hip-seat':[12.369,17.658,4.069,92,-20,1.15,2.84,21.7,2],
+  'hip-third':[11.883,26.436,3.868,92,-20,1.15,2.84,21.7,3],
+  'west-grille':[-11.56,12.805,1.068,-90,-6,.846,1.54,34,1],
   corner4:[4.43,39.455,10.70,22.5,-22,2.62,4.9,17,4],
   corner5:[10.05,47.135,-4.18,93,-26,2.45,4.2,18,5],
   corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
@@ -1491,7 +1497,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|wing|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|hip-seat|west-grille|wing|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}

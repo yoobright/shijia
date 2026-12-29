@@ -7,7 +7,6 @@ import {fitRailBearings} from '../src/rail-bearings.js'
 
 const close=(a,b)=>Math.abs(a-b)<.00001
 function check(g,m,id,arms){
-  fitGallery(g,m)
   const count=g.index.count,old=g.attributes.position.array.slice()
   fitRailBearings(g,m)
   const {position:p,normal:n,tangent:t,uv}=g.attributes
@@ -75,6 +74,9 @@ function check(g,m,id,arms){
   }
   fitRailBearings(g,id)
   assert.equal(g.attributes.position,p)
+  // First isolate the rail fitting above. The final cut against the
+  // rehoused diagonal pair is verified in check-gallery-caps.mjs.
+  fitGallery(g,m)
   return added
 }
 

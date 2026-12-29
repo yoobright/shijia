@@ -80,7 +80,7 @@ function assembly(g,level,index){
     const start=replaceStock(g,patch)
     const mask=atob(masks[data.indexOf(level)][index]||'')
     const faces=indices.length/3
-    if(mask.length===Math.ceil(faces/8))cuts.set(g,{faces,mask})
+    registerContacts(g,[{faces,mask}])
     return start
   }
   return {part,finish}
@@ -301,6 +301,11 @@ export function fitReturnSeats(g,m){
 // Set aside fully covered contact faces without dropping them. In a
 // section the double-sided joints must be shown in their entirety.
 // Move indices once, before the first upload, not during a gesture.
+export function registerContacts(g,parts){
+  if(parts.every(({faces,mask})=>!mask||mask.length===Math.ceil(faces/8))&&parts.some(p=>p.mask)){
+    cuts.set(g,parts)
+  }
+}
 export function hasReturnFaces(g){
   return cuts.has(g)||g.userData.exposedCount!=null
 }
@@ -308,13 +313,13 @@ export function packReturnFaces(g){
   const cut=cuts.get(g)
   if(!cut)return g.userData.exposedCount
   cuts.delete(g)
-  const {faces,mask}=cut,a=g.index.array
+  const faces=cut.reduce((sum,p)=>sum+p.faces,0),a=g.index.array
   // Preserve the original order within each range. This matters for
   // adjacent coplanar surfaces as well as for the shadow pass.
   const start=a.length-faces*3,inside=new a.constructor(faces*3)
-  let offset=start,stored=0
-  for(let i=0,j=start;i<faces;i++,j+=3){
-    const hidden=mask.charCodeAt(i>>3)&(1<<(i&7))
+  let offset=start,stored=0,j=start
+  for(const {faces,mask} of cut)for(let i=0;i<faces;i++,j+=3){
+    const hidden=mask&&mask.charCodeAt(i>>3)&(1<<(i&7))
     const out=hidden?inside:a,k=hidden?stored:offset
     out[k]=a[j];out[k+1]=a[j+1];out[k+2]=a[j+2]
     if(hidden)stored+=3

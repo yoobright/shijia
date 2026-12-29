@@ -1,3 +1,4 @@
+import {fitGalleryCaps} from '../src/gallery-caps.js'
 // Exercise the scheduler with deliberately out-of-order network, bitmap and
 // visibility completions. No real GPU, external network or browser required.
 import assert from 'node:assert/strict'
@@ -58,6 +59,14 @@ wall.material.userData.surface='mural'
 wall.setMatrixAt(1,new Matrix4().makeRotationY(Math.PI/2).setPosition(110,0,0))
 base.attributes.uv.setY(0,320/4096).setY(1,3968/4096)
 root.userData.stream.murals[1]={row:1,slots:{map:'second'}}
+// The west reveal has its own mesh and a different vertex count, but
+// shares its material, atlas strip and residency with the other bays.
+const sibling=wall.clone()
+const siblingBase=sibling.geometry=base.clone()
+siblingBase.attributes.uv.setY(0,384/4096)
+sibling.setMatrixAt(0,new Matrix4().makeTranslation(260,0,0))
+sibling.setMatrixAt(1,new Matrix4().makeTranslation(310,0,0))
+floor.add(sibling)
 const stream=createStream(root,renderer,null,()=>draws++)
 function camera(x){
   const cam=new PerspectiveCamera(40,1,.1,200)
@@ -73,6 +82,30 @@ async function until(check,limit=200){
     await wait(10)
   }
   assert.fail('Timed out waiting for '+check)
+}
+
+// Clipped western and continuous mural panels share the same sid and
+// material. The worker has to see both occluders with distinct labels.
+{
+  const scene=new Group(),layer=new Group()
+  scene.add(layer)
+  scene.userData.stream=root.userData.stream
+  const west=wall.clone(),other=sibling.clone()
+  west.count=other.count=1
+  layer.add(west,other)
+  const preview=createStream(scene,renderer,null,()=>{})
+  preview.preload(camera(10),near)
+  assert.deepEqual(sentGeometry,[1])
+  worker.finish([1])
+  preview.update(camera(10),far)
+  await wait(0)
+  preview.preload(camera(260),near)
+  assert.deepEqual(sentGeometry,[1,2])
+  assert.deepEqual(probes.at(-1).list.map(([id])=>id),[2])
+  worker.finish([2])
+  preview.update(camera(260),far)
+  await wait(0)
+  requests.length=probes.length=sentGeometry.length=0
 }
 
 // The first pinch has no previous near view, preset floor or destination.
@@ -174,8 +207,8 @@ async function until(check,limit=200){
   console.log('Verified moving cut bounds, rotated members, offscreen shadow casters and instance restoration')
 }
 
-// Check the eight actual deck wedges, without invoking any image decoders.
-{
+// Verify both the source and fitted decks against actual wedges.
+for(const fitted of [false,true]){
   const bytes=gunzipSync(readFileSync(new URL('../assets/overview.glb.gz',import.meta.url)))
   const end=20+bytes.readUInt32LE(12),doc=JSON.parse(bytes.toString('utf8',20,end))
   function values(id,size){
@@ -195,6 +228,12 @@ async function until(check,limit=200){
     g.setAttribute('position',new BufferAttribute(values(p.attributes.POSITION,3),3))
     g.setIndex(new BufferAttribute(values(p.indices,1),1))
     g.userData=p.extras
+    if(fitted){
+      const outer=()=>g.attributes.position.getZ(g.index.getX(1))
+      const original=outer()
+      fitGalleryCaps(g,p.material)
+      assert(outer()<original && original-outer()<.30)
+    }
     g.computeBoundingBox()
     const deck=new InstancedMesh(g,new MeshStandardMaterial(),8)
     const q=values(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION,4)
@@ -244,7 +283,7 @@ async function until(check,limit=200){
   cam.near=205
   flow.update(cam,view)
   assert.equal(middle.count,2)
-  console.log('Verified solid deck occlusion, opposite orbit, full shadow pass and fallback views')
+  console.log(fitted?'Fitted':'Source','deck occlusion, opposite orbit, full shadow pass and fallback views')
 }
 
 // A destination probe must not crop the visible scene. Only the last queued
@@ -303,6 +342,10 @@ assert.equal(stream.update(camera(10),cut),'full')
 assert.deepEqual(uploads,['second'])
 const closeWall=wall.geometry
 assert.notEqual(closeWall,base)
+const closeSibling=sibling.geometry
+assert.notEqual(closeSibling,siblingBase)
+assert.equal(siblingBase.attributes.uv.getY(0),384/4096)
+assert.equal(closeSibling.attributes.uv.getY(0),(384-208)/512)
 assert.equal(base.attributes.uv.getY(0),320/4096)
 assert.equal(closeWall.attributes.uv.getY(0),(320-208)/512)
 assert.equal(closeWall.attributes.uv.getY(1),(3968-3584)/512)
@@ -317,6 +360,7 @@ await until(()=>uploads.length===2)
 assert.equal(stream.update(camera(20),cut),'full')
 assert(closed.includes('second'))
 assert.equal(wall.geometry,base)
+assert.equal(sibling.geometry,siblingBase)
 assert.equal(wall.material.map,overviewMap)
 stream.update(camera(10),cut)
 await until(()=>uploads.length===3)
@@ -325,8 +369,10 @@ assert.deepEqual(requests,['slow','second','third'])
 assert.deepEqual(uploads,['second','third','second'])
 assert.equal(meshes[1].material.map.image.url,'second')
 assert.equal(wall.geometry,closeWall)
+assert.equal(sibling.geometry,closeSibling)
 assert.equal(stream.update(camera(10),far),'overview')
 assert.equal(wall.geometry,base)
+assert.equal(sibling.geometry,siblingBase)
 assert.equal(wall.material.map,overviewMap)
 console.log('Verified interrupted flights, latest camera, GPU backpressure, stale bitmaps, mural UVs and texture reuse')
 

@@ -65,9 +65,9 @@ for(const detail of [false,true]){
     JSON.stringify({detail,x,z,y,lower,upper,top,bottom}))
   tested++
  }
- // Original lower bearing work plus two carved faces, minus
- // four cheeks where the oblique continues through the crossing.
- assert.equal(added,detail?2304:1952)
+ // The original ears and centre pad now survive the first draw.
+ // The compact arms still need two samples restored at their seats.
+ assert.equal(added,detail?2304:2336)
  const porchTris=(model[121].index.count+model[122].index.count)/3
  assert(porchTris<=(detail?1330:1000),'porch corner budget')
  console.log(detail?'detail':'overview','porch corner triangles per instance',porchTris)
@@ -108,9 +108,8 @@ for(const detail of [false,true]){
     seat(...at(u,.05),sole,158,158)
     seat(...at(u,.05),bed,158,next)
   }
-  // Test the inside and the outside of the cut. The full geometry has
-  // individual cheeks, the overview only retains the seat and taper.
-  if(detail){
+  // Both levels of detail retain the inside and outside cheeks.
+  {
     const ear=(u,v,level)=>hits(model[158],...at(u,v)).some(([dir,h])=>dir==='+'&&Math.abs(h-level)<.00001)
     for(const sign of [-1,1]){
       assert(!ear(.457,.024+sign*.082,13.191))

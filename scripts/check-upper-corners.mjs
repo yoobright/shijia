@@ -151,6 +151,9 @@ export function checkUpperCorners(doc,attribute,name){
   checkWingSlots(...corners,overview)
   // Each of six transverse faces gains 4 or 8 curved segments.
   const extra=6*(overview?16:32)
-  assert(delta<=(overview?250:460)+extra,'corner triangle budget')
+  // The former overview discarded opposed ears and collars. Account
+  // for those solids separately from the unchanged curved-arm budget.
+  if(overview)assert.equal(delta,834,'overview with both socket cheeks')
+  else assert(delta<=460+extra,'corner triangle budget')
   console.log(name,'verified 16 upper corners, net triangles per octant',delta)
 }

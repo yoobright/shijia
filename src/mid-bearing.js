@@ -39,7 +39,7 @@ export function sideSlots(g,level){
         // and projecting arms. Retain only the two clear corners.
         // The foot stays centred on the second diagonal. Offset
         // the top to match the 192 x 168 mm crossing above it.
-        if(ear&&(u*v<0||g.userData.sid===158))seam.add(i)
+        if(ear&&u*v<0)seam.add(i)
         A=-(low?.805:.804)+Math.sign(u)*(low?.105:a>.11?W:.096)
         B=(low?out:d)+Math.sign(v)*(low?.095:q>.11?D:b)
       }else if(second){

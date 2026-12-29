@@ -2,7 +2,16 @@
 // its own positions and indices, so repeated views only transfer matrices.
 // If workers are unavailable, retain the oriented-frustum selection.
 export function visibility(rows){
-  const geometry=new Map(rows.map(({sid,base})=>[sid,base]))
+  // Material and chunk IDs can be shared by different cuts of a panel.
+  // An aperture belongs only to its own mesh. Give the other cut an
+  // independent depth-buffer label without changing the atlas key.
+  const geometry=new Map()
+  let next=rows.reduce((n,row)=>Math.max(n,(row.sid??-1)+1),0)
+  for(const row of rows){
+    const id=row.sid
+    row.probeId=id==null||geometry.has(id)?next++:id
+    geometry.set(row.probeId,row.base)
+  }
   let worker,failed=false,seq=0,active,pending,timer
   function fallback(){
     failed=true
@@ -54,7 +63,7 @@ export function visibility(rows){
         // A deferred camera must survive in-place updates on later frames.
         transforms.push(active?matrix.slice():matrix)
       }
-      list.push([row.sid,transforms])
+      list.push([row.probeId,transforms])
     }
     return new Promise(done=>{
       const query={ticket:++seq,list,done}

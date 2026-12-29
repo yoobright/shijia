@@ -22,7 +22,7 @@ function fit(f,far){
   const before=g.attributes.position.clone(),indices=g.index.array
   fitMidBearing(g,m)
   const p=g.attributes.position,marker=g.index,used=new Set(g.index.array)
-  const loss=sid===236||sid===341?(far?-32:-64):sid===340?(far?0:16):sid===235?(far?36:84):sid===338?(far?68:84):sid===712||sid===713?4:0
+  const loss=sid===236||sid===341?(far?-32:-64):sid===340?16:sid===235?(far?68:84):sid===338?(far?68:84):sid===712||sid===713?4:0
   assert.equal((indices.length-g.index.count)/3,loss,'unexpected triangle delta '+sid)
   for(let k=0;k<indices.length;k+=3){
     const tri=indices.slice(k,k+3)

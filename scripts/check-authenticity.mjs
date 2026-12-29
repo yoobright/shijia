@@ -25,7 +25,9 @@ assert.equal(grade([],['复核遮挡']).status,'待核')
 
 const path=new URL('../docs/authenticity-records.json',import.meta.url)
 for(const entry of JSON.parse(readFileSync(path))){
-  const {groups,base,deducted,net,range,status}=evaluate(entry)
+  const {groups,base,deducted,net,range,status,veto}=evaluate(entry)
   assert.deepEqual([base,deducted,net,range],entry.expected,entry.name)
+  assert.equal(veto,entry.deductions.some(f=>f.veto))
+  if(veto)assert.equal(status,'未通过')
   console.log(entry.name,groups,base,'−',deducted,'=',net,range,status)
 }

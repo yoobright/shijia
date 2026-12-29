@@ -232,10 +232,9 @@ export function fitDeckBeams(g,m){
   merged.add(g)
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox,p=g.attributes.position
-  for(const [deck,r,edge,reach,offset] of decks){
+  for(const [deck,,edge,,offset] of decks){
     if(max.y<deck-.3021||min.y>deck-.1279||max.z<edge-.626)continue
     const liner=new Set()
-    let moved=false
     for(let i=0;i<p.count;i++){
       const y=p.getY(i)-deck
       if(y<-.3021||y>-.1279)continue
@@ -243,10 +242,6 @@ export function fitDeckBeams(g,m){
       if(!near(Math.abs(x),mitre*z))continue
       if((near(y,-.298)||near(y,offset-.323))&&(near(z,edge-.625)||near(z,edge-.175))){
         liner.add(i)
-      }else if((near(y,-.302)||near(y,-.128))&&near(z,r+reach+.128)){
-        const front=edge-.175
-        p.setXYZ(i,Math.sign(x)*front*mitre,p.getY(i),front)
-        moved=true
       }
     }
     if(liner.size){
@@ -255,10 +250,6 @@ export function fitDeckBeams(g,m){
         if(!liner.has(ix[i])||!liner.has(ix[i+1])||!liner.has(ix[i+2]))keep.push(ix[i],ix[i+1],ix[i+2])
       }
       g.setIndex(keep)
-    }
-    if(moved){
-      g.computeBoundingBox()
-      g.computeBoundingSphere()
     }
   }
 }
@@ -350,7 +341,7 @@ export const sillFinish=`
 // The liner above these visible faces projects beyond them. Limit
 // the pale runnels to the actual exposed height, not the hidden stock.
 const outsideBearer=`
-  vec3 rim=${onDeck((v,i)=>'vec3('+[decks[i][0]-.302,decks[i][2]-.175,decks[i][4]-.078].map(k=>k.toFixed(5)).join(',')+')')};
+  vec3 rim=${onDeck((v,i)=>'vec3('+[decks[i][0]-.298,decks[i][1]+[1.2485,1.2129,1.1945,1.3055][i],decks[i][4]-.082].map(k=>k.toFixed(5)).join(',')+')')};
   float fall=rim.x+rim.z-memberHeight;
   float depth=rim.y-vLocalPoint.z;
   if(fall>-.001 && fall<rim.z+.001 && depth>-.002 && depth<.24){
@@ -380,13 +371,13 @@ const runs={
   221:0,222:0,223:0,224:0,
   326:1,327:1,328:1,374:1,376:1,385:1,387:1,
   450:2,451:2,452:2,453:2,
-  570:3,571:3,573:3
+  570:3,571:3,572:3,573:3
 }
 export function fitGalleryBeds(g,m){
   const {sid}=g.userData,level=runs[sid]
   if(level==null)return
   const {base,top,count}=bays[level]
-  const hip=[223,224,328,452,453,573].includes(sid)
+  const hip=[223,224,328,452,453,572,573].includes(sid)
   const radial=m===32||m?.name==='cedar_wood32'
   const cuts=[]
   function course(foot,wallRows,crossRows){
@@ -397,7 +388,9 @@ export function fitGalleryBeds(g,m){
       cuts.push([bottom+.066*h,bottom],[bottom+.221*h,bottom])
     }else if(hip){
       const y=top-step+.002
-      cuts.push([y+.052*(h-.003),y])
+      // Opposing cross arms differ by 4 mm. Both must have a flat
+      // underside even when the simplified profile kept opposite cuts.
+      for(const bottom of [y,y-.004])cuts.push([bottom+.052*(h-.003),bottom])
     }else{
       for(let k=0;k<wallRows;k++){
         const y=bottom+k*step

@@ -266,7 +266,7 @@ for(const far of [false,true]){
     assert.equal(count,8)
     delta+=count*parts[id].added
   }
-  assert.equal(delta,far?15840:7008,stage+' instanced triangle budget')
+  assert.equal(delta,far?11232:7008,stage+' instanced triangle budget')
   figures.push(scores)
   console.log(stage,scores.length,'seats per corner, max unmatched projection',peak.toFixed(2),
     'mm², earth bottom and top',foot.covered.toFixed(1),upperEdge.covered.toFixed(1),'mm², triangle change',delta)

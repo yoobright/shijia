@@ -69,5 +69,5 @@ const packed=packOverview(glb,manifest)
 const revision=createHash('sha256').update(packed).digest('hex').slice(0,12)
 writeFileSync('public/assets/overview.pack.gz',packed)
 writeFileSync('public/index.html',read('index.html').replace(
-  'assets/overview.glb.gz?v=roof51b','assets/overview.pack.gz?v='+revision
+  'assets/overview.glb.gz?v=seats104','assets/overview.pack.gz?v='+revision
 ))

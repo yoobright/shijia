@@ -1,9 +1,11 @@
+import {fitGalleryCaps} from './gallery-caps.js'
 import {fitScreens} from './screens.js'
 
 // Keep the original balcony post correction independent of the leaves.
 const fitted=new WeakSet()
 const centres=[2.135,1.9475,1.8975,1.851]
-export function fitGallery(g,m){
+export function fitGallery(g,m,sid){
+  fitGalleryCaps(g,m,sid)
   if(m!==60&&m?.name!=='postlit_red60')return fitScreens(g,m)
   if(fitted.has(g))return
   if(!g.boundingBox)g.computeBoundingBox()

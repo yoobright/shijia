@@ -90,7 +90,8 @@ export function checkBalconySeats(doc,attribute,name){
   }
   assert.equal(joists,144)
   assert.equal(deck,48)
-  assert.equal(shared,name.startsWith('overview')?152:264)
+  // The eight shared ears now enter this cut with all twelve faces.
+  assert.equal(shared,name.startsWith('overview')?216:264)
   for(const {feet,lips,backs,sills,bands} of levels){
     for(const xs of [backs,sills,bands])assert.deepEqual(new Set(xs),new Set([-1,1]))
     // Both outer corners of each of the three first arms coincide with

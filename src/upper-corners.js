@@ -154,19 +154,17 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     // The octagonal array of large blocks retains its original bottom cap.
     if(!openDiagonal){
       if(!large)polygon(low,false,true)
-      if(far&&!large)link(low,top)
-      else{link(low,neck);link(neck,top)}
+      link(low,neck)
+      link(neck,top)
       polygon(top.reverse())
-      if(far&&!lateral)return
     }
     // Li et al., tables 7–8. The reported 102.5/107.7 mm includes
     // the straight neck. Only the balance rises above the bed.
     const ear=openDiagonal?.085:large?.139:crown?crown-collar:.082
     for(const j of [-1,1])for(const k of through?[-1,1]:[0]){
-      // On the compact model retain the exterior shoulder visible
-      // from the eaves. The far cheek is screened by both timbers.
+      // A through joint needs both cheeks in either stream. The
+      // open-diagonal case leaves only the corners clear of the arm.
       if(openDiagonal&&j*k!==-openDiagonal)continue
-      if(far&&k===j*hand)continue
       const offset=k?(D+socket)*k*.25:0
       // Keep both outer arrises at the edges of the neck when an
       // off-centre through member calls for unequal cheeks.

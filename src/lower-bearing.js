@@ -35,7 +35,6 @@ function wall(g,r){
   for(let i=0;i<p.count;i++){
     const z=p.getZ(i)-r,y=p.getY(i)
     if(cut){
-      if(near(Math.abs(p.getX(i)),.3)&&near(Math.abs(z),.1275)&&y<8.055)cut.add(i)
       if(Math.abs(p.getX(i))>3.26&&(near(z,-.0845)||near(z,.0855)||near(z,.1125))&&y<8.884)cut.add(i)
     }
     if(z>.58){
@@ -60,7 +59,6 @@ function wall(g,r){
   if(!cut?.size)return
   const extra=new BufferGeometry()
   const {timber,finish}=stock(extra,{r},false,true)
-  timber([-.3,r],[.3,r],8.012,.255,.042,.015,134,null,true)
   for(const x of [-4.215977,4.215977]){
     for(const [bed,reach] of [[8.492,.49106],[8.719225,.78948]]){
       timber([x-reach,r+.014],[x+reach,r+.014],bed,.197,.163602,.25,161,null,true)
@@ -101,10 +99,6 @@ function returns(g){
   const {x,timber,dou,finish}=stock(extra,{r:first,width:.168,block:[.2795,.2953,.19,.21]},false,g.userData.sid!=null)
   for(const hand of [-1,1]){
     const at=(t,d)=>hand<0?[x-t,first+d]:[x+(t+d)*Math.SQRT1_2,first+(d-t)*Math.SQRT1_2]
-    // Restore the two unblocked ears lost in the compact mesh.
-    // The existing sole and neck are turned by sideSlots.
-    if(g.userData.sid===158)
-      dou(at(.804,.850),at(2,.850),13.36331,.10069,false,true,0,.168,.192,0,hand)
     for(const [origin,u,bed] of [[12.754,.457,13.109],[13.109,.804,13.467]]){
       timber(at(.015,.024),at(u+.105,.024),origin,.168,.255,.255,156)
       // The lower dou takes the 168 mm wall arm 24 mm out from the

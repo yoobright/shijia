@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import {MeshoptSimplifier as simplify,MeshoptEncoder as encoder} from 'meshoptimizer'
 import {Vector3} from 'three'
 import assert from 'node:assert/strict'
+import {solidBlocks} from './overview-blocks.mjs'
 import {restoreCharts} from './overview-uv.mjs'
 import {farIndices} from './roof-lod.mjs'
 await Promise.all([simplify.ready,encoder.ready])
@@ -242,6 +243,12 @@ function reduce(name,prim,forced,refs){
       break
     }
   }
+  // Keep the original stream boundary so a restored box never
+  // renumbers another row, or moves its neighbours to a new chunk.
+  const changed=result.length!==raw.length
+  if(changed&&surface==='puzuo'&&mat==='timber'){
+    result=solidBlocks(pos,raw,result)
+  }
   const label=name.split('·').at(-1)
   const counts=audits[label]??={source:0,placed:0,error:0}
   counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
@@ -251,7 +258,7 @@ function reduce(name,prim,forced,refs){
     counts.charts=(counts.charts||0)+fixes
   }
   if(stream&&result.length===raw.length)result=raw
-  return {at,ix:result,source:prim.indices,changed:result.length!==raw.length}
+  return {at,ix:result,source:prim.indices,changed}
 }
 // Limit rounding to subtexel precision. Leave tiny charts unmodified
 // whenever it would alter the orientation or materially change the area.

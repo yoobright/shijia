@@ -76,7 +76,8 @@ export function checkTopBearing(doc,attribute,name){
       assert(b.sub(a).cross(c.sub(a)).lengthSq()>1e-15,'collapsed upper bearing')
     }
   }
-  assert.equal(delta,far?-40:-88)
+  // Four replaced blocks now carry 12 faces even at screen distance.
+  assert.equal(delta,far?-72:-88)
   assert.equal(soles,2)
   for(const [i,probe] of probes.entries())assert(found.has(i),'unseated '+name+' '+probe)
   console.log(name,'verified upper wall joints and',2*found.size,'post and intermediate bearing faces')
