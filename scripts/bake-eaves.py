@@ -21,13 +21,23 @@ def bake():
     )
     high, low = data(True, True), data(False, True)
 
+    from sill_frame import soffits
+
+    caps = soffits()
+
     def sectors(d, l, attic):
         parts = []
         for sid, geo in d.items():
             if geo["l"] != l and not (l == 1 and sid == 118):
                 continue
             g = mesh(geo)
-            mask = (g[:, :, 2].max(1) > Y[l] - 650) & (g[:, :, 2].min(1) < Y[l] + 3000)
+            sill = 1 <= l <= 4 and sid in (
+                (210, 315, 439, 559)[l - 1] - 1,
+                (210, 315, 439, 559)[l - 1],
+                (210, 315, 439, 559)[l - 1] + 1,
+            )
+            top = Y[l] + (5300 if 1 <= l <= 4 else 3000)
+            mask = (g[:, :, 2].max(1) > Y[l] - 650) & (g[:, :, 2].min(1) < top)
             if attic:
                 mask = g[:, :, 2].max(1) > 47100
             if not mask.any():
@@ -40,8 +50,14 @@ def bake():
                     parts.append(m[:, :, [0, 2, 1]])
                     continue
                 parts.append(
-                    m[(m[:, :, 1].max(1) > 6800) & (abs(m[:, :, 0]).min(1) < 8200)][:, :, [0, 2, 1]]
+                    m[(m[:, :, 1].max(1) > (4400 if sill else 6800)) & (abs(m[:, :, 0]).min(1) < 8200)][
+                        :, :, [0, 2, 1]
+                    ]
                 )
+        if 1 <= l <= 4:
+            # Only use faces common to the two central-bay variants.
+            # In a section the unculled geometry remains selectable.
+            parts.extend(caps[l - 1][name][:, :, [0, 2, 1]] for name in ("throat", "crest"))
         return np.concatenate(parts)
 
     out = {}

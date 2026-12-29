@@ -225,6 +225,11 @@ def examine_core(base, i):
     ls = core.copy()
     for j in range(8):
         for k, g in select(base, i, j % 2 == 0).items():
+            # The independent underfloor braces terminate below the joists.
+            # Their feet and heads are checked in frame_interfaces on the
+            # preceding eave. They remain in examine() for solid collisions.
+            if g.bounding_box()[2] < -180 or k == "chamfer8":
+                continue
             if k.startswith("core-") or g.bounding_box()[1] + rr > rim + 1300:
                 continue
             ls[f"{j}/{k}"] = g.translate((0, rr, 0)).rotate((0, 0, -45 * j))

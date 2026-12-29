@@ -3,6 +3,7 @@ See gallery-caps.md. CSG runs here, not on a phone.
 """
 
 import math, json, argparse, runpy
+from sill_frame import capital, rear4
 from pathlib import Path
 import numpy as np
 from manifold3d import Manifold as Solid, CrossSection, OpType, Mesh64
@@ -97,7 +98,7 @@ def build(i):
     )
     # Scarf to the angle block in its own frame. The sloping mitre
     # must match both the front and back of the infill below.
-    tab -= block(-310, 650, -650, 650, 180, 223).rotate((0, 0, -22.5)).translate(shift(X))
+    tab -= block(-253.45, 650, -650, 650, 180, 223).rotate((0, 0, -22.5)).translate(shift(X))
     run += tab + mirror(tab)
     radialCuts = []
     # First two crossing seats. The real lap is concealed. Split each
@@ -170,11 +171,11 @@ def build(i):
     for g in check[1:]:
         independent(run, g)
     # Shape the inner faces of the four ears to the actual incoming
-    # directions of the two arms. The toes retain the original footprint.
+    # directions of the two arms. Both generations meet the same shoulder.
     shoulders = []
-    for u in [-310, w]:
-        for q in [-310, [85, 83, 83, 81.3][i]]:
-            ear = block(u, -w if u < 0 else 310, q, q + (310 - [85, 83, 83, 81.3][i]), 223, 370)
+    for u in [-253.45, w]:
+        for q in [-253.45, [85, 83, 83, 81.3][i]]:
+            ear = block(u, -w if u < 0 else 253.45, q, q + (253.45 - [85, 83, 83, 81.3][i]), 223, 326)
             cut = validate(fromHip(ear) - (run + B))
             assert cut.volume() / ear.volume() > 0.42
             independent(cut, hip)
@@ -308,7 +309,9 @@ class Bay:
         run = block(-seam, seam, -75, 75, self.y0(j, 212), self.H(j, 212))
         span = block(seam, cornerstep, -75, 75, self.y0(j, 225), self.H(j, 225))
         tab = transverse(
-            [(cornerstep, start), *arc(X + tip, start), (X + tip, end), (cornerstep, end)], -self.w, self.w
+            [(cornerstep, start), *arc(X + tip, start), (X + tip, end), (cornerstep, end)],
+            -self.w,
+            self.w,
         )
         run += mirrorPair(span + tab)
         # The relief is integral with the beam, never an overlapping box.
@@ -759,11 +762,11 @@ def inner(c):
         # Upper bearer between outer and inner transverse plates.
         g = here(block(-b, b, -distance - 35, 50, y, y + 164))
         t = validate(g - below - above - head)
-        if i==3 and k==1:
+        if i == 3 and k == 1:
             # Carry the existing half-height tongue over the entire
             # end of the fifth-floor girder, leaving its centre intact.
             stop = 6205.70 - c.r
-            t -= block(x-b-1,x+b+1,-d-40,stop,y-1,y+55)
+            t -= block(x - b - 1, x + b + 1, -d - 40, stop, y - 1, y + 55)
 
         beams.append(t)
         if k == 1:
@@ -792,8 +795,8 @@ def inner(c):
         courses.append(band(high, a))
         stack(higher[i], b, y)
     else:
-        courses.append(full if i!=3 else None)
-        if i==3:
+        courses.append(full if i != 3 else None)
+        if i == 3:
             side_beds.extend((full, radial[1]))
         stack(higher[i], high, y)
     cap = extended(cap, beams)
@@ -918,7 +921,17 @@ def fourth(c):
     low[0] = low[1] = top[1] = None
     return dict(
         upper=up,
-        cardinal=[finish(plain), finish(front), base[0], finish(short(head)), *c.rings[0]],
+        cardinal=[
+            finish(plain),
+            finish(front),
+            base[0],
+            finish(short(head)),
+            *c.rings[0],
+            None,
+            None,
+            None,
+            finish(rear4(True)),
+        ],
         chamfer=[
             finish(rail),
             finish(short(diagonal)),
@@ -927,6 +940,11 @@ def fourth(c):
             *c.rings[1],
             finish(down),
             finish(mirror(other)),
+            # The shorter lower arm leaves the rear centre without the
+            # low soffit available in the four straight bays. Carry only
+            # those four posts through to the higher transverse member.
+            finish(block(-94, 94, -3624.305, -3452.305, c.y0(1, 212), c.y0(2, 212))),
+            finish(rear4(False)),
         ],
     )
 
@@ -1069,6 +1087,7 @@ def rails(i):
     rows = [[finish(a) if a is not None else None for a in row] for row in c.rails]
     return dict(
         floor=plate(c),
+        capital=finish(capital(i)),
         angled=angled_bed(c) if i in (1, 2) else None,
         variant=variant,
         branch=branch,

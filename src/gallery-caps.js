@@ -36,7 +36,9 @@ function timber({r,y,i,lip},tag){
   const values=sky&&atob(sky)
   const positions=[],uv=[],color=[],index=[]
   function member(X,axis,key,turn=false,axisU=0,axisH=0,origin=r,endW=.365,endH=.455){
+    const cap=tag==='throat'&&key===16
     const ca=Math.cos(axis),sa=Math.sin(axis),phase=(key*.382+i*.833)%1
+    if(cap){endW=.388;endH=.582}
     function face(poly,axis,sign,light,cut=axis===1,flat=axis===2,end=sign){
       const k=positions.length/3
       const [a,b,c]=poly, u=(axis+1)%3,v=(axis+2)%3
@@ -59,13 +61,18 @@ function timber({r,y,i,lip},tag){
           }
         }else if(cut)uv.push(((key*5+i+(end>0?2:0))%6+.5)/6+(w-axisU)*(tag==='throat'&&key===18?.211:endW),.875+(h-axisH)*endH)
         else{
-          uv.push(phase+q/2.4,.24+.248*phase+(flat?w-axisU:h-axisH)/1.6)
+          const across=flat?w-axisU:h-axisH
+          if(cap)uv.push(.11+i*.046+q/2.92,.507+.066*phase+across*.623)
+          else uv.push(phase+q/2.4,.24+.248*phase+across/1.6)
         }
         const j=color.length/4
         const open=values?((values.charCodeAt(j>>1)>>(4*(j&1)))&15)/15:1
         const shade=values ? .53+.65*open : 1
-        const a=Math.min(248,Math.round(light*shade*(.96+.06*phase)))
-        color.push(a,Math.round(1.007*a),Math.round(1.019*a),255)
+        // The projecting cut and short exposed sides lose their red hue
+        // before the sheltered neck. No cast shadows are stored in the wood.
+        const weather=cap?Math.max(0,Math.min(1,(Math.abs(q)-r*t-.14)/.35)):0
+        const a=Math.min(248,Math.round(light*shade*(.96+.06*phase)*(cap?.628-.286*weather:1)))
+        color.push(a,Math.round((1.007+.058*weather)*a),Math.round((1.019+.114*weather)*a),255)
       }
       for(let j=2;j<poly.length;j++){
         if(reverse)index.push(k,k+j,k+j-1)
@@ -508,7 +515,7 @@ const skew=.778605
 const sideOffset=.853*Math.cos(skew)-.830*Math.sin(skew)
 function fourthBays(name){
   const {put,finish}=assembly(courses[2],name)
-  const [run,arm,wing,head,low,high,a,b]=rails[2].variant[name]
+  const [run,arm,wing,head,low,high,a,b,back,sill]=rails[2].variant[name]
   put(run,0,along,21,false,[courses[2].X+1.0469,stations(courses[2])[1].low+.002])
   put(arm,0,0,10)
   put(wing,0,along,52,false,null,-.46913)
@@ -516,6 +523,8 @@ function fourthBays(name){
   put(low,0,along,63,false,null,innerDepth[2])
   if(high)put(high,0,along,65,false,null,innerDepth[2])
   if(a)branches(put,a,b,skew,sideOffset,41)
+  if(back)put(back,0,0,64)
+  put(sill,0,along,67,false,null,3.538305)
   const g=finish()
   registerContacts(g,[g.userData.contacts])
   g.userData.mat=32
@@ -606,6 +615,8 @@ function throat(layer){
     put(g,x,turn+along,36+j*4+k)
     if(k===1)put(g,-x,along,39+j*4,true)
   }
+  // Share the bracket atlas, including its six cuts across the end grain.
+  put(rails[i].capital,0,along,16)
   return finish()
 }
 function alternate(layer,forked){
@@ -693,6 +704,24 @@ function frontArms(layer,part){
 // The short blocks and their four-vertex soles are split between wood
 // and soffit materials. Both must rest at the same level. Original feet
 // were inset 2 mm into the receiving arms (more at stepped crossings).
+// The corner block and its sole have different materials. Fit both
+// in their common hip frame, leaving the arms at their measured bed.
+function sizeHipBlock(g,{r,i,X}){
+  const {position:p,normal:n}=g.attributes
+  for(let j=0;j<p.count;j++){
+    const h=p.getY(j)-sole[i],x=p.getX(j)-X,z=p.getZ(j)-r
+    if(h<-.00004||h>.22304||Math.abs(x)>.41||Math.abs(z)>.41)continue
+    const base=nudge(h,0),w=base?.235:.310
+    if(!nudge(Math.abs(C*x-S*z),w)||!nudge(Math.abs(S*x+C*z),w))continue
+    const scale=(base?.1398:.25345)/w
+    p.setXYZ(j,X+x*scale,sole[i]+(nudge(h,.14495)?.100:h),r+z*scale)
+    if(n&&n.getY(j)<-.1&&n.getY(j)>-.9){
+      const slope=1.1365,scale=1/Math.sqrt(1+slope*slope)
+      const f=scale/Math.hypot(n.getX(j),n.getZ(j))
+      n.setXYZ(j,n.getX(j)*f,-slope*scale,n.getZ(j)*f)
+    }
+  }
+}
 function dressSoles(g,part,{i,r,X,y,pitch}){
   const p=g.attributes.position,b=sole[i],n=i===3?2:3
   const first=[.47196,.455,.46913,.47478][i]
@@ -953,6 +982,7 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
   const diagonalBay=part===4&&g.boundingBox.max.x<1
   clearArms(g,part,layer)
   clearThroat(g,part,layer)
+  if(part===2||part===5)sizeHipBlock(g,layer)
   if(part===14){
     if(i===2)remove(g,(x,h,z)=>Math.abs(x)<1&&z>r+.12&&h>sole[i]+.86&&h<y-.091)
     if(!variant)install(g,patch.throat??=throat(layer))

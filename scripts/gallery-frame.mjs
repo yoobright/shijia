@@ -38,7 +38,7 @@ export function inspectFrame(i,groups,samples,{flat,opposed,faceKey}){
     row.push(['cap'+j+k,item])
     if(k===1)row.push(['cap'+j+'L',item])
   }
-  match(sid+1,'throat',...row)
+  match(sid+1,'throat',...row,['capital',spec.capital])
   const [mid,post,a,b]=spec.crosses
   const list=(tag,arr)=>arr.map((g,j)=>[tag+j,g])
   match(sid+2,'front2',...list('wingA',a),...list('wingB',b))
@@ -99,6 +99,7 @@ export function inspectFrame(i,groups,samples,{flat,opposed,faceKey}){
       check('bar0',tag+'3',26000)
     }
     check('chamfer6','chamfer7',26000)
+    check('chamfer8','chamfer3',28000)
     check('cardinal4','cardinal1',23000)
     check('chamfer5','chamfer3',23000)
     for(const key of ['cardinal1','chamfer3','cardinal3','chamfer1']){

@@ -32,6 +32,9 @@ def read_layer(loaded, hi, layer):
     if l == 1:
         info[118] = next(item["118"] for item in tables if "118" in item)
     extra.extend({0: [118], 1: [118, 163], 3: [321, 345], 4: [445, 463, 466]}.get(l, []))
+    if 1 <= l <= 4:
+        a = (210, 315, 439, 559)[l - 1]
+        extra.extend((a - 1, a, a + 1))
     for sid in [*range(first[l], first[l] + 5), *extra]:
         g = loaded[sid]
         assert {k % 8 for k in g["rotations"]} == set(range(8)), sid
@@ -57,6 +60,16 @@ def read_layer(loaded, hi, layer):
             assert len(t) - pos == 384
             pos = len(t)
         assert len(t) == pos, sid
+    if 1 <= l <= 4:
+        from sill_frame import levels, soffits
+
+        a, r, y, *_ = levels[l - 1]
+        g = soffits()[l - 1]
+        t = g["throat"]
+        add(f"{a}:316", t[t[:, :, 2].max(1) < y + 0.05])
+        if l == 3:
+            t = g["cardinal"]
+            add("439:404", t[t[:, :, 2].min(1) < y - 1500])
     return l, solids
 
 
@@ -307,7 +320,215 @@ def outer_bays(level, p, seat):
         assert not any(k in p for k in ("459:220", "459:248"))
 
 
-def support_graph(level, solids):
+def in_wall(p, hi):
+    from shapely.affinity import rotate
+    from shapely.geometry import box
+    from eave_stock import T
+
+    # The wall now has cut-outs around the gallery posts. Count only
+    # opposing contact inside the old strip, never the rest of a post.
+    window = rotate(box(-2 * R[2] * T - 1000, -154, 1000, 52), 22.5, origin=(0, 0))
+    bottom = []
+    top = []
+    for n in ("216:12", "315:0", "315:0P", "315:76", "315:152"):
+        bed(p["240:0"][0], p[n][0], bottom)
+        bed(p[n][0], p["249:0*" if hi else "249:1480*"][0], top)
+    seat = unary_union(bottom).intersection(window).area
+    bearing = unary_union(top).intersection(window).area
+    assert seat >= 1819000 and bearing >= 29300, (seat, bearing)
+    print("Net wall strip", round(seat), round(bearing))
+
+
+def frame_interfaces(l, solids, loaded, samples):
+    from sill_frame import levels
+
+    if not 1 <= l <= 4:
+        return {}
+    a = levels[l - 1][0]
+    b = (221, 326, 450, 570)[l - 1]
+    lower = (163, 240, 345, 466)[l - 1]
+    doc = {**solids, **rotated(solids, l, 1), **rotated(solids, l, -1)}
+    incoming = {k: hip(t, l) for k, t in samples.items()}
+    outgoing = {}
+    count = 0
+
+    def seat(x, y, minimum):
+        nonlocal count
+        f, r = bed(doc[x][0], doc[y][0])
+        assert f >= minimum, (l, x, y, round(f), minimum)
+        count += 1
+        return f
+
+    def top(n, names, minimum):
+        nonlocal count
+        q = doc[n][0]
+        lo, hi = bounds(q)
+        areas = []
+        for k in names:
+            m = incoming[k]
+            faces = m[((m.max(1) + 0.05 > lo) & (m.min(1) < hi + 0.05)).all(1)]
+            f, r = bed(q, faces)
+            assert f >= minimum, (l, n, k, round(f), minimum)
+            areas.append(f)
+            count += 1
+        outgoing[n] = min(areas)
+
+    # Check each end of each tie. A plan aligned by depth but stopped
+    # against the cylindrical side of a post yields zero here.
+    feet = []
+    for sid, k, u, v in (
+        (a, 352, "228", "228P"),
+        (a + 1, 0, "0P", "152"),
+        (a + 1, 20, "152", "76"),
+        (a + 1, 40, "76", "0"),
+    ):
+        for post in (u, v):
+            shaft, tie = f"{a}:{post}", f"{sid}:{k}"
+            flat = seat(shaft, tie, 23000)
+            # The old edge chamfer is sixteen mm. Check the flat and
+            # the total projected footprint of the two bevels separately.
+            regions = []
+            bed(doc[shaft][0], doc[tie][0], regions)
+            net = unary_union(regions).area
+            assert net >= 28000, (l, shaft, tie, flat, net)
+            feet.append(net)
+        seat(f"{sid}:{k}", f"{a}:{372 if sid==a else 316}", 220000)
+    # Four physical shafts, with the opposite face at the hip included.
+    for n in (0, 76, 152, 228):
+        post = f"{a}:{n}"
+        if n == 228:
+            # On 4 the inner bed is the second connected solid. Seek
+            # the common face, independently of indexing in the GLB.
+            first = max(
+                (name for name in solids if name.startswith(f"{lower}:") and name.endswith("*")),
+                key=lambda k: bed(doc[k][0], doc[post][0])[0],
+            )
+        else:
+            first = f"{lower}:0"
+        seat(first, post, 86000)
+        if n in (0, 228):
+            seat(first + "N", post, 86000)
+        seat(post, f"{a}:{372 if n==228 else 316}", 45000)
+
+    # The bottoms of these three blocks are separate puzuoUnder
+    # triangles. Match each one to the four corners of its actual shaft.
+    from eave_stock import Y
+
+    datum = levels[l - 1][2]
+    tiles = mesh(loaded[711 + l])
+    pads = tiles[(abs(tiles[:, :, 2] - datum) < 0.02).all(axis=1)]
+    assert len(pads) == 6
+    for batch in (b, b + 2):
+        faces = mesh(loaded[batch])
+        floor = faces[abs(faces[:, :, 2] - datum) < 0.02]
+        for n in (0, 1) if batch == b else (2,):
+            pair = pads[2 * n : 2 * n + 2]
+            for point in pair.reshape(-1, 3):
+                assert np.min(np.linalg.norm(floor - point, axis=1)) < 0.025, (batch, n, point)
+            key = f"dou-{n}"
+            incoming[key] = hip(pair, l)
+            if batch == b:
+                top(f"{a}:316", [key], 125000)
+            else:
+                # Both plates share the hip block. Check the union, not
+                # two half-laps each credited with the whole plan.
+                from shapely.geometry import Point
+
+                pads_hit = []
+                first = f"{a}:316"
+                for stem in (first, first + "N"):
+                    area, _ = bed(doc[stem][0], incoming[key], pads_hit)
+                    # Most of the foot necessarily bears on the upper leaf.
+                    # Two small tips touch the lower leaf outside the crossing.
+                    assert area > (77000 if stem.endswith("N") else 450), (l, stem, area)
+                    count += 1
+                net = unary_union(pads_hit)
+                q = Point(hip(pair.reshape(-1, 3).mean(0), l)[:2])
+                print("Hip foot", l, round(net.area), round(net.boundary.distance(q), 2), flush=True)
+                assert abs(net.area - 279.6**2) < 2
+                assert net.buffer(0.015).contains(q) and net.buffer(0.015).boundary.distance(q) > 139.75
+
+    top(f"{a}:372", ["crest"], 650000)
+    for axis in (304, 316, 404):
+        seat(f"{a}:{axis}", f"{a}:{axis}N", 162800 if axis == 316 else 34000)
+
+    # Real contact below each relief. Do not turn a collision into an empty
+    # socket, or copy a housing over a bay without that beam.
+    def member(sid, index):
+        return hip(next(t for key, ix, t in pieces(sid, loaded[sid]) if int(ix[0]) == index), l)
+
+    def bearing(below, above, limit):
+        nonlocal count
+        low, tall = mm(below)[0], mm(above)[0]
+        overlap = (low ^ tall).volume()
+        flat, _ = bed(below, above)
+        assert flat >= limit and overlap < 500, (l, flat, limit, overlap)
+        count += 1
+
+    if l == 2:
+        bearing(member(712, 116), doc["315:304"][0], 252800)
+    if l == 3:
+        piece = doc["439:404"][0]
+        bearing(member(383, 372), piece, 37040)
+        assert (mm(member(375, 14))[0] ^ doc["439:404"][1]).volume() < 500
+        other = incoming["chamfer"]
+        other = other[other[:, :, 2].max(1) < datum - Y[l] - 1500]
+        # The two arrays have distinct floor plans. Only the projecting arm
+        # in a cardinal bay interrupts the lower face of the rear strip.
+        alt, state = mm(other)
+        assert state == "ok"
+        gap = alt.volume() - doc["439:404"][1].volume()
+        assert abs(gap - 196.94 * 188.22 * 120.32) < 2500, (gap, alt.volume())
+        for key in ("438:36", "438:48", "438:72"):
+            bearing(other, doc[key][0], 31000)
+        bearing(other, doc["439:404N"][0], 45800)
+        bearing(doc["439:404P"][0], other, 45800)
+
+    # Each of the two sills crosses both grass beams and a corner beam.
+    # Use actual pieces rather than stream offsets, which change with LOD.
+    def below(member):
+        q = doc[member][0]
+        areas = []
+        for n, (p, _) in solids.items():
+            if not n.startswith(f"{lower}:"):
+                continue
+            f, _ = bed(p, q)
+            if f > 9000:
+                areas.append(f)
+        return sorted(areas, reverse=True)
+
+    for j in range(2):
+        sill = f"{a}:{304+j*100}"
+        bearings = below(sill)
+        assert len(bearings) >= 3 and bearings[2] > 30000, (sill, bearings)
+        for k in (12 + 24 * j, 24 + 24 * j, 60 + 12 * j):
+            part = f"{a-1}:{k}"
+            seat(sill, part, 31000)
+            heads = ("throat",)
+            if k >= 60:
+                if l == 2:
+                    heads = ("plain", "forked")
+                if l == 3:
+                    heads = ("cardinal", "chamfer")
+            top(part, heads, 27000)
+        radial = f"{a}:{328+12*j}"
+        bearings = below(radial)
+        assert bearings and bearings[0] > 50000, (radial, bearings)
+        top(radial, ["throat"], 45000)
+    print(
+        "Cross-storey",
+        l,
+        count,
+        "min tie end",
+        round(min(feet)),
+        "min brace head",
+        round(min(outgoing.values())),
+        flush=True,
+    )
+    return outgoing
+
+
+def support_graph(level, solids, upper):
     # Scan both directions of each contact, including the two next bays.
     # No assumptions about an arm's partner. The named checks above
     # separately prevent a wrong neighbour masking a missing connection.
@@ -328,7 +549,8 @@ def support_graph(level, solids):
     for i, (name, (q, _)) in enumerate(solids.items()):
         if "*" in name:
             continue
-        up = down = 0
+        up = upper.get(name, 0)
+        down = 0
         window = (np.minimum(high, high[i]) + 0.05 > np.maximum(low, low[i])).all(1)
         for j in np.flatnonzero(window):
             if i == j:
@@ -342,10 +564,10 @@ def support_graph(level, solids):
     print("Checked neighbours of", count, "members at level", level, flush=True)
 
 
-def validate(level, solids, hi):
+def validate(level, solids, hi, upper):
     # Areas are projected onto a horizontal plane, in square millimetres.
     # Check the actual transformed floats, not just nominal station data.
-    p = {**solids, **rotated(solids, level, -1)}
+    p = {**solids, **rotated(solids, level, -1), **rotated(solids, level, 1)}
     count = 0
     for k, (t, m) in solids.items():
         if "*" in k:
@@ -403,8 +625,9 @@ def validate(level, solids, hi):
         print("Earth return, flat and net horizontal projection", round(flat, 1), round(net, 1))
         seat("236:132", "236:254", 49400)
         seat("235:596", "235:1104", 54800)
-        seat("240:0", "216:12", 1819000)
-        seat("216:12", "249:0*" if hi else "249:1480*", 0, 29300)
+        seat("240:0", "216:12", 1638000)
+        seat("216:12", "249:0*" if hi else "249:1480*", 0, 8000)
+        in_wall(p, hi)
     elif level == 5:
         for shift in (0, 1):
             for j in (440, 482, 524):
@@ -458,20 +681,33 @@ def validate(level, solids, hi):
         seat("582:1832", "583:220", 47900)
         seat("583:220", "586:0*", 0, 191500)
     if level in (0, 1, 3, 4):
+        if level == 0:
+            for i in range(2):
+                block = f"119:{30325+i}"
+                seat(f"119:{108+i*580}", block, 4800)
+                seat(f"120:{88*i}", block, 33300)
+                seat(block, f"119:{294+i*580}", 60000)
+                seat(block, f"120:{584+i*208}", 18650)
+                pieces = solids[block][1].slice(600).decompose()
+                assert len(pieces) == 4 and all(2995 < v.area() < 3015 for v in pieces)
         outer_bays(level, p, seat)
         if "--graph" in sys.argv:
-            support_graph(level, solids)
+            support_graph(level, solids, upper)
     print("Verified interfaces", level, "near" if hi else "overview", count, flush=True)
 
 
 def run(h):
+    from sill_frame import soffits
+
+    caps = soffits()
     d = data(h, True)
     for layer in tables:
         l, solids = read_layer(d, h, layer)
         out = overlaps(solids, l)
         print(l, h, len(solids), len(out), "max", out[:1], flush=True)
         assert not out or out[0][0] <= 500, (l, out[:4])
-        validate(l, solids, h)
+        upper = frame_interfaces(l, solids, d, caps[l - 1] if 1 <= l <= 4 else {})
+        validate(l, solids, h, upper)
         if "--report" in sys.argv:
             for v, a, b, x in out[:30]:
                 print(round(v, 1), a, b, x)

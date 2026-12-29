@@ -8,6 +8,7 @@ import {prepareCorner} from './corner-parts.mjs'
 import {fitEaveJoints} from '../src/corner-dou.js'
 import {packReturnFaces,hasReturnFaces} from '../src/return-seats.js'
 import {separateFourthBays,gallerySamples} from '../src/gallery-caps.js'
+import {fitHipCrossing} from '../src/eave-joints.js'
 import {fitGallery} from '../src/gallery.js'
 import {fitRailBearings} from '../src/rail-bearings.js'
 import {continueDouCut} from '../src/dou-grain.js'
@@ -93,6 +94,10 @@ function fixture(i,hi){
     continueDouCut(g,mat)
     assert(!hasReturnFaces(g),'a second mask would overwrite an existing joint')
     fitRailBearings(g,mat)
+    // The post line and the lower sills belong to the adjoining eave.
+    // Install their finished joints before inspecting the gallery.
+    const adjoining=sid===first-6
+    if(adjoining)fitHipCrossing(g,mat,sid)
     const before=g.index.count
     const copies=sid===tails+2?1:i===1&&sid>=374&&sid<=387?4:8
     fitGallery(g,mat,sid)
@@ -114,7 +119,7 @@ function fixture(i,hi){
       const after=[]
       for(let j=0;j<ix.length;j+=3)after.push([vertices[ix[j]],vertices[ix[j+1]],vertices[ix[j+2]]])
       assert.deepEqual(faces.map(faceKey).sort(),after.map(faceKey).sort())
-      saved+=(ix.length-count)/3*copies
+      if(!adjoining)saved+=(ix.length-count)/3*copies
     }
   }
   if(i===2)for(const [key,g] of Object.entries(fourth())){

@@ -118,8 +118,8 @@ function panels(i,eye,recessed,mode=0){
   const centre=[[.21+gap,H],[.21+gap,.142],[.145+gap,.032],[.300+gap,.032]]
   const post=[[pitch-.185-gap,0],[pitch-.260-gap,.14625],[pitch-.260-gap,H]]
   for(const s of [-1,1]){
-    const outer=[[pitch+.185+gap,0],[X-(.235+gap)/cos,0,step],[X-(.310+gap)/cos,.14495,step],
-      [X-(.310+gap)/cos,H,step],[pitch+.260+gap,H],[pitch+.260+gap,.14625]]
+    const outer=[[pitch+.185+gap,0],[X-(.1398+gap)/cos,0,step],[X-(.25345+gap)/cos,.1,step],
+      [X-(.25345+gap)/cos,H,step],[pitch+.260+gap,H],[pitch+.260+gap,.14625]]
     extrude(outer,s)
     if(s===-1&&eye==='nw'){
       // A short horizontal rail meets the two uprights. Retain the

@@ -100,9 +100,25 @@ def ratios(image, fore, back, radius):
     return [log2(a / b) for a, b in zip(patch(image, fore, radius), patch(image, back, radius))]
 
 
-def check(models):
+
+# Left tip, hip block, right tip. Keep these samples separate from the
+# original fore/back comparison. All 8 use the same 9 x 9 median and
+# member positions irrespective of lighting or atlas variant.
+CAPITAL = {
+    "e3": ([(721, 362), (800, 333), (829, 364)], [(712, 360), (762, 333), (815, 364)]),
+    "b3": ([(695, 158), (772, 132), (841, 157)], [(686, 159), (768, 130), (830, 155)]),
+    "c2": ([(957, 108), (1026, 72), (1088, 109)], [(938, 99), (1005, 74), (1069, 101)]),
+    "e4": ([(1264, 789), (1328, 768), (1376, 792)], [(1263, 781), (1306, 754), (1351, 784)]),
+}
+HEADS = {
+    k: (4, [(name, p[j], p[1], q[j], q[1]) for j, name in [(0, "左枋头 / 角斗"), (2, "右枋头 / 角斗")]])
+    for k, (p, q) in CAPITAL.items()
+}
+
+
+def check(models, pairs=PAIRS):
     errors, stops = [], []
-    for sid, (radius, rows) in PAIRS.items():
+    for sid, (radius, rows) in pairs.items():
         with Image.open(PLATES / f"{sid}-real.webp") as a, Image.open(models / f"{sid}-model.webp") as b:
             photo, model = a.convert("RGB"), b.convert("RGB")
             if photo.size != model.size:
@@ -122,4 +138,7 @@ def check(models):
 
 
 if __name__ == "__main__":
-    check(Path(argv[1]) if len(argv) > 1 else PLATES)
+    models = Path(argv[1]) if len(argv) > 1 else PLATES
+    if "--capital" not in argv:
+        check(models)
+    check(models, HEADS)

@@ -21,6 +21,7 @@ from eave_stock import (
 )
 
 from roof_rings import house_hip
+import sill_frame
 
 M = mf.Manifold
 pitch = 22.5
@@ -2564,6 +2565,10 @@ def templates(l, hi, lo):
         j.skip(*keys(566, 0, 8), *keys(589, *range(60, 420, 12)), *keys(565, 36, 48, 60, 72, 84))
     if l in (2, 5):
         underlay(j, hi)
+    if l == 0:
+        sill_frame.pair(j, face_box)
+    elif l < 5:
+        sill_frame.offset(j, hi, lo)
     lookup = map_pieces(j, k)
     floor = {}
     for name, (s, ax, slope) in j.out.items():
@@ -2584,6 +2589,12 @@ def templates(l, hi, lo):
             b = b[: min(j.partial[name], len(b))]
         high[n].extend(a)
         low[n].extend(b)
+    if 1 <= l <= 4:
+        # Retain the 12 faces of the unrelated upper inner headpiece.
+        a = sill_frame.levels[l - 1][0]
+        for s in (a - 1, a, a + 1):
+            for layer, g in ((high, hi), (low, lo)):
+                layer[s].extend(range(12 if s == a - 1 else 0, len(g[s]["ix"]) // 3))
     # The fourth inward arm occurs only at the east and west
     # corners. Fit those four in the non-radial attic.
     if l == 0:
@@ -2620,6 +2631,9 @@ def templates(l, hi, lo):
     # The unbatched GLB groups each storey separately, including the
     # otherwise shared dark soffits. Other full stock matches the stream.
     raw = {
+        # The standalone inner headpiece accompanies the cedar braces
+        # only in the batched delivery, never in the full model.
+        **{i: [48, 0, 48] for i in (209,314,438,558)},
         711: [108, 0, 108],
         713: [82, 0, 82],
         714: [80, 0, 80],

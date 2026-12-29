@@ -5,7 +5,7 @@ const east = n => photo('ScareCriterion12','应县木塔2020_('+n+').jpg','by-sa
 // Keep the dock and the return links in the overlay on the same member.
 export const bracketPhotos={
   'wing-joint':['corner','wing'],'ang-grain':['b2','corner-ang'],
-  'nw-rail':['nw3','nw-rail'],'wing-tip':['wing5','tips'],
+  'sill-fourth':['b3','sill'],'nw-rail':['nw3','nw-rail'],'wing-tip':['wing5','tips'],
   'hip-seat':['ea1','hip-seat'],'hip-third':['ea2','hip-seat'],'west-grille':['we0','west-grille'],
   near:['b2','column'],infill:['c2','bracket'],corner:['c2','side-ang'],
   backbeam:['b2','infill'],seat5:['e5','bearing'],soffit:['c2']
@@ -222,6 +222,7 @@ export const eaveViews = [
       ['风铎',843,395,424,320,'角梁下悬着风铎，遮住了转角铺作的上部。拖动分界线可看清模型中的承托关系。'],
       ['窗头',905,858,213,146,'看角柱右侧第一扇。板心上沿有一道阴线，下沿的圆边朝上受光，转入边梃后亮度随之变化。格心压条上方另有一道细缝。亮处也可能有薄灰。','casement'],
       ['出头',548,531,411,271,'左侧檐枋下有两处尖头，分别朝角柱和南面邻柱的方向伸出。','tips'],
+      ['普拍枋',771,124,420,213,'顺角柱向上看。阑额止于柱头，上面两根普拍枋相交出头，共承四层平座的角斗。枋头长短随角而异，藏在斗下的搭口按推断复原。','sill'],
       ['椽头',289,439,493,234,'瓦口下方的方头是飞子，下一排圆头是檐椽。']
     ]
   },

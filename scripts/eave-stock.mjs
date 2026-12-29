@@ -17,7 +17,7 @@ const after=process.argv.includes('--after')?(await import('../src/eave-joints.j
 let inputs=new Set()
 const all=[119,156,233,338,458,582]
 for(const [l,first] of all.entries()){
- const sids=[...([[118,133],[169],[],[321],[445],[]][l]),...Array.from({length:l?8:5},(_,i)=>first+i),711+Math.max(l-1,0),...(l===2?[216,217,212]:l===5?[565,562,566]:[]),...(l===4?[466]:[]),...(l===3?[383,384,389,390]:[]),...(l?[l===4?475:first+16]:[])]
+ const sids=[...([[],[209,210,211,221,223],[314,315,316,326,328],[438,439,440,450,452],[558,559,560,570,572],[]][l]),...([[118,133],[169],[],[321],[445],[]][l]),...Array.from({length:l?8:5},(_,i)=>first+i),711+Math.max(l-1,0),...(l===2?[216,217,212]:l===5?[565,562,566]:[]),...(l===4?[466]:[]),...(l===3?[375,383,384,389,390]:[]),...(l?[l===4?475:first+16]:[])]
  for(const node of doc.nodes){
   if(node.mesh==null)continue
   const p=doc.meshes[node.mesh].primitives

@@ -47,6 +47,11 @@ export function member(sid,row){
     // Crosscuts on one block share the same pith and ring projection.
     const uScale=Math.min(.00000355,.145/(vmax-vmin))
     const hScale=Math.min(.00000445,.208/(hmax-hmin))
+    // The plane of a tangential timber matters more than the distance
+    // its far end projects across the other face of a hip.
+    const wallArm=!board&&(k===1||k===7)&&Math.abs(centre)<2400&&vmax-vmin<23100
+    const screen=wallArm?Math.min(1,Math.max(0,(mid-29000)/44000)):0
+    const toe=!board&&hmin<=0&&hmax<=39500
     const band=.344+.068*phase
     for(let j=0;j<faces.length;j+=3){
       const i=3*faces[j],l=3*faces[j+1],m=3*faces[j+2]
@@ -60,7 +65,14 @@ export function member(sid,row){
       const flat=!end&&Math.abs(height)>side
       const cell=((Number(id)*5+level+(along>0?2:0))%6+.5)/6
       const normalId=Math.round(nx/mag*100)*65536+Math.round(nv/mag*100)*256+Math.round(ny/mag*100)
-      const faceId=(normalId*8+(end?1:flat?2:0))*4096
+      const projection=k===8
+        ?Math.abs(ny)>Math.max(Math.abs(nx),Math.abs(nv))?2:Math.abs(nv)>Math.abs(nx)?0:1
+        :end?1:flat?2:0
+      // The recessed face sees less sky than the lip and roll exposed
+      // beyond it. Leave the per-vertex opening from the ray bake intact.
+      const sky=1-screen*side/mag*(level ? .35 : .66)
+      const endLoss=!board&&!level&&end?Math.min(.32,Math.max(0,(mid-31000)*.000010)):0
+      const faceId=(normalId*8+projection)*4096
       for(let n=0;n<3;n++){
         // u,v,h -> x,y,z swaps the last two axes. Reverse winding.
         const p=faces[j+(3-n)%3],label=faceId+p
@@ -73,17 +85,22 @@ export function member(sid,row){
           else pos.push(x+(c*t+s*d)*1e-5,base+y*1e-5,r+(c*d-s*t)*1e-5)
           const run=a*t+b*d,w=a*d-b*t-centre
           const L=cos*(run+slope*y),z=cos*(y-slope*run)-mid
-          if(k===8)uv.push((Math.abs(ny)>Math.max(Math.abs(nx),Math.abs(nv))?t:y)/226000+phase+stripe,
-            (Math.abs(nv)>Math.abs(nx)?t:d)/113000+.57)
+          if(k===8)uv.push((projection===2?t:y)/226000+phase+stripe,
+            (projection===0?t:d)/113000+.57)
           else if(frame){
             const tint=key.startsWith('lid')&&ny<-.65*mag?48:stripe
             uv.push((end?w:L)/226000+phase+tint,(flat?w:-z)/113000+.57)
           }
-          else if(board)uv.push((end?w:run)/226000+.181,(flat?w:-y)/113000+.57)
+          else if(board){
+            // Keep both the beam neck and the sheltered checks in local grain.
+            uv.push((end?w:L)/226000+.181,(flat?w:-cos*(y-slope*run))/113000+.57)
+          }
           else if(end)uv.push(cell+w*uScale,.875+z*hScale)
           else uv.push(phase+L/240000,band+(flat?w:z)/160000)
           const openness=light?((light.charCodeAt(index>>1)>>(4*(index&1)))&15)/15:.68
-          const shade=.39+.72*openness
+          const roll=wallArm?Math.max(0,-ny/mag)*Math.max(0,Math.min(1,(Math.max(c*d-s*t,c*d+s*t)-30000)/59000)):0
+          const foot=toe?Math.max(0,-ny/mag)*(openness-.40):0
+          const shade=(.39+.72*openness)*sky*(1+.40*roll+.63*foot-endLoss)
           const tone=frame?(mat===68?222:flat?161:172):(mat===30?140:board?149:mat===31?175:161)*(end?1.02:flat?.89:1)
           const shade8=Math.min(247,Math.round(tone*shade*(.95+phase*.08)))
           color.push(shade8,Math.round(1.006*shade8),Math.round(1.014*shade8),255)
