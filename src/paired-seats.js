@@ -18,7 +18,10 @@ const levels=[
     seat:{head:.21,foot:.145,H:.18,ear:.09,front:.108,back:.0845}},
   {r:6.12486,y:30.234,first:.477,out:.800,back:.800,offset:.0007065,
     half:.086/cos,arm:.083,span:.969,step:.442,
-    seat:{head:.26,foot:.185,H:.20,ear:.12,front:.083,back:.083}}
+    // The third-storey cardinal infill sits on the same low hump as
+    // the diagonal bay. Its two splayed arms fit a smaller capital.
+    oldSeat:{head:.26,foot:.185,H:.20,ear:.12},
+    seat:{head:.21,foot:.145,H:.132,neck:.052,ear:.09,front:.083,back:.083}}
 ]
 const done=new WeakSet()
 const near=(a,b)=>Math.abs(a-b)<.00002
@@ -26,7 +29,7 @@ const near=(a,b)=>Math.abs(a-b)<.00002
 // Only live vertices need the extra tangent and edge attributes. Keeping
 // the unused stock (especially in the inner assembly) almost doubles
 // what woodLookup processes again on every stream-in.
-function replaceStock(g,patch){
+export function replaceStock(g,patch){
   const links=new Uint32Array(g.attributes.position.count)
   const tri=g.index.array
   let start=0
@@ -68,7 +71,9 @@ function tools(g,inside,arm){
   function timber(z,y,hand,project,scale=1){
     const tag=++serial
     const start=(tag*.381966)%1,band=.21+.29*((tag*7)%13)/13
-    const tone=(inside?32:hand>0?206:110)*(.98+.08*Math.sin(36*tag))
+    // The cardinal forks and the diagonal inner bays share a course
+    // of timber. Leave local darkness to the assembled contact field.
+    const tone=(inside?132:hand>0?206:110)*(.98+.08*Math.sin(36*tag))
     // Points are ordered around the material in a right-handed frame.
     // Optional mitre clips the inner corners of the lower pair at the bay
     // centre. Avoid cutting the through slot or the bottom of the dou.
@@ -258,7 +263,7 @@ function arms(make,level,j,far){
 function baseSeat(make,level,hand=1){
   const {y,r,half,seat:{head:A,foot:a,H,ear,front,back}}=level
   const {face}=make(r,y-H,hand,([d,h,w])=>[d,w],A>.22?.86:1)
-  const band=H-(level.seat.straight?.030:.070),top=H+ear
+  const band=H-(level.seat.neck??(level.seat.straight?.030:.070)),top=H+ear
   const square=(k,h,d=k)=>[[-k,h,-d],[k,h,-d],[k,h,d],[-k,h,d]]
   const foot=square(a,0,level.seat.depth),shoulder=square(A,band)
   face(foot,0,true,.65)
@@ -510,7 +515,7 @@ function bearings(make,level,j,first,side,top=0,sill=0){
   if(clip)closeMitre(side)
 }
 
-function remove(g,pick){
+export function remove(g,pick){
   const a=g.index.array,p=g.attributes.position,keep=[]
   const flag=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++)flag[i]=pick(p.getX(i),p.getY(i),p.getZ(i))
@@ -533,10 +538,10 @@ export function fitPairedSeats(g,m){
     return
   }
   if(id===26){
-    // The two main storeys have sixteen column beams and eight corner
-    // beams each. The generic middle beam occupied the infill brackets.
+    // Each main storey has sixteen column beams and eight corner
+    // beams. The generic middle beam occupied the infill brackets.
     // Neither the gallery binders nor the side beams are part of this cut.
-    if(g.attributes.position.count===144&&(near(min.y,22.480461)||near(min.y,31.259779)))
+    if([13.81636,22.480461,31.259779,39.683,47.2337].some(y=>near(min.y,y)))
       remove(g,(x,y)=>near(Math.abs(x),.17)&&(near(y,min.y)||near(y,min.y+.5)))
     if(min.y<=21.833&&max.y>=22.78&&min.z<10.94&&max.z>11.11)
       openBacking(g,false,wallGap)
@@ -559,7 +564,7 @@ export function fitPairedSeats(g,m){
   const {y,r}=level
   if(id!==133&&!(level===levels[0]?min.z>9.99&&max.z<13.23:min.z>5.12&&max.z<7.12))return
   done.add(g)
-  const arm=id===32
+  const arm=id===32,source=level.oldSeat??level.seat
   const changed=remove(g,(x,h,z)=>{
     const u=Math.abs(x),v=Math.abs(z-r),a=h-y-.708
     if(arm)return u<.99&&v<1.03&&a>-.709&&a<.25
@@ -567,8 +572,8 @@ export function fitPairedSeats(g,m){
     // interior gets a notched tie. The second has an outward wing only.
     if(id===31&&near(u,.105)&&(near(a,.402)||near(a,.568))&&
        (near(v,0)||near(v,level.back)))return true
-    if(u<=level.seat.head+.00001&&v<=level.seat.head+.00001){
-      const {H,foot,head,ear}=level.seat
+    if(u<=source.head+.00001&&v<=source.head+.00001){
+      const {H,foot,head,ear}=source
       if(near(h,y-H)&&near(u,foot)&&near(v,foot))return true
       if(id===31){
         if((near(h,y-.07)||near(h,y))&&near(u,head)&&near(v,head))return true

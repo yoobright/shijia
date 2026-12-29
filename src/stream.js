@@ -1,8 +1,10 @@
+import {hasPlanes,horizontal,sortHorizontals} from './horizontal.js'
 import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
 import {fitTopBearing} from './top-bearing.js'
 import {fitMidBearing} from './mid-bearing.js'
+import {fitReturnSeats,packReturnFaces,hasReturnFaces} from './return-seats.js'
 import {fitPairedSeats} from './paired-seats.js'
 import {continueDouCut} from './dou-grain.js'
 import {fitLowerBearing} from './lower-bearing.js'
@@ -76,6 +78,7 @@ function* decodePart(buffer,part){
     fitMidBearing(geom,mat)
     fitTopBearing(geom,mat)
     fitPairedSeats(geom,mat)
+    fitReturnSeats(geom,mat)
     continueDouCut(geom,mat)
     fitGallery(geom,mat)
     fitRailBearings(geom,mat)
@@ -84,6 +87,8 @@ function* decodePart(buffer,part){
     if(!geom.boundingBox)geom.computeBoundingBox()
     if(!geom.boundingSphere)geom.computeBoundingSphere()
     if(turnedMember(part.rows.get(sid).material))woodLookup(geom)
+    packReturnFaces(geom)
+    if(part.rows.get(sid).band)sortHorizontals(geom,true)
     geometries.set(sid,geom)
     if(i+1<count)yield
   }
@@ -283,6 +288,9 @@ export function createStream(root,renderer,unpack,redraw){
   // never produces a round-trip matrix upload.
   const decks=deckCull(rows,views,(row,mask)=>{row.deckMask=mask})
   const ring=rows.filter(r=>r.original)
+  const bands=ring.filter(hasPlanes)
+  for(const row of bands)horizontal(row)
+  const fitted=rows.filter(row=>!row.band&&hasReturnFaces(row.base))
   let cropped=false
   function overviewMask(camera){
     decks(camera)
@@ -309,7 +317,12 @@ export function createStream(root,renderer,unpack,redraw){
   // Three normally visits zero-count instanced meshes all the way to
   // drawElementsInstanced. Elide them only for this synchronous render.
   const hidden=[]
-  function hideEmpty(){
+  function hideEmpty(intact){
+    for(const row of bands)row.band(intact)
+    for(const row of fitted){
+      const g=row.mesh.geometry
+      g.setDrawRange(0,intact?(g.userData.exposedCount??Infinity):Infinity)
+    }
     const shadows=renderer.shadowMap.needsUpdate
     for(const row of ring){
       const m=row.mesh
@@ -320,6 +333,8 @@ export function createStream(root,renderer,unpack,redraw){
     }
   }
   function restoreEmpty(){
+    for(const row of bands)row.band(false)
+    for(const {mesh} of fitted)mesh.geometry.setDrawRange(0,Infinity)
     for(const m of hidden)m.visible=true
     hidden.length=0
   }

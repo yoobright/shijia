@@ -1,3 +1,4 @@
+import {sortHorizontals} from './horizontal.js'
 import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
@@ -5,6 +6,7 @@ import {restoreOverview} from './transport.js'
 import {prelink} from './prelink.js'
 import {fitTopBearing} from './top-bearing.js'
 import {fitMidBearing} from './mid-bearing.js'
+import {fitReturnSeats,packReturnFaces} from './return-seats.js'
 import {fitPairedSeats} from './paired-seats.js'
 import {continueDouCut} from './dou-grain.js'
 import {fitLowerBearing} from './lower-bearing.js'
@@ -177,6 +179,7 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitMidBearing(node.geometry,node.material)
     fitTopBearing(node.geometry,node.material)
     fitPairedSeats(node.geometry,node.material)
+    fitReturnSeats(node.geometry,node.material)
     continueDouCut(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitRailBearings(node.geometry,node.material)
@@ -1241,7 +1244,7 @@ function draw(time){
   if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null,section?crop.constant:Infinity)
   const sounding=wind.frame(status)
   const restore=chains(cam,renderer.domElement.height,clay||section)
-  stream.hideEmpty()
+  stream.hideEmpty(!section&&!spread&&entries.every(e=>e.shown))
   try{renderer.render(world,cam)}finally{stream.restoreEmpty();restore?.()}
   stream.drawn(gesture&&status==='overview')
   stats?.frame(section,status,!!buddha?.visible)
@@ -1715,6 +1718,10 @@ async function primeOverview(imagesReady,whole){
       if(turnedMember(m))woodLookup(mesh.geometry)
       if(whole)collectMaps(m,maps)
     }
+    // Match the detail decoder. Build the wood adjacency table before
+    // changing triangle order, including the faces inside the joints.
+    packReturnFaces(mesh.geometry)
+    sortHorizontals(mesh.geometry)
   })
   // Image decoding already runs independently. Resolve GL locations
   // before the first upload: synchronous lookups after initTexture can

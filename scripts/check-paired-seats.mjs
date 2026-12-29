@@ -18,7 +18,7 @@ const slope=Math.SQRT2-1
 const levels=[
   {ids:[233,234],r:11.037,y:21.832,foot:.18,head:.210,first:.486,
     front:.83,rear:.817,offset:.0024405,half:.0878/Math.cos(Math.PI/8),arm:.085,step:.4165},
-  {ids:[383,384],r:6.12486,y:30.234,foot:.20,head:.260,first:.477,
+  {ids:[383,384],r:6.12486,y:30.234,foot:.132,head:.210,first:.477,
     front:.80,rear:.800,offset:.0007065,half:.086/Math.cos(Math.PI/8),arm:.083,step:.442}
 ]
 

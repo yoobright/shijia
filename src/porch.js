@@ -89,8 +89,9 @@ function build(g,arms){
     cross?[[0,axial],[fork,wing],[-fork,wing]]:[[0,axial]])
   if(arms){
     timber(axis(-.630),axis(axis1+.11),first,axial,arm,.260,202,null,true)
-    timber(axis(-.93),axis(axis2+.11),second,axial,arm,.285,203,null,true)
-    timber(axis(-.34),axis(1.335),head,axial,arm,.135,180)
+    // The first return sits on the straight run, clear of the roll.
+    timber(axis(-.975),axis(axis2+.11),second,axial,arm,.285,203,null,true)
+    timber(axis(-.164),axis(1.335),head,axial,arm,.135,180)
   }else{
     block(axis(0),axis(1),base,[[0,axial],[fork,side],[-fork,side]],true)
     for(const y of [first+arm,second+arm])

@@ -19,15 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # Each LOD traces against its own geometry. Tracing a coarse profile
 # against the fine one would put several samples inside the timber.
 FIXTURES = """
-import {prepare} from './scripts/paired-fixtures.mjs'
+import {prepareReturn} from './scripts/return-fixtures.mjs'
 for(const close of [false,true]){
   const result=[]
-  for(const sid of [216,233,234,237,240,292,343,345,375,383,384,712]){
-    const {g,start}=prepare(sid,close)
+  for(const sid of [216,233,234,237,240,292,343,344,345,375,383,384,712,713]){
+    const {g,pairedStart:start,pairedEnd:end}=prepareReturn(sid,close)
     function xyz(attr){
       return Array.from({length:attr.count},(_,i)=>[attr.getX(i),attr.getY(i),attr.getZ(i)])
     }
-    result.push([sid, start, xyz(g.attributes.position), start==null?[]:xyz(g.attributes.normal),
+    result.push([sid, start, end, xyz(g.attributes.position), start==null?[]:xyz(g.attributes.normal),
       Array.from(g.index.array)])
   }
   console.log(JSON.stringify(result))
@@ -41,7 +41,9 @@ def access(scene, p, n, triangles):
     centroid = p[triangles].mean(axis=1)
     inward = np.zeros_like(p)
     np.add.at(inward, triangles.ravel(), centroid.repeat(3, axis=0))
-    inward /= np.bincount(triangles.ravel())[:, None]
+    uses = np.bincount(triangles.ravel(), minlength=len(p))
+    assert np.all(uses), 'unreferenced corner in contact bake'
+    inward /= uses[:, None]
     inward -= p
     distance = np.maximum(np.linalg.norm(inward, axis=1), 1e-6)
     origin = p + n * .004 + inward * np.minimum(.44, .016 / distance)[:, None]
@@ -63,12 +65,14 @@ def access(scene, p, n, triangles):
 def bake(data):
     scene = rtcore_scene.EmbreeScene()
     meshes, parts = [], {}
-    for key, start, pos, normals, idx in data:
+    for key, start, end, pos, normals, idx in data:
         p = np.array(pos, dtype='f')
         t = np.array(idx, dtype='i').reshape(-1, 3)
         meshes.append(TriangleMesh(scene, p, t))
         if start is not None:
-            parts[key] = p[start:], np.array(normals, dtype='f')[start:], t[t[:, 0] >= start] - start
+            include = (t >= start) & (t < end)
+            assert np.all(include.all(axis=1) == include.any(axis=1)), 'misaligned contact range'
+            parts[key] = p[start:end], np.array(normals, dtype='f')[start:end], t[include.all(axis=1)] - start
     result = {}
     for key, part in parts.items():
         v = access(scene, *part)
