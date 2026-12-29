@@ -29,28 +29,44 @@ const near=(a,b)=>Math.abs(a-b)<.00002
 // Only live vertices need the extra tangent and edge attributes. Keeping
 // the unused stock (especially in the inner assembly) almost doubles
 // what woodLookup processes again on every stream-in.
-export function replaceStock(g,patch){
+export function replaceStock(g,...patches){
+  // A corner may replace a cross, its seats and the wing above them.
+  // Compact the retained vertices and attributes only once per mesh.
+  let added=0,indexCount=g.index.count
+  for(const patch of patches){
+    added+=patch.attributes.position.count
+    indexCount+=patch.index.count
+  }
   const links=new Uint32Array(g.attributes.position.count)
   const tri=g.index.array
   let start=0
   for(const i of tri)links[i]=1
   for(let i=0;i<links.length;i++)if(links[i])links[i]=++start
   for(const [key,src] of Object.entries(g.attributes)){
-    const n=src.itemSize,a=patch.attributes[key]
-    const out=new src.array.constructor((start+a.count)*n)
+    const n=src.itemSize
+    const out=new src.array.constructor((start+added)*n)
     const stride=src.isInterleavedBufferAttribute?src.data.stride:n
     const attr=new BufferAttribute(out,n,src.normalized)
     let j=0
     for(let i=0,k=src.offset||0;i<links.length;i++,k+=stride){
       if(links[i])for(let d=0;d<n;d++)out[j++]=src.array[k+d]
     }
-    if(a.array.constructor===out.constructor&&a.normalized===src.normalized)out.set(a.array,start*n)
-    else for(let i=0;i<a.count;i++)for(let d=0;d<n;d++)attr.setComponent(start+i,d,a.getComponent(i,d))
+    let offset=start
+    for(const patch of patches){
+      const a=patch.attributes[key]
+      if(a.array.constructor===out.constructor&&a.normalized===src.normalized)out.set(a.array,offset*n)
+      else for(let i=0;i<a.count;i++)for(let d=0;d<n;d++)attr.setComponent(offset+i,d,a.getComponent(i,d))
+      offset+=a.count
+    }
     g.setAttribute(key,attr)
   }
-  const indices=new Uint16Array(tri.length+patch.index.count)
+  const indices=start+added>65535?new Uint32Array(indexCount):new Uint16Array(indexCount)
   for(let i=0;i<tri.length;i++)indices[i]=links[tri[i]]-1
-  for(let i=0;i<patch.index.count;i++)indices[i+tri.length]=start+patch.index.getX(i)
+  let vertex=start,offset=tri.length
+  for(const patch of patches){
+    for(let i=0;i<patch.index.count;i++)indices[offset++]=vertex+patch.index.getX(i)
+    vertex+=patch.attributes.position.count
+  }
   g.setIndex(new BufferAttribute(indices,1))
   g.computeBoundingBox()
   g.computeBoundingSphere()

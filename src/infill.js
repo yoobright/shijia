@@ -1,7 +1,26 @@
 import {courses,porchWall,pitchOf} from './infill-geometry.js'
 import {weatherField} from './weather.js'
 const halfWidth=(porchWall.r+porchWall.front)*(Math.SQRT2-1)
-import {SRGBColorSpace,Texture} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,SRGBColorSpace,Texture} from 'three'
+import {eastPigment} from './east-pigment.js'
+
+// One 64 x 40 single-channel survey of the visible ochre. Shared with
+// the overview, with no separate photo download or draw per panel.
+function pigmentMap(){
+  const packed=atob(eastPigment),samples=new Uint8Array(packed.length*2)
+  for(let i=0;i<packed.length;i++){
+    const pair=packed.charCodeAt(i)
+    samples[2*i]=(pair>>4)*17
+    samples[2*i+1]=(pair&15)*17
+  }
+  const map=new DataTexture(samples,64,40,RedFormat)
+  map.minFilter=LinearMipmapLinearFilter
+  map.magFilter=LinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return {value:map}
+}
+const ochreMap=pigmentMap()
 
 // A separate detail slot leaves the painted atlas and its UV swaps intact.
 // An empty Three texture binds the transparent placeholder in the overview.
@@ -33,6 +52,7 @@ export function infillFinish(m){
   m.onBeforeCompile=shader=>{
     weatherField(shader)
     shader.uniforms.eastPaint=eastPaint
+    shader.uniforms.ochreMap=ochreMap
     const vary='varying vec4 vInfill;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -54,7 +74,7 @@ export function infillFinish(m){
                    .263+.63*(${porchWall.base+porchWall.h}-position.y)/${porchWall.h},east?1.:turn?-1.:beam?.25:0.,-1.);
       ${limeFaces}
     `)
-    shader.fragmentShader=vary+'uniform sampler2D eastPaint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=vary+'uniform sampler2D eastPaint,ochreMap;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float infillRough=0.;
       vec2 infillSlope=vec2(0.);
@@ -179,8 +199,16 @@ export function infillFinish(m){
         }else if(vLocalPoint.y>45. && vInfill.z>.12){
           // The fifth east panel has warm remnants near its head, but
           // the lower ground has almost entirely faded to pale lime.
-          base*=mix(vec3(1.13,.92,.85),vec3(.94,.96,1.06),lower);
+          base*=mix(vec3(1.05,.969,.929),vec3(.94,.96,1.06),lower);
           base=mix(base,vec3(.424,.399,.361),.42*lower*exposed);
+          // Project the curl by the two shoulders of this one opening.
+          // Zero border and a feather keep it off adjacent panels even
+          // at the last mip. The mask carries neither light nor relief.
+          vec2 panel=vec2((vLocalPoint.x+3.364)/.958,(47.2181-vLocalPoint.y)/.674);
+          float veil=texture2D(ochreMap,panel).r;
+          float margin=max(abs(panel.x-.5),abs(panel.y-.5));
+          float pigment=veil*(1.-smoothstep(.44,.51,margin))*(.94+.25*grain);
+          base*=mix(vec3(1.),vec3(1.145,.719,.581),pigment);
         }else if(vLocalPoint.y>37.){
           base*=.88;
         }

@@ -193,6 +193,14 @@ adjusted for exposure and encoded as a WebP texture. This adaptation and
 its use in the east porch comparison are licensed under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 
+East fifth-storey infill, src/east-pigment.js and its use in model views
+© ScareCriterion12, 2020. 应县木塔2020 (4).jpg
+https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg
+Relative ochre coverage estimated from the project’s beam-real.webp crop.
+Wood, bird and unobserved areas excluded. Mask registered to the plaster,
+filtered and reduced to four bits per sample. Adaptation under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
 Northwest eaves, registered views and fired-clay stamps
 assets/plates/nw-real.webp, nw-model.webp
 Photograph © 林高志, 2008. 中國山西太原古蹟441.jpg

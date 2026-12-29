@@ -119,7 +119,7 @@ export function rafterLayout(level,courses){
         const w=i===0?.093:i===3?.092:.101
         const a=kind?Math.atan2(was[0][0]-was[1][0],was[0][2]-was[1][2]):Math.atan(oldSlope)
         const b=kind?yaw:Math.atan(f)
-        const section={i,x,y:y-h/2,z,X:v[0],Y:v[1]-h/2,Z:v[2],sin:Math.sin(b-a),cos:Math.cos(b-a),
+        const section={i,station:half-j,x,y:y-h/2,z,X:v[0],Y:v[1]-h/2,Z:v[2],sin:Math.sin(b-a),cos:Math.cos(b-a),
           radius:kind?.061**2:(h*h+w*w)/4,roll:roll*deg*fan,rake:rake*fan}
         for(let k=Math.floor((x-.078)*5);k<=Math.floor((x+.078)*5);k++)
           (buckets[kind][k]??=[]).push(section)

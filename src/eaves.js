@@ -4,6 +4,7 @@ const zhang = t => photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30
 const east = n => photo('ScareCriterion12','应县木塔2020_('+n+').jpg','by-sa','4.0')
 // Keep the dock and the return links in the overlay on the same member.
 export const bracketPhotos={
+  'wing-joint':['corner','wing'],'ang-grain':['b2','corner-ang'],
   near:['b2','column'],infill:['c2','bracket'],corner:['c2','side-ang'],
   backbeam:['b2','infill'],seat5:['e5','bearing'],soffit:['c2']
 }
@@ -181,7 +182,7 @@ export const eaveViews = [
     caption:'角柱左侧是西南面，右侧是南面。沿角梁向下看，两道角昂向左下方伸出。',
     credit:zhang('12-54-25'),
     spots:[
-      ['角昂',911,533,515,379,'比较两道角昂的昂嘴高差，再看上方的木构件如何承托角梁。','corner-ang'],
+      ['角昂',918,446,471,388,'从昂嘴向上看，红色填口下有一道窄木棱。填口按土墙复原，后方两只散斗落在翼形栱上。','corner-ang'],
       ['侧昂',1212,475,476,352,'角柱右侧的两道昂嘴从横栱下伸出。再往右看，邻柱上还有一组昂嘴。','side-ang'],
       ['枋间',1480,542,524,360,'从「天宮高聳」匾左侧的龙纹往上找。彩画上面先是木枋，再往上才露出一窄段带朱色的墙面。','infill'],
       ['柱头',1537,496,492,503,'沿南面第一根柱向上找栌斗、两道昂嘴和横栱。右边露出「天宮高聳」匾的左端。','column'],

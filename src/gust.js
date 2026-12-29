@@ -1,3 +1,5 @@
+import {missingBell} from './bell-vane.js'
+
 // Steady contact intervals and irregular gusts. Times are on the Web Audio
 // clock, so a slow frame or a streamed geometry swap cannot replay the sound.
 export const stops=[[.110,.087],[.115,.092],[.103,.112],[.111,.089],[.114,.090],[.095,.090]]
@@ -68,7 +70,8 @@ export function gusts(){
     }
     contacts.sort((a,b)=>a.time-b.time)
     return {index,inner,rate,tone,contacts}
-  })
+  // Retain the stable pivot IDs and random sequence of all other corners.
+  }).filter(({index,inner})=>!(missingBell(index>>3,inner)&(1<<(index&7))))
   const events=bells.flatMap(b=>b.contacts.map(hit=>({hit,index:b.index})))
   events.sort((a,b)=>a.hit.time-b.hit.time)
   let next=.28

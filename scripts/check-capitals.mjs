@@ -1,37 +1,12 @@
 // Work in mm on the real local plan. The foot on a corner has the
 // mitre of *two* sills below it. A square bounding box is not sufficient.
 import assert from 'node:assert/strict'
+import {side,area,landing} from './bearing-footprint.mjs'
 import {prepareReturn} from './return-fixtures.mjs'
 import data from '../src/return-data.json' with {type:'json'}
 
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const turn=([x,z])=>[(x+z)*Math.SQRT1_2,(z-x)*Math.SQRT1_2]
-const side=([x,z],[u,d],[a,b])=>(u-x)*(b-z)-(d-z)*(a-x)
-function intersect(poly,a,b){
-  const out=[]
-  for(let i=0;i<poly.length;i++){
-    const p=poly[i],q=poly[(i+1)%poly.length]
-    const L=side(a,b,p),R=side(a,b,q)
-    if(L>=0)out.push(p)
-    if((L<0)!==(R<0))out.push(p.map((v,j)=>v+(q[j]-v)*L/(L-R)))
-  }
-  return out
-}
-function area(poly){
-  let total=0
-  for(let i=2;i<poly.length;i++)total+=side(poly[0],poly[i-1],poly[i])/2
-  return Math.abs(total)
-}
-function landing(foot,sill,tag){
-  let size=0,covered=0
-  for(const f of foot){
-    size+=area(f)
-    for(const [a,b,d] of sill)
-      covered+=area(intersect(intersect(intersect(f,a,b),b,d),d,a))
-  }
-  assert(size>10000&&Math.abs(size-covered)<2,JSON.stringify({tag,size,covered}))
-  return size
-}
 function level(g,y,up){
   const p=g.attributes.position,I=g.index.array,list=[]
   for(let j=0;j<I.length;j+=3){

@@ -5,6 +5,25 @@ import {BufferAttribute,BufferGeometry,Float32BufferAttribute} from 'three'
 // The original GLB omits whole rows of vanes. Restore the fittings before
 // applying the few observed exceptions. Sector zero is the east end of
 // the south eave. Sector seven is its west end. See README for photographs.
+// The two ends of the second SE eave have opposite arrangements.
+// Sector 0 (c2, se2 left) carries the inboard bell, sector 1 (e2,
+// se2 right, ea2 left) the outboard bell. b2 shows both at sector 7.
+// Bit masks follow actual corner bearings, including reordered instances.
+export function missingBell(level,inside){
+  return level===2?1<<inside:0
+}
+export function fitBellMask(g,level,mid){
+  const p=g.attributes.position
+  let mask=g.attributes.bellVane
+  if(!mask){
+    mask=new BufferAttribute(new Uint8Array(p.count),1)
+    g.setAttribute('bellVane',mask)
+  }
+  if(level===2)for(let i=0;i<p.count;i++){
+    mask.array[i]|=missingBell(level,Number(p.getZ(i)<mid))
+  }
+}
+
 const bareHooks=[[0,0],[0,0],[0,0],[0,1<<7],[1,1],[0,0]]
 export const bellTurns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.53,-.115,1.13,.11]
 const missing=[[],[],[0],[1],[0,1],[1]]

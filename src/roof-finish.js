@@ -228,6 +228,7 @@ function tiles(m,roll){
       float rimClay,trough,frost,pocks,lapRise;
       vec2 pitSlope=vec2(0.);
       float deposits=0.;
+      float pointing=0.;
       float grit=stain((q+p.y*vec2(-.43,.56))*380.);
       {
         float warm=vRoll.w;
@@ -303,7 +304,7 @@ function tiles(m,roll){
         // The crown is rubbed nearly flush on some covers. Carry the
         // softer shoulder across the colour, slope and roughness cut.
         // The trough still shows the full thickness of the pan.
-        float rubbed=cover?crown*(.36+.46*eroded):0.;
+        float rubbed=cover?crown*(.46+.48*eroded):0.;
         rimClay*=1.-.66*rubbed;
         trough*=1.-.53*rubbed;
         clay*=1.+rimClay*(.044+.20*eroded+.095*wearEdge)
@@ -322,6 +323,45 @@ function tiles(m,roll){
         float crust=salt*(.12+.16*shoulder+.35*toHip+.18*lee)*(1.-.60*damp);
         clay=mix(clay,vec3(.529,.481,.381)*(1.+.29*chips+.24*pores),crust);
         clay*=1.-.26*wetJoint;
+        // Roofseat, north and the high oblique views in the film show
+        // runs of filled laps alternating with exposed grey clay. The
+        // broad patch crosses several courses. Individual open joints
+        // retain a recessed edge. All drivers follow the existing tiles.
+        float upper=step(45.,p.y);
+        float group=smoothstep(-.106,.36,.82*porchRun+.55*patina+.39*rain+.23*ash);
+        float mortar=group*smoothstep(-.25,.28,.40*spacing+.58*mineral+.19*chip+.21*rain);
+        pointing=(.49+.49*upper)*mortar*max(shoulder,trough+.27*rimClay)*
+                 (1.-farView)*(1.-.85*toBed)*(1.-.69*damp);
+        lapRise*=1.-.72*pointing;
+        clay=mix(clay,vec3(.534,.487,.402)*(1.+.42*chips+.22*pores),.78*pointing);
+        // In roofseat the open pans alternate between filled courses
+        // and short groups of exposed dark lips. A thin deposit can
+        // also cross several consecutive covers. Keep the slope normal.
+        float repaired=smoothstep(-.078,.41,.63*limeSpot+.55*rain+.77*patina+.28*ash+.196*mineral);
+        float cluster=resolve*(.44+.56*upper)*repaired*(1.-.74*toBed);
+        // On the south slope some laps are packed flush, including
+        // the bottom of the pan. Others remain open below the same
+        // cap. Let the deposit interrupt the trough and its normal
+        // together before the last fine crevice is applied.
+        // The two sides of a joint belong to different tiles. Use a
+        // common field along the bedding instead of either firing.
+        float fill=smoothstep(-.10,.19,.54*patina+.56*porchRun+.70*spacing+.28*rain+.24*chips);
+        float lipFill=(1.-farView)*(.45+.55*upper)*(1.-toBed)*fill*
+          (cover?.61:1.)*min(1.,max(lipWall,trough)+.69*rimClay);
+        float loess=cluster*(cover?(.33+.42*shoulder):.98)*(1.-.15*trough);
+        clay=mix(clay,vec3(.608,.536,.422)*(1.+.43*chips+.24*grit),loess);
+        // A washed section can cross several laps, but exposed clay
+        // retains the colour of its own firing from shoulder to rim.
+        float lot=lapMask*(.44+.56*upper)*(1.-farView);
+        float openClay=lot*(1.-.72*loess);
+        clay*=1.+openClay*((cover?.26:.37)*fire-.25*charcoal)+cluster*(.16*ash+.36*chips);
+        clay*=1.+.19*loess-.09*lot*trough;
+        clay=mix(clay,vec3(.588,.531,.428)*(1.+.42*chips+.41*grit+.23*mineral),lipFill);
+        lapRise*=1.-max(.78*cluster,.97*lipFill);
+        pointing=max(pointing,max(loess,lipFill));
+        float rubbedClay=upper*resolve*(.33+.67*group)*(1.-.84*charcoal);
+        clay*=1.+rubbedClay*vec3(.29,.099,-.156);
+        clay*=1.-(cover?.19:.43)*trough*(1.-pointing)*(1.-.59*group);
         // The pale flecks cluster around the hip. Reuse
         // the filtered mineral field so they disappear before aliasing.
         float scale=chip+.48*pore+.29*mineral;
@@ -338,6 +378,19 @@ function tiles(m,roll){
           float tucked=resolve*smoothstep(.148,.26,abs(acrossLane)+.018*chip);
           clay=mix(clay,vec3(.419,.372,.286)*(1.+.51*pore),.48*catchment);
           clay*=1.-tucked*(.17+.25*trail)-toe*trough*.17;
+          // The convex covers drain to this channel. Open pan joints
+          // retain a thin dark lip even in full light. Fade the notch
+          // beneath the adjacent mortar and before it goes subpixel.
+          float plugged=fill*resolve*(.45+.55*upper);
+          pointing=max(pointing,plugged);
+          // Coarse deposit bridges the tucked edge. The residual exposed
+          // lips remain dark and carry the full grazing reflection.
+          clay=mix(clay,vec3(.54,.483,.404)*(1.+.52*chips+.39*pore+.27*ash),.78*plugged);
+          lapRise*=1.-.85*plugged;
+          float wornJoint=focused*(1.-.94*pointing)*(1.-toBed);
+          float channelFoot=trough*(.51+.48*breakage);
+          float lipHead=(.51+.49*eroded)*rimClay;
+          clay*=1.+wornJoint*(.32*lipHead-.54*channelFoot);
           deposits+=catchment;
         }
         // Dark marks recur on the first cover behind each end tile at
@@ -378,6 +431,7 @@ function tiles(m,roll){
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
       float rollBase=smoothstep(.76,.998,abs(rollX));
       float contact=cover ? 1.005-.21*rollBase : .87-.24*shoulder;
+      contact=mix(contact,.964,pointing);
       if(!cover)contact*=1.-.11*channel*(1.-smoothstep(.02,.19,abs(acrossLane)));
       contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
       // Along the lifted tips, baked corner values alternate between
@@ -400,7 +454,7 @@ function tiles(m,roll){
                              +.105*bloom+.064*silt+.06*lapMask*fire-polish
                              +.095*frost+.097*pocks+.071*trough+.057*salt
                              +.062*toHip-.049*wetJoint+.062*lipWall+.083*deposits
-                             +.065*wash,.69,.975);
+                             +.065*wash+.098*pointing,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
       vec3 meshN=normal;
       #include <normal_fragment_maps>
@@ -411,7 +465,7 @@ function tiles(m,roll){
       // the derivatives turn nearly edge-on to the camera.
       float grazing=1.-smoothstep(.04,.31,abs(dot(meshN,eye)));
       vec3 reliefN=normal-meshN;
-      normal=normalize(roundN+reliefN*(1.-.45*grazing));
+      normal=normalize(roundN+reliefN*(1.-.45*grazing)*(1.-.65*pointing));
       // Roll the normal across each lap without adding geometric rings.
       vec3 downRoof=normalize(cross(vAcross,slopeN))*faceDirection;
       vec3 tooth=mat3(viewMatrix)*vec3(grit,pores,-grit);

@@ -6,7 +6,8 @@ import {restoreOverview} from './transport.js'
 import {prelink} from './prelink.js'
 import {fitTopBearing} from './top-bearing.js'
 import {fitMidBearing} from './mid-bearing.js'
-import {fitReturnSeats,packReturnFaces} from './return-seats.js'
+import {packReturnFaces} from './return-seats.js'
+import {fitEaveJoints} from './corner-dou.js'
 import {fitPairedSeats} from './paired-seats.js'
 import {continueDouCut} from './dou-grain.js'
 import {fitLowerBearing} from './lower-bearing.js'
@@ -179,7 +180,7 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitMidBearing(node.geometry,node.material)
     fitTopBearing(node.geometry,node.material)
     fitPairedSeats(node.geometry,node.material)
-    fitReturnSeats(node.geometry,node.material)
+    fitEaveJoints(node.geometry,node.material)
     continueDouCut(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitRailBearings(node.geometry,node.material)
@@ -203,7 +204,7 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
       return plain.get(m)
     }
     const plaster=Array.isArray(src)?src.map(neutral):neutral(src)
-    if(src.userData?.surface==='windTongue'){
+    if(src.userData?.surface?.startsWith('wind')){
       vaneDepth??=vanePass(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}))
       node.customDepthMaterial=vaneDepth
       vanePass(src)
@@ -649,6 +650,7 @@ const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.ha
 // and shared links. In the dock, highlight their representative view.
 const nearStudies={
   grain:'corner',corner4:'corner',corner5:'corner','east-eave':'near',
+  'dou-pair':'infill','dou-seat':'infill','wing-joint':'corner','ang-grain':'corner',
   'infill-wall':'backbeam','eave-wall':'backbeam',wall3:'backbeam',wall4:'backbeam',wall5:'backbeam',
   'seat-south':'seat5',tier5:'seat5'
 }
@@ -658,7 +660,8 @@ const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='st
 const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ironwork'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
 const frameView=key=>Object.hasOwn(groups.frame,key)
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
-const studyView=key=>key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const bearingView=key=>key==='dou-seat'||key==='dou-pair'
+const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
@@ -701,6 +704,13 @@ const details={
   finial:[0,59.2,0,-26,3,14.6,11.5,25,6],
   near:[-2.16,21.88,12.08,-23,-22,4.75,6.25,36,2],
   infill:[0,21.89,12.15,7,-20,4.35,6.5,34,2],
+  // Shared detail links, both under the existing infill stop. The
+  // oblique sightline follows the underside of the right-hand seat.
+  'dou-pair':[0,22.47,11.855,0,-14,1.14,1.85,30,2],
+  'dou-seat':[.34379,22.515,11.867,-54.33,-22.48,.658,.835,24,2],
+  // The same two sightlines as the frontal and side photographs.
+  'wing-joint':[13.18,22.44,5.459,67.48,-17.11,1.82,1.97,12,2],
+  'ang-grain':[-5.395,22.55,13.027,30.03,-13.89,1.53,1.88,12,2],
   corner4:[4.43,39.455,10.70,22.5,-22,2.62,4.9,17,4],
   corner5:[10.05,47.135,-4.18,93,-26,2.45,4.2,18,5],
   corner:[5,21.58,12.4,42,-18,6.8,8.4,32,2],
@@ -1481,7 +1491,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|wing|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}
@@ -1589,6 +1599,7 @@ function bindShared(){
     if(kind==='alignment'&&headPlates[preset])return openComparison(headPlates[preset],'casement')
     if(kind==='alignment'&&(muralView(preset)||Object.hasOwn(windowViews,preset)))return display('windows',preset==='window-waist'?'window':preset)
     if(kind==='alignment'&&preset==='tier5')return openComparison('e5','soffit')
+    if(kind==='alignment'&&bearingView(preset))return openComparison(...bracketPhotos.infill)
     if(kind==='alignment'&&Object.hasOwn(bracketPhotos,preset))return openComparison(...bracketPhotos[preset])
     if(kind==='alignment'&&preset==='shoulder')return openComparison('porch','shoulder')
     if(kind==='alignment'&&Object.hasOwn(infillPhotos,preset))return openComparison(infillPhotos[preset],'infill')

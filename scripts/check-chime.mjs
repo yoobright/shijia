@@ -50,7 +50,9 @@ for(const {time,source} of started){
 
 // Foreground goes through a separate path. Check its scheduled instants
 // through the repeat, even with uneven ticks, then jump past several loops.
-const positions=score.bells.map(()=>({pan:0,gain:1,close:0}))
+const positions=Array(96)
+for(const {index,inner} of score.bells)positions[2*index+inner]={pan:0,gain:1,close:0}
+assert.equal(positions.filter(Boolean).length,94)
 positions[0].close=.9
 for(let tick=0;tick<=duration*10;tick++){
   clock.currentTime=epoch+tick*.1

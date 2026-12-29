@@ -158,11 +158,8 @@ export function checkBells(doc,attribute,name,full){
       assert(attr.array.every(Number.isFinite),'non-finite bell attribute '+key)
     }
     const mask=g.attributes.bellVane
-    if(tongue){
-      assert(mask?.array instanceof Uint8Array&&mask.itemSize===1&&!mask.normalized,'bellVane must be a byte flag')
-      assert.deepEqual(g.index.array.subarray(0,indices.length),indices,'changed original clapper faces')
-      assert(mask.array.subarray(0,before.length/3).every(v=>v===0),'original tongue masked')
-    }
+    assert(mask?.array instanceof Uint8Array&&mask.itemSize===1&&!mask.normalized,'bellVane must be a byte flag')
+    if(tongue)assert.deepEqual(g.index.array.subarray(0,indices.length),indices,'changed original clapper faces')
     const tang=g.attributes.tangent
     for(let j=0;j<position.length;j+=3){
       const N=new Vector3().fromArray(normal,j)
@@ -187,6 +184,8 @@ export function checkBells(doc,attribute,name,full){
     for(let i=0;i<g.index.count;i+=3){
       const x=g.index.array[i],y=g.index.array[i+1],z=g.index.array[i+2],s=side[x]
       assert(s===side[y] && s===side[z],'Joined pair '+mesh.name)
+      const omitted=(tier===2?1<<s:0)|(i>=indices.length?vanes[tier][s]:0)
+      for(const v of [x,y,z])assert.equal(mask.getX(v),omitted,'wrong eave or vane visibility')
       const face=a.subVectors(points[y],points[x]).cross(b.subVectors(points[z],points[x]))
       n.fromArray(normal,3*x).add(b.fromArray(normal,3*y)).add(b.fromArray(normal,3*z))
       assert(face.dot(n)>0,`Folded face ${name} ${tier} ${surface} ${i/3}`)
@@ -203,7 +202,6 @@ export function checkBells(doc,attribute,name,full){
           }
           if(i<indices.length)continue
           assert(v>=before.length/3,'replacement uses original tongue vertex')
-          assert.equal(mask.getX(v),vanes[tier][s],'wrong bare-hook sector mask')
           assert(u>.20&&t>=.10&&t<=.65,'replacement UV range')
           assert.equal(u>.62,leaf,'moving wind leaf joined to fixed wire')
         }
@@ -241,6 +239,6 @@ export function checkBells(doc,attribute,name,full){
   assert.equal(pieces.size,6*3*2)
   assert.equal(total,original+8*(near?5*112-12*48:5*76),'instanced triangle budget')
   if(full)assert(total<full.total,'Missing bell LOD')
-  console.log(name,'96 bells, closed shells, hangers and clappers,',total,'triangles')
+  console.log(name,'94 visible bells, closed shells, hangers and clappers,',total,'triangles')
   return {pivots,pieces,total}
 }

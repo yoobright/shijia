@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#e7e7df">
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="catalog.js?v=b9d1db0e8617" as="script">
+<link rel="preload" href="catalog.js?v=7f2921c1ed82" as="script">
 <script>
   // A photo, drawing or info link can be used without opening the 3D viewer.
   if (!/^#(about|tea|gallery|photos|draw|compare|alignment)(\/|$)/.test(location.hash)) {
@@ -24,7 +24,7 @@
     if (window.Worker && window.DecompressionStream && window.TransformStream) {
       let url
       try {
-        url = URL.createObjectURL(new Blob(["(()=>{var p=(e,t)=>e[0]===31&&(e[1]??t?.[0])===139;async function u(e,t,i){let l=e.getReader(),f=[];try{let a=0;for(;a\u003c2;){let{done:s,value:h}=await l.read();if(s)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");h.length&&f.push(h),a+=h.length}}finally{l.releaseLock()}let c=0;function n(a,s){i&&i(c+=a.byteLength),s.enqueue(a)}let r=e.pipeThrough(new TransformStream({start(a){for(let s of f)n(s,a)},transform:i?n:void 0}),{signal:t});return p(...f)&&(r=r.pipeThrough(new DecompressionStream(\"gzip\"),{signal:t})),new Response(r).arrayBuffer()}function y(e){if(e.byteLength\u003c28)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");let t=new DataView(e),i=t.getUint32(8,!0);if(i\u003c28||i>e.byteLength||(e.byteLength-i)%12)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");let l=new Uint8Array(e,0,i),f=new Uint8Array(0);for(let c=i;c\u003ce.byteLength;c+=12){let n=t.getUint32(c,!0),r=t.getUint32(c+4,!0),a=t.getUint32(c+8,!0);if(!r||n\u003c28||n+r>i)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u6570\\u636E\\u5757\");if(a&2147483648){let o=a&2147483647;if(o\u003c28||o+r>n)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u5F15\\u7528\");for(let g=0;g\u003cr;g++)l[n+g]^=l[o+g];continue}let s=a&65535,h=a>>>16;if(!s||r%s||h>5)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u6570\\u636E\\u5757\");let w=l.subarray(n,n+r);if(h&1){r>f.length&&(f=new Uint8Array(r)),f.set(w);let o=0;for(let g=0;g\u003cs;g++)for(let d=g;d\u003cr;d+=s)w[d]=f[o++]}if(h&2)for(let o=s;o\u003cr;o++)w[o]+=w[o-s];if(h&4)for(let o=s;o\u003cr;o++)w[o]^=w[o-s]}return e}self.onmessage=async({data:e})=>{try{let t=await fetch(e);if(!t.ok||!t.body)throw Error(\"overview\");let i=t.headers.get(\"content-encoding\")?0:Number(t.headers.get(\"content-length\"))||0,l=0,f=0,c=await u(t.body,void 0,n=>{l=n,n-f>=131072&&(f=n,self.postMessage([n,i]))});e.includes(\".pack.gz\")&&y(c),self.postMessage([l,i]),self.postMessage(c,[c])}catch{self.postMessage(null)}};})();\n"], {type:'text/javascript'}))
+        url = URL.createObjectURL(new Blob(["(()=>{var M=(t,n)=>t[0]===31&&(t[1]??n?.[0])===139;async function L(t,n,f){let s=t.getReader(),o=[];try{let h=0;for(;h\u003c2;){let{done:i,value:l}=await s.read();if(i)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");l.length&&o.push(l),h+=l.length}}finally{s.releaseLock()}let w=0;function e(h,i){f&&f(w+=h.byteLength),i.enqueue(h)}let r=t.pipeThrough(new TransformStream({start(h){for(let i of o)e(i,h)},transform:f?e:void 0}),{signal:n});return M(...o)&&(r=r.pipeThrough(new DecompressionStream(\"gzip\"),{signal:n})),new Response(r).arrayBuffer()}function T(t,n,f,s,o){let w=t[n]+256*t[n+1],e=t[n+2],r=t[n+3],h=s/e,i=r&-2,l=w*e,p=f/e;if(f\u003c4||!w||!s||s>16||e\u003c4||e%4||s%e||f%s||n&3||![0,2,4].includes(i)||i&&e%i||4+l+2*p>f)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u5B57\\u5178\");let a=n+4;for(let d=0;d\u003ce;d++)for(let c=d;c\u003cl;c+=e)o[c]=t[a++];if(i){let d=new DataView(o.buffer);if(i===4)for(let c=4;c\u003cl;c+=4)d.setUint32(c,d.getUint32(c,!0)+d.getUint32(c-4,!0),!0);else for(let c=2;c\u003cl;c+=2)d.setUint16(c,d.getUint16(c,!0)+d.getUint16(c-2,!0),!0)}o.set(t.subarray(a,a+p*2),l);let u=new Uint32Array(o.buffer,0,l/4),g=new Uint32Array(t.buffer,n,f/4),U=p/h,y=e/4,z=s/4;for(let d=0;d\u003ch;d++){let c=0,A=l+2*d*U;for(let v=0,m=d*y;v\u003cU;v++,m+=z){let E=c+o[A+v]+256*o[A+v+U]&65535;if(E>=w)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u5B57\\u5178\\u7D22\\u5F15\");r&1&&(c=E);let x=E*y;g[m]=u[x],y>1&&(g[m+1]=u[x+1]),y>2&&(g[m+2]=u[x+2]),y>3&&(g[m+3]=u[x+3])}}}function b(t){if(t.byteLength\u003c28)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");let n=new DataView(t),f=n.getUint32(8,!0);if(f\u003c28||f>t.byteLength||(t.byteLength-f)%12)throw Error(\"\\u6A21\\u578B\\u6570\\u636E\\u4E0D\\u5B8C\\u6574\");let s=new Uint8Array(t,0,f),o=new Uint8Array(0);for(let w=f;w\u003ct.byteLength;w+=12){let e=n.getUint32(w,!0),r=n.getUint32(w+4,!0),h=n.getUint32(w+8,!0);if(!r||e\u003c28||e+r>f)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u6570\\u636E\\u5757\");if(h&3221225472){let a=h&2147483648,u=h&(a?2147483647:1073741823);if(u\u003c28||u+r>e)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u5F15\\u7528\");if(!a)s.copyWithin(e,u,u+r);else if((u|r|e)&3)for(let g=0;g\u003cr;g++)s[e+g]^=s[u+g];else{let g=new Uint32Array(t,e,r/4),U=new Uint32Array(t,u,r/4);for(let y=0;y\u003cg.length;y++)g[y]^=U[y]}continue}let i=h&65535,l=h>>>16;if(l===8){r>o.length&&(o=new Uint8Array(r)),T(s,e,r,i,o);continue}if(!i||r%i||l>5)throw Error(\"\\u65E0\\u6548\\u7684\\u6A21\\u578B\\u6570\\u636E\\u5757\");let p=s.subarray(e,e+r);if(l&1){r>o.length&&(o=new Uint8Array(r)),o.set(p);let a=0;for(let u=0;u\u003ci;u++)for(let g=u;g\u003cr;g+=i)p[g]=o[a++]}if(l&2)for(let a=i;a\u003cr;a++)p[a]+=p[a-i];if(l&4)for(let a=i;a\u003cr;a++)p[a]^=p[a-i]}return t}self.onmessage=async({data:t})=>{try{let n=await fetch(t);if(!n.ok||!n.body)throw Error(\"overview\");let f=n.headers.get(\"content-encoding\")?0:Number(n.headers.get(\"content-length\"))||0,s=0,o=0,w=await L(n.body,void 0,e=>{s=e,e-o>=131072&&(o=e,self.postMessage([e,f]))});t.includes(\".pack.gz\")&&b(w),self.postMessage([s,f]),self.postMessage(w,[w])}catch{self.postMessage(null)}};})();\n"], {type:'text/javascript'}))
         const worker = new Worker(url)
         const job = {started:performance.now(), progress:null}
         job.done = new Promise(resolve => {
@@ -49,7 +49,7 @@
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=b9d1db0e8617">
+<link rel="stylesheet" href="catalog.css?v=7f2921c1ed82">
 </head>
 <body>
 <div id="wash" aria-hidden="true"></div>
@@ -58,7 +58,7 @@
 <canvas id="grain" aria-hidden="true"></canvas>
 <main id="frame">
   <canvas id="view" aria-label="佛宫寺释迦塔三维模型，拖动旋转，滚轮缩放，右键平移"></canvas>
-  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=gate75">
+  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=surface103">
   <div id="ruler" hidden></div><div id="elevations" hidden></div>
   <div id="points" hidden></div>
 </main>
@@ -207,6 +207,7 @@
     <p>在「梁柱」中选定机位后，点顶部「实景叠合」可查看对应实拍。图录收有<a href="#compare/porch">梁柱</a>、<a href="#compare/e0">六道檐口</a>、<a href="#compare/air">航拍</a>与<a href="#compare/south">南正射</a>。拖动分界线，或调节模型透明度，观察照片与模型的对应位置。相机按实拍拟合，镜头畸变和构件歪闪会造成局部偏差。</p>
     <p>在<a href="#corner4">四层东南转角</a>，沿角柱两侧的斜栱数出两跳，<a href="#compare/wing4/tips">薄尖</a>伸到横栱之外。再看<a href="#corner5">五层东面北端</a>，<a href="#compare/wing5/bracket">栌斗上的短栱</a>托起一长跳。</p>
     <p>二、三层各有三个檐下机位。二层从<a href="#compare/e2">东檐南端</a>转到<a href="#compare/b2/side-ang">南檐西端</a>和<a href="#compare/c2">南檐东端</a>，可比较昂嘴的伸出方向。三层先<a href="#compare/e3">近看南檐西端</a>，再看<a href="#compare/b3/bracket">东端转角</a>，最后从东南侧<a href="#compare/c3/plaques">斜看西端</a>，观察竖匾与檐椽之间的距离。</p>
+    <p>正看<a href="#wing-joint">二层转角</a>，左右翼形栱托住散斗。转到<a href="#ang-grain">南檐西端</a>，可见最上一道昂头上方的红色填口。这里按土墙复原，木垫板和填土的内侧轮廓据照片推定。</p>
     <p>依次看<a href="#infill-wall">副阶</a>、<a href="#eave-wall">一层</a>和<a href="#backbeam">二层</a>的枋间灰壁。沿<a href="#compare/b2/infill">「天宮高聳」匾左侧的龙纹</a>向上看，木枋在前，带残朱的墙面退在后面。退入深度及残色据照片估配。</p>
     <h3>台基的砌石</h3>
     <p>对照<a href="#brick-skirt">东北面的砖裙</a>和<a href="#brick-gate">北门的墙脚</a>，看方孔与地面的距离。遮挡处的孔位参考相邻墙面推定，凹入效果由材质表现。</p>
@@ -232,7 +233,7 @@
     <p><a href="#wood">木构</a>、<a href="#paint">旧漆</a>、<a href="#window">门窗</a>、<a href="#tile">瓦面</a>与<a href="#stone">台基</a>的表面依据实拍颜色和纹理生成，裂缝与残漆的具体位置为推拟。切换日照可观察不同光线下的表面质感。</p>
     <h3>檐角风铃</h3>
     <p>从<a href="#bell">副阶</a>到<a href="#bell-five">五层</a>，每道檐的角梁下都悬着一对风铎。近看铎肩，能分辨<a href="#bell-one-close">一层的圆孔</a>、<a href="#bell-high-close">二层的四瓣孔</a>和<a href="#bell-three-close">三层的并列竖孔</a>。<a href="#bell-four-mouth">仰看四层</a>，还可看见铎口内的十字撞杆。</p>
-    <p>内外铎都有弧肩和四道棱。对照<a href="#bell-four">四层南面东端</a>和<a href="#bell-four-leaf">东面南端</a>，一处只见短钩，另一处悬着两片风叶。各角按照片分别还原，看不清的位置按带风叶推拟。静音时，铎身轻摆，风叶摆幅更大。点顶部「风铃」可听六道檐的 96 枚风铎随微风缓摆，轻响间穿插清晰的单击，每 48 秒循环一次。近看时，眼前一对的敲击更清晰。再点一次停声。若系统开启「减少动态效果」，静音时保持静止，播放时轻摆。铎声参考<a href="https://www.bilibili.com/video/BV1g54y157S4/" target="_blank" rel="noopener">木塔现场录音</a>合成，风叶摆动参考<a href="https://tv.cctv.com/2025/07/06/VIDE0yEwp6MnHlNdo8U9ojVq250706.shtml" target="_blank" rel="noopener">《古建里的山西》</a>。</p>
+    <p>内外铎都有弧肩和四道棱。对照<a href="#bell-four">四层南面东端</a>和<a href="#bell-four-leaf">东面南端</a>，一处只见短钩，另一处悬着两片风叶。各角按照片分别还原，看不清的位置按带风叶推拟。静音时，铎身轻摆，风叶摆幅更大。点顶部「风铃」可听到六道檐下的风铎声，轻响间穿插清晰的单击，每 48 秒循环一次。靠近檐角，眼前的铎声会更清晰。再点一次停声。若系统开启「减少动态效果」，静音时保持静止，播放时轻摆。铎声参考<a href="https://www.bilibili.com/video/BV1g54y157S4/" target="_blank" rel="noopener">木塔现场录音</a>合成，风叶摆动参考<a href="https://tv.cctv.com/2025/07/06/VIDE0yEwp6MnHlNdo8U9ojVq250706.shtml" target="_blank" rel="noopener">《古建里的山西》</a>。</p>
     <h3>首层大佛、内壁与藻井</h3>
     <p>从<a href="#buddha">南门看释迦坐像</a>，佛像坐北朝南，右手上举。可<a href="#buddha-face">近看面部与双耳</a>，或从<a href="#buddha-side">斜侧看衣纹</a>，再到<a href="#buddha-back">北面看袈裟与莲座</a>。单独查看内壁、藻井和内槽梁架时，暂时隐去佛像。</p>
     <p>据<a href="https://doi.org/10.12329/20969368.2021.02010" target="_blank" rel="noopener">王南等《天地圆方，塔像合一》表 1</a>，大佛连座通高 10.320 米，像身净高 8.478 米，两膝间宽 5.537 米，头高 2.625 米，莲座对边宽 6.955 米。耳廓、耳垂透孔与手臂姿态参照多角度实拍复原。三重仰莲按实景重建，莲瓣彩绘为摹绘，座下小型雕塑从略。</p>
@@ -258,6 +259,6 @@
     <p>全塔视角保留建筑轮廓。放大或剖切时，所在楼层的构件与贴图会随视角逐步细化。</p>
   </article>
 </template>
-<script defer src="catalog.js?v=b9d1db0e8617"></script>
+<script defer src="catalog.js?v=7f2921c1ed82"></script>
 </body>
 </html>

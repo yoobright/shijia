@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {addVanes} from './bell-vane.js'
+import {addVanes,fitBellMask} from './bell-vane.js'
 
 // The source castings are described in scripts/rebuild-bells.py. Each
 // outer/inner pair shares its mount locations with all eight instances.
@@ -224,6 +224,7 @@ export function fitBell(g,material,source){
     const low=p.count>g.index.count/2
     addVanes(g,level,bellPivots(pins)[level],bellScales,low)
   }
+  fitBellMask(g,level,mid)
   g.computeBoundingBox()
   g.computeBoundingSphere()
 }

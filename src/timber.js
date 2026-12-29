@@ -224,7 +224,7 @@ export function timberFinish(m){
           vCutOrigin=1.73*(dot(position,tangent.xyz)-.44*uv.x);
         #endif
         #ifdef USE_INSTANCING
-          vCutOrigin+=dot(instanceMatrix[2].xz,vec2(3.62,7.87));
+          vCutOrigin+=dot((mat3(modelMatrix)*instanceMatrix[2].xyz).xz,vec2(3.62,7.87));
         #endif
       `)
       shader.fragmentShader=cut+shader.fragmentShader

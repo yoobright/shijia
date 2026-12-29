@@ -222,20 +222,22 @@ const cuts=`
     // A single head may retain a patch of lime above a bare lower arris.
     // Vary by cut first, then break up that coating along the fibres.
     float woodPatch=stain(site*vec2(3.9,2.85));
-    float hold=residue+.16*wearCut+.28*sin(35.9*vCutOrigin)+.52*woodPatch+.18*streak+.14*tip.y-.26*rim;
+    float hold=residue+.22*wearCut+.235*sin(35.9*vCutOrigin)+.69*woodPatch+.26*streak+.14*tip.y-.19*rim;
     // The whitewash is broken along the cut's side fibres. The lowest
     // arris is largely bare and often has a surviving tongue at one side.
-    float tongue=smoothstep(.03,.21,tip.y+.11*streak+.12*wearCut*(tip.x-.5));
-    float coat=smoothstep(.22,.82,hold-.43*flake)*(.43+.57*tongue);
-    vec3 exposedCut=mix(vec3(.246,.141,.078),vec3(.189,.152,.129),weatherGrey);
+    float peel=sin(5.53*vCutOrigin);
+    float extent=.074+.309*peel;
+    float tongue=smoothstep(-.046,.08,tip.y-extent+.18*streak+.51*woodPatch+.34*wearCut*(tip.x-.5));
+    float coat=smoothstep(.19,.74,hold-.49*flake)*(.076+.924*tongue);
+    vec3 exposedCut=mix(vec3(.202,.128,.090),vec3(.173,.148,.130),weatherGrey);
     exposedCut*=(.27+.73*smoothstep(.12,.65,vColor.g))*(1.+.28*chip+.22*streak+.23*torn);
     vec3 timber=mix(exposedCut,diffuseColor.rgb,.29);
     vec3 cut=mix(timber,silver,.88*coat);
     float seat=1.-smoothstep(.012,.28,1.-tip.y+.035*chip);
     cut*=1.-seat*.39;
     roughnessFactor+=.048*coat;
-    float lossEdge=1.-smoothstep(.008,.095,tip.y+.119*chip+.085*streak-.16*corner-.037*wearCut);
-    cut=mix(cut,exposedCut*vec3(1.11,.98,.94),lossEdge*.76);
+    float lossEdge=1.-smoothstep(.008,.095,tip.y+.18*chip+.14*streak-.13*corner+.28*woodPatch-.74*extent);
+    cut=mix(cut,exposedCut*vec3(1.03,.99,.98),lossEdge*.67);
     vec2 heart=tip-vec2(.49+.20*wearCut,.45+.16*sin(vCutOrigin*5.3));
     float twist=sin(16.57*vCutOrigin);
     float joint=abs(heart.x+.71*twist*heart.y+.043*chip+.026*torn);
@@ -251,14 +253,17 @@ const cuts=`
     // The wash ends at a different height on either cheek. In petals
     // some pale flecks cling to just one side of the square end.
     float sideLoss=smoothstep(.12,.56,(2.*tip.x-1.)*twist+.51*woodPatch+.27*streak);
-    float sideChip=detail*sideLoss*(1.-smoothstep(.025,.29,edge.x+.062*torn));
+    float sideChip=detail*sideLoss*(1.-smoothstep(.024,.36,edge.x+.14*torn+.18*woodPatch));
     cut=mix(cut,exposedCut*(.78+.35*grain),.86*sideChip);
     roughnessFactor=mix(roughnessFactor,.94,sideChip);
     // The open fissure is recessed. Suppress roughness sparkle after
     // the corresponding chip in the colour layer has faded.
     wornBevel=-.0025*turn*turn-(.0007*nick+.00023*flake*coat)*detail-.00039*sideChip;
     roughnessFactor=mix(.867,roughnessFactor,detail);
-    diffuseColor.rgb=mix(cut,foldWood,turn*.79);
+    // On some ends the coating turns onto the bevel. Keep the worn
+    // timber visible on others instead of outlining every square.
+    float rimCoat=smoothstep(-.38,.73,-peel+.66*wearCut+.75*woodPatch);
+    diffuseColor.rgb=mix(cut,foldWood,turn*(.86-.77*rimCoat));
     roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
   }
 `
@@ -297,13 +302,27 @@ const cheeks=`
     smoothstep(-.11,.32,.72*flank+.5*foldGrain+.24*loss)*residue;
   bare=mix(bare,ash*(1.+.30*scuff),.79*dustLip);
   float heel=low*smoothstep(.73,.962,along);
-  bare*=mix(vec3(1.),vec3(.63,.77,.90),heel*(.83+.24*weatherGrey));
+  // Grey fibres wrap onto the underside in short bursts. Break up
+  // the hard amber line left by the old continuous bevel treatment.
+  float fleck=smoothstep(-.11,.32,flank+.65*foldGrain+.39*pit);
+  bare*=mix(vec3(1.),vec3(.46,.58,.71),heel*(.64+.33*fleck+.17*weatherGrey));
+  bare=mix(bare,foldWood*(.76+.26*scuff),heel*(.23+.47*fleck));
   roughnessFactor=mix(roughnessFactor,.92,max(dustLip,heel*.71));
   // The side mark runs from .97 at the shoulder to 1 at the cut.
   float turn=smoothstep(.971-.012*foldLoss,1.,along)*
     (1.-smoothstep(.016,.068,fwidth(along)));
   wornBevel=-.0025*turn*turn;
-  bare=mix(bare,foldWood,.79*turn);
+  // Continue the coating from the cut surface along the short
+  // bevel. The cut and its two cheeks share a station even when the
+  // longer shaft is replaced by the near mesh.
+  float wrap=1.-smoothstep(-.74,.58,vEavePart.y+.74*flank+.51*scuff);
+  // A few cheeks keep the grey wash around the exposed edge.
+  // Others show the dark uncoated end even from below.
+  float limeWear=wrap*(.37+.62*residue)*smoothstep(.913,.98,along+.031*foldGrain);
+  vec3 lime=ash*vec3(1.,1.08,1.17)*(1.27+.61*scuff+.37*flank+.34*pit);
+  bare=mix(bare,foldWood*(1.+.49*flank+.29*foldGrain-.31*low),.71*turn);
+  bare=mix(bare,lime,limeWear);
+  roughnessFactor+=.033*limeWear;
   diffuseColor.rgb=mix(wood,bare,exposed);
   roughnessFactor=clamp(roughnessFactor+exposed*(.065*ribbon-.064*rub),.59,.995);
   roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
@@ -401,20 +420,20 @@ export function eaveBoardFinish(m){
     const vary='varying vec3 vEavePart;\n'
     shader.vertexShader='attribute vec3 eavePart;\n'+vary+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vEavePart=eavePart;')
-    if(m.name==='end'){
-      // A fitted square cut's tangent varies over the two triangles.
-      // Freeze its pith on the flying-rafter grid before interpolation.
+    if(m.name==='end'||stock){
+      // Recover a single station on both triangles, including flared
+      // hips where projecting vertices onto the fascia changes pitch.
       shader.vertexShader=shader.vertexShader.replace('vEavePart=eavePart;',`
         vEavePart=eavePart;
-        if(eavePart.z>.5){
+        if(${stock?'eavePart.z<.5 && eavePart.y>.5':'eavePart.z>.5'}){
           float y=position.y;
           int level=y<12.?0:y<18.?1:y<28.?2:y<37.?3:y<44.?4:5;
-          const float steps[6]=float[6](${pitches.join(',')});
-          float cutIndex=floor(position.x/(.41421356*position.z)*steps[level]+(level==0?1.:.5));
-          vCutOrigin=.4131*cutIndex+1.731*float(level);
+          float cutIndex=floor(eavePart.${stock?'y':'z'}*255.+.5)-192.;
+          float station=.4131*cutIndex+1.731*float(level);
           #ifdef USE_INSTANCING
-            vCutOrigin+=dot(instanceMatrix[2].xz,vec2(3.62,7.87));
+            station+=dot((mat3(modelMatrix)*instanceMatrix[2].xyz).xz,vec2(3.62,7.87));
           #endif
+          ${stock?'vEavePart.y=sin(5.53*station);':'vCutOrigin=station;'}
         }
       `)
     }

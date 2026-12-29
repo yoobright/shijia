@@ -91,6 +91,11 @@ export function railFinish(material){
       }
       float railDetail=1.-smoothstep(.005,.022,fwidth(footY)+fwidth(vRail.x));
       float rubEdge=(1.-smoothstep(.001,.012,edgeBand+.006*fray))*railDetail;
+      if(woodBand>=928. && woodBand<1232. && footY<.14){
+        // The narrow ledge below the infill retains long unbroken
+        // patches. Interrupt the pale strip where the paint reaches it.
+        rubEdge*=smoothstep(-.15,.28,railField+.53*flank+.26*fray);
+      }
       float rubValue=dot(diffuseColor.rgb,vec3(.30,.55,.15));
       vec3 exposedWood=rubValue*vec3(1.39,1.02,.78)+vec3(.058,.041,.027);
       diffuseColor.rgb=mix(diffuseColor.rgb,exposedWood,rubEdge*(.49+.32*fray));
@@ -109,10 +114,10 @@ export function railFinish(material){
         wear=edgeLoss*(.04+.35*stripped);
       }else if(woodBand<928.){
         // The broad silver crown rolls into the darker lacquer below.
-        float polish=1.-smoothstep(.018,.067,vRail.y+.012*flank+.004*fray);
-        wear=polish*(.44+.30*middleRail+.17*stripped);
+        float polish=1.-smoothstep(.023,.048,vRail.y+.014*flank+.011*scuff);
+        wear=polish*(.44+.30*middleRail+.17*stripped-.22*step(32.,vLocalPoint.y)*middleRail);
         diffuseColor.rgb*=.81+.24*polish;
-        roughnessFactor=mix(roughnessFactor,.51+.09*stripped,.56*polish);
+        roughnessFactor=mix(roughnessFactor,.45+.088*stripped,.81*polish);
       }else if(woodBand<1232.){
         // The atlas also covers the much thinner projecting deck trim.
         // Its stretched, bright pink grain should read as worn red wood.
@@ -124,12 +129,15 @@ export function railFinish(material){
           // The short collar directly below the round grip loses more
           // colour than the long bar, particularly on its front cheek.
           if(vRail.y<.19)wear=max(wear,.30+.42*stripped);
+          wear*=1.-.83*step(32.,vLocalPoint.y)*middleRail*(1.-smoothstep(.38,.55,vRail.y));
+          if(footY<.14)wear*=.13+.87*smoothstep(-.21,.26,railField+.27*fray+.25*scuff);
         }
       }else if(woodBand<1584.){
         // Pale short balusters flank the darker, rain-streaked corner.
         float cornerPost=smoothstep(-.169,-.065,abs(vRail.x)-vRailEnds.x);
         float neck=smoothstep(.52,.66,footY);
         wear=(.07+.34*neck+.26*stripped)*(.46+.54*middleRail);
+        wear*=1.-.72*smoothstep(.50,.60,footY)*step(32.,vLocalPoint.y)*middleRail;
         diffuseColor.rgb*=1.-.30*cornerPost*middleRail;
       }else if(footY<-.12&&woodBand<1940.){
         // A closing check runs along the lower arris of the fascia
@@ -143,7 +151,7 @@ export function railFinish(material){
         // The front cuts on the three joists are free of red paint.
         // The diagonal at the outer return remains the darker of the two.
         float joist=1.-smoothstep(.09,.14,postX);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(1.15,1.08,1.02),joist);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.065,1.035,1.012),joist);
       }
       vec3 paleWood=rubValue*vec3(1.32,1.11,.96)+vec3(.035,.031,.026);
       diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,wear);

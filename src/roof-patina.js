@@ -81,18 +81,23 @@ export const lapUV=`
   vec2 kilnKey=vec2(column*13.+vFiredBay.y*3.,vFiredBay.y*19.+(cover?73.:0.));
   float laneDrift=textureLod(firingField,(kilnKey+.5)/256.,0.).r-.5;
   float spacing=textureLod(firingField,(kilnKey+vec2(.5,vMapUv.y*4.9+39.))/256.,0.).r-.5;
-  float shift=(cover?.19:.44)*laneDrift+(cover?.22:.30)*spacing;
+  // Neighboring pan joints are staggered more than the covers.
+  // Keep pitch and the lip at the leading tile fixed.
+  float shift=(cover?.25:1.13)*laneDrift+(cover?.26:.54)*spacing;
   vec2 firedUV=vMapUv;
   firedUV.y+=shift*(cover?1.:1.-edgeBlend)*(1.-.3*toHip)/7.;
   float laneNo=mod(floor(lane),5.);
   float stagger=laneNo<.5?0.:laneNo<1.5?.048:laneNo<2.5?-.09:laneNo<3.5?.106:-.044;
   // A softly arched, weathered leading edge across the trough.
   // Carry the same offset into the colour, roughness and normal maps.
-  float curve=(cover?.10:-.21)*acrossLane*acrossLane;
+  float curve=(cover?.10:-.082)*acrossLane*acrossLane;
   if(!cover){
     float bend=focused*(1.-edgeBlend)*(1.-toHip);
-    float bow=bend*((-.53+.38*laneDrift)*acrossLane*acrossLane
-                 +.012*chips+.018*mineral);
+    // Roofseat. Only the shallow centre of the scooped leading edge
+    // is visible between two covers. Tilt each piece across the run,
+    // keeping all four maps and the relief at the same joint.
+    float bow=bend*(((-.17+.19*laneDrift)*acrossLane+.42*spacing+
+                  .26*laneDrift)*acrossLane+.012*chips+.018*mineral);
     firedUV.y+=bow/7.;
   }
   float firedRow=firedUV.y*7.+stagger+curve;

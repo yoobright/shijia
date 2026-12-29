@@ -89,8 +89,8 @@ function cutwork(){
 
 export function ironFinish(m){
   const panel=m.userData.ironwork==='pierced'
-  m.roughness=.69
-  m.metalness=.42
+  m.roughness=.653
+  m.metalness=.45
   if(panel){
     mask??=cutwork()
     m.alphaMap=m.bumpMap=mask
@@ -98,5 +98,5 @@ export function ironFinish(m){
     m.alphaTest=.48
   }
   m.side=DoubleSide
-  m.color.setRGB(.251,.143,.079)
+  m.color.setRGB(.177,.158,.143)
 }

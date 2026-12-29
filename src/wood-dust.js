@@ -1,3 +1,4 @@
+import {sectionSurface} from './end-section.js'
 import {turnedMember} from './wood-turns.js'
 import {courses} from './infill-geometry.js'
 
@@ -275,11 +276,42 @@ const bearing=`
     float deposit=slant*(.34+.44*loose);
     vec3 dryFace=valueWood*vec3(1.52,1.188,1.006);
     stockColour=mix(stockColour,dryFace,deposit);
-    float trace=slant*outerAng*smoothstep(22.08,22.33,memberHeight+.05*fines)*openLip;
-    float lacquer=trace*(1.-.88*missing);
-    stockColour=mix(stockColour,valueWood*vec3(2.30,.63,.38),.81*lacquer);
+    // The red patch on the outermost sloping cut survives in corner,
+    // ea2 and se2. In c2 (the next hip) more timber is exposed. A height
+    // threshold alone painted half of the preceding jump as well.
+    float tip=slant*smoothstep(2.17,2.26,reach)*step(memberHeight,16.);
+    float eastSouth=step(12.,vTowerPoint.x)*step(2.,vTowerPoint.z);
+    float worn=clamp(.45*missing+.46*edgeFibres+.23*lift+.38*scar,0.,1.);
+    float lacquer=tip*mix(.26*(1.-missing),1.-.67*worn,eastSouth);
+    stockColour=mix(stockColour,valueWood*vec3(3.55,.891,.41),lacquer);
+    powder*=1.-.88*lacquer;
     timberFilm=max(timberFilm,.53*lacquer);
     grainRough+=.11*cut-.069*remnant+.067*wash+.065*deposit-.093*lacquer;
+  }
+  // Fine loess builds on the shoulders of the horizontal arms. On the
+  // lower curves it is the old exposed stock, not a fresh layer of dust,
+  // that carries a similar earth colour. Keep the cut ends and sockets.
+  if(!balcony && memberHeight>11.){
+    float hip=smoothstep(-1.25,-.32,abs(vLocalPoint.x)-.41421356*wallRadius);
+    float exposed=outside*hip*openLip*vSeason.w;
+    float patina=memberHeight<16.?.31:memberHeight<25.?.88:memberHeight<34.?.47:
+      memberHeight<42.?.58:.34;
+    float dry=exposed*patina*(.54+.32*loose+.14*scoured);
+    float roll=clamp(.28+.54*vRollWear+.37*edgeFibres+.32*undercut,.0,1.);
+    float stripped=dry*roll;
+    // A porous arris has little of the reflective binder found in the
+    // centre. Take the coarse grain through the bend at lower contrast.
+    vec3 paring=valueWood*vec3(2.82,2.02,1.22);
+    stockColour=mix(stockColour,paring,stripped);
+    float banked=dry*detail*cheek*(.21+.88*overhang+.46*rollDust);
+    powder=max(powder,banked);
+    grainAge.b*=1.-.66*stripped;
+    grainRough+=.109*stripped;
+    timberFilm*=1.-stripped;
+    // Short runs below the exposed top lip of an arm. These break
+    // before the lower arris and do not coat the underside.
+    float fleck=smoothstep(.235,.53,.86*grit+.48*pit+.51*agePatch+.23*grains);
+    powder=max(powder,detail*hip*outside*openLip*overhang*cheek*fleck);
   }
   // e3 / e4 and the balcony in 00:53–01:02. Mottled cut ends, strongest
   // on the outer jump. Keep the exposed face distinct from its lower cut.
@@ -291,9 +323,65 @@ const bearing=`
     // warm in the low side light at 01:00.
     float pale=outside*cheek*(.13+.47*scoured)*smoothstep(25.,26.,memberHeight)
       *(1.-smoothstep(36.,37.,memberHeight));
-    stockColour=mix(stockColour,valueWood*vec3(1.65,1.34,1.12),pale);
+    stockColour=mix(stockColour,valueWood*vec3(1.94,1.48,1.075),pale);
     stockColour*=1.-tip*(.14+.49*checks);
     grainRough+=tip*(.063+.13*checks);
+    // The two short heads above the ridge in crest4 are on the next
+    // gallery. Locate both heads on each of the four levels using
+    // their geometry, so an end check cannot cross onto a neighbouring dou.
+    float x=dot(vLocalPoint.xz,vec2(.92387953,-.38268343));
+    if(detail>0. && vLocalPoint.x>3.8 && abs(x)<.090){
+      float station=dot(vLocalPoint.xz,vec2(.38268343,.92387953));
+      vec4 cap=memberHeight<21.?vec4(17.1713,.318,12.7987,13.1917):
+               memberHeight<30.?vec4(25.9508,.31735,12.2538,12.6326):
+               memberHeight<38.?vec4(34.6647,.32265,11.723,12.1136):
+                                vec4(42.8328,.327,11.1385,11.5338);
+      float tier=floor((memberHeight-cap.x+.246)/cap.y);
+      bool low=tier<.5;
+      float run=(low?cap.z:cap.w)-station;
+      float drop=cap.x+tier*cap.y-memberHeight;
+      float face=dot(vTimberNormal.xz,vec2(.38268343,.92387953));
+      if(tier>=0. && tier<2. && min(run,drop)>-.002 && run<.254 && drop<.227 && face>.16){
+        // Down the vertical end and around its two slopes. The small
+        // diagonal checks radiate from a free edge. Keep the short
+        // red-brown return on the lower member local to this corner.
+        float t=2.58*drop+1.83*run;
+        float azimuth=dot(vTowerPoint.xz,vec2(.38268343,.92387953))/(station+.001);
+        float phase=sin(6.7*cap.x+4.14*tier+3.73*sector+7.1*azimuth);
+        float keeper=memberHeight>42.&&sector>.99?1.:0.;
+        float turn=mix(phase,low?.53:-.34,keeper);
+        float bend=.015*(t-.62)*turn+.003*fines+.0017*grit;
+        float along=x+bend;
+        float w=max(.00025,.53*max(length(dxWood),length(dyWood)));
+        float tip=low?smoothstep(.22,.77,t):smoothstep(.10,.55,t);
+        float opening=(.041-.008*turn)*turn;
+        float vein=abs(along+opening);
+        float split=(1.-smoothstep(.00125,.0032+w,vein))*tip*min(1.,.0035/w);
+        float curl=along-.049-.018*turn-.018*(t-.92);
+        float nick=(1.-smoothstep(.00055,.0031+w,abs(curl)))*
+          smoothstep(.35,.82,t+.13*fines)*min(1.,.0023/w);
+        float worn=smoothstep(.05,.40,.82*flank+.54*agePatch+.28*grit+.23*threads);
+        float band=1.-smoothstep(.066,.186,abs(t-(low?.32:.16)-.46*x+.128*fines+.065*pit+.065*agePatch));
+        float weak=band*(1.-.55*worn);
+        float paint=weak*mix(.21+.16*turn,low?.88:.24,keeper);
+        vec2 fibre=(vec2(119.*along,3.2*t)+vec2(7.43*phase,39.*tier)+.5)/256.;
+        float ribs=textureGrad(firingField,fibre,vec2(.92*w,0.),vec2(0.,.1*w)).r-.5;
+        float cool=mix(.34,.62,keeper);
+        float patina=smoothstep(-.31,.39,.48*flank+.48*agePatch+.51*fines-.38*ribs);
+        float flake=smoothstep(.05,.34,1.18*ribs+.52*grit+.30*grains+.13*threads);
+        float lifted=flake*(.54+.46*patina)*(1.-.75*weak)*min(1.,.006/w);
+        float age=detail*smoothstep(.18,.365,face)*(1.-smoothstep(.223,.251,run));
+        vec3 bare=vec3(.221,.161,.126)*(.69+.45*patina+.21*ribs+.15*grit);
+        vec3 oxide=vec3(.376,.196,.144)*(.92+.14*grains+.32*fines);
+        vec3 timber=mix(mix(stockColour,bare,cool),oxide,paint);
+        float upper=abs(along+.046*turn+.023+.028*t);
+        float nick2=(1.-smoothstep(.0003,.0027+w,upper))*(1.-smoothstep(.04,.39,t+.12*fines))*min(1.,.0027/w);
+        timber*=max(.15,1.-.65*lifted-.66*max(split,max(nick,nick2))*(1.-.68*weak));
+        stockColour=mix(stockColour,timber,age);
+        grainRough+=age*(.11*lifted+.14*split-.079*paint);
+        timberFilm=max(timberFilm,age*.51*paint);
+      }
+    }
   }
   // wing4 / wing5: a thin pale edge along the pared upper cut, a dark
   // lower plane. Use the two mirrored diagonal members in upper-corners,
@@ -314,6 +402,73 @@ const bearing=`
     powder=max(powder,fleck);
     stockColour=mix(stockColour,valueWood*vec3(2.,1.84,1.38),fleck*openLip);
     grainRough+=.15*fleck;
+  }
+  // Two rows of continuous cheeks near the heads. Accumulation along
+  // the protected upper arris, paler rubbed lower bevel and a few
+  // irregular vertical streaks visible in the uncropped east plate.
+  if(memberHeight>22.45&&memberHeight<23.01&&vLocalPoint.z>11.7){
+    vec2 axis=vec2(.38268343,.92387953);
+    float U=abs(dot(vLocalPoint.xz,vec2(axis.y,-axis.x)));
+    float D=dot(vLocalPoint.xz,axis)-11.946363;
+    float H=memberHeight-21.272;
+    float X=dot(vec2(U,D),vec2(.92387953,.38268343))-.782;
+    float V=dot(vec2(U,D),vec2(-.38268343,.92387953))-.830;
+    float L=dot(vec2(U,D-1.988),vec2(.92387953,.38268343))-.45;
+    float W=dot(vec2(U,D-1.988),vec2(-.38268343,.92387953));
+    bool low=abs(X)<.1451&&abs(V)<.1317&&H>1.1819&&H<1.3752;
+    bool upper=abs(L)<.1451&&abs(W)<.1317&&H>1.4139&&H<1.6221;
+    // The flat shoulder has a dark weathered edge. Its underside is
+    // bevelled, so the exposed width decreases towards the lower bed.
+    if(low||upper){
+      float dh=(low?1.373:1.622)-H;
+      float face=low?V:W;
+      float mask=smoothstep(.073,.11,face);
+      float base=smoothstep(.084,.121,dh+.031*fines);
+      float exposure=step(10.,vTowerPoint.x)*step(2.,vTowerPoint.z);
+      float rust=.36*scuff+.27*agePatch+.34*grit;
+      vec3 rich=mix(vec3(1.65,.89,.508),vec3(1.46,.62,.365),smoothstep(-.25,.15,rust));
+      vec3 bare=mix(vec3(1.85,1.17,.811),vec3(2.39,1.73,1.10),.72*loose);
+      float stain=mask*(1.-base)*(.65+.35*exposure);
+      stockColour=mix(stockColour,valueWood*mix(rich,bare,base),mask*(.69+.19*exposure));
+      float x=(low?X:L)+.83*sign(vLocalPoint.x-.41421356*vLocalPoint.z);
+      vec2 st=vec2(1.94*x+.0051*fines+.0024*grit,.198*dh);
+      float line=textureGrad(firingField,st,vec2(1.94*length(dxWood.xz),.198*dxWood.y),
+         vec2(1.94*length(dyWood.xz),.198*dyWood.y)).r-.50;
+      float mark=smoothstep(.152,.32,line+.39*fines+.31*pit-.29*agePatch);
+      float drip=mark*mask*(1.-smoothstep(.001,low?.056:.031,dh+.065*agePatch+.061*grit+.013*pit));
+      stockColour*=1.-.28*stain;
+      float lip=mask*smoothstep(.085,.139,dh+.031*scuff+.022*fines);
+      stockColour*=1.+.58*lip;
+      powder*=1.-.80*stain;
+      stockColour=mix(stockColour,valueWood*vec3(4.1,3.7,3.2),drip*exposure*detail);
+      grainRough+=.07*base-.14*stain+.13*drip;
+      timberFilm=max(.44*stain,timberFilm*(1.-base))*(1.-drip);
+    }
+  }
+  ${sectionSurface}
+  if(!balcony && upright){
+    float x=vLocalPoint.x-sign(vLocalPoint.x)*1.8245;
+    float t=(47.103-memberHeight)/.268;
+    float phase=sin(21.35*14.420+2.56*sign(vLocalPoint.x)+6.41*sector);
+    float fall=1.-abs(t-.706)*1.44;
+    float limit=smoothstep(.10,.90,fall+.22*phase+.12*fines);
+    float path=x-.021*phase-(.018+.056*phase)*(t-.46)+.007*fines+.002*pit;
+    float width=.0016+.0024*limit;
+    float px=max(.0001,.47*max(length(dxWood),length(dyWood)));
+    float split=limit*(1.-smoothstep(.0,width+px,abs(path)))*min(1.,width/px);
+    float lifted=smoothstep(.055,.36,.81*grit+.58*pit+.43*agePatch);
+    float fibre=textureGrad(firingField,dustPlane*vec2(1.23,.19),vec2(dot(dxWood.xz,vec2(.92388,-.38268))*1.23,dxWood.y*.19),vec2(dot(dyWood.xz,vec2(.92388,-.38268))*1.23,dyWood.y*.19)).r-.5;
+    float weather=clamp(1.+.10*grit+.19*grains+.13*fines+.19*agePatch+.43*fibre,.76,1.31);
+    // The cut above the east capital is grey ochre. The old surface
+    // continues across the curve, thinning towards its lower end.
+    float face=smoothstep(.465,.649,radial);
+    vec3 base=stockColour*vec3(.38,.54,.645)+valueWood*vec3(.19,.17,.145);
+    stockColour=mix(stockColour,base,face*(.94-.32*lifted));
+    float amount=face*detail;
+    weather=mix(1.,weather,.77);
+    stockColour*=mix(1.,weather*(1.-.74*split),amount);
+    grainRough+=amount*(.086*lifted+.13*split);
+    powder*=1.-.75*split;
   }
   // beam / e5. Only the two east capitals have this reference. Their
   // ears and the projecting end above have short pale vertical deposits.
@@ -414,6 +569,17 @@ export function settledWood(m){
   return `
     ${(post||turned)?headLevel:''}
     vec2 dustPlane=${plane};
+    ${turned?`
+    // An oblique planar sample degenerates on a few angled cuts.
+    // Use the section axes here. A change of instance may change the
+    // field origin but cannot tilt a crack or stretch the dust.
+    bool sectionEnd=bracketWood&&vSeason.z>2.;
+    bool upright=bracketWood && memberHeight>46.841 && memberHeight<47.11 &&
+      abs(abs(vLocalPoint.x)-1.8245)<.086 && radial>.46 && radial<.78 && vDustUp<.1;
+    float sector=dot(vLocalPoint.xz,vTowerPoint.xz)/max(.001,dot(vLocalPoint.xz,vLocalPoint.xz));
+    if(sectionEnd)dustPlane=vSeason.xy+vec2(sector,vSeason.z);
+    if(upright)dustPlane=vec2(vLocalPoint.x+.6*sector,memberHeight+radial*.51);
+    `:''}
     float grit,grains,fines;
     stains(dustPlane*98.,dustPlane*369.,dustPlane*17.,grit,grains,fines);
     fines+=.67*grit;

@@ -33,6 +33,7 @@ export function fitTips(g,mark,courses,end,round=false){
         }
       }else if(m.i>=2){
         p.setXYZ(i,X,Y,Z)
+        mark.setY(i,(192+Math.ceil(side*m.station))/255)
         touched[i]=1
       }else{
         // Pivot the cut and its small chamfer about the top edge.
@@ -53,8 +54,11 @@ export function fitTips(g,mark,courses,end,round=false){
         // battens. Keep the visible lower arris on its full-detail line.
         const bed=top&&level<2 ? .006 : 0
         p.setXYZ(i,X+u*shift+v*back,m.Y+bed+Math.abs(dy)+across*sin-drop*cos,Z+v*shift-u*back-drop*m.rake)
-        if(end)mark.setXYZ(i,right,top,1)
-        else mark.setXY(i,shoulder?.97:1,top)
+        // A splayed end can straddle a pitch boundary. Keep its actual
+        // station in the unused seven bits of the square-cut flag. On
+        // the porch the two central rafters straddle a half pitch.
+        if(end)mark.setXYZ(i,right,top,(192+Math.ceil(side*m.station))/255)
+        else mark.setXY(i,shoulder?.97:1,(192+Math.ceil(side*m.station))/255)
         touched[i]=1
       }
       break

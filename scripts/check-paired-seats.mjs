@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {Ray,Vector3} from 'three'
 import access from '../src/paired-access.json' with {type:'json'}
 import {doc} from './bearing-fixtures.mjs'
+import {area,overlap,moments,clearance,side as winding} from './bearing-footprint.mjs'
 import {prepare} from './paired-fixtures.mjs'
 
 const near=(x,y)=>Math.abs(x-y)<.000004
@@ -83,10 +84,78 @@ function touches(hits,...values){
     checks++
   }
 }
+// Project actual opposing surfaces, including the narrow sloping facets
+// along each rebate. Matching in plan alone could hide a gap in height.
+function patches(tris,up){
+  const list=[]
+  for(const t of tris){
+    const plan=t.map(p=>[1000*p.x,1000*p.z])
+    const dir=winding(...plan)
+    if(up?dir>=-.025:dir<=.025)continue
+    if(up)plan.reverse()
+    const [a,b,c]=t
+    const normal=b.clone().sub(a).cross(c.clone().sub(a)).normalize()
+    list.push({t,plan,normal})
+  }
+  return list
+}
+
+let areas=0,minClearance=Infinity,maxOffset=0
+function contact(faces,opposed,expected,slack,x,z,tag){
+  let size=0,covered=0,mx=0,mz=0
+  for(const {plan,normal,t:[a]} of faces){
+    const span=area(plan)
+    size+=span
+    for(const other of opposed){
+      if(normal.dot(other.normal)>-.999999)continue
+      if(!other.t.every(p=>Math.abs(normal.dot(p.clone().sub(a)))<.00001))continue
+      const [w,u,v]=moments(overlap(plan,other.plan))
+      covered+=w
+      mx+=u
+      mz+=v
+    }
+  }
+  // Millimetres and square millimetres, including float32 round-off.
+  assert(Math.abs(size-covered-slack)<.5&&Math.abs(covered-expected)<.5&&
+    Math.abs(mx/covered-x*1000)<.01&&Math.abs(mz/covered-z*1000)<.01,
+    JSON.stringify({tag,size,covered,expected,x:mx/covered,z:mz/covered}))
+  areas++
+  return [mx/covered,mz/covered]
+}
+function footprints(A,B,F,close){
+  const low=patches(B,true),high=patches(B,false)
+  const bottom=patches(A,false),top=patches(A,true)
+  const outer=F.ids[0]===233
+  // 170 mm of bearing measured along a 22.5 degree arm. The two
+  // widths are 175.6 and 172 mm perpendicular to the grain.
+  const foot=170*(outer?175.6:172)
+  for(const hand of [-1,1])for(const first of [true,false])for(const sign of [-1,1]){
+    const h=first?.252:.606
+    const same=p=>hand*p.z>.255&&sign*p.x>0
+    const base=bottom.filter(f=>f.t.every(p=>same(p)&&near(p.y,h)))
+    const seat=top.filter(f=>f.t.every(p=>same(p)&&p.y>=h+.10199&&p.y<h+.142))
+    const line=first?F.first:(hand>0?F.front:F.rear)
+    const axis=first?line:line-F.offset
+    const tag=[F.ids[0],close,hand,h,sign]
+    const footCentre=contact(base,low,foot,0,sign*axis*slope,hand*axis,tag)
+    // Only the first socket allows 0.020 mm clearance per side.
+    const slack=first?.040*340*Math.cos(Math.PI/8):0
+    const width=outer?170:166
+    const topCentre=contact(seat,high,first?2*foot:340*width,slack,sign*line*slope,hand*line,tag)
+    // Geometric centroids, not load resultants. Project the upper
+    // contact vertically, then test each oriented edge of the foot.
+    const gap=clearance(base.map(f=>f.plan),topCentre)
+    const offset=Math.hypot(topCentre[0]-footCentre[0],topCentre[1]-footCentre[1])
+    assert(gap>76 && offset<2.65,JSON.stringify({tag,gap,offset}))
+    minClearance=Math.min(minClearance,gap)
+    maxOffset=Math.max(maxOffset,offset)
+  }
+}
 function joint(F,close){
   const {ids,foot,head,first,front,rear,offset,half,arm,step}=F
   const block=prepare(ids[0],close),member=prepare(ids[1],close)
   const A=blocks(block,F),B=blocks(member,F)
+  footprints(A.tri,B.tri,F,close)
   for(const [i,{g,start}] of [block,member].entries()){
     assert.equal(g.attributes.position.count-start,2*atob(access[close?1:0][ids[i]]).length,'contact samples')
     assert(g.attributes.position.count<65535)
@@ -161,6 +230,9 @@ for(const close of [false,true]){
   assert(total<(close?8800:17500))
   console.log(close?'detail':'overview',total,'net triangles across all instances')
 }
+assert.equal(areas,64)
+console.log(areas,'paired contact areas and centroids verified')
+console.log('Upper projection, min edge clearance',minClearance.toFixed(2),'mm, max centre offset',maxOffset.toFixed(2),'mm')
 console.log('Paired bearings, closed profiles and through joints:',checks,'contact checks')
 
 // The straight neck and its bevel are one cut through the same timber.

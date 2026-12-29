@@ -76,8 +76,9 @@ for(const {index,inner,rate,tone,contacts} of player.bells){
     if(end>=duration)ringing[id]++
   }
 }
-assert.equal(hangers.size,96)
-assert(groups.every(n=>n===8))
+assert.equal(hangers.size,94)
+for(let i=0;i<96;i++)assert.equal(hangers.has(i),i!==32&&i!==35)
+assert.deepEqual(groups,[8,8,8,8,8,6,8,8,8,8,8,8])
 assert(loud>0&&soft>loud)
 assert.equal(onsets.size,events.length/2,'Avoid simultaneous mass attacks')
 
@@ -123,5 +124,5 @@ breeze(.23,angles,bodies)
 const ambient=angles.slice()
 sample(23,0)
 assert.deepEqual(angles,ambient)
-console.log('Verified',duration,'s loop, 96 hangers,',onsets.size,'contacts,',min+'–'+max,
+console.log('Verified',duration,'s loop, 94 bells,',onsets.size,'contacts,',min+'–'+max,
   'overlapping voices,',accents.length,'accents, silent motion, reduced motion, seams and skipped frames')

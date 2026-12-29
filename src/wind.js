@@ -1,4 +1,4 @@
-import {bellTurns} from './bell-vane.js'
+import {bellTurns,missingBell} from './bell-vane.js'
 import {bellScales as scales,bellPivots} from './bell-profile.js'
 import {Vector3} from 'three'
 import {gusts,breeze,duration} from './gust.js'
@@ -77,11 +77,14 @@ function eaveLight(shader){
 
 // Culling reorders the instance matrices. Use their actual rotations for
 // every pass, including static comparison plates and directional shadows.
-const sector=`int corner=0;
+const sector=`
+  // The detailed reference uses rotated parents of single instances.
+  // The streamed scene uses one parent of eight rotated instances.
+  vec3 heading=modelMatrix[2].xyz;
   #ifdef USE_INSTANCING
-    vec3 d=instanceMatrix[2].xyz;
-    corner=int(floor(atan(d.x,d.z+0.000001)*1.273239545+8.5))%8;
-  #endif`
+    heading=mat3(modelMatrix)*instanceMatrix[2].xyz;
+  #endif
+  int corner=int(floor(atan(heading.x,heading.z+0.000001)*1.273239545+8.5))%8;`
 const hidden='(int(bellVane) & (1<<corner))!=0'
 export function vanePass(material){
   material.onBeforeCompile=shader=>{
@@ -133,10 +136,10 @@ function mountRig(material,rig,plaster,part){
     `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
       vec3 posed=position;
+      ${sector}
       if(windPart!=0){
         int floorID=0;
         for(int j=1;j<6;j++)if(position.y>windPins[2*j].y-1.)floorID=j;
-        ${sector}
         int pairID=floorID*8+corner;
         int k=floorID*2;
         bool inside=distance(position,windPins[k].xyz)>distance(position,windPins[k+1].xyz);
@@ -161,7 +164,7 @@ function mountRig(material,rig,plaster,part){
             posed=hinge+swing*(position-hinge);
             rotation=rotation*swing;
           }
-          posed=${hidden}?pin.xyz:pin.xyz+rod*(posed-pin.xyz);
+          posed=pin.xyz+rod*(posed-pin.xyz);
         }
         posed=bearing+body*(posed-bearing);
         objectNormal=rotation*objectNormal;
@@ -169,6 +172,7 @@ function mountRig(material,rig,plaster,part){
           objectTangent=rotation*objectTangent;
         #endif
       }
+      if(${hidden})posed=vec3(0.);
     `).replace('#include <begin_vertex>','vec3 transformed=posed;')
   }
   material.customProgramCacheKey=()=>`chime-${plaster}`
@@ -188,14 +192,15 @@ function listeners(looks,angles,bodies){
     const part=surface==='windMount'?0:surface==='windTongue'?2:1
     if(!seen.has(original)){
       mountRig(original,rig,false,part)
-      // The bare hanger already uses the common static clay program.
+      // The static hanger already has the same sector mask in vanePass.
       if(part!==0)mountRig(plaster,rig,true,part)
       seen.add(original)
     }
     if(part!==2)continue
     const level=pivots.findIndex(pair=>Math.abs(pair[0][1]-mesh.geometry.boundingBox.max.y)<.1)
     for(let i=0;i<8;i++){
-      const pair=pivots[level].map(pin=>new Vector3().fromArray(pin).applyAxisAngle(yAxis,i*Math.PI/4))
+      const pair=pivots[level].map((pin,inner)=>missingBell(level,inner)&(1<<i)?null:
+        new Vector3().fromArray(pin).applyAxisAngle(yAxis,i*Math.PI/4))
       points.push({index:level*8+i,level,mesh,pair})
     }
   }
@@ -226,6 +231,7 @@ export function windChimes(looks,redraw,camera,canAnimate){
     for(const {index,mesh,level,pair} of points){
       if(!shown(mesh))continue
       for(let inner=0;inner<2;inner++){
+        if(!pair[inner])continue
         world.copy(pair[inner]).applyMatrix4(mesh.matrixWorld)
         screen.copy(world).project(cam)
         const distance=world.distanceTo(cam.position)
@@ -284,6 +290,7 @@ export function windChimes(looks,redraw,camera,canAnimate){
     for(const {mesh,pair} of points){
       if(!shown(mesh))continue
       for(const pin of pair){
+        if(!pin)continue
         world.copy(pin).applyMatrix4(mesh.matrixWorld)
         world.y-=.23
         screen.copy(world).project(cam)

@@ -7,8 +7,9 @@ import {weatherField} from './weather.js'
 const fracture=`
   vec3 outcrop=vTowerPoint;
   vec2 rockUV=outcrop.xz+vec2(.78,-.49)*outcrop.y;
+  vec2 wallAxis=vec2(outcrop.x-.37*outcrop.z,outcrop.y+.041*outcrop.z);
   float schist,grainBed;
-  stains(vec2(outcrop.x-.37*outcrop.z,outcrop.y+.041*outcrop.z)*vec2(8.2,26.),rockUV*83.,schist,grainBed);
+  stains(wallAxis*vec2(8.2,26.),rockUV*83.,schist,grainBed);
   float chips=smoothstep(.18,.53,grainBed-.55*schist);
   float stonePixel=length(fwidth(outcrop));
   float stoneDetail=1.-smoothstep(.012,.065,stonePixel);
@@ -223,14 +224,35 @@ export function stoneFinish(m) {
         // Red tracks recessed mortar. Blue distinguishes the hand-cut
         // coping from the less regular rubble below the two header courses.
         float cap = smoothstep(.44,.67,texelRoughness.b);
-        float seam = smoothstep(.376,.65,joint+.41*grit+.23*marks);
-        // Retained mortar and dust vary along the actual bed joint.
-        // Preserve open pockets rather than tracing every stone in ink.
-        float filled=smoothstep(-.21,.35,schist+.61*grainBed-.34*chips);
-        diffuseColor.rgb *= 1. + detail * (1.18*grit + (.66+.82*cap)*marks)
-          - closeUp*seam*(.31+grit*.36-.21*filled);
-        diffuseColor.rgb+=vec3(.062,.057,.046)*filled*seam*closeUp;
-        roughnessFactor+=closeUp*(.064*seam-.05*cap*(1.-seam));
+        float seam=smoothstep(.282,.633,joint+.41*grit+.24*marks+.09*schist);
+        // At a whole-tower distance the fine grit is subpixel, but the
+        // lime and open beds can still span several neighbouring blocks.
+        // Keep them on the recessed joint in the filtered atlas.
+        float repair=stain(wallAxis*vec2(1.32,5.87));
+        float filled=smoothstep(-.086,.235,repair+.43*schist+.31*grainBed-.31*chips);
+        float fray=smoothstep(.011,.43,repair+.66*schist-.44*chips+.29*marks);
+        // side / north. The blocks under the coping show irregular
+        // open beds and pale arrises on patches of the exposed face.
+        float lip=smoothstep(.11,.38,joint+.094*marks)*(1.-seam);
+        // The wide coping beds are still visible after individual
+        // grains are smaller than a pixel. Follow the atlas mortar
+        // and the wear field, never a repeated outline around a block.
+        float rockFace=1.-smoothstep(.043,.122,stonePixel);
+        float edgeLoss=lip*rockFace*(.20+.89*fray);
+        float bed=seam*max(closeUp,rockFace);
+        float recess=(1.-filled)*bed;
+        vec3 aged=diffuseColor.rgb;
+        float grey=dot(aged,vec3(.28,.6,.12));
+        aged=mix(aged,grey*vec3(.989,1.,1.012),.48-.17*cap);
+        aged*=1.+detail*(1.18*grit+(.66+.82*cap)*marks)
+                 -.21*rockFace*chips-.71*recess-.20*closeUp*seam*grit+.36*edgeLoss;
+        // Scattered pitting on the long coping, even when the finer
+        // hammer marks on the face merge into one value.
+        aged*=1.+rockFace*cap*(.30*marks+.21*schist-.40*chips);
+        diffuseColor.rgb=mix(aged,vec3(.34,.307,.26)*(1.+.44*repair+.28*schist),
+                             .65*filled*bed);
+        roughnessFactor+=.077*bed+.043*edgeLoss-.05*closeUp*cap*(1.-seam);
+        grainSlope*=1.-.52*filled*bed;
       }
       // Outer lower apron and projecting rectangular landings. Follow
       // each convex turn on both sides, skipping re-entrant abutments.

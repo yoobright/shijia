@@ -9,7 +9,7 @@ export function checkBoards(doc,attribute,name,joints){
   let returns=0
   const roundStock=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
-  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map()}))
+  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map(),stations:new Map(),returns:new Map()}))
   const ratioAt=(x,z)=>1000*x/z/Math.tan(Math.PI/8)
   const stationAt=(x,z)=>Math.round(ratioAt(x,z))
   // The unbroken closure at the tile bed gives the original radius.
@@ -66,8 +66,12 @@ export function checkBoards(doc,attribute,name,joints){
     const moved=i=>p.getX(i)!==points[3*i]||p.getY(i)!==points[3*i+1]||p.getZ(i)!==points[3*i+2]
     for(let j=0;j<indices.length;j+=3){
       if(mark){
-        const code=mark.getZ(indices[j])+mark.getZ(indices[j+1])+mark.getZ(indices[j+2])
-        assert(code===0||code===3,name+' mixed rafter and edge board')
+        const code=mark.getZ(indices[j])
+        if(mat===28&&!code){
+          const a=mark.getY(indices[j])
+          assert(a===mark.getY(indices[j+1])&&a===mark.getY(indices[j+2]),name+' mixed bevel stations')
+        }
+        assert(mark.getZ(indices[j+1])===code&&mark.getZ(indices[j+2])===code,name+' mixed stations on one face')
       }
       if(moved(indices[j])||moved(indices[j+1])||moved(indices[j+2])){
         assert(face(points,j).dot(face(p.array,j))>0,name+' folded rafter or board '+mat)
@@ -95,13 +99,21 @@ export function checkBoards(doc,attribute,name,joints){
       if(isTip(i)){
         assert(Math.abs(new Vector3().fromBufferAttribute(n,i).length()-1)<.001)
         if(mat===38){
+          const station=Math.round(mark.getZ(i)*255)-192
+          if(!row.stations.has(station))row.stations.set(station,new Set())
+          row.stations.get(station).add(xyz.join())
           // Match the top and bottom of each original vertical edge,
           // independent of the order in which triangles were packed.
           const key=points[3*i]+','+points[3*i+2]
           if(!row.edges.has(key))row.edges.set(key,[])
           row.edges.get(key)[mark.getY(i)]=new Vector3(...xyz)
           row.cuts.add(xyz.join())
-        }else if(mark.getX(i)===1)row.sides.add(xyz.join())
+        }else if(mark.getX(i)===1){
+          const station=Math.round(mark.getY(i)*255)-192
+          row.sides.add(xyz.join())
+          if(!row.returns.has(station))row.returns.set(station,new Set())
+          row.returns.get(station).add(xyz.join())
+        }
         continue
       }
       if(!mark.getZ(i)){
@@ -134,9 +146,16 @@ export function checkBoards(doc,attribute,name,joints){
     const t=(u-a)*left.z/((u-a)*left.z+(b-u)*right.z)
     return {y:left.y+t*(right.y-left.y),z:left.z+t*(right.z-left.z)}
   }
-  for(const [level,{upper,lower,cuts,sides,edges,round}] of rows.entries()){
+  for(const [level,{upper,lower,cuts,sides,edges,round,stations}] of rows.entries()){
     const count=counts[level],wing=wings[level]
     assert.equal(cuts.size,4*count,name+' coincident tips')
+    assert.equal(stations.size,count,name+' repeated flying-rafter identity')
+    for(let k=0;k<count;k++){
+      const id=k-Math.floor((count-1)/2)
+      assert.deepEqual(stations.get(id),rows[level].returns.get(id),
+        name+' cut and bevel on different stations '+level+'/'+id)
+      assert.equal(stations.get(id)?.size,4,name+' split finish on flying rafter '+level+'/'+id)
+    }
     assert.deepEqual(cuts,sides,name+' detached flying-rafter ends')
     // The cut is permanent. Zoom replaces only the stock behind it.
     // Each model can be closed in isolation while the streamed pair

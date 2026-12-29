@@ -1,3 +1,4 @@
+import {sectionVertex,sectionAtlas,sectionStock} from './end-section.js'
 import {powderLight} from './wood-dust.js'
 import {turnedMember} from './wood-turns.js'
 import {woodPigment} from './wood-pigments.js'
@@ -102,7 +103,7 @@ function woodVertex(surface,name){
     #ifdef USE_INSTANCING
       axis=instanceMatrix[2].xz;
     #endif
-    ${screen?"axis=(mat3(modelMatrix)*vec3(axis.x,0.,axis.y)).xz;":""}
+    ${screen||surface==='turned'?"axis=(mat3(modelMatrix)*vec3(axis.x,0.,axis.y)).xz;":""}
     vec2 shift=fract(mat2(4.37,1.84,-.33,2.71)*(axis-vec2(0.,1.)));
     float sideGrain=${band};
     vec2 offsetWood=${offset};
@@ -116,19 +117,12 @@ function woodVertex(surface,name){
       offsetWood=.18*(center-uv);
     }`:''}
     ${surface==='turned'?`
+    ${sectionVertex}
     if(bracketWood){
-      // The three inclined noses visible in corner / e2 are cross cuts
-      // too. Their U goes down the slope and V spans the 180 mm width.
-      // Keep that orientation, moving only the island to the cut strip.
-      float lateral=position.x-.41421356*position.z;
-      if(position.y>21.5 && position.y<22.7 && position.z>12. &&
-         abs(lateral)<.14 && normal.y>.50 && normal.y<.67 && sideGrain>.5){
-        sideGrain=0.;
-        offsetWood.y=.875-.5774247*lateral-uv.y;
-      }
+      ${sectionAtlas}
       // Translate entire 400 mm end-grain cells. The shoulder and ear
       // are one cut even though the surface normal tips on the flare.
-      offsetWood.x=mix(floor(shift.x*6.)/6.,shift.x,sideGrain);
+      offsetWood.x=mix(floor(shift.x*6.)/6.+(endOrigin-uv.x),shift.x,sideGrain);
     }`:''}
     vMapUv+=offsetWood;
     #ifdef USE_NORMALMAP
@@ -164,6 +158,7 @@ function woodVertex(surface,name){
     float stock=sin(4.81*origin+dot(axis,vec2(13.23,5.17)));
     vDustUp=normal.y;
     vSeason=vec4(metres+shift*3.71,stock,sideGrain);
+    ${surface==='turned'?sectionStock:''}
   `
 }
 
@@ -225,7 +220,7 @@ function finish(surface,pigment,turns){
   return `
     #include <color_fragment>
     vec2 board=vSeason.xy;
-    float stock=vSeason.z;
+    float stock=vSeason.z${turns?'-(vSeason.z>2.?4.:0.)':''};
     // The base atlas and wear mask have different periods. Broad
     // exposure crosses adjacent boards, while splits follow the local U.
     vec2 site=vec2(vTowerPoint.x+.74*vTowerPoint.z,vLocalPoint.y);
@@ -261,8 +256,9 @@ function finish(surface,pigment,turns){
     float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
     float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
     float variation=.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood;
-    ${turns?'if(bracketWood)variation=.52*variation+.18*agePatch+.18*bloom;':''}
+    ${turns?'if(bracketWood)variation=vSeason.z>2.?.18*variation:.52*variation+.18*agePatch+.18*bloom;':''}
     ${pigment.film?'variation*=1.-.39*filmCoverage;':''}
+    ${surface==='balustrade'?'if(woodBand>=1584.)variation*=.68-.23*(1.-vSeason.w);':''}
     diffuseColor.rgb*=max(.33,1.+variation);
     ${pigment.dust?'diffuseColor.rgb=mix(diffuseColor.rgb,dustTone,dustCover);':''}
     diffuseColor.rgb*=1.-.79*checkWood;
@@ -324,6 +320,11 @@ export function seasonWood(m){
         if(vSeason.w>.5){
           float film=.31+.39*smoothstep(.003,.064,sampledDiffuseColor.g);
           diffuseColor.rgb=diffuse*mix(sampledDiffuseColor.rgb,vec3(.360,.263,.177),film);
+        }else if(vSeason.z>2.){
+          // Inclined cuts have a single stock field on the transverse
+          // plane below. Do not superimpose the vertical atlas heart.
+          vec3 pores=clamp(sampledDiffuseColor.rgb,vec3(.206,.142,.097),vec3(.68,.48,.36));
+          diffuseColor.rgb=diffuse*mix(vec3(.339,.245,.174),pores,.12);
         }else{
           vec3 pores=clamp(sampledDiffuseColor.rgb,vec3(.206,.142,.097),vec3(.68,.48,.36));
           vec2 cut=vec2(fract(vMapUv.x*6.)-.5,(vMapUv.y-.875)*4.);

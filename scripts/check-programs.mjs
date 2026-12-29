@@ -18,6 +18,7 @@ const groups=[
   ['board','photo_gate_timber','postlit','panel'],
   ['post_red61','red_red62','postlit_red66'],
   ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
+  ['wall','mud'],
   ['paving','stone','stone2','stone3']
 ]
 const selected=new Set(groups.flat())
@@ -44,6 +45,27 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   materials.set(name,{key,uniforms})
 }
 assert.equal(sources.size,groups.length)
+assert.equal(materials.get('mud').uniforms.drumRender.value,false)
+assert.equal(materials.get('wall').uniforms.drumRender.value,true)
+// The red infill is resident with the pale mud panels. It must still use
+// the drum's base colour, physical texture scale and normal gain.
+{
+  const [wall,panels]=['wall','mud'].map(name=>manifest.materials.find(m=>m.name===name))
+  for(const m of [wall,panels])assert.equal(m.extras.surface,'render')
+  for(const k of ['baseColorTexture','metallicRoughnessTexture']){
+    assert.deepEqual(panels.pbrMetallicRoughness[k],wall.pbrMetallicRoughness[k])
+  }
+  assert.deepEqual(panels.normalTexture,wall.normalTexture)
+  assert.deepEqual(panels.extras.nominalRepeatMetres,wall.extras.nominalRepeatMetres)
+  assert.deepEqual(wall.extras.nominalRepeatMetres,[1.65,1.65])
+  const [,fragment]=sources.get(materials.get('mud').key)
+  const pigment=fragment.match(/baseRender=drumRender\?diffuse:vec3\(([^)]+)\)/)
+  assert(pigment)
+  const channels=pigment[1].split(',').map(Number)
+  assert.equal(channels.length,3)
+  channels.forEach((v,i)=>assert(Math.abs(v-wall.pbrMetallicRoughness.baseColorFactor[i])<1e-6))
+  assert(fragment.includes('mapN.xy *= normalScale * ((drumRender || pocket) ? .42 : 1.)'))
+}
 for(const group of groups){
   const key=materials.get(group[0]).key
   for(const name of group)assert.equal(materials.get(name).key,key,name)

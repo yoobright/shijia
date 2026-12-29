@@ -41,16 +41,18 @@ export function spireFinish(m){
         // sky. Preserve darker, rougher oxidation in the return faces.
         float flecks,scale;
         stains(q*191.,q*9.,flecks,scale);
-        float rust=smoothstep(-.38,.51,.72*casting+.52*scale+.32*run+.44*pits);
+        // The same drum reads warm on the sunny face and almost grey
+        // against sky. Keep oxide in islands within a grey iron ground.
+        float rust=smoothstep(.028,.43,.72*casting+.52*scale+.32*run+.44*pits);
         float lip=fract((p.y-58.802)/.304);
         float height=p.y>58.77?lip:fract((p.y-57.549)/.204);
         relief=smoothstep(.44,.73,height)*.33;
-        vec3 iron=mix(vec3(.19,.124,.083),vec3(.359,.166,.065),rust);
+        vec3 iron=mix(vec3(.177,.158,.143),vec3(.227,.122,.064),rust);
         float rub=smoothstep(.09,.48,scale+.58*pits+.36*flecks);
-        iron=mix(iron,vec3(.467,.326,.182),rub*.54);
-        diffuseColor.rgb=iron*(1.+.45*scale+.23*run+.51*flecks+.28*pits);
+        iron=mix(iron,vec3(.376,.32,.231),rub*.63);
+        diffuseColor.rgb=iron*(1.+.34*scale+.23*run+.58*flecks+.20*pits);
         diffuseColor.rgb*=gl_FrontFacing?1.:.22;
-        weathering=rust*.78-.45*rub;
+        weathering=rust*(1.-.58*rub)-.58*rub;
         `:`
         vec3 iron=diffuseColor.rgb;
         float grey=dot(iron,vec3(.27,.63,.10));
@@ -61,6 +63,9 @@ export function spireFinish(m){
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor+=.16*weathering-.05*relief;
+    `).replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      ${crown?'metalnessFactor-=.31*weathering;':''}
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       #if NUM_HEMI_LIGHTS > 0
@@ -71,7 +76,7 @@ export function spireFinish(m){
           float sky=smoothstep(-.43,.76,dot(ray,hemisphereLights[0].direction));
           float grazing=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
           reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*
-            ${crown?'(gl_FrontFacing?.004+.034*sky+.026*grazing:.001)':'(.002+.013*sky+.020*grazing)'}*(.96-.43*weathering)*(1.-.61*relief);
+            ${crown?'(gl_FrontFacing?.003+.055*sky+.033*grazing:.001)':'(.002+.013*sky+.020*grazing)'}*(.96-.43*weathering)*(1.-.61*relief);
         }
       #endif
     `)
