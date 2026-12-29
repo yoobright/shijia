@@ -74,7 +74,9 @@ def samples(parts):
     blockers=[]
     # The fourth inner arm now runs through only in the four bays
     # without a main N-S beam. No common face may depend on it.
-    removed=json.loads((ROOT/'src/eave-stock.json').read_text())[-1]['588']['near']
+    # Select by stream ID, independent of the order of eave courses.
+    tables=json.loads((ROOT/'src/eave-stock.json').read_text())[1:]
+    (removed,)=[row['588']['near'] for row in tables if '588' in row]
     for sid,start,pos,normals,idx in parts:
         p=np.array(pos,dtype='f')
         t=np.array(idx,dtype='i').reshape(-1,3)

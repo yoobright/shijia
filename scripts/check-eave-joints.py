@@ -1,8 +1,7 @@
 """Inspect the installed meshes, including the two rotated adjacent faces."""
 
-from eave_stock import R, Y, C, bounds, bb, data, rot, hip, first, mm, mesh, pieces, ROOT, np, json
+from eave_stock import R, C, bounds, bb, data, rot, hip, first, mm, mesh, pieces, ROOT, np, json
 from itertools import combinations
-from collections import Counter, defaultdict
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 import sys
@@ -13,19 +12,26 @@ tables = json.loads((ROOT / "src/eave-stock.json").read_text())[1:]
 def read_layer(loaded, hi, layer):
     l = next(iter(layer.values()))["level"]
     info = {int(i): spec for i, spec in layer.items()}
-    stock = {}
     solids = {}
 
     def add(name, t, original=False):
         t = hip(t, l)
+        if name.startswith("118:") and (t[:, :, 2].max() < 0 or t[:, :, 2].min() > 3250):
+            return
         s, st = mm(t)
         if not original:
             assert st == "ok", (name, st)
             assert s.volume() > 5000, name
         if s is not None:
+            assert name not in solids, name
             solids[name] = (t, s)
 
     extra = {2: [216, 240, 212, 249], 5: [565, 589, 598]}.get(l, [])
+    if l in (0, 1, 3, 4):
+        extra.append({0: 133, 1: 169, 3: 354, 4: 475}[l])
+    if l == 1:
+        info[118] = next(item["118"] for item in tables if "118" in item)
+    extra.extend({0: [118], 1: [118, 163], 3: [321, 345], 4: [445, 463, 466]}.get(l, []))
     for sid in [*range(first[l], first[l] + 5), *extra]:
         g = loaded[sid]
         assert {k % 8 for k in g["rotations"]} == set(range(8)), sid
@@ -38,7 +44,7 @@ def read_layer(loaded, hi, layer):
         original = a[0] - sum(a[2::2])
         if original:
             for k, ix, t in pieces(sid, {**g, "ix": g["ix"][: original * 3]}):
-                add(k + "*", t, True)
+                add((k + "-inner" if "rail" in spec and not hi else k) + "*", t, True)
         t = mesh(g)
         pos = original
         for key, p in sorted(spec["stock"].items(), key=lambda x: int(x[0])):
@@ -46,8 +52,8 @@ def read_layer(loaded, hi, layer):
             n = f"{sid}:{key}"
             add(n, t[pos:end])
             pos = end
-        if sid == 586 and not hi:
-            add("586:0*", t[pos:], True)
+        if (sid == 586 or "rail" in spec) and not hi:
+            add(f"{sid}:0*", t[pos:], True)
             assert len(t) - pos == 384
             pos = len(t)
         assert len(t) == pos, sid
@@ -134,6 +140,208 @@ def bed(p, q, covered=None):
     return flat, sloped
 
 
+def outer_bays(level, p, seat):
+    # All thresholds below are projected contact areas in mm². They
+    # flag a missing seat or veneer-thin contact, not a load rating.
+    def pair(sid, a, b, area=15000):
+        seat(f"{sid}:{a}", f"{sid}:{b}", area)
+
+    def crossing(sid, courses):
+        for a, b, c in courses:
+            pair(sid, a, b, 18000)
+            pair(sid, b, c, 16000)
+
+    if level == 0:
+        seat("123:384*" if "123:384*" in p else "123:0-inner*", "121:216", 479500)
+        seat("123:21859", "121:216", 13000)
+        seat("123:21859N", "121:216", 13000)
+        crossing(122, [(116, 224, 0), (160, 268, 44), (204, 312, 88)])
+        pair(121, 396, 772, 47000)
+        seat("121:772", "122:88", 32000)
+        crossing(121, [(584, 960, 216)])
+        for i in range(2):
+            step = 376 * i
+            a = lambda n: f"121:{n+step}"
+            anchor = f"122:{204+108*i}"
+            # The long arm must remain on top. Reversing the lap
+            # leaves only ~1563 mm² below the skew block at its head.
+            seat(a(352), anchor, 73000)
+            seat(anchor, a(396), 44000)
+            seat(a(396), a(440), 45000)
+            seat(a(440), a(584), 71000)
+            for n in [476, 512, 548]:
+                seat(a(396), a(n), 32500)
+                seat(a(n), a(584), 32000)
+            seat(a(584), "123:0*" + ("N" if i else ""), 0, 220000)
+            a = lambda n: f"119:{n+580*i}"
+            b = lambda n: f"120:{n+88*i}"
+            seat(a(0), a(108), 85000)
+            seat(a(108), b(0), 31000)
+            seat(a(21564), a(564), 16000)
+            seat("123:432", a(564), 30000)
+            seat(b(44), a(564), 28000)
+            seat(a(564), a(498), 35000)
+            seat(a(498), "123:0*", 0, 50000)
+            seat(a(564), "123:21859", 47000)
+            upper = f"119:{23200+i}"
+            seat(a(564), upper, 407800)
+            seat(a(498), upper, 7700)
+            seat("123:21859", upper, 22200)
+            # Check both sides of the hip, including the neighbour's bay.
+            d = 636 * i
+            for n in (2398, 2440):
+                pair(119, 2362 + d, n + d, 36000)
+                seat(f"119:{n+d}", "123:432", 45000)
+            seat(f"119:{1444+42*i}", f"120:{264+28*i}", 24000)
+            seat(f"119:{21444+42*i}", f"120:{264+28*i}", 24000)
+        for n in range(23100, 23115):
+            seat(f"119:{n}", "123:21859", 50000)
+        seat("119:1280", "120:176", 25000)
+        seat("120:220", "119:1864", 27500)
+        seat("119:1798", "123:0*", 0, 49000)
+    elif level == 1:
+        crossing(159, [(120, 320, 0), (148, 348, 492), (204, 404, 44), (76, 92, 292)])
+        seat("158:0", "159:120", 92000)
+        seat("159:0", "158:66", 35000)
+        seat("158:66", "159:492", 51000)
+        seat("159:492", "158:108", 35000)
+        for i in range(2):
+            a = lambda n: f"156:{n+944*i}"
+            b = lambda n: f"157:{n+120*i}"
+            seat(a(108), b(0), 30000)
+            seat(a(228), b(44), 9500)
+            seat(b(44), a(670), 0, 41000)
+            seat(a(670), b(60), 0, 50000)
+            seat(b(60), a(712), 34000, 8000)
+            seat(a(712), b(76), 49000)
+            seat(a(712), a(928), 19500)
+            seat(a(928), a(862), 37000)
+            for n in (778, 820, 862):
+                seat(a(n), "160:0*", 0, 49000)
+            block = f"158:{726+618*i}"
+            seat(f"159:{232+200*i}", block, 36000)
+            seat(block, f"159:{276+200*i}", 52500)
+            seat("158:174", "160:0*" + ("N" if i else ""), 0, 27300)
+        seat("157:328", "156:2486", 0, 32000)
+        seat("156:2486", "157:344", 0, 42000)
+        seat("157:344", "156:2552", 23000, 6500)
+        seat("156:2552", "157:360", 46000)
+        seat("157:360", "160:0*", 0, 160000)
+    elif level == 3:
+        crossing(341, [(60, 210, 0), (88, 238, 444), (116, 266, 540), (144, 294, 540)])
+        crossing(339, [(264, 292, 1324)])
+        for i in range(2):
+            a = lambda n: f"340:{n+496*i}"
+            seat(a(580), a(624), 34000)
+            seat(a(580), a(694), 24500)
+            for n in (624, 694):
+                seat(a(n), "342:0*" + ("N" if i else ""), 0, 50000)
+            rail = "342:8386" + ("N" if i else "")
+            for n in (430, 472):
+                seat(a(n), rail, 36000)
+            tip = f"338:{758+774*i}"
+            wedge = ("342:456", "342:30457")[i]
+            seat("342:432", wedge, 22000)
+            seat(wedge, tip, 22000)
+            arm = f"339:{264+28*i}"
+            seat(f"338:{1832+i*42}", arm, 30000)
+            seat(arm, f"338:{2378+i*66}", 30000)
+            seat(arm, f"338:{23006+i}", 20000)
+        for n in [458, 500, 1232, 1274, 2062, 2104, 2378, 2444]:
+            seat(f"338:{n}", "342:8386", 36000)
+        for n in range(23003, 23008):
+            seat(f"338:{n}", "342:8414", 36000)
+        for i, n in enumerate((758, 1532, 2362)):
+            seat(f"338:{n}", "342:8394", 19500)
+            seat("342:8386", f"338:{n}", 19500)
+            seat("342:8394", f"338:{23000+i}", 19500)
+            seat(f"339:{44+88*i}", f"338:{n}", 26000)
+            seat(f"338:{n-66}", "342:0*", 0, 46500)
+        seat("342:8386", "341:44", 10400)
+        seat("341:44", "342:8394", 10400)
+        seat("341:540", "340:174", 29500)
+        seat("340:174", "341:44", 17000)
+    elif level == 4:
+        crossing(461, [(116, 356, 0), (144, 384, 536), (172, 412, 28), (192, 432, 28)])
+        seat("461:0", "460:24000", 33000)
+        seat("460:24000", "461:144", 52000)
+        seat("461:536", "460:24001", 33000)
+        seat("460:24001", "461:172", 54000)
+        seat("461:28", "460:174", 35000)
+        seat("460:174", "460:146", 34500)
+        seat("463:0", "462:0*", 0, 1150000)
+        for i in range(2):
+            a = lambda n: f"460:{n+396*i}"
+            b = lambda n: f"461:{n+i*240}"
+            side = "N" if i else ""
+            seat(b(144), b(56), 41000)
+            seat(b(56), a(218), 30500)
+            seat(a(218), b(268), 35500)
+            seat(b(268), b(172), 41000)
+            seat(b(192), b(172), 41000)
+            for n in (542, 578):
+                seat(b(268), a(n), 30500)
+                seat(a(n), "462:12102" + side, 31500)
+            for n in (470, 506):
+                seat(b(192), a(n), 30500)
+                seat(a(n), "463:0" + side, 0, 32500)
+            seat("460:146", "463:0" + side, 0, 14000)
+            # The short first jump stops at the side of the hip.
+            sign = 1 if i else -1
+            assert abs(min(p[b(56)][0][:, :, 0].flatten() * sign) - 89) < 0.04
+            assert abs(min(p[b(268)][0][:, :, 0].flatten() * sign) - 95) < 0.04
+            assert min(p[b(192)][0][:, :, 0].flatten() * sign) < -600
+        for n in (568, 610, 1370, 1412, 2226, 2268):
+            seat(f"458:{n}", "462:12102", 36000)
+        for n in (652, 694, 736, 1454, 1496, 1538, 2310, 2352, 2394):
+            seat(f"458:{n}", "463:0", 0, 33000)
+        for n in range(24100, 24107):
+            seat(f"458:{n}", "462:12354", 36000)
+        for n in (84, 188, 312):
+            seat("462:12354", f"466:{n}", 13000)
+        for i, n in enumerate((348, 524, 736)):
+            seat(f"459:{88*i}", f"458:{24000+i*3}", 9000)
+            seat(f"458:{24002+i*3}", f"459:{n}", 14000)
+            seat(f"459:{44+88*i if i<2 else 276}", f"459:{n}", 26500)
+        seat("462:432", "445:12", 57600)
+        assert not any(k in p for k in ("459:220", "459:248"))
+
+
+def support_graph(level, solids):
+    # Scan both directions of each contact, including the two next bays.
+    # No assumptions about an arm's partner. The named checks above
+    # separately prevent a wrong neighbour masking a missing connection.
+    neighbours = {**solids, **rotated(solids, level, -1), **rotated(solids, level, 1)}
+    names = list(neighbours)
+    limits = np.array([bounds(t) for t, _ in neighbours.values()])
+    low, high = limits[:, 0], limits[:, 1]
+    # These free ends and final courses transfer no load from another
+    # member *in this cut list*. They still need a bed from below.
+    last = {
+        0: set(),
+        1: {"118:47801"},
+        3: {"341:178", "341:194", "341:328", "341:344", "321:45401"},
+        4: {"462:12102", "445:44201"},
+    }[level]
+    assert last.issubset(solids)
+    count = 0
+    for i, (name, (q, _)) in enumerate(solids.items()):
+        if "*" in name:
+            continue
+        up = down = 0
+        window = (np.minimum(high, high[i]) + 0.05 > np.maximum(low, low[i])).all(1)
+        for j in np.flatnonzero(window):
+            if i == j:
+                continue
+            t = neighbours[names[j]][0]
+            up += sum(bed(q, t))
+            down += sum(bed(t, q))
+        assert down > 9000 or abs(low[i, 2]) < 0.05, (level, name, "foot", down)
+        assert up > 9000 or name in last, (level, name, "top", up)
+        count += 1
+    print("Checked neighbours of", count, "members at level", level, flush=True)
+
+
 def validate(level, solids, hi):
     # Areas are projected onto a horizontal plane, in square millimetres.
     # Check the actual transformed floats, not just nominal station data.
@@ -174,6 +382,14 @@ def validate(level, solids, hi):
         # The short vertical return steps back onto the lower shelf.
         # Its two contact patches have overlapping horizontal projections.
         # Record the area of the union, not their sum, as the footprint.
+        # The two halves of the rising purlin meet the shifted round
+        # rafters on either side of the hip. Both are inherited geometry
+        # here, so the loop over new material above would exclude them.
+        rafter = "249:3404*" if hi else "249:1360*"
+        collar = "235:248*" if hi else "235:232*"
+        for suffix in ("", "N"):
+            collision = (p[collar][1] ^ p[rafter + suffix][1]).volume()
+            assert collision < 500, (collar, rafter + suffix, collision)
         board = "235:148*" if hi else "235:132*"
         earth = "212:12*"
         footprints = []
@@ -189,7 +405,7 @@ def validate(level, solids, hi):
         seat("235:596", "235:1104", 54800)
         seat("240:0", "216:12", 1819000)
         seat("216:12", "249:0*" if hi else "249:1480*", 0, 29300)
-    else:
+    elif level == 5:
         for shift in (0, 1):
             for j in (440, 482, 524):
                 n = f"582:{j+606*shift}"
@@ -241,6 +457,10 @@ def validate(level, solids, hi):
         seat("583:168", "582:1832", 35700, 7850)
         seat("582:1832", "583:220", 47900)
         seat("583:220", "586:0*", 0, 191500)
+    if level in (0, 1, 3, 4):
+        outer_bays(level, p, seat)
+        if "--graph" in sys.argv:
+            support_graph(level, solids)
     print("Verified interfaces", level, "near" if hi else "overview", count, flush=True)
 
 

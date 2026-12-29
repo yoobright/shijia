@@ -1,4 +1,4 @@
-import {fitHipCrossing} from './eave-joints.js'
+import {fitCompleteEave,fitHipCrossing} from './eave-joints.js'
 import {hasPlanes,horizontal,sortHorizontals} from './horizontal.js'
 import {fitBell} from './bell-profile.js'
 import {fitRidgeCreature} from './ridge-creature.js'
@@ -38,6 +38,7 @@ import {BufferAttribute,BufferGeometry,Frustum,FrontSide,Matrix4,Source,Vector3}
 // Shared with the offline tests. The detail buffer has no stream ID or
 // normalised attributes until it has been fitted against the resident row.
 export function fitStreamPart(geom,base,sid){
+  if(fitCompleteEave(geom,sid))return
   const mat=base.userData.mat
   fitBell(geom,mat,base)
   seatSlope(geom,mat)
@@ -94,10 +95,10 @@ function* decodePart(buffer,part){
     if(flags&1)add('tangent',4)
     geom.setIndex(new BufferAttribute(read(flags&2?Uint32Array:Uint16Array,indices),1))
     pos=(pos+3)&~3
-    // The replacement of the former radial roof frame is already
-    // full resolution. Parse its old slot but keep the axial mesh.
+    // Both the axial roof frame and entirely refitted eave rows are
+    // at full resolution from the start. Keep the resident geometry.
     const base=part.rows.get(sid).base
-    if(base.userData.roofFrame){
+    if(base.userData.roofFrame||base.userData.fullEave){
       geometries.set(sid,base)
       continue
     }

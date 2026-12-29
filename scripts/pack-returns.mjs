@@ -1,60 +1,63 @@
-// A block and its reflection need not have the same dimensions, but
-// they frequently have identical triangle indices and vertex patterns.
-// Store those patterns once. The original .01 mm integers stay exact.
+// Store sorted axis values and the order in which each is used. The
+// profiles of many different timbers share one or both lists, even
+// when the actual measurements differ. No building-wide point limit.
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {decodeReturns} from '../src/return-codec.js'
+import {decodeReturns,frameShears} from '../src/return-codec.js'
+
+const digit=n=>String.fromCharCode(40+n)
+function deltas(list){
+  let word='',previous=0
+  for(const item of list){
+    const d=item-previous
+    let v=d<0?-2*d-1:2*d
+    if(v<70)word+=digit(v)
+    else if(v<1288)word+=digit(70+Math.floor((v-70)/87))+digit((v-70)%87)
+    else{
+      // 84..86 introduce two, three or four base-87 digits.
+      const count=v<87**2?2:v<87**3?3:4
+      assert(v<87**count)
+      word+=digit(82+count)
+      for(let i=count-1;i>=0;i--)word+=digit(Math.floor(v/87**i)%87)
+    }
+    previous=item
+  }
+  return word
+}
 
 export function packReturns(models){
-  // Reset the local two-digit dictionary at each storey boundary of
-  // the eave table. The first element is rail stock, followed by floors.
-  if(Array.isArray(models)&&Array.isArray(models[0])&&
-    models.slice(1).every(v=>Object.values(v)[0]?.stock)){
-    const result={layers:models.map(v=>packReturns(v))}
-    assert.deepEqual(decodeReturns(result),models)
-    return result
-  }
-  const coordinates=new Map(),patterns=new Map()
-  function id(map,key){
-    if(!map.has(key))map.set(key,map.size)
-    return map.get(key)
-  }
-  const digit=n=>{
-    if(n<0||n>=87||!Number.isInteger(n))throw Error('Invalid return profile digit')
-    return String.fromCharCode(40+n)
-  }
-  // Signed deltas keep adjacent corners cheap. A leading 73..85
-  // introduces one more digit. 86 introduces two for wide boards.
+  const words=new Map()
   function pattern(list){
-    let code='',prev=0
-    for(const next of list){
-      const d=next-prev,n=d<0?-2*d-1:2*d
-      code+=n<73?digit(n):n<1204?digit(73+Math.floor((n-73)/87))+digit((n-73)%87):
-        digit(86)+digit(Math.floor((n-1204)/87))+digit((n-1204)%87)
-      prev=next
-    }
-    return id(patterns,code)
+    const word=deltas(list)
+    if(!words.has(word))words.set(word,words.size)
+    return words.get(word)
   }
   function visit(v){
     if(Array.isArray(v)){
-      // Both ordinary timbers and the split fifth-floor boards end in
-      // [positions, indices]. Never rely on JSON property order.
       const [p,q]=v.slice(-2)
       if(!Array.isArray(p)||!Array.isArray(q)||!Number.isInteger(p[0])||!Number.isInteger(q[0])||p.length<12)return v.map(visit)
-      const keys=new Map(),axes=[[],[],[]]
-      for(let i=0;i<p.length;i++)axes[i%3].push(id(keys,p[i]))
-      let code=''
-      for(const key of keys.keys()){
-        const n=id(coordinates,key)
-        code+=digit(Math.floor(n/87))+digit(n%87)
+      const lead=v.slice(0,-2)
+      const [t,s]=frameShears(lead)
+      const axes=[[],[],[]],order=[]
+      for(let j=0;j<p.length;j+=3){
+        let x=p[j],y=p[j+1]
+        x+=Math.round(y*t)
+        y-=Math.round(x*s)
+        x+=Math.round(y*t)
+        axes[0].push(x);axes[1].push(y);axes[2].push(p[j+2])
       }
-      return {lead:v.slice(0,-2),code,v:pattern(axes.flat()),f:pattern(q)}
+      for(const axis of axes){
+        const values=[...new Set(axis)].sort((a,b)=>a-b)
+        const ids=new Map(values.map((x,i)=>[x,i]))
+        order.push(pattern(values),pattern(axis.map(x=>ids.get(x))))
+      }
+      return {lead,order,f:pattern(q)}
     }
     if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)]))
     return v
   }
   const tree=visit(models)
-  const result={tree,points:[...coordinates.keys()],patterns:[...patterns.keys()]}
+  const result={tree,words:[...words.keys()]}
   assert.deepEqual(decodeReturns(result),models)
   return result
 }

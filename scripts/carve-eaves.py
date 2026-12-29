@@ -16,11 +16,10 @@ from eave_stock import (
     pieces,
     mm,
     bounds,
-    bb,
     json,
     defaultdict,
 )
-from itertools import combinations
+
 from roof_rings import house_hip
 
 M = mf.Manifold
@@ -616,7 +615,7 @@ def joint_posts_2(j):
         j.put(cross(670), seat, 5, grade)
         # The bottom extends past both sides of the ang. Only the horizontal
         # width in contact bears. Leave a shoulder at the downhill stop.
-        cut = face_box(2, x - 112, x + 112, 1205, 1395, 954.8, 1260)
+
         lower = lower - seat
         lo, hi = lap(j.take(cross(928)), j.take(out(76)), 1326)
         j.put(cross(712), block(712, long, cut=(lo, hi)), 5)
@@ -950,6 +949,8 @@ def map_pieces(j, other):
     for k in sorted(j.used):
         p, _, _, f, a, b = j.stock[k]
         sid = int(k.split(":")[0])
+        if sid == 121:
+            continue
         if k in ("235:596", "235:1104"):
             a, b = bounds(p[:44])
         choices = [
@@ -959,18 +960,1599 @@ def map_pieces(j, other):
         ]
         err, key = min(choices)
         assert (
-            err < (17 if k in ("234:44", "234:60", "234:164", "234:180") else 16)
+            err
+            < (
+                17
+                if k
+                in ("157:44", "157:60", "157:164", "157:180", "234:44", "234:60", "234:164", "234:180")
+                else 16
+            )
             and key not in pair.values()
         ), (k, key, err)
         pair[k] = key
     return pair
 
 
+def adjacent(s, l=0, turn=1):
+    from eave_stock import R, C
+
+    v = np.array([0, R[l] / C, 0])
+    return rz(s.translate(v), 2 * turn).translate(-v)
+
+
+def octagon(l, depth, width, bottom, height):
+    from eave_stock import R, T
+
+    p = []
+    for sign in (1, -1):
+        d = depth + sign * width / 2
+        x = (R[l] + d) * T
+        p.extend([placed(l, side * x, d)[:2] for side in (sign, -sign)])
+    return mf.CrossSection.hull_points(p).extrude(height).translate([0, 0, bottom])
+
+
+def rear0(j):
+    # Liang's rear luohan fang crosses the interior heads at the second
+    # jump. It is a single mitred run, not a second set of porch beams.
+    z = 1287
+    rail = octagon(0, -845, 170, z, 190)
+    corner = j.stock["123:512"][1]
+    heads = [j.out[k][0] for k in keys(119, 564, 1144)] + [corner, adjacent(corner)]
+    j.put("123:21859", subtract(rail, heads), 1)
+    # Use the checked cap and shoulder sizes of the outer jump.
+    names = keys(119, 414, 432, 444)
+    blank = join(*[j.stock[v][1] for v in names])
+    a, b = solid_limits(blank)
+    idx = 0
+
+    def place(x, high, n):
+        nonlocal idx
+        seat = blank.translate(placed(0, x, -845) - placed(0, -2641, 850))
+        low = seat.bounding_box()[2]
+        h = j.stock[key(120, n)][1].bounding_box()[5] if n else high
+        h = round(h, 2)
+
+        def move(w):
+            v = w.copy()
+            v[:, 2] = np.where(
+                w[:, 2] > 1282, w[:, 2] + z - 1289.61, h + (w[:, 2] - low) * (z - h) / (1289.61 - low)
+            )
+            return v
+
+        j.put(key(119, 23100 + idx), seat.warp_batch(move), 1)
+        idx += 1
+
+    for sign in [1, -1]:
+        for x in [1811, 2641]:
+            place(sign * x, 0, 872 if sign == 1 else 664)
+        for x in [3892.5, 4216, 4539.5]:
+            place(sign * x, 0, 1456 if sign == 1 else 1340)
+        place(sign * 5400, 1174, None)
+        place(sign * 790, 1162.24, None)
+    place(0, 0, 1224)
+
+
+def placed(l, x, d=0, h=0):
+    from eave_stock import R, T
+
+    return rot(np.array([x - R[l] * T, d, h]), np.pi / 8)
+
+
+def extend_porch(j):
+    # Rejoin each of the two full-depth beams behind the column.
+    for side, back, n in [(-1, 456, 564), (1, 484, 1144)]:
+        k = key(119, n)
+        name = key(123, back)
+        tail = j.take(name)
+        tip, orient, _ = j.out.pop(k)
+        z0, z1 = solid_limits(tip)[:, 2]
+        t = section([(-165, 930), (154, 930), (444, z0), (595, z0), (595, z1), (-165, z1)], 0, 170, 5)
+        j.put(k, join(tail, tip, t.translate(placed(0, 2226 * side))), orient)
+    # The oblique infill pair goes through the central crossing.
+    p = placed(0, 0)
+    for k in keys(120, 264, 292):
+        arm, a, _ = j.out.pop(k)
+        q = arm.to_mesh64().vert_properties
+        j.put(k, M.hull_points(np.vstack([q, 2 * p * [1, 1, 0] + q * [-1, -1, 1]])), a)
+    n = "120:1000"
+    lower, a, _ = j.out.pop(n)
+    # Raise the run between the forward and inward jump shoulders.
+    h = lower.bounding_box()[5]
+    high = section([(-699, h - 2), (-677, 916.24), (677, 916.24), (699, h - 2)], 0, 166, 5).translate(p)
+
+    def longer(v):
+        q = rot(v - p, -np.pi / 8)
+        x = q[:, 0]
+        q[:, 0] = np.sign(x) * (abs(x) + np.maximum(abs(x) - 83, 0) * (571 - 458) / (458 - 83))
+        return rot(q, np.pi / 8) + p
+
+    j.put(n, join(lower.warp_batch(longer), high), a)
+
+
+def porch_crosstie(j):
+    s, t = keys(123, 432, 444)
+    # Whole face of the upper pillar-line timber, between returns.
+    from eave_stock import R, C
+
+    def width(p):
+        u = rot(p, -np.pi / 8)
+        u[:, 2] = np.maximum(930.0, np.where(u[:, 2] < 1020, 930, u[:, 2]))
+        # keep the mitre on the existing stock
+        return rot(u, np.pi / 8)
+
+    tie = join(j.take(s).warp_batch(width), j.take(t))
+    n0, n1 = keys(120, 264, 292)
+    l, a, _ = j.out.pop(n0)
+    h, b, _ = j.out.pop(n1)
+    l, tie, h = three(l, tie, h, 996, 1075)
+    j.put(n0, l, a)
+    j.put(n1, h, b)
+    for k in keys(119, 564, 1144):
+        arm, a, _ = j.out.pop(k)
+        tie, arm = lap(tie, arm, 1030)
+        j.put(k, arm, a)
+    sh = np.array([0, R[0] / C, 0])
+    fixed = []
+    for n, (v, *_) in j.out.items():
+        if int(n.split(":")[0]) in (121, 122):
+            fixed.extend([v, rz(v.translate(sh), 2).translate(-sh)])
+    for k in keys(123, 512):
+        v = j.stock[k][1]
+        fixed.extend([v, rz(v.translate(sh), 2).translate(-sh)])
+    j.put(s, subtract(tie, fixed), 1)
+
+
+def slotted(j, seq, span, count, **kw):
+    k = key(seq, span)
+    return j.block(k, keys(seq, *[span + 18 + 12 * i for i in range(count)]), **kw)
+
+
+def crossing(j, low, high, height=None):
+    a, ka, sa = j.out.pop(low)
+    b, kb, sb = j.out.pop(high)
+    if height is None:
+        bounds = solid_limits(a ^ b)
+        height = round(bounds[:, 2].mean(), 2)
+        assert np.ptp(bounds[:, 2]) > 60, (low, high, bounds)
+    x, y = lap(a, b, height)
+    j.put(low, x, ka, sa)
+    j.put(high, y, kb, sb)
+
+
+def stock_arm(j, seq, ns, k=None):
+    for q in keys(seq, *ns):
+        j.put(q, j.take(q), k)
+
+
+def split_arm(j, seq, n, k=5):
+    name = key(seq, n)
+    chunks = sorted(j.take(name).decompose(), key=lambda m: -m.volume())
+    assert len(chunks) == 2, name
+    j.put(name, chunks[0], k)
+    j.put(key(seq, n + 20000), chunks[1], 1)
+
+
+def regular0(j):
+    A = lambda n: key(119, n)
+    B = lambda n: key(120, n)
+    stock_arm(j, 119, [108, 294, 688, 874, 1280, 1400, 1594, 2176, 2362, 2812, 2998], 1)
+    stock_arm(j, 119, [564, 1144, 1864, 2632, 3268], 5)
+    stock_arm(j, 120, [44, 132, 220, 408, 540], 1)
+    stock_arm(j, 120, [0, 88, 176, 320, 364, 452, 496], 5)
+    for n, x in [(2362, -4216), (2998, 4216)]:
+        # Adapt the lateral extent to the two end seats before cutting
+        # the neighbouring oblique returns at the corner.
+        m, ax, _ = j.out.pop(A(n))
+        pos = placed(0, x)
+
+        def width(points):
+            q = rot(points - pos, -np.pi / 8)
+            q[:, 0] = np.sign(q[:, 0]) * np.interp(abs(q[:, 0]), [0, 509.5, 789.5], [0, 427, 560])
+            return rot(q, np.pi / 8) + pos
+
+        j.put(A(n), m.warp_batch(width), ax)
+    for n in [584, 792, 1000]:
+        split_arm(j, 120, n)
+    for n in [264, 292]:
+        x = j.take(B(n))
+        j.put(B(n), remap(x, x.bounding_box()[2], 916.24), 7 if n == 264 else 3)
+    for n, t in [
+        (108, 0),
+        (294, 584),
+        (688, 88),
+        (874, 792),
+        (1280, 176),
+        (1400, 1000),
+        (1594, 1000),
+        (2176, 320),
+        (2362, 364),
+        (2812, 452),
+        (2998, 496),
+    ]:
+        crossing(j, A(n), B(t))
+    for n, t in [(44, 564), (132, 1144), (220, 1864), (408, 2632), (540, 3268)]:
+        s, a, b = j.out.pop(A(t))
+        j.put(A(t), remap(s, s.bounding_box()[5], j.out[B(n)][0].bounding_box()[5]), a, b)
+    extend_porch(j)
+    for n, t in [(44, 564), (132, 1144), (220, 1864), (408, 2632), (540, 3268)]:
+        crossing(j, B(n), A(t))
+    porch_crosstie(j)
+    # seat height shared with the outward arm
+    rail = j.stock["123:0"][1]
+
+    def block(n, num=2):
+        k = A(n)
+        s = j.stock[k][1]
+        z = s.bounding_box()[5]
+        count = [0, 580, 1172, 2068, 2704]
+        foot = None if n in count else round(s.bounding_box()[2] + 2, 2)
+        if n in (2068, 2704):
+            foot = 303.5
+        cap = z > 1250
+        cutters = [
+            t
+            for name, (t, _, _) in j.out.items()
+            if candidate(s.translate([0, 0, 38]), t) and t.bounding_box()[2] > z - 30
+        ]
+        bedding = n in (330, 372, 910, 952, 1630, 1672, 2398, 2440, 3034, 3076)
+        if cap:
+            top = round(z + 12, 2)
+            cutters.append(rail)
+        else:
+            top = 930 if bedding else None
+        shift = None
+        if n in (2398, 2440, 3034, 3076):
+            x = (-4216 if n < 3000 else 4216) + (-461.55 if n in (2398, 3034) else 461.55)
+            z = solid_limits(s).mean(axis=0)
+            shift = placed(0, x, 0, z[2]) - z
+        shape = slotted(j, 119, n, num, cutters=cutters, foot=foot, top=top, delta=shift)
+        if cap:
+            shape = shape - rail
+        if not cap:
+            shape = subtract(shape, [v for v, _, _ in j.out.values()])
+        if n in (1444, 1486):
+
+            ctr = placed(0, 0)
+            # Mirror the diagonal bearings to the rear of the same cross.
+            block = rz(shape.translate(-ctr), 8).translate(ctr)
+            j.put(key(119, n + 20000), subtract(block, [v for v, _, _ in j.out.values()]), 1)
+        j.put(k, shape, 7 if n == 1880 else 3 if n == 1946 else 1)
+
+    for start in [0, 580, 2068, 2704]:
+        for off in [0, 66, 144, 186, 228, 330, 372, 414, 456, 498]:
+            block(start + off, 4 if off in (0, 228, 498) else 2)
+    for n in [1172, 1238, 1316, 1358, 1444, 1486, 1528, 1630, 1672, 1714, 1756, 1798, 1880, 1946]:
+        block(n, 4 if n in (1172, 1528, 1798, 1880, 1946) else 2)
+
+    for m, k in [(228, 564), (808, 1144)]:
+        at = placed(0, 0, 850, 0) - placed(0, 0)
+        low = j.stock[A(m)][1].translate(-at)
+        w = low.bounding_box()
+        low = remap(low, w[5], 930)
+        tips = [j.stock[t][1].translate(-at) for t in keys(119, *[m + 18 + i * 12 for i in range(4)])]
+        body = above(join(low, *tips), 814.31)
+        j.put(A(21000 + k), subtract(body, [v for v, _, _ in j.out.values()]), 1)
+    rear0(j)
+    porch_backing(j)
+
+
+def porch_backing(j):
+    # Liang, section on rufu. Wang 30311 and 31182 run in depth
+    # above the column and hip beams, respectively. Maintain their
+    # common bed through the lap with the continuous rear course.
+    rail, _, _ = j.out.pop("123:21859")
+    for side, i in [(-1, 0), (1, 1)]:
+        # Retain the installed offset of the inner post instead of
+        # centring a narrow upper stick over only one end of a skew beam.
+        half = 65.57
+        block = j.out[key(119, 498 + 580 * i)][0]
+        q = section(
+            [(-3445, 1350), (694, 1350), (700, 1294), (782, 1294), (782, 1553.73), (-3445, 1553.73)],
+            0,
+            2 * half,
+            5,
+        )
+        body = q.translate(placed(0, side * 2226))
+
+        def offset(p):
+            a = p.copy()
+            direction = placed(0, 1) - placed(0, 0)
+            a += ((rot(a, -np.pi / 8)[:, 1] * 0.0326) * side)[:, None] * direction
+            return a
+
+        body = body.warp_batch(offset)
+        rail, body = lap(rail, body, 1414)
+        j.put(key(119, 23200 + i), body - j.stock["123:0"][1] - block, 5)
+    # Continue the uppermost arm through the wall. Retain both the
+    # existing three-way lap at the nose and the full 420 mm below.
+    tip = j.out.pop("121:216")[0]
+    tail = box(-71, 71, -3728, 752, 1350, 1526)
+    raw = rail
+    opposite = adjacent(tail)
+    rail, tail = lap(rail, tail, 1414)
+    rail, _ = lap(rail, opposite, 1414)
+    tail = tail - plane(adjacent(raw, 0, -1), -3400, 4814)
+    j.put("121:216", join(tip, tail), 4)
+    j.put("123:21859", rail, 1)
+
+
+def porch_angle(j):
+    # Two oblique returns pass the corner column and become arms on the opposite side.
+    def cross(a, b, c, h, t=85):
+        return three(j.take(a), j.take(b), j.take(c), h + t, h + 2 * t)
+
+    for n, r, c, h in [(116, 224, 0, 200), (160, 268, 44, 565)]:
+        a, b, d = keys(122, n, r, c)
+        for k, v, ang in zip((a, b, d), cross(a, b, d, h), (7, 1, 4)):
+            j.put(k, v, ang)
+    a, b, e = cross("122:204", "122:312", "122:88", 930, 64)
+    x, y, e = three(j.take("121:396"), j.take("121:772"), e, 1015, 1100)
+    p, q, c = cross("121:584", "121:960", "121:216", 1295, 63)
+    soffit = j.stock["123:0"][1] + j.stock["123:0N"][1]
+    for i, (arm, side, top) in enumerate([(x, a, p), (y, b, q)]):
+        side, arm = lap(side, arm, 1026)
+        j.put(key(121, 396 + i * 376), arm, 7 if i else 1)
+        j.put(key(122, 204 + i * 108), side, 1 if i else 7)
+        j.put(key(121, 584 + i * 376), top - soffit, 7 if i else 1)
+    j.put("122:88", e, 4)
+    j.put("121:216", c - soffit, 4)
+
+
+def common_back(j, d):
+    l = j.level
+    sid = first[l] + 4
+    arms, b = frame_clearance(j, d, list(range(first[l], sid + 1)))
+    start, steps = {0: (384, 2), 1: (396, 4), 3: (384, 4), 4: (384, 3)}[l]
+    fixed = [v for k, v in b.items() if not start <= int(k.split(":")[1]) < start + steps * 24]
+    if l == 0:
+        from eave_stock import R, C
+
+        v = np.array([0, R[l] / C, 0])
+        fixed.append(rz(b["123:512"].translate(v), 2).translate(-v))
+    for i in range(steps):
+        q = start + 24 * i
+        n, m = keys(sid, q, q + 12)
+        j.skip(n, m)
+        wall = flat(join(b[n], b[m]))
+        if l == 3 and i == 2:
+            # Carry the back ends of both column heads across the 6 mm reveal.
+            hi = round(solid_limits(wall)[1, 2], 2)
+            pads = [face_box(3, x - 135, x + 135, -87, -3, hi - 2, hi + 6) for x in (-1899, 1899)]
+            wall = flat(join(wall, *pads))
+        if l == 4 and i == 2:
+            # Set the panel on three full-width lands, behind the reveal.
+            hi = round(solid_limits(wall)[1, 2], 2)
+            pads = [
+                face_box(l, x - 135, x + 135, -90, -18, hi - 2, hi + 6) for x in (-1862.5, 0, 1862.5)
+            ]
+            wall = flat(join(wall, *pads))
+        # Allow one hundredth mm along the inner and outer faces of
+        # the continuous fascia for export to the two floating point meshes.
+        if l == 0 and i == 0:
+            wall = remap(wall, wall.bounding_box()[2], 559.31)
+        cutters = []
+        for s in [q for s in getattr(j, "clear", []) for q in [s, adjacent(s, l)]] + arms:
+            if candidate(wall, s) and axis(s) == 1 and s.volume() > 5e6:
+                u = rz(s, -1)
+                y1, y2 = solid_limits(u)[:, 1]
+                y = (y1 + y2) / 2
+                u = u.translate([0, -y, 0]).scale([1, 1 + (0.024) / (y2 - y1), 1]).translate([0, y, 0])
+                if l == 0 and i == 1:
+                    h1, h2 = solid_limits(u)[:, 2]
+                    if 813 < h2 < 815:
+                        u = remap(u, h2, h2 + 0.009)
+                if l == 3 and s.volume() > 50e6:
+
+                    h1, h2 = solid_limits(u)[:, 2]
+                    for t in (h1, h2):
+                        u = remap(u, t, t + 0.015000 * (-1 if t == h1 else 1))
+                s = rz(u, 1)
+            cutters.append(s)
+        g = flat(flat(subtract(wall, cutters + fixed)))
+        pieces = [
+            v
+            for v in g.decompose()
+            if v.volume() > 2000
+            and min(np.ptp(solid_limits(v), axis=0)) > 1.5
+            and (l != 3 or v.volume() > 45000)
+        ]
+
+        for r, member in enumerate(sorted(pieces, key=lambda t: t.bounding_box()[0])):
+            j.put(n if not r else key(sid, q + 30000 + r), member, 1)
+
+
+def along(j, k):
+    a = j.stock[k][0]
+    u = rot(a, -np.pi / 8).reshape(-1, 3)[:, 1:]
+    q = u[u[:, 0].argmin()]
+    z = u[np.argmin(u[:, 1])]
+    p = min((t for t in u if abs(t[0] - q[0]) < 0.1), key=lambda x: x[1])
+    m = (z[1] - p[1]) / (z[0] - p[0])
+    return m, p[1] - p[0] * m
+
+
+def rake_seat(j, sid, n, count, upper, grade, bias, height):
+    z = j.stock[key(sid, n)][-1][2]
+    base = slotted(j, sid, n, count, cutters=[upper])
+    h = base.bounding_box()[2]
+
+    def rake(v):
+        q = rot(v, -np.pi / 8)
+        q[:, 2] = (
+            np.minimum(0, q[:, 2] - z) * height / (z - h)
+            + np.maximum(0, q[:, 2] - z)
+            + q[:, 1] * grade
+            + bias
+        )
+        return rot(q, np.pi / 8)
+
+    return base.warp_batch(rake)
+
+
+def top_bed(j, sid, n, count, rail, foot, axis=1, raiseby=15):
+    k = key(sid, n)
+    z = j.stock[k][-1][2]
+    bed = slotted(j, sid, n, count, foot=foot, top=round(z + raiseby, 2), cutters=[rail])
+    return j.put(k, bed - rail, axis)
+
+
+def regular1(j):
+    a = lambda n: key(156, n)
+    b = lambda n: key(157, n)
+    rail = j.stock["160:0"][1]
+    for i in [0, 1]:
+        p = 944 * i
+        q = 120 * i
+
+        def c(n):
+            return a(n + p)
+
+        def v(n):
+            return b(n + q)
+
+        def block(n, count=2, foot=None, top=None, cut=(), ax=1):
+            return j.put(c(n), slotted(j, 156, n + p, count, cutters=cut, foot=foot, top=top), ax)
+
+        lower = j.take(v(44))
+        upper = j.take(v(60))
+        for u, k, h in [(108, v(0), 327), (294, b(404 + 376 * i), 682)]:
+            if u == 294:
+                split_arm(j, 157, 404 + 376 * i)
+                arm = j.out.pop(k)[0]
+            else:
+                arm = j.take(k)
+            s, t = lap(j.take(c(u)), arm, h)
+            j.put(c(u), s, 1)
+            j.put(k, t, 5)
+            if u == 108:
+                block(0, 4, cut=(s, t))
+        for n, ax in [(66, 5), (144, 1), (186, 1)]:
+            block(n, 2, 455, cut=(s, t), ax=ax)
+        for n in (330, 372):
+            block(n, 2, 810)
+        x, h = lap(j.take(c(414)), lower, 1038)
+        y, u = lap(j.take(c(542)), upper, 1394)
+        j.put(c(414), x, 1)
+        j.put(c(542), y, 1)
+        m, w = along(j, v(60))
+        ml, _ = along(j, v(44))
+        xx = -2114 if i == 0 else 2114
+        h = h - face_box(1, xx - 140, xx + 140, 707, 993, 400, 910)
+        block(228, 4, 810, cut=(x, h))
+        for n in (458, 500):
+            block(n, 2, 1160, cut=(y,))
+        for n in (586, 628):
+            block(n, 2, 1518, 1605, cut=(j.stock["160:384"][1],))
+        toe = j.take(c(928))
+        toe = remap(toe, toe.bounding_box()[5], 1526.95)
+        cap, toe = lap(j.take(v(76)), toe, 1397)
+        j.put(v(76), cap, 1)
+        j.put(c(928), toe, 5)
+        hold = block(712, 4, cut=(cap, toe), ax=5)
+        for n in (778, 820, 862):
+            top_bed(j, 156, p + n, 4 if n == 862 else 2, rail, 1526.95)
+        on = rake_seat(j, 156, 670 + p, 2, u, m, w, 107)
+        j.put(c(670), on, 5, m)
+        j.put(v(44), h - on, 5, ml)
+        j.put(v(60), u - hold - plane(toe, 1266.95, 1300), 5, m)
+    for n, t, h in [(2052, 240, 655), (2238, 284, 1010)]:
+        f, g = lap(j.take(a(n)), j.take(b(t)), h)
+        j.put(a(n), f, 1)
+        j.put(b(t), g, 5)
+        if t == 240:
+            j.put(a(1944), slotted(j, 156, 1944, 4, cutters=[f, g], foot=351.5), 1)
+    for n in (2010, 2088, 2130):
+        j.put(a(n), slotted(j, 156, n, 2, foot=783, cutters=[f, g]), 5 if n == 2010 else 1)
+    for n in (2274, 2316):
+        j.put(a(n), slotted(j, 156, n, 2, foot=1138), 1)
+    lower, upper = j.take(b(328)), j.take(b(344))
+    m, w = along(j, b(344))
+    ml, _ = along(j, b(328))
+    tie = j.take("160:384")
+    tie, upper = lap(tie, upper, 1714)
+    j.put("160:384", tie, 1)
+    lower = lower - face_box(1, -111, 111, 707, 993, 400, 1238)
+    u, lower = lap(j.take(a(2358)), lower, 1363)
+    j.put(a(2172), slotted(j, 156, 2172, 4, foot=1138, cutters=[u, lower]), 1)
+    j.put(a(2358), u, 1)
+    for n in (2402, 2444):
+        j.put(a(n), slotted(j, 156, n, 2, foot=1488, top=1605, cutters=[tie]), 1)
+    on = rake_seat(j, 156, 2486, 4, upper, m, w, 107)
+    j.put(a(2486), on, 5, m)
+    j.put(b(328), lower - on, 5, ml)
+    cap = j.take(b(360))
+    cap = remap(cap, cap.bounding_box()[5], 1650)
+    j.put(b(360), cap - rail, 1)
+    f = j.take(a(2552))
+    f = remap(f, f.bounding_box()[2], 1461)
+    hold = j.put(
+        a(2552),
+        join(f, *[j.take(a(n)) - plane(cap, 1000, 1400) for n in [2570, 2582, 2594, 2606]]) - rail,
+        5,
+    )
+    j.put(b(344), upper - hold, 5, m)
+
+
+def stretch_end(s, k, o, d):
+    def extend(x):
+        v = rot(x, -k * np.pi / 8)
+        v[np.abs(v[:, 0] - o) < 0.9, 0] = d
+        return rot(v, k * np.pi / 8)
+
+    return flat(s.warp_batch(extend))
+
+
+def angle1(j):
+    a = lambda n: key(158, n)
+    b = lambda n: key(159, n)
+    rail = j.stock["160:0"][1] + j.stock["160:0N"][1]
+
+    def put(n, x, k, g=0):
+        return j.put(b(n), x, k, g)
+
+    def block(n, num=2, ax=1, foot=None, top=None, cuts=(), subtract_=()):
+        shape = slotted(j, 158, n, num, foot=foot, top=top, cutters=cuts)
+        return j.put(a(n), subtract(shape, subtract_), ax)
+
+    def take(n):
+        return j.take(b(n))
+
+    def tail(n, k, q):
+        s = stretch_end(j.take(a(q)), k, -15, 5)
+        u = stretch_end(take(n), k, 0, -5)
+        return flat(s + u)
+
+    low1 = tail(120, 7, 1612)
+    low2 = tail(320, 1, 1476)
+    hip = take(0)
+    block(0, 4, 0, cuts=[low1, low2, hip])
+    for v, n, k in zip(three(low1, low2, hip, 308, 393), [120, 320, 0], [7, 1, 4]):
+        put(n, v, k)
+    up1 = tail(148, 7, 1676)
+    up2 = tail(348, 1, 1540)
+    rh = j.through(b(492), 44)
+    block(66, 2, 0, 476.47, cuts=[rh])
+    for v, n, k in zip(three(up1, up2, rh, 662, 746), [148, 348, 492], [7, 1, 4]):
+        put(n, v, k)
+    # Main three at the second jump
+    grade = (526 - 1510) / 2210
+    low = take(44)
+    high = take(60)
+    end = take(76)
+    d, e = j.take(a(522)).translate([0, 0, 2]), j.take(a(1140)).translate([0, 0, -2])
+    f, g = j.take(a(640)).translate([0, 0, 2]), j.take(a(1258)).translate([0, 0, -2])
+    # Head of the second arm sits in the saddle before the first
+    # of the two sloping shoulders.
+    hold = block(108, 4, 0, 831.47, cuts=[low, d, e])
+    low = low - hold
+    d, e, low = three(d, e, low, 1015, 1100)
+    f, g, high = three(f, g, high, 1368, 1452)
+
+    def longer(n, k, reach):
+        w = take(n)
+
+        def mirror(v):
+            p = rot(v, -np.pi / 8 * k)
+            p[:, 0] = -p[:, 0] * reach / p[:, 0].max()
+            return rot(p, np.pi / 8 * k)
+
+        # reflect exact stock around local transverse plane, trim the roll
+        w = rz(w, -k)
+        size = w.bounding_box()[3]
+        rear = w.mirror([1, 0, 0]).scale([reach / size, 1, 1])
+        return flat(rz(stretch_end(w, 0, 0, -1) + rear, k))
+
+    left, right = longer(176, 7, 1836), longer(376, 1, 1836)
+    north, east = longer(204, 7, 2380), longer(404, 1, 2380)
+    left, right = lap(left, right, 1058)
+    north, east, low = three(north, east, low, 1365, 1448)
+    put(44, low, 4, grade)
+    put(60, high, 4, grade)
+    for i, (r, t, u, v) in enumerate([(d, f, left, north), (e, g, right, east)]):
+        q = 618 * i
+        k = 1 + 6 * i
+        z = 200 * i
+        l = remap(take(232 + z), 936, 933)
+        m = take(276 + z)
+        r, u, l = three(r, u, l, 1015, 1100)
+        t, v, m = three(t, v, m, 1366, 1450)
+        # lap the rear ends separately
+        tname = ["156:1486", "156:542"][i]
+
+        def adj(s, sign=-1):
+            return adjacent(s, 1, sign) if i else s
+
+        tip, w, h = j.out.pop(tname)
+        tip = adj(tip)
+        tip, t = lap(tip, t, 1425)
+        j.put(tname, adj(tip, 1), w, h)
+        # common seat for the two overlapping scatter blocks
+        old = ["156:1572", "156:586"][i]
+        hold0, w, h = j.out.pop(old)
+        n = 684 + q
+        j.skip(*keys(158, n, n + 18, n + 30))
+        j.put(old, adj(adj(hold0) - t, 1), w, h)
+        j.put(a(522 + q), r, k)
+        j.put(a(640 + q), t, k)
+        put(176 + z, u, 8 - k)
+        put(204 + z, v, 8 - k)
+        put(232 + z, l, 5 - i * 2)
+        put(276 + z, m, 5 - i * 2)
+        block(282 + q, 4, 2 + k if not i else 5, 479.31, cuts=[up1, up2])
+        block(348 + q, 2, k, 834.31, cuts=[r, u, l])
+        for n in (556, 598):
+            block(n + q, 2, k, 1184, cuts=[t, v, m])
+        block(390 + q, 4, 3 if i == 0 else 5, 1183.45, cuts=[v])
+        block(726 + q, 4, k, 1183, 1291, cuts=[m, v])
+        for n, target in [(456, 1530.33), (792, 1538)]:
+            top_bed(j, 158, n + q, 4, rail, target, k, 48)
+        for p0, offset, top, baseh in [(1504, 20, 578, 478), (1568, 20, 933, 833)]:
+            n = p0 + i * 136
+            off = 8 if n in (1504, 1640) else 6
+            obj = j.block(
+                a(n),
+                keys(158, *[n + 20 + w * off for w in range(16 // off if off == 8 else 4)]),
+                cutters=[up1, up2] if off == 8 else [l, left, right],
+                foot=baseh,
+                top=top,
+            )
+            j.put(a(n), obj, k)
+    # Upper crossing on projecting third ang
+    spines = []
+    for n, k in [(92, 1), (292, 7)]:
+        x = rz(take(n), -k)
+        limit = x.bounding_box()[3]
+        y = x.mirror([1, 0, 0]).translate([2 * limit - 1, 0, 0])
+        spines.append(flat(rz(x + y, k)))
+    end, w, z = three(end, *spines, 1360, 1480)
+    put(76, end, 4, grade)
+    put(92, w, 1)
+    put(292, z, 7)
+    for i in (0, 1):
+        n = 240 + 618 * i
+        top_bed(j, 158, n, 2, rail, 1594.17, 1 + 6 * i, 50)
+    block(174, 4, 0, 1594.17, 1718, cuts=[rail], subtract_=[rail])
+    for lower, above, n in [(376, 232, 1058), (176, 432, 1058), (404, 276, 1408), (204, 476, 1408)]:
+        crossing(j, b(lower), b(above), n)
+    # bridge in the intermediate run at the first outer jump
+    stock = j.out.pop("160:384")[0]
+    lower, k, g1 = j.out.pop(b(76))
+    flank = j.out[b(60)][0]
+    rail = stock + adjacent(stock, 1, -1)
+    jp = 1732
+    railL, lower = lap(rail, lower, jp)
+    j.put(b(76), lower, k, g1)
+    j.put("160:384", subtract(stock, [lower, flank, adjacent(lower, 1), adjacent(flank, 1)]), 1)
+
+
+def third_return(j, bottom):
+    # The inner central assembly was exported as one shell, including a
+    # return block. Reuse the measured stations but give each grain its axis.
+    pos = placed(3, 0)
+    if bottom:
+        k = "339:1136"
+        body, cap = sorted(j.take(k).decompose(), key=lambda s: -s.volume())
+        roller = [
+            (286, 550.26),
+            (344.48, 565.86),
+            (396.08, 602.49),
+            (433.92, 658.98),
+            (458, 712.87),
+            (458, 786.61),
+        ]
+        d = -461.55
+        edge = 668.43
+        arm = [
+            (-945, 712.87),
+            (-913.92, 658.98),
+            (-865.08, 602.49),
+            (-798.48, 565.86),
+            (-723, 550.26),
+            (529, 550.26),
+            (650.72, 565.86),
+            (758.12, 602.49),
+            (836.88, 658.98),
+            (887, 712.87),
+            (887, 786.61),
+            (-945, 786.61),
+        ]
+        tag = 21136
+    else:
+        k = "339:1324"
+        j.skip(k)
+        roller = [
+            (323, 891.21),
+            (381.48, 907.24),
+            (433.08, 944.91),
+            (470.92, 1002.99),
+            (495, 1058.39),
+            (495, 1134.21),
+        ]
+        d = -845
+        edge = 996.21
+        cap = rz(
+            M.hull_points(
+                [
+                    (sign * x, d + side * y, z)
+                    for x, y, z in [(80.25, 90, 786.61), (160, 150, 861.21), (160, 150, 968.21)]
+                    for sign in (1, -1)
+                    for side in (1, -1)
+                ]
+            ),
+            1,
+        ).translate(pos)
+        arm = [
+            (-1057, 980.21),
+            (-930, 891.21),
+            (-164, 891.21),
+            (1502, 881.76),
+            (1520, 923.76),
+            (1293, 1130.52),
+            (-680, 1134.21),
+            (-930, 1134.21),
+            (-1057, 1008.21),
+        ]
+        tag = 21324
+    back = section([(-x, z) for x, z in reversed(roller)] + roller, d, 166, 1).translate(pos)
+    spoke = section(arm, 0, 160.5, 5).translate(pos)
+    back, spoke = lap(back, spoke, edge)
+    j.put(key(339, tag), cap - back - spoke, 1)
+    j.put(key(339, tag + 1), back, 1)
+    return spoke
+
+
+def dualrail3():
+    return octagon(3, 780, 126.212, 1224.93, 244.012), octagon(3, 780, 126.212, 1547.78, 244.012)
+
+
+def regular3(j):
+    lower, upper = dualrail3()
+    ceiling = j.stock["342:0"][1]
+    a = lambda n: key(338, n)
+    b = lambda n: key(339, n)
+
+    def block(n, count=2, foot=None, top=None, cut=(), ax=1):
+        return j.put(a(n), slotted(j, 338, n, count, cutters=cut, foot=foot, top=top), ax)
+
+    def plan(x, d0, d1, h0, h1):
+        return face_box(3, x - 128, x + 128, d0, d1, h0, h1)
+
+    def stem(x, z0, run=920):
+        # Reunite the outward head with its inward shoulder.
+        r = -762 if x else -1050
+        s = section(
+            [
+                (r, 1373.49 if x else 1227.78),
+                (36, 1373.49 if x else 1227.78),
+                (36, z0),
+                (1509, z0),
+                (1509, z0 + 59),
+                (1040, 1547.78),
+                (r, 1547.78),
+            ],
+            0,
+            160,
+            5,
+        ).translate(placed(3, x))
+        c = face_box(3, x - 80, x + 80, -164 if x else -1050, 1040, 1547.78, 1725.78)
+        return (s - j.stock[b(692 if x < 0 else 1100)][1] if x else s), c
+
+    for i in range(3):
+        p = 774 * i if i < 2 else 1560
+        span0 = 88 * i
+        mid = i == 2
+        x = [-1899, 1899, 0][i]
+
+        def row(n):
+            return a(n + p)
+
+        def bar(n):
+            return b(n + span0)
+
+        def unit(n, *args, **kwargs):
+            return block(n + p, *args, **kwargs)
+
+        first, cross = lap(j.take(row(108)), j.take(bar(0)), 340 if mid else 321)
+        j.put(row(108), first, 1)
+        j.put(bar(0), cross, 5)
+        unit(0, 4, cut=[first, cross])
+        second = b([320, 728, 1136][i])
+        if mid:
+            u = third_return(j, True)
+        else:
+            split_arm(j, 339, [320, 728][i])
+            u = j.out.pop(second)[0]
+        w = row(422 if mid else 294)
+        beam, u = lap(j.take(w), u, 665 if mid else 658)
+        j.put(w, beam, 1)
+        if mid:
+            short, u = lap(j.take(a(1788)), u, 665)
+            j.put(a(1788), short, 1)
+        j.put(second, u, 5)
+        for n in (66, 144, 186):
+            unit(
+                n,
+                2,
+                458.35 if mid else 442.33,
+                cut=[beam, u] + ([short] if mid else []),
+                ax=5 if n == 66 else 1,
+            )
+        if not mid:
+            for n in (330, 372):
+                unit(n, 2, 778.89)
+        name3 = b([416, 824, 1324][i])
+        f = third_return(j, False) if mid else j.take(name3)
+        # A short flat step under the third block follows the actual crown.
+        depth = 1123 if not mid else 1128
+        f = f - plan(x, 1038, 1322, depth, 1175)
+        lateral = row(458 if mid else 414)
+        d, f = lap(j.take(lateral), f, 1003)
+        j.put(lateral, d, 1)
+        j.put(name3, f, 5)
+        unit(356 if mid else 228, 4, 786.61 if mid else 778.89, cut=[d, f])
+        for n in (502, 544) if mid else (458, 500):
+            unit(n, 2, 1128.52 if mid else 1123.13, 1224.93, [lower])
+        if mid:
+            for side in range(2):
+                n = 264 + 28 * side
+                l = j.take(b(n))
+                j.put(b(n), l, 7 - 4 * side)
+                block(1832 + side * 42, 2, 800.26, 881.52, [l])
+                block(2378 + side * 66, 4, 1115.9, 1224.93, [lower], 3 + 4 * side)
+        z = 1206.78 if mid else 1209.69
+        wing, head = stem(x, z)
+        r, t = lap(lower, wing, 1345)
+        j.skip(row(802 if mid else 758))
+        l, t = lap(j.take(bar(44)), t, 1338)
+        unit(586 if mid else 542, 4, depth, z, [l, t])
+        # House the cap directly on the transverse member, with
+        # clearance for the inclined cut on the side of the head.
+        for n in (652, 694, 736) if mid else (608, 650, 692):
+            centre = n in (736, 692)
+            top = 1466.78 if mid else 1469.69
+            if centre:
+                cap = slotted(j, 338, p + n, 4, foot=top, top=1591, cutters=[ceiling]) - ceiling
+                t = t - cap
+                head = head - cap
+                j.put(row(n), cap, 5)
+            else:
+                top_bed(j, 338, p + n, 2, ceiling, top, 1, 18)
+        j.put(row(802 if mid else 758), t, 5)
+        j.put(bar(44), l, 1)
+        s, head = lap(upper, head, 1645)
+        j.put(a(23000 + i), head, 5)
+        lower, upper = r, s
+    j.put("342:8386", lower, 1)
+    j.put("342:8394", upper, 1)
+    upper2 = full_return(j)
+    finish_back3(j, upper2)
+
+
+def angle3(j):
+    a = lambda n: key(340, n)
+    b = lambda n: key(341, n)
+    rail = j.stock["342:0"][1] + j.stock["342:0N"][1]
+
+    def first_join(k, side, bk):
+        tip = stretch_end(j.take(b(side)), k, 0, -4)
+        rear = stretch_end(j.take(a(bk)), k, -15, 3)
+        return flat(rear + tip)
+
+    def pair(names, members, h1, h2):
+        for n, t, k in zip(names, three(*members, h1, h2), [7, 1, 4]):
+            j.put(b(n), t, k)
+
+    def unit(n, num=2, k=1, foot=None, top=None, cuts=()):
+        m = slotted(j, 340, n, num, foot=foot, top=top, cutters=cuts)
+        return j.put(a(n), m, k)
+
+    p = first_join(7, 60, 1360)
+    q = first_join(1, 210, 1232)
+    root = j.take(b(0))
+    unit(0, 4, 0, cuts=[p, q, root])
+    pair([60, 210, 0], (p, q, root), 298, 382)
+    u = flat(j.take(b(88)) + j.take(a(1424)))
+    v = flat(j.take(b(238)) + j.take(a(1296)))
+    h = j.through(b(444), 60)
+    pair([88, 238, 444], (u, v, h), 636, 724)
+    unit(66, 2, 4, 469.88, cuts=[h])
+
+    def lengthen(n, k):
+        # Follow the continuing column-line run, both faces.
+        w = j.take(b(n))
+        x = rz(w, -k)
+        return stretch_end(w, k, x.bounding_box()[0], -1263)
+
+    l = lengthen(116, 7)
+    r = lengthen(266, 1)
+    e = j.take(b(540))
+    j.clear = [l, r, e, p, q, u, v, root, h]
+    l, r, e = three(l, r, e, 993, 1076)
+    x = j.take(b(144)).translate([0, 0, 2])
+    y = j.take(b(294)).translate([0, 0, -2])
+    unit(108, 4, 4, 815.64, cuts=[x, y, e])
+    x, y, e = three(x, y, e, 994, 1075)
+    j.put(b(540), e, 4)
+    arms = []
+    for i, (side, beam) in enumerate([(x, l), (y, r)]):
+        d = 150 * i
+        s = 496 * i
+        k = 1 + i * 6
+        side, beam = lap(side, beam, 1035)
+        j.put(b(116 + d), beam, 8 - k)
+        j.put(b(144 + d), side, k)
+        name = a(240 + s)
+        m = j.block(name, keys(340, 258 + s, 278 + s), foot=472.64, cutters=[u, v])
+        j.put(name, m, 3 + i * 2)
+        unit(298 + s, 4, k, 818.4, cuts=[side, beam])
+        long = j.take(a(580 + s)).translate([0, 0, 2 - i * 4])
+        short = j.take(a(666 + s))
+        long = flat(long + short)
+        arms.append(long)
+        for nn, hh, t, stock in [(1260, 442.32, 536.56, [u, v]), (1324, 778.89, 914.53, [l, r])]:
+            off = nn + 128 * i
+            j.put(
+                a(off), j.block(a(off), keys(340, off + 20, off + 28), foot=hh, top=t, cutters=stock), k
+            )
+    e = j.take(b(44))
+    e = remap(e, 1248.29, 1260.29)
+    x, y, e = three(*arms, e, 1335, 1410)
+    lower = j.out.pop("342:8386")[0]
+    upper = j.out.pop("342:8394")[0]
+    both = lower + adjacent(lower, 3, -1)
+    stop = upper + adjacent(upper, 3, -1)
+    # Two mirrored rails at the hip axis.
+    e = e - plane(both, 0, 1342)
+    e = e - plane(stop, 1547.78, 600)
+    lower = lower - e - adjacent(e, 3)
+    upper = upper - e - adjacent(e, 3)
+    unit(174, 4, 4, 1161.4, cuts=[x, y, e])
+    j.put(b(44), e, 4)
+    for i, t in enumerate((x, y)):
+        d = 150 * i
+        s = 496 * i
+        k = 1 + i * 6
+        stock = []
+        for n in (178, 194):
+            point = j.take(b(n + d))
+            point = remap(point, point.bounding_box()[2], 1260.29)
+            t, point = lap(t, point, 1370)
+            point = point - rail
+            stock.append(point)
+            j.put(b(n + d), point, 8 - k)
+        t = t - rail
+        j.put(a(580 + s), t, k)
+        unit(364 + s, 4, k, 1164.17, 1260.29, cuts=[t, *stock])
+        unit(514 + s, 4, 3 + 2 * i, 1158.53, 1260.29, cuts=[t, *stock])
+        for n in (430, 472):
+            unit(n + s, 2, k, 1158.53, 1224.93, cuts=[both])
+        for n in (624, 694):
+            top_bed(j, 340, n + s, 2, rail, 1484.29, k, 43)
+    j.put("342:8386", lower, 1)
+    j.put("342:8394", upper, 1)
+
+
+def full_return(j):
+    # Two diagonal arms cross at the heart of the intermediate cluster.
+    c = placed(3, 0)
+    rail = octagon(3, -845, 126.212, 1227.78, 224)
+    upper = octagon(3, -845, 126.212, 1547.78, 244.012)
+
+    def extend(n, k):
+        j.out.pop(key(339, n))
+        roll = [
+            (710, 881.52),
+            (881, 905.43),
+            (1043, 956.99),
+            (1150, 1012.07),
+            (1201, 1054.96),
+            (1201, 1115.90),
+        ]
+        outline = [(-x, z) for x, z in reversed(roll)] + roll
+        return section(outline, 0, 160.5, k).translate(c)
+
+    u = extend(264, 7)
+    v = extend(292, 3)
+    key3 = "339:1324"
+    arm, _, _ = j.out.pop(key3)
+    u, v, arm = three(u, v, arm, 961, 1040)
+    j.put("339:264", u, 7)
+    j.put("339:292", v, 3)
+    j.put(key3, arm, 5)
+    for k, cutter in zip(["338:1832", "338:1874"], [u, v]):
+        block, ax, g = j.out.pop(k)
+        j.put(k, block - cutter, ax, g)
+    # Twin shoulder joints under and over the back of the head.
+    for label, belt, h in [("338:2362", rail, 1345), ("338:23002", upper, 1645)]:
+        member, ax, g = j.out.pop(label)
+        belt, member = lap(belt, member, h)
+        j.put(label, member, ax, g)
+        if h == 1345:
+            rail = belt
+        else:
+            upper = belt
+    # Intact rolled ends at the column arms. Close the two open runs.
+    # Keep the two original rolled shoulders and the housed beds
+    # on the column beams. Carry the running head into the hip arm.
+    outer = face_box(3, -3530, 3530, -942, -740, 1210, 1460)
+    belt = rail ^ outer
+    for x, n in [(-1933, 560), (1933, 968)]:
+        gap = face_box(3, x - 755, x + 755, -942, -740, 1210, 1460)
+        belt = flat((belt - gap) + j.take(key(339, n)))
+    corner = j.take("341:792")
+    corner, inner = lap(corner, belt, 1358)
+    blank, inner = lap(adjacent(j.stock["341:792"][1], 3), inner, 1358)
+    corner = corner - plane(adjacent(belt, 3, -1), 1358, 1000)
+    j.put("341:792", corner, 0)
+    j.put("342:8414", inner, 1)
+
+    def clone(n, ori, target, bottom, top, out, ax):
+        b = j.out[key(338, n)][0].translate(-placed(3, *ori))
+        b = rz(b, 8).translate(placed(3, *target))
+        h0 = b.bounding_box()[2]
+        z0 = 1224.93
+
+        def warp(x):
+            q = x.copy()
+            q[:, 2] = np.where(
+                x[:, 2] > z0, x[:, 2] - z0 + top, (x[:, 2] - h0) * (top - bottom) / (z0 - h0) + bottom
+            )
+            return q
+
+        b = b.warp_batch(warp)
+        if out == 23005:
+            b = b - j.out["338:2362"][0]
+        j.put(key(338, out), b - inner, ax)
+
+    clone(2062, [-354, 780], [354, -845], 1134.21, 1227.78, 23003, 1)
+    clone(2104, [354, 780], [-354, -845], 1134.21, 1227.78, 23004, 1)
+    clone(2062, [-354, 780], [0, -845], 1134.21, 1227.78, 23005, 1)
+    clone(2378, [-772, 780], [809, -845], 1115.9, 1227.78, 23006, 3)
+    clone(2444, [772, 780], [-809, -845], 1115.9, 1227.78, 23007, 7)
+    # Long inner girder crosses both running ties over the column.
+    return upper
+
+
+def finish_back3(j, rail):
+    items = []
+    for k in ("345:198", "345:320", "345:492"):
+        s = j.stock[k][1]
+        items.extend([s, adjacent(s, 3)])
+    for k in ["339:692", "339:1100", "341:1020"]:
+        items.append(j.stock[k][1])
+        if k == "341:1020":
+            items.append(adjacent(j.stock[k][1], 3))
+    j.put("342:8442", subtract(rail, items), 1)
+
+
+def back4(j):
+    j.skip("459:736")
+    pos = placed(4, 0)
+    d = -830
+    roll = [
+        (328, 925),
+        (386.48, 941.04),
+        (438.08, 978.7),
+        (475.92, 1036.78),
+        (500, 1092.18),
+        (500, 1168),
+    ]
+    seat = rz(
+        M.hull_points(
+            [
+                (sign * x, d + side * y, z)
+                for x, y, z in [(82, 90, 812), (160, 150, 925), (160, 150, 1002)]
+                for sign in (1, -1)
+                for side in (1, -1)
+            ]
+        ),
+        1,
+    ).translate(pos)
+    stem = section(
+        [
+            (-1042, 1014),
+            (-915, 925),
+            (1300, 925),
+            (1300, 957),
+            (885, 1193),
+            (-710, 1168),
+            (-891, 1168),
+            (-1042, 1042),
+        ],
+        0,
+        164,
+        5,
+    ).translate(pos)
+    rest = section([(-x, z) for x, z in reversed(roll)] + roll, d, 166, 1).translate(pos)
+    rest, stem = lap(rest, stem, 1030)
+    j.put("459:20736", seat - rest - stem, 1)
+    j.put("459:20737", rest, 1)
+    return stem
+
+
+def small_four(j, i, x, d, foot, top, sides):
+    # New central beds use the same stock as the block at the
+    # second jump. Use a separate list for the uncut blank.
+    temp = CutList(j.stock, j.level)
+    v = placed(4, x, d, top) - placed(4, -1862.5, 810, 925)
+    bed = slotted(temp, 458, 458, 4, delta=v, foot=foot, top=top, cutters=sides)
+    j.put(key(458, 24000 + i), subtract(bed, sides), 1)
+
+
+def regular4(j):
+    # First jump carries the Luohan fang. The higher eaves plate rests
+    # on a separate short tie above the second jump.
+    firstrail = octagon(4, 480, 126.212, 1294.04, 244.012)
+    roof = j.stock["462:0"][1]
+    support = j.take("463:0")
+    eave = j.put("463:0", support - roof.translate([0, 0, -0.007]), 1)
+    j.skip("459:220", "459:248")
+    for i in range(3):
+        mid = i == 2
+        x = [-1862.5, 1862.5, 0][i]
+        p = [0, 802, 1616][i]
+
+        def a(n):
+            return key(458, p + n)
+
+        def b(n):
+            return key(459, n)
+
+        def unit(n, count=2, foot=None, top=None, cut=(), k=1):
+            return j.put(a(n), slotted(j, 458, p + n, count, foot=foot, top=top, cutters=cut), k)
+
+        edge = 222 if mid else 200
+        beam = above(j.take(a(66)), edge)
+        radial = above(j.take(b(88 * i)), edge)
+        unit(0, 4, cut=[radial, beam])
+        beam, radial = lap(beam, radial, 349 if mid else 322)
+        j.put(a(66), beam, 1)
+        j.put(b(88 * i), radial, 5)
+        arm = b(672 if mid else 320 + i * 176)
+        t = j.take(arm)
+        second = j.take(a(372 if mid else 330))
+        under = j.take(a(252))
+        for n in (102, 144):
+            unit(n, 2, 474 if mid else 447, cut=[t, under])
+        unit(186, 4, 474 if mid else 447, cut=[t, second])
+        small_four(j, 3 * i, x, 0, 474 if mid else 447, 560, [under, t])
+        under, t = lap(under, t, 686)
+        second, t = lap(second, t, 686)
+        j.put(arm, t, 5)
+        j.put(a(372 if mid else 330), second, 1)
+        j.put(a(252), under, 1)
+        for n in ((288, 330) if mid else (288,)):
+            unit(n, 2, 812)
+        front = a(566 if mid else 524)
+        upper = b(736 if mid else 348 + 176 * i)
+        far = b(276 if mid else 44 + 88 * i)
+        t = back4(j) if mid else j.take(upper)
+        f = j.take(front)
+        end = j.take(far)
+        for n in ((416, 458) if mid else (374, 416)):
+            unit(n, 2, 812, cut=[f, t])
+        unit(500 if mid else 458, 4, 812, cut=[end, t])
+        small_four(j, 3 * i + 1, x, 0, 812, 925, [t, j.stock["462:432"][1]])
+        small_four(j, 3 * i + 2, x, 480, 812, 925, [t, f])
+        f, t = lap(f, t, 1045)
+        end, t = lap(end, t, 1045)
+        j.put(front, f, 1)
+        j.put(far, end, 1)
+        for n in ((610, 652) if mid else (568, 610)):
+            unit(n, 2, 1177, 1294.04, [firstrail])
+        for n in ((694, 736) if mid else (652, 694)):
+            top_bed(j, 458, p + n, 2, eave, 1177, 1, 22)
+        centre = p + (778 if mid else 736)
+        if mid:
+            t = t - face_box(4, -130, 130, 650, 974, 1186, 1240)
+        cap = slotted(j, 458, centre, 4, foot=1177, top=1320, cutters=[eave, t]) - eave - t
+        j.put(key(458, centre), cap, 5)
+        j.put(upper, t, 5)
+    j.put("462:12102", firstrail, 1)
+
+
+def angle4(j):
+    a = lambda n: key(460, n)
+    b = lambda n: key(461, n)
+
+    def put(n, s, k):
+        return j.put(b(n), s, k)
+
+    def take(n):
+        return j.take(b(n))
+
+    def unit(n, k, h, t=None, cuts=(), four=False, until=()):
+        m = j.block(
+            a(n),
+            keys(460, *([n + 20 + i * 6 for i in range(4)] if four else [n + 20, n + 28])),
+            foot=h,
+            top=t,
+            cutters=cuts,
+        )
+        if n in (938, 974):
+            m = remap(m, m.bounding_box()[2], h)
+        return j.put(a(n), subtract(m, until), k)
+
+    def coax(n, m, k, cap):
+        left = j.take(a(m))
+        right = take(n)
+
+        def straight(x):
+            q = rz(x, -k)
+            y = solid_limits(q)[:, 1].mean()
+            return rz(q.translate([0, -y, 0]), k)
+
+        left = remap(left, left.bounding_box()[5], cap)
+        return flat(straight(left) + straight(right))
+
+    x = coax(116, 650, 7, 465)
+    y = coax(356, 254, 1, 465)
+    r = take(0)
+    root = j.block(a(0), keys(460, 18, 28, 38, 48), cutters=[x, y, r])
+    j.put(a(0), root, 0)
+    x, y, r = three(x, y, r, 294, 380)
+    put(116, x, 7)
+    put(356, y, 1)
+    put(0, r, 4)
+    x = coax(144, 758, 7, 830)
+    y = coax(384, 362, 1, 830)
+    s = take(536)
+    unit(
+        58,
+        4,
+        465,
+        575,
+        [s],
+        True,
+        [j.stock[b(n)][1].trim_by_plane((d, 0, 0), 89) for n, d in [(56, -1), (296, 1)]],
+    )
+
+    def heart(n, h, top, blank, cut):
+        delta = (0, -543 if blank == 58 else -915.5, 0)
+        w = CutList(j.stock, 4)
+        t = w.block(
+            a(blank),
+            keys(460, *[blank + 20 + 6 * i for i in range(4)]),
+            delta=delta,
+            foot=h,
+            top=top,
+            cutters=cut,
+        )
+        j.put(a(n), subtract(t, cut), 0)
+
+    heart(24000, 465, 575, 58, [x, y, s])
+    x, y, s = three(x, y, s, 660, 745)
+    # Cut the first jump guazi gong off at the sides of the hip.
+
+    for i, t in enumerate((x, y)):
+        d = 240 * i
+        k = 1 + 6 * i
+        q = take(56 + d)
+        q = q.trim_by_plane((-1 + 2 * i, 0, 0), 89)
+        unit(282 + 396 * i, 5 - 2 * i, 465, 575, [t, q], True, [s])
+        unit(326 + 396 * i, 5 - 2 * i, 465, 575, [x if i else y])
+        t, q = lap(t, q, 696)
+        put(56 + d, q, k)
+        put(144 + d, t, 8 - k)
+    put(536, s, 4)
+    # Second jump has three crossing timbers and a second, higher bed.
+    x = take(192)
+    y = take(432)
+    r = take(28)
+
+    def extend(n, k):
+        w = rz(take(n), -k)
+        p, y, h = solid_limits(w).mean(axis=0)
+        w = w.translate([0, -y, 0])
+        return stretch_end(rz(w, k), k, w.bounding_box()[0], -1263)
+
+    u = [extend(172, 7), extend(412, 1)]
+    j.clear = [*u]
+    heart(24001, 830, 940, 102, [*u, r])
+    u0, u1, r = three(*u, r, 1022, 1109)
+    u = [u0, u1]
+    unit(102, 4, 830, 940, [x, y, r], True)
+    x, y, r = three(x, y, r, 1022, 1109)
+    rail = j.out["462:12102"][0]
+    belt = rail + adjacent(rail, 4, -1)
+    eave = j.out["463:0"][0]
+    both = eave + adjacent(eave, 4, -1)
+    for i, t in enumerate((x, y)):
+        d = 240 * i
+        h = 396 * i
+        k = 1 + 6 * i
+        v = u[i]
+        w = take(268 + d)
+        w = stretch_end(w, k, 35, 149)
+        w = w.trim_by_plane((-1 + 2 * i, 0, 0), 95)
+        if i:
+            w = w.translate([0, 0, -3])
+        unit(218 + h, k, 830, 943.5, [w, v], until=[r, v])
+        unit(390 + h, 5 - i * 2, 830, 940, [t, v], True)
+        unit(434 + h, 5 - i * 2, 830, 940, [*u])
+        t, v = lap(t, v, 1068)
+        w, v = lap(w, v, 1060)
+        put(192 + d, t, k)
+        put(268 + d, w, k)
+        put(172 + d, v, 8 - k)
+        for n in (542, 578):
+            unit(n + h, k, 1188.5, 1294.04, [belt], until=[belt])
+        for n in (470, 506):
+            unit(n + h, k, 1192, 1390, [both], until=[both])
+    put(28, r, 4)
+    tail = j.take(a(146))
+    unit(174, 4, 1195, 1327, [tail, both], True, [both])
+    j.put(a(146), tail - both, 4)
+
+
+def close_porch(j):
+    # Porch.js is a drawing shell with deliberately open sides.
+    # Recover the original two bearing profiles instead of boxing the ears.
+    records = [(key(121, n), ang) for n, ang in [(0, 0), (48, 0), (80, 0), (112, 4), (148, 0), (180, 4)]]
+    for d in (0, 376):
+        records.extend(
+            (key(121, n + d), k if not d else 8 - k)
+            for n, k in [(244, 1), (280, 1), (316, 7), (352, 7), (440, 1), (476, 1), (512, 1), (548, 1)]
+        )
+    for k in j.stock:
+        if k.startswith("121:") and k not in j.used and not k.endswith("N"):
+            j.skip(k)
+    for k, ang in records:
+        t = j.stock[k][0].reshape(-1, 3)
+        f = round(t[:, 2].min())
+        h = f + (200 if f == 0 else 110)
+        r = h - (70 if f == 0 else 30)
+        cap = t[abs(t[:, 2] - r) < 0.03, :2].round(3)
+        bottom = t[abs(t[:, 2] - f) < 0.03, :2].round(3)
+        m = M.hull_points([(*q, e) for a, e in [(cap, r), (cap, h), (bottom, f)] for q in a])
+        ear = mf.CrossSection.hull_points(cap).extrude(120 if not f else 85).translate([0, 0, h])
+        for name, (arm, _, _) in j.out.items():
+            if int(name[:3]) in (121, 122) and candidate(ear, arm):
+                ear = ear - plane(arm, 0, 2000)
+        tips = [p for p in ear.decompose() if p.volume() > 24000]
+        block = join(m, *tips)
+        s = [j.stock[name][1] for name in ["123:0", "123:0N"]]
+        j.put(k, subtract(block, s), ang)
+
+
+def backrail4(j):
+    # Behind the pillar. The crown of the radial member carries
+    # a block, then the running fang beneath the crossing rafter ties.
+    rail = octagon(4, -830, 126.212, 1260, 244.012)
+    top = []
+    for n in (84, 188, 312):
+        q = key(466, n)
+        t = j.take(q)
+        side = rail + adjacent(rail, 4, -1) if n == 312 else rail
+        wipe = plane(t, 1350, 400)
+        _, t = lap(side, t, 1350)
+        j.put(q, t, 4 if n == 312 else 5)
+        top.append(wipe)
+        if n == 312:
+            top.append(adjacent(wipe, 4))
+    rail = j.put("462:12354", subtract(rail, top), 1)
+    # Shape the two forked blocks against the actual rail.
+    for name in ("459:460", "459:636", "461:740"):
+        s = j.take(name)
+        j.put(name, subtract(s, [rail, adjacent(rail, 4, -1)]), 0 if name.startswith("461") else 1)
+    n = 0
+    for x in (-1903, 0, 1903):
+        for sign in (-1, 0, 1):
+            if sign == 0 and x != 0:
+                continue
+            u = x + sign * 401.1
+            high = 1168 if x == 0 else 1164
+            v = placed(4, u, -830, 1260) - placed(4, -2612.5, 480, 1294.04)
+            b = slotted(CutList(j.stock, 4), 458, 568, 2, top=1260, foot=high, delta=v, cutters=[rail])
+            if not x and not sign:
+                b = b - j.out["459:736"][0]
+            j.put(key(458, 24100 + n), b - rail, 1)
+            n += 1
+
+
+def extra_stock(j, d):
+    l = j.level
+    for sid in {0: [118], 1: [118, 163], 3: [321, 345], 4: [445, 463, 466]}[l]:
+        for k, ix, t in pieces(sid, d[sid]):
+            if k in j.stock:
+                continue
+            q = hip(t, l)
+            m, st = mm(q)
+            j.stock[k] = q, m, st, ix, *bounds(q)
+
+
+def trim_flakes(j):
+    for k, (m, a, g) in list(j.out.items()):
+        sid = int(k.split(":")[0])
+        if sid not in (118, 321, 445, first[j.level] + 4):
+            continue
+        if m.num_tri() < 30:
+            continue
+        parts = m.as_original().simplify(0.022).decompose()
+        for i in range(3):
+            if len(parts) > 1:
+                main = max(parts, key=lambda s: s.volume())
+                assert sum(abs(s.volume()) for s in parts if s is not main) < 300, (k, len(parts))
+                m = main
+            else:
+                m = parts[0]
+            p = clean(m)
+            parts = p.decompose()
+            if len(parts) == 1:
+                break
+        j.out[k] = m, a, g
+
+
+def stores(s, width):
+    return [u for u in s.decompose() if val(u) > width and min(np.ptp(solid_limits(u), axis=0)) > 1.5]
+
+
+# The upper board has one straight bevel, planed to the common
+# underside of the round rafter run, followed by two deeper end
+# housings for the hip beams. Only the side of an open roof mesh
+# inside this board is used, never its triangulated inspection cap.
+RAFTERS = {0: 133, 1: 169, 3: 354, 4: 475}
+
+
+def clear_rafters(board, l, high, low):
+    from eave_stock import R, Y
+
+    # Locate each slope in the fitted central bay. The nominal outer
+    # edge is d=52. Use a margin in depth on both sides of the board.
+    sid = RAFTERS[l]
+    pitch = {0: 0.43215, 1: 0.48203, 3: 0.49551, 4: 0.55005}[l]
+    ceiling = []
+    hips = []
+    for lod in (high, low):
+        roof = mesh(lod[sid])
+        name, idx, end = next(pieces(sid, lod[sid]))
+        assert idx[0] == 0
+        q = hip(end, l)
+        h, status = mm(q)
+        assert status == "cap6" and abs(q[:, :, 0].mean()) < 5, (l, name, status)
+        hips.extend([h, adjacent(h, l)])
+        p = np.delete(roof, idx, axis=0) - [0, R[l], Y[l]]
+        a = p.reshape(-1, 3)
+        b = np.roll(p, 1, axis=1).reshape(-1, 3)
+        live = [a[(a[:, 1] >= -155) & (a[:, 1] <= 54)]]
+        for d in [-155, 54]:
+            hit = (a[:, 1] - d) * (b[:, 1] - d) < 0
+            live.append(
+                a[hit] + (b[hit] - a[hit]) * ((d - a[hit, 1]) / (b[hit, 1] - a[hit, 1]))[:, None]
+            )
+        v = np.vstack(live)
+        ceiling.append(np.min(v[:, 2] + pitch * v[:, 1]))
+    height = round(min(ceiling) - 0.03, 3)
+    assert 1900 < height < 2850
+    # Perpendicular to h = height - pitch * d in facade coordinates.
+    slope = np.array([0.0, -pitch, -1.0])
+    local = rz(board, -1)
+    bevel = local.trim_by_plane(slope, -height / np.linalg.norm(slope))
+    return flat(subtract(rz(bevel, 1), hips))
+
+
+def board_fit(j, d, low_detail):
+    from eave_stock import R, C
+
+    l = j.level
+    b = first[l] + 4
+    front = {0: 118, 1: 118, 3: 321, 4: 445}[l]
+    top = {0: None, 1: 163, 3: 345, 4: 466}[l]
+    arms, f = frame_clearance(j, d, list(range(first[l], b + 1)) + [front] + ([top] if top else []))
+    mid = lambda s: s.trim_by_plane((-1, 0, 0), 0).trim_by_plane((1, 1, 0), -R[l] / (C * np.sqrt(2)))
+    # Corner and interior posts are separate meshes.
+    arms.extend(v for n, v in f.items() if n.startswith(str(b) + ":"))
+    if l == 0:
+        arms.append(adjacent(f["123:512"], 0))
+    if l == 4:
+        arms.append(adjacent(j.out["466:312"][0], 4))
+
+    def fit(n, g, fixed, threshold=0.002):
+        s = flat(subtract(mid(g), fixed))
+        p = stores(s, threshold)
+
+        if p:
+            for ix, t in enumerate(sorted(p, key=lambda t: t.bounding_box()[0])):
+                sid, idx = map(int, n.split(":"))
+                j.put(n if ix == 0 else key(sid, 43000 + idx * 100 + ix), t, 1)
+        return s
+
+    if top:
+        u = key(top, 0)
+        rest = [v for n, v in f.items() if n.startswith(str(top) + ":") and n != u]
+        fit(u, f[u], arms)
+        j.skip(u)
+        arms.extend(rest + [adjacent(v, l) for v in rest])
+    wall = {0: [0, 12, 24], 1: [48, 60, 72], 3: [24, 36, 48], 4: [12, 24, 36]}[l]
+    panel = keys(front, *wall)
+    j.skip(*panel)
+    merged = flat(join(*[f[n] for n in panel]))
+    # Set the front of the continuous inner sheathing just behind the
+    # back face of the deepest step on the fascia. Clear the full width
+    # of the upper belt instead of leaving islands within its mortises.
+    low, high = solid_limits(f[panel[1]])[:, 2]
+    end = solid_limits(f[panel[0]])[0, 2]
+    plane0 = face_box(l, -19000, 19000, -107.1, 350, low - 1, end)
+    merged = flat(merged - plane0)
+    if top:
+        z, t = solid_limits(f[key(top, 0)])[:, 2]
+        merged = flat(merged - face_box(l, -19000, 19000, -800, 350, z, t))
+    merged = clear_rafters(merged, l, d, low_detail)
+    fit(panel[0], merged, arms, 0.04)
+    if l == 3:
+        j.skip(key(front, 12))
+    if l == 1:
+        n = key(front, 36)
+        j.skip(n)
+        obs = list(arms)
+        for sid, ns in [(156, [542, 1486, 2358]), (158, [640, 1258])]:
+            for r in ns:
+                block = j.stock[key(sid, r)][1]
+                x = rz(block, -1 if r != 1258 else 1)
+                a, b = solid_limits(x)[:, 1]
+                centre = np.array([0, (a + b) / 2, 0])
+                board = rz(
+                    x.translate(-centre).scale([1, 1 + 0.16 / (b - a), 1]).translate(centre),
+                    1 if r != 1258 else -1,
+                )
+                obs.append(board)
+                if sid == 158:
+                    obs.append(adjacent(board, l))
+        fit(n, f[n], obs, 0.18)
+
+    trim_flakes(j)
+
+
+def cut_level(j, hi, lo):
+    if j.level == 0:
+        porch_angle(j)
+        close_porch(j)
+        regular0(j)
+    if j.level == 1:
+        regular1(j)
+        angle1(j)
+    if j.level == 3:
+        regular3(j)
+        angle3(j)
+    if j.level == 4:
+        regular4(j)
+        angle4(j)
+        backrail4(j)
+    common_back(j, hi)
+    board_fit(j, hi, lo)
+
+
 def templates(l, hi, lo):
     d = whole(hi, l)
     k = whole(lo, l)
     j = CutList(d, l)
-    {2: second, 5: fifth}[l](j)
+    if l in (0, 1, 3, 4):
+        extra_stock(j, hi)
+        extra_stock(CutList(k, l), lo)
+    if l in (2, 5):
+        {2: second, 5: fifth}[l](j)
+    else:
+        cut_level(j, hi, lo)
     if l == 2:
         joint_posts_2(j)
     if l == 5:
@@ -980,7 +2562,8 @@ def templates(l, hi, lo):
         # Liang, top roof and well. The gallery has no flat ceiling,
         # and the two north-south frames cannot be tiled radially.
         j.skip(*keys(566, 0, 8), *keys(589, *range(60, 420, 12)), *keys(565, 36, 48, 60, 72, 84))
-    underlay(j, hi)
+    if l in (2, 5):
+        underlay(j, hi)
     lookup = map_pieces(j, k)
     floor = {}
     for name, (s, ax, slope) in j.out.items():
@@ -993,6 +2576,8 @@ def templates(l, hi, lo):
     high, low = defaultdict(list), defaultdict(list)
     for name in sorted(j.used):
         n = int(name.split(":")[0])
+        if n == 121:
+            continue
         a, b = d[name][3], k[lookup[name]][3]
         if name in j.partial:
             a = a[: j.partial[name]]
@@ -1001,21 +2586,46 @@ def templates(l, hi, lo):
         low[n].extend(b)
     # The fourth inward arm occurs only at the east and west
     # corners. Fit those four in the non-radial attic.
+    if l == 0:
+        high[121].extend(range(len(hi[121]["ix"]) // 3))
+        low[121].extend(range(len(lo[121]["ix"]) // 3))
     if l == 5:
         for g in (high, low):
             g[588].extend(range(244, 260))
     # Former two-triangle underside cards corresponding to the changed
     # seats are separate in the overview and in the full GLB.
     dark = 710 + l
-    backs = {2: [108, 18, 130, 28, 162, 10, 184, 16, 202, 10], 5: [54, 56]}[l]
+    backs = {2: [108, 18, 130, 28, 162, 10, 184, 16, 202, 10], 5: [54, 56]}.get(l, [])
     for i, n in zip(backs[::2], backs[1::2]):
         high[dark].extend(range(i, i + n))
         low[dark].extend(range(i, i + n))
     if l == 5:
         low[586].extend(range(50))
+    # The porch and the first lit floor share a single stream of undersides.
+    for mat_id, groups in {
+        0: (711, [(0, 108), (110, 134)]),
+        3: (713, [(78, 122)]),
+        4: (714, [(92, 82)]),
+    }.items():
+        if l != mat_id:
+            continue
+        sid, xs = groups
+        for a, cnt in xs:
+            high[sid].extend(range(a, a + cnt))
+            low[sid].extend(range(a, a + cnt))
+    sid = first[l] + 4
+    if l not in (2, 5):
+        extra = len(k[f"{sid}:0"][3])
+        low[int(sid)].extend(range(extra))
     # The unbatched GLB groups each storey separately, including the
     # otherwise shared dark soffits. Other full stock matches the stream.
     raw = {
+        711: [108, 0, 108],
+        713: [82, 0, 82],
+        714: [80, 0, 80],
+        118: [36, 0, 36],
+        321: [48, 0, 48],
+        445: [36, 0, 36],
         566: [20, 0, 20],
         216: [48, 0, 48],
         565: [164, 0, 164],
@@ -1043,8 +2653,21 @@ def templates(l, hi, lo):
             "full": raw.get(n, near),
             "stock": floor.get(n, {}),
         }
+        if l not in (2, 5) and n == sid:
+            import subprocess
+
+            pack[n]["rail"] = json.loads(
+                subprocess.check_output(["node", "scripts/corner-purlin.mjs", "rail", str(n)], cwd=ROOT)
+            )
         if n == 565:
             pack[n]["extra"] = [[60, 0, 60], 47706]
+        if n == 711:
+            pack[n]["backs"] = [[86, 0, 86], 12531]
+            pack[n]["extra"] = [[48, 0, 48], 12531]
+        if n == 713:
+            pack[n]["backs"] = [[40, 0, 40], 30034]
+        if n == 714:
+            pack[n]["backs"] = [[2, 0, 2], 38745]
         if n == 712:
             pack[n]["backs"] = [[76, 0, 18, 22, 28, 54, 10], 21272]
         if n == 715:
@@ -1059,8 +2682,21 @@ def production():
     import subprocess
 
     hi, lo = data(), data(False)
-    layers = [templates(l, hi, lo) for l in (2, 5)]
+    layers = [templates(l, hi, lo) for l in (2, 5, 0, 1, 3, 4)]
     rail = json.loads(subprocess.check_output(["node", "scripts/corner-purlin.mjs", "fifth"], cwd=ROOT))
+    # Both are L1 in the GLB. The stream groups their backings
+    # together with the coffer, while the full assembly has a separate
+    # occurrence for each eave. Keep the third, coffer part untouched.
+    from eave_stock import R, Y, C
+
+    lower = next(v for v in layers if 118 in v and v[118]["level"] == 0)[118]
+    upper = next(v for v in layers if 118 in v and v[118]["level"] == 1).pop(118)
+    shift = np.rint(100 * np.array([0, (R[1] - R[0]) / C, Y[1] - Y[0]])).astype(int)
+    for n, (k, p, q, f) in upper["stock"].items():
+        assert n not in lower["stock"]
+        lower["stock"][n] = [k, p, (np.array(q).reshape(-1, 3) + shift).flatten().tolist(), f]
+    lower["near"] = lower["far"] = [220, 0, 84]
+    lower["extra"] = [[48, 0, 48], 13085]
     return [rail, *layers]
 
 

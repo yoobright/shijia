@@ -1,7 +1,7 @@
 """Diffuse visibility and conservative contact culling for the fitted hip joints."""
 
 import base64, json, runpy, subprocess, sys
-from eave_stock import ROOT, data, mesh, first, Y, rot, np
+from eave_stock import ROOT, data, mesh, Y, rot, np
 
 
 def bake():
@@ -24,7 +24,7 @@ def bake():
     def sectors(d, l, attic):
         parts = []
         for sid, geo in d.items():
-            if geo["l"] != l:
+            if geo["l"] != l and not (l == 1 and sid == 118):
                 continue
             g = mesh(geo)
             mask = (g[:, :, 2].max(1) > Y[l] - 650) & (g[:, :, 2].min(1) < Y[l] + 3000)
@@ -64,6 +64,9 @@ def bake():
         tris = np.vstack([np.array(p).reshape(-1, 3)[u] for (p, n, m), u in zip(side.values(), t)])
         ref = sectors(high, level, attic)
         ref2 = sectors(low, level, attic)
+        if level == 0:
+            ref = np.vstack([ref, sectors(high, 1, False)])
+            ref2 = np.vstack([ref2, sectors(low, 1, False)])
         if attic:
             ref = np.vstack([ref, roof])
             ref2 = np.vstack([ref2, roof])

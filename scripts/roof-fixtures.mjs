@@ -7,8 +7,7 @@ import {Matrix4,Quaternion,Mesh,InstancedMesh,MeshStandardMaterial,Group} from '
 import stock from '../src/eave-stock.json' with {type:'json'}
 import {decodeReturns} from '../src/return-codec.js'
 
-const [,second,fifth]=decodeReturns(stock)
-export const cuts={...second,...fifth}
+export const cuts=Object.assign({},...decodeReturns(stock).slice(1))
 const extra=new Set([212,249,587,614,652,654,656,657,660])
 export function testAssembly(high){
   const root=new Group(),rows=new Map()

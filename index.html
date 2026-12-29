@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#e7e7df">
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/song.woff2?v=murals19" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="catalog.js?v=5588ee0c515a" as="script">
+<link rel="preload" href="catalog.js?v=d71b2f0b4259" as="script">
 <script>
   // A photo, drawing or info link can be used without opening the 3D viewer.
   if (!/^#(about|tea|gallery|photos|draw|compare|alignment)(\/|$)/.test(location.hash)) {
@@ -17,7 +17,7 @@
     model.crossOrigin = 'anonymous'
     model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
-    light.href = 'assets/timber-light.bin.gz?v=shelter107'
+    light.href = 'assets/timber-light.bin.gz?v=shelter108'
     document.head.append(light)
     // Keep model reception and decompression moving while WebGL starts.
     // On a blocked worker the viewer falls back to its regular loader.
@@ -49,7 +49,7 @@
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=5588ee0c515a">
+<link rel="stylesheet" href="catalog.css?v=d71b2f0b4259">
 </head>
 <body>
 <div id="wash" aria-hidden="true"></div>
@@ -58,7 +58,7 @@
 <canvas id="grain" aria-hidden="true"></canvas>
 <main id="frame">
   <canvas id="view" aria-label="佛宫寺释迦塔三维模型，拖动旋转，滚轮缩放，右键平移"></canvas>
-  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=surface107">
+  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=surface108">
   <div id="ruler" hidden></div><div id="elevations" hidden></div>
   <div id="points" hidden></div>
 </main>
@@ -259,6 +259,6 @@
     <p>全塔视角保留建筑轮廓。放大或剖切时，所在楼层的构件与贴图会随视角逐步细化。</p>
   </article>
 </template>
-<script defer src="catalog.js?v=5588ee0c515a"></script>
+<script defer src="catalog.js?v=d71b2f0b4259"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 // facet order so that every rebuild gets the same contour and diagonals.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {fitEaveBoards} from '../src/eave-boards.js'
 import {doc,overview,detail} from './bearing-fixtures.mjs'
 
 const pieces=doc.meshes.flatMap(m=>m.primitives)
@@ -39,7 +40,7 @@ function purlin(){
 function rail(sid){
   const f=source(sid)
   const g=detail(f),{position:p,uv:t,color:c}=g.attributes
-  const rings=sid===586?Array.from({length:33},(_,i)=>i):sid===237?[2,3,4,5,6,7,8,9,10,11,12,16,20,21,22,23,24,25,26,27,28,29,30]:Array.from({length:11},(_,i)=>i)
+  const rings=[123,160,342,462,586].includes(sid)?Array.from({length:33},(_,i)=>i):sid===237?[2,3,4,5,6,7,8,9,10,11,12,16,20,21,22,23,24,25,26,27,28,29,30]:Array.from({length:11},(_,i)=>i)
   const uv=j=>[Math.round(t.getX(j)*1e5),Math.round(t.getY(j)*1e5),Math.round(c.getX(j)*255)]
   const pos=j=>[p.getX(j),p.getY(j),p.getZ(j)].map(v=>Math.round(v*1e6))
   const a=g.index.array
@@ -67,7 +68,10 @@ function rail(sid){
 // Include the actual rafter and the first three round rafters. The
 // lower skin of each is the cutting surface for one side of the lap.
 function rafters(){
+  // The splay is applied to the shafts as well as the tips. Cut
+  // against the full resolution underside and check both results.
   const g=detail(source(249))
+  fitEaveBoards(g,26)
   return [[0,124],[3404,82],[3486,82],[3568,82]].map(([start,n])=>
     Array.from({length:n},(_,i)=>[0,1,2].map(k=>hipPoint(g.attributes.position,g.index.getX((i+start)*3+k)))))
 }
@@ -98,10 +102,11 @@ async function light(){
     const g=f.extras.chunk?detail(f):overview(f)
     prepareCorner(g,f.material)
     fitEaveJoints(g,f.material,sid)
+    if(sid===249)fitEaveBoards(g,f.material)
     geometry[sid]=crop(g)
   }
   return {query,geometry}
 }
-const output=process.argv[2]==='fifth'?rail(586):process.argv[2]==='light'?await light():
+const output=process.argv[2]==='rail'?rail(Number(process.argv[3])):process.argv[2]==='fifth'?rail(586):process.argv[2]==='light'?await light():
   {beam:purlin(),roof:rafters(),rings:[rail(237),rail(249)]}
 console.log(JSON.stringify(output))

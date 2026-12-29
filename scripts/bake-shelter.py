@@ -1,4 +1,4 @@
-"""Rebuild diffuse access from the fitted exterior. Needs NumPy, SciPy and embreex."""
+"""Rebuild diffuse access from the fitted exterior. Needs NumPy, SciPy and embreex. Optional zopfli."""
 
 from pathlib import Path
 import argparse, gzip, json, subprocess
@@ -38,6 +38,20 @@ def bake(scene, bnd, rays):
     return gaussian_filter(shade.reshape(D, H, W), sigma=(0.56, 0.56, 0.54))
 
 
+def storage(data):
+    # Restore in src/shelter.js before uploading the original texture.
+    columns = data.reshape(2, D, 5, H, W).transpose(0, 2, 3, 4, 1)
+    return b"YXL1" + columns.tobytes()
+
+
+def compress(raw):
+    try:
+        import zopfli.gzip
+    except ImportError:
+        return gzip.compress(raw, compresslevel=9, mtime=0)
+    return zopfli.gzip.compress(raw, numiterations=3)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     out = parser.add_mutually_exclusive_group()
@@ -57,13 +71,13 @@ def main():
         k, j = divmod(i, 5)
         result[k * D : (k + 1) * D, j * H : (j + 1) * H] = layer
         print("band", i, np.percentile(layer, [10, 50, 90]).round(3), flush=True)
-    raw = np.uint8(np.rint(result * 63) * 4).tobytes()
+    raw = storage(np.uint8(np.rint(result * 63) * 4))
     if args.check:
         if gzip.decompress(ASSET.read_bytes()) != raw:
             raise SystemExit("Expected shelter volume differs from current assembly")
         print("All ten shelter bands verified")
     else:
-        content = gzip.compress(raw, compresslevel=9, mtime=0)
+        content = compress(raw)
         tmp = args.output.with_suffix(".tmp")
         tmp.write_bytes(content)
         tmp.replace(args.output)

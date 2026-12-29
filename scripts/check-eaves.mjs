@@ -4,13 +4,20 @@ import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {testAssembly,matrices,cuts} from './roof-fixtures.mjs'
 import {untextured} from './untextured.mjs'
-import {fitHipCrossing,hipStock} from '../src/eave-joints.js'
+import {fitCompleteEave,fitHipCrossing,hipStock} from '../src/eave-joints.js'
 import {roofStock} from '../src/roof-frame.js'
 import {packReturnFaces} from '../src/return-seats.js'
 import {assembleTower} from '../src/assemble.js'
 import field from '../src/eave-access.json' with {type:'json'}
 
 const patches=hipStock(),roof=roofStock()
+// Only rows with a single, complete replacement in both LODs may
+// bypass fitting. The retained stream geometry must be bit-identical.
+const full=new Map()
+for(const sid of [121,460,584]){
+  const row=cuts[sid]
+  for(const rule of [row.far,row.near])assert.deepEqual(rule,[rule[0],0,rule[0]])
+}
 const count=g=>g.index.count/3
 const x=new Vector3(),y=new Vector3()
 for(const [sid,g] of Object.entries({...patches,...roof})){
@@ -113,11 +120,21 @@ function run(high){
     if(!row)continue
     const tx=matrices(m)
     for(const t of tx)(all[sid]??=[]).push(Math.round(Math.atan2(t[8],t[10])*4/Math.PI+8)%8)
-    const rule=high?row.near:row.far
+    const eye=g.userData.eye
+    const rule=sid===445&&eye?[eye==='nw'?232:192,12,36]:high?row.near:row.far
     const keep=rule.reduce((n,v,i)=>i>0&&i%2===0?n-v:n)
-    const patch=patches[sid],extra=sid===586&&!high?384:0
+    const patch=patches[sid],extra=(sid===586||row.rail)&&!high?384:0
     assert.equal(count(g),keep+(patch?count(patch):0)+extra,'missing cut '+sid)
     if(patch)assert(compare(g,patch,extra),'replaced a different face '+sid)
+    if(g.userData.fullEave){
+      assert([121,460,584].includes(sid))
+      assert(fitCompleteEave(g,sid))
+      if(high){
+        const resident=full.get(sid)
+        assert.deepEqual(g.index.array,resident.index.array)
+        for(const [k,a] of Object.entries(resident.attributes))assert.deepEqual(g.attributes[k].array,a.array)
+      }else full.set(sid,g.clone())
+    }
     const before=g.index.array
     assert.equal(fitHipCrossing(g,m.material,sid),undefined)
     assert.equal(before,g.index.array)
@@ -125,6 +142,7 @@ function run(high){
     added+=tx.length*(count(g)-rule[0])
     hits+=tx.length
   }
+  assert.equal(full.size,3)
   assert.equal(ids.size,2)
   assert.deepEqual(toes.sort(),[0,1,2,3,4,5,6,7])
   for(const sid in cuts)assert.deepEqual(all[sid].sort(),[0,1,2,3,4,5,6,7])
@@ -142,7 +160,7 @@ for(const m of assembleTower(scene)){
   seen.add(g)
   checkWell(m)
   if(g.userData.roofFrame){frame(m,ids);continue}
-  if(!/^L[25]_/.test(m.name))continue
+  if(!/^L[1-5]_/.test(m.name))continue
   if(m.name.includes('屋架·槫与蜀柱'))assert(count(g)<=60,m.name)
   if(m.name==='L5_明层·内槽铺作_2')assert.equal(count(g),732)
   if(!g.index?.count)continue

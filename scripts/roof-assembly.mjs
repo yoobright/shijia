@@ -4,7 +4,10 @@ import {packReturnFaces} from '../src/return-seats.js'
 const out={}
 for(const m of testAssembly(process.argv.includes('--detail'))){
   const g=m.geometry,sid=g.userData.sid
-  if(sid<565||sid===712)continue
+  // Fitting the fourth eaves also creates two independent gallery
+  // inserts. These have no stream ID, as does the foot of the mast.
+  if(g.userData.galleryFrame||sid<565||sid===712)continue
+  if(sid==null&&!g.userData.roofFrame)throw Error('unclassified roof member '+m.name)
   let name=g.userData.roofFrame?sid===614?'attic':'mast':sid
   const p=g.attributes.position
   const pts=Array.from({length:p.count},(_,i)=>[p.getX(i)*1000,p.getZ(i)*1000,p.getY(i)*1000-46000])

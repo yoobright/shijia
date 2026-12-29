@@ -17,6 +17,15 @@ assert.deepEqual(decodeReturns(packReturns(models)),models)
 assert.deepEqual(decodeReturns(packReturns(rails)),rails)
 assert.deepEqual(decodeReturns(packReturns(hip)),hip)
 assert.deepEqual(decodeReturns(packReturns(attic)),attic)
+// Signed deltas on both sides of each length transition, including
+// the old two-digit table limit. Test all four hip frames after JSON.
+const limits=[0,1,34,35,36,643,644,645,3784,3785,329251,329252,7500000]
+const points=limits.flatMap(x=>[x,0-x,x-2,0-x,x+1,0])
+for(let axis=0;axis<8;axis++){
+  const specimen=[axis,0,points,limits.flatMap(n=>[0,n,0])]
+  const packed=JSON.parse(JSON.stringify(packReturns(specimen)))
+  assert.deepEqual(decodeReturns(packed),specimen)
+}
 const shapes=new Map()
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 let hits=0,blocks=0

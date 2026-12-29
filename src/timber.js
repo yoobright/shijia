@@ -1,3 +1,4 @@
+import {restoreShelter,W,H,D} from './shelter.js'
 import {turnedMember} from './wood-turns.js'
 import {weatherField} from './weather.js'
 import {dripShadow,bindEaves} from './lip.js'
@@ -7,7 +8,6 @@ import {Data3DTexture,LinearFilter,RedFormat,ShaderChunk} from 'three'
 // Ten local volumes share one byte per probe. Coordinates always refer to
 // the unrotated bay, so streaming, storey separation and orbiting all use
 // the same light field. The smaller model has identical object coordinates.
-const W=144,H=40,D=56
 function volume(bytes,w,h,d){
   const t=new Data3DTexture(bytes,w,h,d)
   t.format=RedFormat
@@ -21,10 +21,10 @@ const field={value:volume(new Uint8Array([117]),1,1,1)}
 export const shelterTexture=()=>field.value.image.width===W?field.value:null
 export async function loadTimberLight(unpack){
   try{
-    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter107')
-    if(bytes.byteLength!==W*H*D*10)throw Error('Invalid light volume')
+    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter108')
+    const data=restoreShelter(new Uint8Array(bytes))
     const prior=field.value
-    field.value=volume(new Uint8Array(bytes),W,H*5,D*2)
+    field.value=volume(data,W,H*5,D*2)
     prior.dispose()
   }catch{
     // The placeholder leaves a neutral sky response and the original contact colours.

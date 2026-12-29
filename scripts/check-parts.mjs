@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { restoreShelter } from '../src/shelter.js'
 import { gunzipSync } from 'node:zlib'
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
 import {fitLotus} from '../src/lotus-geometry.js'
@@ -29,8 +30,20 @@ const assets = fileURLToPath(new URL('../assets/', import.meta.url))
 // The volume is shared by the overview and all streamed timber. Guard
 // against an omitted asset, overlapping cores or an empty bake on one tier.
 const bounds = JSON.parse(readFileSync(new URL('../src/timber-bounds.json',import.meta.url),'utf8'))
-const probes = gunzipSync(readFileSync(join(assets,'timber-light.bin.gz')))
+const wire = gunzipSync(readFileSync(join(assets,'timber-light.bin.gz')))
 const width=144, height=40, depth=56
+assert.equal(wire.toString('ascii',0,4),'YXL1')
+const probes=restoreShelter(wire)
+assert.equal(restoreShelter(probes),probes)
+assert.throws(()=>restoreShelter(wire.subarray(0,-1)),/Invalid light volume/)
+assert.throws(()=>restoreShelter(new Uint8Array(wire.length)),/Invalid light volume/)
+// Verify the inverse in GPU order, independently of the decoder's loop.
+for(let i=0;i<probes.length;i++){
+  const q=Math.floor(i/(width*height)), tile=Math.floor(q/(depth*5))
+  const column=(tile*5+q%5)*width*height+i%(width*height)
+  if(probes[i]!==wire[4+column*depth+Math.floor(q/5)%depth])
+    throw Error('Probe layout mismatch at '+i)
+}
 assert.equal(bounds.length,10)
 assert.equal(probes.length,width*height*depth*bounds.length)
 for(const [i,[half,low,high,inner,outer]] of bounds.entries()){

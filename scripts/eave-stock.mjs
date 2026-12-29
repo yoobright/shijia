@@ -6,6 +6,7 @@ import {continueDouCut} from '../src/dou-grain.js'
 import {fitRailBearings} from '../src/rail-bearings.js'
 import {fitGallery} from '../src/gallery.js'
 import {packReturnFaces} from '../src/return-seats.js'
+import {fitEaveBoards} from '../src/eave-boards.js'
 import {fitPanBed} from '../src/pan-bed.js'
 import {fitPorch} from '../src/porch.js'
 import {fitInfill} from '../src/infill-geometry.js'
@@ -16,7 +17,7 @@ const after=process.argv.includes('--after')?(await import('../src/eave-joints.j
 let inputs=new Set()
 const all=[119,156,233,338,458,582]
 for(const [l,first] of all.entries()){
- const sids=[...Array.from({length:l?8:5},(_,i)=>first+i),711+Math.max(l-1,0),...(l===2?[216,217,212]:l===5?[565,562,566]:[]),...(l===4?[466]:[]),...(l===3?[383,384,389,390]:[]),...(l?[l===4?475:first+16]:[])]
+ const sids=[...([[118,133],[169],[],[321],[445],[]][l]),...Array.from({length:l?8:5},(_,i)=>first+i),711+Math.max(l-1,0),...(l===2?[216,217,212]:l===5?[565,562,566]:[]),...(l===4?[466]:[]),...(l===3?[383,384,389,390]:[]),...(l?[l===4?475:first+16]:[])]
  for(const node of doc.nodes){
   if(node.mesh==null)continue
   const p=doc.meshes[node.mesh].primitives
@@ -40,6 +41,8 @@ for(const [l,first] of all.entries()){
    fitRailBearings(g,mat)
    fitGallery(g,mat,sid)
    if(after)after(g,mat,sid)
+   // The final splay also moves the sheltered ends of these rafters.
+   if([133,169,249,354,475].includes(sid))fitEaveBoards(g,mat)
    const n=read(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION)
    const rotations=Array.from({length:n.count},(_,k)=>Math.round(Math.atan2(n.getY(k),n.getW(k))*8/Math.PI))
    const a=g.attributes.position
