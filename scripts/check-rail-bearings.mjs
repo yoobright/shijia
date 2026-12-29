@@ -48,6 +48,20 @@ function check(g,m,id,arms){
       assert(close(minY,Math.max(...heights)),'corner block must sit on its oblique arm')
     }
   }
+  // All three corners must stay in the same grain island, including
+  // the fitted arms. The shader varies a cut by taking a convex
+  // combination with a point inside *that* rectangle.
+  function island(i){
+    if(uv.getY(i)*2304<1940)return 'side'
+    const u=uv.getX(i),red=u>=.687
+    assert(u>(red ? .687 : 0)&&u<(red ? .982 : .687))
+    return red?'cap':'beam'
+  }
+  for(let j=0;j<g.index.count;j+=3){
+    const a=island(g.index.getX(j))
+    assert.equal(island(g.index.getX(j+1)),a)
+    assert.equal(island(g.index.getX(j+2)),a)
+  }
   for(let j=count;j<g.index.count;j+=3){
     const [a,b,c]=g.index.array.subarray(j,j+3)
     const normal=new Vector3().fromBufferAttribute(n,a)
@@ -77,6 +91,29 @@ for(const name of ['overview','yingxian']){
     if(b.byteStride)return new InterleavedBufferAttribute(new InterleavedBuffer(array,stride),width,0,a.normalized)
     return new BufferAttribute(array,width,a.normalized)
   }
+  // Inspect both packed and full meshes. The UV override is for the
+  // three sloping noses on the L2 corner, never part of an adjacent arm.
+  let tips=0
+  for(const mesh of doc.meshes)for(const f of mesh.primitives){
+    if(![31,32].includes(f.material))continue
+    const p=read(f.attributes.POSITION),n=read(f.attributes.NORMAL),uv=read(f.attributes.TEXCOORD_0)
+    const idx=read(f.indices)
+    const onCut=i=>{
+      const lateral=p.getX(i)-.41421356*p.getZ(i)
+      if(p.getY(i)<=21.5||p.getY(i)>=22.7||p.getZ(i)<=12||Math.abs(lateral)>=.14||
+         n.getY(i)<=.50||n.getY(i)>=.67||uv.getY(i)>=.75)return 0
+      assert(f.material===32&&mesh.name.startsWith('L2_'))
+      const v=.875-.5774247*lateral
+      assert(v>.75&&v<1)
+      return 1
+    }
+    for(let j=0;j<idx.count;j+=3){
+      const count=onCut(idx.getX(j))+onCut(idx.getX(j+1))+onCut(idx.getX(j+2))
+      assert(count===0||count===3,'unsplit pith UV triangle')
+      if(count)tips++
+    }
+  }
+  assert.equal(tips,6,'three complete sloping end faces')
   const arms=[]
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
     if(f.material!==32||doc.accessors[f.attributes.POSITION].min[0]<2)continue

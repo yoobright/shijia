@@ -156,6 +156,24 @@ export function infillFinish(m){
         // with the timber. Keep the pale outline against the grey ground.
         base.r-=.32*intact*ochre;
         base.b+=.14*intact*ochre;
+        if(intact>.5){
+          // The two returns in corner show different amounts of ochre,
+          // dark ground and exposed lime. Keep the registered scrolls,
+          // but break the copied edges locally instead of mirroring wear.
+          vec2 facePoint=vec2(vLocalPoint.x+.67*vTowerPoint.x+.44*vTowerPoint.z,
+                              vLocalPoint.y);
+          float loss,edge;
+          stains(facePoint*vec2(4.8,7.3),facePoint*81.,loss,edge);
+          float wear=smoothstep(-.10,.36,loss+.68*grain+.38*edge-.084*rise);
+          float chalked=smoothstep(.14,.34,base.g+.064*grain+.04*edge);
+          float earth=smoothstep(-.30,.23,loss+.31*grain+.17*vLocalPoint.x);
+          vec3 ink=vec3(.054,.053,.046)*(.94+.45*grain+.25*edge);
+          vec3 yellow=mix(vec3(.431,.316,.18),vec3(.461,.397,.292),earth);
+          vec3 scroll=mix(ink,yellow,clamp(chalked+.26*edge+.38*grain,.0,1.));
+          float turn=smoothstep(1.90,3.1,abs(vLocalPoint.x))*step(17.,vLocalPoint.y);
+          base=mix(base,scroll,.26+.35*turn);
+          base=mix(base,vec3(.285,.248,.188)*(1.+.54*grain+.31*edge),wear*(.24+.45*turn));
+        }
         if(vLocalPoint.y<10.){
           base*=vec3(1.14,1.11,1.12);
         }else if(vLocalPoint.y>45. && vInfill.z>.12){

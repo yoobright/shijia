@@ -46,7 +46,7 @@ const sample=`
   uniform highp sampler3D shelter;
   uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
   uniform float diffuseSky;
-  float timberLight(vec3 p,vec3 n,float tone) {
+  float timberLight(vec3 p,vec3 n,float tone,vec3 eye) {
     // Four upper chambers seen through the lattice. Their joists continue
     // well behind the sampled eave volumes, where the sky is occluded.
     float room=1.;
@@ -54,6 +54,13 @@ const sample=`
       float wall=p.y<25.?11.16:p.y<33.?10.73:p.y<41.?10.25:9.71;
       float inside=wall-p.z;
       room=mix(1.,.19,smoothstep(.46,2.22,inside));
+      // At close inspection of the inner ring the old low-access
+      // corners were multiplied by the distant room shadow a second
+      // time. Adapt only the diffuse return, away from the windows.
+      // Leave the albedo, the sun shadow and the exterior views alone.
+      float closeView=1.-smoothstep(9.,100.,dot(eye,eye));
+      float inner=closeView*smoothstep(2.20,3.30,inside);
+      room=mix(room,1.+1.35*(1.-smoothstep(.025,.18,tone)),inner);
     }
     int band=int(${locate});
     vec4 box=timberBoxes[band],frame=timberFrames[band];
@@ -233,7 +240,7 @@ export function timberFinish(m){
     }
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
-        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g);
+        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y);':''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${turned?timberLighting:lighting}

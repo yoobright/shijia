@@ -1,0 +1,85 @@
+"""Rebuild the local contact term for the paired-seats geometry.
+
+Offline only. From shijia/ run python scripts/bake-paired-access.py
+with NumPy and embreex. No photograph or light / camera vectors enter
+the calculation. The result is four bits per vertex in the JS bundle.
+"""
+import base64
+import json
+from math import cos, sin, sqrt
+from pathlib import Path
+import subprocess
+
+from embreex import rtcore_scene
+from embreex.mesh_construction import TriangleMesh
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+# Include the wall, mural backing, room cross beams and overhead rails.
+# Each LOD traces against its own geometry. Tracing a coarse profile
+# against the fine one would put several samples inside the timber.
+FIXTURES = """
+import {prepare} from './scripts/paired-fixtures.mjs'
+for(const close of [false,true]){
+  const result=[]
+  for(const sid of [216,233,234,237,240,292,343,345,375,383,384,712]){
+    const {g,start}=prepare(sid,close)
+    function xyz(attr){
+      return Array.from({length:attr.count},(_,i)=>[attr.getX(i),attr.getY(i),attr.getZ(i)])
+    }
+    result.push([sid, start, xyz(g.attributes.position), start==null?[]:xyz(g.attributes.normal),
+      Array.from(g.index.array)])
+  }
+  console.log(JSON.stringify(result))
+}
+"""
+
+
+def access(scene, p, n, triangles):
+    # Pull the origins into their own faces near a shared edge. A normal
+    # offset alone frequently starts inside the neighbouring timber.
+    centroid = p[triangles].mean(axis=1)
+    inward = np.zeros_like(p)
+    np.add.at(inward, triangles.ravel(), centroid.repeat(3, axis=0))
+    inward /= np.bincount(triangles.ravel())[:, None]
+    inward -= p
+    distance = np.maximum(np.linalg.norm(inward, axis=1), 1e-6)
+    origin = p + n * .004 + inward * np.minimum(.44, .016 / distance)[:, None]
+    axis = np.cross(n, np.array([0, 1, 0], dtype='f'))
+    axis[np.abs(n[:, 1]) > .9999] = [1, 0, 0]
+    axis /= np.linalg.norm(axis, axis=1)[:, None]
+    other = np.cross(n, axis)
+    rays = 192
+    reach = np.full(len(n), .80, 'f')
+    value = np.zeros(len(n))
+    for i in range(rays):
+        u, angle = (i + .5) / rays, i * 2.399963229728653
+        direction = (sqrt(u) * (cos(angle) * axis + sin(angle) * other) + sqrt(1 - u) * n).astype('f')
+        d = np.clip(scene.run(origin, direction, reach.copy(), query='DISTANCE') / reach, 0, 1)
+        value += d / (.18 + .82 * d)
+    return value / rays
+
+
+def bake(data):
+    scene = rtcore_scene.EmbreeScene()
+    meshes, parts = [], {}
+    for key, start, pos, normals, idx in data:
+        p = np.array(pos, dtype='f')
+        t = np.array(idx, dtype='i').reshape(-1, 3)
+        meshes.append(TriangleMesh(scene, p, t))
+        if start is not None:
+            parts[key] = p[start:], np.array(normals, dtype='f')[start:], t[t[:, 0] >= start] - start
+    result = {}
+    for key, part in parts.items():
+        v = access(scene, *part)
+        q = np.rint(v * 15).astype('B')
+        assert len(q) % 2 == 0
+        result[key] = base64.b64encode((q[::2] | (q[1::2] << 4)).tobytes()).decode()
+        print(key, len(v), np.round(np.percentile(v, (10, 50, 90)), 3))
+    return result
+
+
+if __name__ == '__main__':
+    rows = subprocess.check_output(['node', '--input-type=module', '-e', FIXTURES], cwd=ROOT).splitlines()
+    values = [bake(json.loads(row)) for row in rows]
+    (ROOT / 'src/paired-access.json').write_text(json.dumps(values, indent=2) + '\n')

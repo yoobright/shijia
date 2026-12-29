@@ -3,6 +3,8 @@ import {fitRidgeCreature} from './ridge-creature.js'
 import {fitSleeve} from './hip-sleeve.js'
 import {fitTopBearing} from './top-bearing.js'
 import {fitMidBearing} from './mid-bearing.js'
+import {fitPairedSeats} from './paired-seats.js'
+import {continueDouCut} from './dou-grain.js'
 import {fitLowerBearing} from './lower-bearing.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
@@ -73,6 +75,8 @@ function* decodePart(buffer,part){
     fitLowerBearing(geom,mat)
     fitMidBearing(geom,mat)
     fitTopBearing(geom,mat)
+    fitPairedSeats(geom,mat)
+    continueDouCut(geom,mat)
     fitGallery(geom,mat)
     fitRailBearings(geom,mat)
     fitEaveBoards(geom,mat)

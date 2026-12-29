@@ -91,9 +91,11 @@ function woodVertex(surface,name){
     surface==='balustrade'?'1.-step(1940.,2304.*uv.y)':'1.'
   // The porch atlas registers the base and capital along U. Bracket and
   // railing atlases have separate strips along V, including end grain.
-  const offset=surface==='turned'?'bracketWood?vec2(shift.x*sideGrain,0.):shift':
+  // V stays fixed on the cut. Translate along its own strip as well:
+  // one pith crack must not recur at the same point on all eight hips.
+  const offset=surface==='turned'?'bracketWood?vec2(shift.x,0.):shift':
     surface==='porch'?'vec2(0.,shift.y)':
-    surface==='balustrade'?'vec2(shift.x*sideGrain,0.)':'shift'
+    surface==='balustrade'?'vec2(shift.x,0.)':'shift'
   return `
     #include <uv_vertex>
     vec2 axis=vec2(0.,1.);
@@ -104,6 +106,30 @@ function woodVertex(surface,name){
     vec2 shift=fract(mat2(4.37,1.84,-.33,2.71)*(axis-vec2(0.,1.)));
     float sideGrain=${band};
     vec2 offsetWood=${offset};
+    ${surface==='balustrade'?`
+    // The bottom row has two different cut faces. Bare beams run to
+    // U=.687, then red rail caps to U=.982. A full-width translation
+    // would give some fascia a lacquered stripe (or the reverse).
+    if(sideGrain<.5){
+      vec2 interval=uv.x<.687?vec2(.024,.655):vec2(.702,.968);
+      vec2 center=vec2(mix(interval.x,interval.y,shift.x),.864+.115*shift.y);
+      offsetWood=.18*(center-uv);
+    }`:''}
+    ${surface==='turned'?`
+    if(bracketWood){
+      // The three inclined noses visible in corner / e2 are cross cuts
+      // too. Their U goes down the slope and V spans the 180 mm width.
+      // Keep that orientation, moving only the island to the cut strip.
+      float lateral=position.x-.41421356*position.z;
+      if(position.y>21.5 && position.y<22.7 && position.z>12. &&
+         abs(lateral)<.14 && normal.y>.50 && normal.y<.67 && sideGrain>.5){
+        sideGrain=0.;
+        offsetWood.y=.875-.5774247*lateral-uv.y;
+      }
+      // Translate entire 400 mm end-grain cells. The shoulder and ear
+      // are one cut even though the surface normal tips on the flare.
+      offsetWood.x=mix(floor(shift.x*6.)/6.,shift.x,sideGrain);
+    }`:''}
     vMapUv+=offsetWood;
     #ifdef USE_NORMALMAP
       vNormalMapUv+=offsetWood;
@@ -126,7 +152,13 @@ function woodVertex(surface,name){
     `:`
     float origin=metres.x;
     #ifdef USE_TANGENT
-      origin-=dot(position,tangent.xyz);
+      // The tangent turns rapidly on a shouldered shaft. Projecting
+      // the tower position onto it gave a different paint coat at every
+      // change of taper. Use the axis of the stock through the return.
+      ${surface==='turned'||surface==='porch'?`
+      vec3 grainAxis=tangent.xyz;
+      if(${surface==='turned'?'!bracketWood && ':''}abs(grainAxis.y)>.18)grainAxis=vec3(0.,sign(grainAxis.y),0.);
+      origin-=dot(position,grainAxis);`:'origin-=dot(position,tangent.xyz);'}
     #endif
     `}
     float stock=sin(4.81*origin+dot(axis,vec2(13.23,5.17)));
@@ -152,18 +184,21 @@ const paint=`
 `
 const porch=`
   silver=smoothstep(-.09,.38,loss+.46*bare-.27+.11*east);
-  // Sheltered paint ends unevenly where the post enters the architrave.
-  float neck=smoothstep(3.55,3.64,h-.14*loss-.095*flakes-.10*vSeason.z);
+  // Less rain reaches the upper shaft. Alter the coating gradually
+  // along the grain. The hard edge of the eave shadow belongs to light.
+  float neck=smoothstep(3.03,4.31,h-.24*loss-.18*flakes-.10*vSeason.z);
   float exposedLight=dot(diffuseColor.rgb,vec3(.26,.59,.15));
   diffuseColor.rgb=mix(diffuseColor.rgb,exposedLight*vec3(1.55,1.41,1.27),
-    silver*(1.-neck)*(.76-.31*base));
-  diffuseColor.rgb*=mix(vec3(1.),vec3(.56,.48,.49),neck);
+    silver*(1.-.33*neck)*(.60-.24*base));
 `
 const rails=`
   float crown=1.-smoothstep(.006,.055,abs(vRail.y));
   float lipWear=1.-smoothstep(.002,.021,abs(vRail.y-.44));
   loss+=.46*max(crown,lipWear)*vSeason.w;
-  ${paint}
+  // The atlas already carries real losses. Preserve the pigment on
+  // the sheltered boards instead of washing out the whole lower strip.
+  silver=smoothstep(.22,.55,loss+.16*pit);
+  diffuseColor.rgb*=1.+.08*pit+.07*silver;
 `
 
 // Exposed posts show deeper furrows. Where paint survives, uncover the
@@ -183,7 +218,7 @@ const profiles=new Map([
   ['puzuo', [bareWood,'.25']],
   ['balustrade', [rails,'.25']],
   ['red', [paint,'(.29+.25*silver)']],
-  ['porch', [porch,'.71']]
+  ['porch', [porch,'.56']]
 ])
 function finish(surface,pigment,turns){
   const [tint,fibre]=profiles.get(surface)
@@ -204,7 +239,7 @@ function finish(surface,pigment,turns){
       // Cross-fade the *wear*, not the contact colour or the knot detail.
       // Align new wear on the same piece in tower space. Avoid drawing
       // a deep UV-aligned check right up to a cut or across a return.
-      float wrap=smoothstep(.08,.98,vRollWear);
+      float wrap=paintedWood?0.:smoothstep(.08,.98,vRollWear);
       vec2 returnUV=vec2(vTowerPoint.x+.57*vTowerPoint.z,vLocalPoint.y-.055*vTowerPoint.z);
       float wrapFibre=stain(returnUV*vec2(4.8,83.));
       stock=mix(stock,.72*bloom,.87*wrap);
@@ -280,16 +315,27 @@ export function seasonWood(m){
     shader.uniforms.seasoning=mask??{value:null}
     shader.vertexShader='uniform vec2 repeatMetres;\n'+varying+shader.vertexShader
       .replace('#include <uv_vertex>',woodVertex(profile,m.name))
-    // Reduce strong parallel colour bands on the curved arms, leaving
-    // the dark end checks and the porch's local paint remnants intact.
+    // The scanned cut strip has through-cracks repeated on every block.
+    // Keep its pores, compress the dark fissures, and use a quiet, off-axis
+    // section of growth rings. Filter in screen space before minification.
     if(turned)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       if(bracketWood){
-        // The dark checks survive the dull grey film. Above the
-        // deepest cuts reduce parallel contrast without sharpening it.
-        float film=.31+.39*smoothstep(.003,.064,sampledDiffuseColor.g);
-        vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.360,.263,.177),film);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
+        if(vSeason.w>.5){
+          float film=.31+.39*smoothstep(.003,.064,sampledDiffuseColor.g);
+          diffuseColor.rgb=diffuse*mix(sampledDiffuseColor.rgb,vec3(.360,.263,.177),film);
+        }else{
+          vec3 pores=clamp(sampledDiffuseColor.rgb,vec3(.206,.142,.097),vec3(.68,.48,.36));
+          vec2 cut=vec2(fract(vMapUv.x*6.)-.5,(vMapUv.y-.875)*4.);
+          float slice=floor(fract(vMapUv.x)*6.);
+          vec2 heart=fract(vec2(.368,.713)*slice+vec2(.26,.805))-.5;
+          vec2 ray=(cut+heart*1.68)*vec2(1.,1.046);
+          float years=length(ray)*82.+ray.x*ray.y*3.6;
+          float resolved=1.-smoothstep(.20,.65,fwidth(years));
+          float ring=sin(6.283185*(years+.21*sin(1.29*years)+.11*pores.g));
+          vec3 endWood=mix(vec3(.339,.245,.174),pores,.27);
+          diffuseColor.rgb=diffuse*endWood*(1.+resolved*(.052*ring-.039*ring*ring+.019));
+        }
       }
     `)
     shader.fragmentShader='uniform sampler2D seasoning;\n'+varying+shader.fragmentShader

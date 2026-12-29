@@ -266,16 +266,16 @@ function tiles(m,roll){
         clay=mix(clay,sandy+.35*residual,clamp(chalk+.075,0.,.84));
         // Smoke-grey replacement tiles and iron-rich older clay. Most of
         // the difference is chromatic. Keep lighting out of the albedo.
-        vec3 tint=vec3(.316,.025,-.336)*iron*(.84+.36*warm);
+        vec3 tint=vec3(.183,.023,-.176)*iron*(.82+.27*warm);
         // The long runs in the aerial (17 s and 34 s) read continuously,
         // even where a darker firing survives. Group the cool pieces by
         // lane and favour the sheltered end of the short roofs.
-        float kilnRun=.36*laneDrift+.22*spacing;
+        float kilnRun=.22*laneDrift+.16*spacing;
         float charcoal=smoothstep(.33,.54,-fire-.19*iron+kilnRun+.07*root);
         // At 16–18 s individual blue-black firings interrupt the warm
         // rolls, even on the side where the sun cannot reach the pans.
-        float kilnSkin=.23*fire-.18*charcoal;
-        tint+=vec3(-.085,-.026,.045)*charcoal;
+        float kilnSkin=.176*fire-.156*charcoal;
+        tint+=vec3(-.062,-.02,.024)*charcoal;
         clay*=1.+lapMask*(tint+kilnSkin)-.24*resolve*kilnRun;
         float spall=smoothstep(.19,.53,grit-.48*pore+.48*chip)*resolve;
         clay*=1.+.166*chip+.157*pore-.36*pocks+.143*limeSpot
@@ -491,7 +491,9 @@ function lime(m){
       vec2 q=vTowerPoint.xz+p.y*vec2(.63,-.77);
       float ash=mottling(q*1.9);
       float chalk,drip;
-      stains(q*16.7,vec2(p.x*11.34,p.y*1.3+dot(q,vec2(.16,.23))),chalk,drip);
+      // Salt and run-off on the backing break between beds. Cross
+      // several joints, but never paint a strip from the cap to the toe.
+      stains(q*16.7,vec2(p.x*10.3+.71*ash,p.y*3.7+dot(q,vec2(.26,.23))),chalk,drip);
       float wash=1.-smoothstep(.0,.52,run);
       diffuseColor.rgb*=vec3(1.04,1.05,1.06)*(1.+.21*ash+.14*chalk+.20*wash*drip);
     `).replace('#include <color_fragment>',`
@@ -546,9 +548,9 @@ function lime(m){
         relief*=1.-.65*turn;
         // Warm sand between cooler grey washes. Keep both on the
         // shaded faces as well, independent of the light direction.
-        base*=vec3(1.027,.995,.918)*(1.+.23*ash+.13*chalk+.22*drip);
+        base*=vec3(1.027,.995,.934)*(1.+.18*ash+.14*chalk+.12*drip);
         base=mix(base,vec3(.504,.475,.424),.29*salts);
-        base*=1.-vec3(.218,.172,.135)*leached;
+        base*=1.-vec3(.144,.120,.098)*leached;
         // Weather the end of a bed into the sloping ridge. The lower
         // repair follows the mineral marks on the first exposed tiles.
         float repairFoot=1.-smoothstep(.06,.52,h+.13*chips);
@@ -578,8 +580,8 @@ function lime(m){
         // Below the gallery (60 s) the crown of the flashing sheds fine
         // lime in short vertical fans. Keep them on the upright courses.
         float fan=smoothstep(.175,.43,drip+.21*chalk+.09*stipple)*(1.-turn);
-        float streak=fan*smoothstep(.16,.79,h+.21*ash+.16*mineral);
-        powder=pointingPatch*(.44+.32*salt)+limeDust*(.36+.48*head)+.34*streak;
+        float streak=fan*smoothstep(.34,.86,h+.29*ash+.19*mineral);
+        powder=pointingPatch*(.44+.32*salt)+limeDust*(.36+.48*head)+.22*streak;
         base*=1.-.19*head*(1.-pointingPatch)-.13*fan*cut*grooves;
         base=mix(base,vec3(.587,.548,.457)*(1.+.42*chips+.31*pores),min(.91,powder));
         base*=1.-voids*(.34+.25*pointingPatch);

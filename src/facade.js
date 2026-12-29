@@ -99,9 +99,9 @@ function plaster(m){
       vec3 broad=textureLod(map,vMapUv,max(0.,log2(float(textureSize(map,0).x)/18.))).rgb;
       // The drum and portal share the same scan. Remove the broad grid
       // of the substrate without erasing runs of lime at the reveals.
-      vec3 paint=vec3(.505,.510,.458)+(.37+.24*powder)*(old-broad);
+      vec3 paint=vec3(.505,.510,.458)+(.21+.29*powder)*(old-broad);
       float rubbed=smoothstep(.04,.58,flake+.54*rain+.46*lime);
-      paint*=1.+.151*lime+.098*flake+.064*grain-.12*rain;
+      paint*=1.+.122*lime+.077*flake+.084*grain-.084*rain;
       paint+=vec3(.012,.058,.061)*rubbed*(.31+.69*depth);
       paint+=vec3(.029,.046,.055)*(powder+.43*streak);
       paint+=vec3(.08,.19,.22)*chips*(.46+powder);

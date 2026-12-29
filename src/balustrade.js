@@ -16,8 +16,30 @@ export function railFinish(material){
       vRailEnds=vec2(course.z,uv.y*2304.);
     `)
     shader.fragmentShader=inputs+shader.fragmentShader.replace('#include <map_fragment>',`
-      #include <map_fragment>
       float woodBand=vRailEnds.y;
+      // Four bays share one long mesh. Restart the scan behind each
+      // upright. The fibre, normal and roughness charts remain locked.
+      vec2 railChart=vMapUv;
+      float bay=sign(vRail.x)*(1.+step(vRail.w,abs(vRail.x)));
+      float cut=fract(.381966*bay+.153*(vLocalPoint.y-vRail.z));
+      float railField=0.;
+      bool planks=woodBand<480.;
+      bool bars=woodBand>=928.&&woodBand<1232.;
+      if(planks||bars){
+        railChart.x+=cut;
+        // The planks and narrow frames on five show exposed honey
+        // wood on both sides of the sun line. Sample the unpainted
+        // face strip without borrowing the white losses in the red one.
+        if(vLocalPoint.y>41.){
+          railChart.y=(planks?1620.+.61*woodBand:1770.+.93*(woodBand-1080.))/2304.;
+        }
+        // Follow the timber on each bay, never the view. Nearby
+        // courses retain the colour to quite different extents.
+        railField=stain(vec2(.88*vRail.x+17.*cut+vSeason.x*.39,
+                              6.7*vRail.z+.77*vSeason.y+vLocalPoint.y));
+      }
+      #define vMapUv railChart
+      #include <map_fragment>
       // The handrail unwraps to rows 518…890. Both rows meet underneath.
       // Cross-fade their margins, preserving the scanned long grain at U.
       float railSeam=0.;
@@ -81,15 +103,10 @@ export function railFinish(material){
       float stripped=smoothstep(-.23,.42,flank+.48*agePatch+.35*scuff+.23*fray);
       float wear=0.;
       if(woodBand<480.){
-        // The recessed upper plank retains the red wash under the bar.
-        // The lower one weathers to grey along the run of its fibres.
-        float lowerPlank=smoothstep(236.,244.,woodBand);
-        float shelter=1.-smoothstep(.553,.655,vRail.y+.040*agePatch);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.71,.74),shelter);
-        if(!highRail){
-          diffuseColor.rgb*=mix(vec3(.86,.79,.79),vec3(.72,.83,.87),lowerPlank*stripped);
-          wear=middleRail*lowerPlank*(.16+.34*stripped);
-        }
+        // The edges are rubbed, not all of the lower plank. The
+        // chipped area also drives roughness and residual film above.
+        float edgeLoss=1.-smoothstep(.003,.026,edgeBand+.016*flank);
+        wear=edgeLoss*(.04+.35*stripped);
       }else if(woodBand<928.){
         // The broad silver crown rolls into the darker lacquer below.
         float polish=1.-smoothstep(.018,.067,vRail.y+.012*flank+.004*fray);
@@ -100,11 +117,10 @@ export function railFinish(material){
         // The atlas also covers the much thinner projecting deck trim.
         // Its stretched, bright pink grain should read as worn red wood.
         if(footY<0.&&vLocalPoint.z>2.41421356*vRailEnds.x+.20){
-          diffuseColor.rgb*=highRail?vec3(.78,.77,.68):vec3(.58,.64,.67);
-          wear=.19+.42*stripped;
+          wear=.025+.18*stripped*smoothstep(-.11,.18,railField+.33*fray);
         }else{
           float shoulder=1.-smoothstep(.002,.025,edgeBand+.01*flank);
-          wear=(.16+.63*stripped)*max(shoulder,.45*middleRail);
+          wear=(.10+.54*stripped)*max(shoulder,.13*middleRail);
           // The short collar directly below the round grip loses more
           // colour than the long bar, particularly on its front cheek.
           if(vRail.y<.19)wear=max(wear,.30+.42*stripped);
@@ -113,7 +129,7 @@ export function railFinish(material){
         // Pale short balusters flank the darker, rain-streaked corner.
         float cornerPost=smoothstep(-.169,-.065,abs(vRail.x)-vRailEnds.x);
         float neck=smoothstep(.52,.66,footY);
-        wear=(.15+.44*neck+.29*stripped)*(.46+.54*middleRail);
+        wear=(.07+.34*neck+.26*stripped)*(.46+.54*middleRail);
         diffuseColor.rgb*=1.-.30*cornerPost*middleRail;
       }else if(footY<-.12&&woodBand<1940.){
         // A closing check runs along the lower arris of the fascia
@@ -127,7 +143,7 @@ export function railFinish(material){
         // The front cuts on the three joists are free of red paint.
         // The diagonal at the outer return remains the darker of the two.
         float joist=1.-smoothstep(.09,.14,postX);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(1.48,1.24,1.03),joist);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.15,1.08,1.02),joist);
       }
       vec3 paleWood=rubValue*vec3(1.32,1.11,.96)+vec3(.035,.031,.026);
       diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,wear);
@@ -145,7 +161,7 @@ export function railFinish(material){
         float lateral=min(shortPost-.095,corner-.110);
         float vertical=min(below-.557,above-.105);
         contact*=mix(.51,1.,smoothstep(-.005,.048,lateral));
-        contact*=mix(.62,1.,smoothstep(-.003,.033,vertical));
+        contact*=mix(.39,1.,smoothstep(-.003,.040,vertical));
       } else if(woodBand<928.) {
         float rest=1.-smoothstep(.071,.135,shortPost);
         contact*=1.-.42*rest*smoothstep(.057,.116,below);
@@ -165,6 +181,9 @@ export function railFinish(material){
         contact*=1.-.25*block*(1.-smoothstep(1855.,1970.,woodBand));
         contact*=mix(.61,1.,smoothstep(.0,.055,corner));
       }
+      // A projecting lip shades the panel from the sky. Keep this
+      // in the incident light so a low sun can still enter below it.
+      if(woodBand<480.)contact*=mix(.47,1.,smoothstep(.543,.668,below));
       reflectedLight.indirectDiffuse*=contact;
       reflectedLight.indirectSpecular*=contact;
     `)

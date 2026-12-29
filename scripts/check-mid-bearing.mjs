@@ -106,10 +106,24 @@ for(const far of [true,false]){
     for(const v of [.7315,.9285]){
       const t=joint+.0005,r=11.037+v
       const [x,z]=hand>0?[t,r]:[(r-t)*Math.SQRT1_2,(r+t)*Math.SQRT1_2]
-      assert(rows[235].some(p=>near(p.x,x)&&near(p.z,z)&&near(p.y,22.794+(hand<0?.004:0))))
+      assert(rows[235].some(p=>near(p.x,x)&&near(p.z,z)&&near(p.y,22.790)))
     }
     for(const sid of far?[233,712]:[233])for(const u of [-.105,.105])for(const v of [-.095,.095])
-      assert(height(sid,22.788).some(p=>near(p.x,hand*(joint+u))&&near(p.z,11.867+v)),'sole '+sid)
+      assert(height(sid,22.790).some(p=>near(p.x,hand*(joint+u))&&near(p.z,11.867+v)),'sole '+sid)
+  }
+  for(const u of [1.2405,joint,4.390675])for(const side of [-1,1]){
+    const sid=u>4?235:233
+    for(const b of [-.086,.086]){
+      const contacts=[]
+      for(const a of [-.145,.145]){
+        const q=u+a,r=11.867+b
+        const [x,z]=side===1?[q,r]:sid===233?[-q,r]:[(r-q)*Math.SQRT1_2,(r+q)*Math.SQRT1_2]
+        for(const y of [22.877,22.962])
+          if(height(sid,y).some(p=>near(p.x,x)&&near(p.z,z)))contacts.push(y)
+      }
+      // Some of the distant ears have only their diagonal retained.
+      assert(contacts.length>=(far?2:4),'rail seat '+[sid,u,b,side,contacts])
+    }
   }
   for(const [sid,base,seats] of [
     [233,21.272,[.2,.555,.56,.914]],[234,21.272,[.2]],[235,21.272,[1.286,1.29]],

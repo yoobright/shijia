@@ -4,11 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check:stream": "node scripts/check-travel.mjs && node scripts/check-section.mjs && node scripts/check-programs.mjs && node scripts/check-unpack.mjs && node scripts/check-stream.mjs && node scripts/check-embedded.mjs && node scripts/check-device-stats.mjs",
+    "check:stream": "node scripts/check-travel.mjs && node scripts/check-section.mjs && node scripts/check-programs.mjs && node scripts/check-unpack.mjs && node scripts/check-overview-pack.mjs && node scripts/check-stream.mjs && node scripts/check-embedded.mjs && node scripts/check-device-stats.mjs",
     "check:solar": "node scripts/check-solar.mjs",
     "check:lunar": "node scripts/check-lunar.mjs",
     "check:wind": "node scripts/check-wind.mjs && node scripts/check-chime.mjs",
-    "check:parts": "node scripts/check-parts.mjs && node scripts/check-finial.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs && node scripts/check-third-dou.mjs && node scripts/check-bearing-profile.mjs && node scripts/check-lower-bearing.mjs && node scripts/check-mid-bearing.mjs"
+    "check:parts": "node scripts/check-parts.mjs && node scripts/check-finial.mjs && node scripts/check-post-returns.mjs && node scripts/check-rail-bearings.mjs && node scripts/check-third-dou.mjs && node scripts/check-bearing-profile.mjs && node scripts/check-lower-bearing.mjs && node scripts/check-mid-bearing.mjs && node scripts/check-paired-seats.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

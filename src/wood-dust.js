@@ -193,7 +193,13 @@ const bearing=`
     // A projecting arm can also expose its long side. Use the actual
     // face direction so a complete swept wing is never treated as end grain.
     vec3 axis=normalize(vTimberNormal);
-    float shoulder=cheek*smoothstep(.74,.96,2.*abs(axis.x*axis.z));
+    // The far arm is in the adjacent octant, 45 degrees from this
+    // instance. Measure the grain return against its own wall. Both
+    // wings then expose a cheek, and the radial end stays a cut.
+    float jointPlane=abs(vLocalPoint.x)-.41421356*vLocalPoint.z;
+    float across=mix(abs(axis.x),.70710678*abs(axis.x-sign(vLocalPoint.x)*axis.z),
+      smoothstep(-.12,.12,jointPlane));
+    float shoulder=cheek*smoothstep(.46,.685,across);
     float outerEnd=noseBand*(1.-shoulder);
     float toe=(1.-smoothstep(.26,.49,riseWood))*(1.-smoothstep(.16,.32,reach));
     float abrasion=.18*cheek+.41*endCut+.71*edge+.24*outerEnd+.34*rollWear;
@@ -204,7 +210,7 @@ const bearing=`
     float coat=(1.-bare)*(.88-.25*missing)*(.71+.29*vSeason.w);
     // Keep the original joint attenuation on bare wood as well as
     // pigment. Bright short fibres stop at the foot of the joint.
-    vec3 oxide=valueWood*mix(vec3(1.34,.967,.94),vec3(1.72,1.35,1.31),toe);
+    vec3 oxide=valueWood*mix(vec3(1.423,.975,.841),vec3(1.735,1.32,1.135),toe);
     vec3 exposed=mix(vec3(2.05,1.69,1.42),vec3(2.48,2.08,1.68),foot);
     stockColour=mix(stockColour,oxide,coat);
     stockColour=mix(stockColour,valueWood*exposed,bare);
@@ -212,14 +218,14 @@ const bearing=`
     // The dry lower block, trimmed shoulders and hand-worn noses
     // have lost their dark film. Retain small dark islands under it.
     float hollow=(1.-outerEnd)*(1.-smoothstep(.18,.37,reach));
-    float stripped=clamp(.66*foot+.42*toe+.32*edge+.33*hollow*socket,0.,1.);
+    float stripped=clamp(.61*foot+.36*toe+.23*edge+.21*hollow*socket,0.,1.);
     stockColour=mix(stockColour,valueWood*vec3(2.88,2.23,1.74),stripped);
-    stockColour*=1.+.45*foot+.54*socket*hollow+.12*toe;
+    stockColour*=1.+.40*foot+.41*socket*hollow+.09*toe;
     float wornNose=outerEnd*(1.-.38*rollWear);
-    stockColour*=1.-wornNose*(.25+.30*(.54-burst)+.14*smoothstep(.60,.78,riseWood));
+    stockColour*=1.-wornNose*(.17+.24*(.54-burst)+.11*smoothstep(.60,.78,riseWood));
     float wearBand=max(.45*edge,shoulder)*noseBand*openLip;
-    vec3 agedSide=valueWood*vec3(2.04,1.73,1.41);
-    stockColour=mix(stockColour,agedSide,wearBand*(.52+.35*burst));
+    vec3 agedSide=valueWood*vec3(1.93,1.55,1.217);
+    stockColour=mix(stockColour,agedSide,wearBand*(.32+.35*burst));
     timberFilm*=1.-.52*wearBand;
     timberFilm=mix(timberFilm,.65*coat,.66)*(1.-bare)*(1.-stripped);
     grainRough+=.11*bare-.029*coat;
@@ -262,7 +268,18 @@ const bearing=`
     stockColour=mix(stockColour,valueWood*vec3(1.32,1.12,.99),max(cut,wash));
     stockColour*=mix(vec3(1.),vec3(1.16,.77,.64),remnant);
     timberFilm=mix(timberFilm,.53*remnant,max(cut,wash));
-    grainRough+=.11*cut-.069*remnant+.067*wash;
+    // Fine grey dust covers a part of the inclined end, interrupting
+    // the grain and the coat. Keep a muted iron-red remnant at the
+    // highest jump under the wind bell, where the close view shows it.
+    float slant=endCut*smoothstep(.24,.53,vTimberNormal.y);
+    float deposit=slant*(.34+.44*loose);
+    vec3 dryFace=valueWood*vec3(1.52,1.188,1.006);
+    stockColour=mix(stockColour,dryFace,deposit);
+    float trace=slant*outerAng*smoothstep(22.08,22.33,memberHeight+.05*fines)*openLip;
+    float lacquer=trace*(1.-.88*missing);
+    stockColour=mix(stockColour,valueWood*vec3(2.30,.63,.38),.81*lacquer);
+    timberFilm=max(timberFilm,.53*lacquer);
+    grainRough+=.11*cut-.069*remnant+.067*wash+.065*deposit-.093*lacquer;
   }
   // e3 / e4 and the balcony in 00:53–01:02. Mottled cut ends, strongest
   // on the outer jump. Keep the exposed face distinct from its lower cut.

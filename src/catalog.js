@@ -5,6 +5,8 @@ import {restoreOverview} from './transport.js'
 import {prelink} from './prelink.js'
 import {fitTopBearing} from './top-bearing.js'
 import {fitMidBearing} from './mid-bearing.js'
+import {fitPairedSeats} from './paired-seats.js'
+import {continueDouCut} from './dou-grain.js'
 import {fitLowerBearing} from './lower-bearing.js'
 import {fitBearerContact} from './bearer-contact.js'
 import {fitFanSeat} from './fan-seat.js'
@@ -174,6 +176,8 @@ function* prepareMaterials(root,{keepClayColors=true,sectionable=true}={}){
     fitLowerBearing(node.geometry,node.material)
     fitMidBearing(node.geometry,node.material)
     fitTopBearing(node.geometry,node.material)
+    fitPairedSeats(node.geometry,node.material)
+    continueDouCut(node.geometry,node.material)
     fitGallery(node.geometry,node.material)
     fitRailBearings(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)

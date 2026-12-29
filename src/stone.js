@@ -224,8 +224,12 @@ export function stoneFinish(m) {
         // coping from the less regular rubble below the two header courses.
         float cap = smoothstep(.44,.67,texelRoughness.b);
         float seam = smoothstep(.376,.65,joint+.41*grit+.23*marks);
-        diffuseColor.rgb *= 1. + detail * (1.28*grit + (.68+.83*cap)*marks)
-          - closeUp * seam * (.35+grit*.41);
+        // Retained mortar and dust vary along the actual bed joint.
+        // Preserve open pockets rather than tracing every stone in ink.
+        float filled=smoothstep(-.21,.35,schist+.61*grainBed-.34*chips);
+        diffuseColor.rgb *= 1. + detail * (1.18*grit + (.66+.82*cap)*marks)
+          - closeUp*seam*(.31+grit*.36-.21*filled);
+        diffuseColor.rgb+=vec3(.062,.057,.046)*filled*seam*closeUp;
         roughnessFactor+=closeUp*(.064*seam-.05*cap*(1.-seam));
       }
       // Outer lower apron and projecting rectangular landings. Follow

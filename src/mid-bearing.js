@@ -202,6 +202,55 @@ function seatHead({position:p,normal:n,tangent:t},i,base,h,seat){
   if(t)t.setXYZ(i,x*.109/length,.091/length,z*.109/length)
 }
 
+// Second eave, the six neighbouring dou under the same luohanfang.
+// Both sides of a linked arm share a bed. The post stock used to reach
+// 21 mm into the rail while the corner's slot height was already right.
+// Maintain the measured 210 x 190 foot, a 30 mm neck and 85 mm ears.
+// The return wing is in the next octant, in the same geometry.
+function railBeds(g){
+  const {position:p,normal:n,tangent:t}=g.attributes
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i)
+    if(y<22.7879||y>22.9831)continue
+    const x=p.getX(i),z=p.getZ(i),returning=x>5.0
+    const u=returning?(z-x)*Math.SQRT1_2:Math.abs(x)
+    const depth=returning?(x+z)*Math.SQRT1_2:z
+    const v=depth-11.867,d=Math.abs(v)
+    if(d>.13152)continue
+    if(near(y,22.794)||near(y,22.798)){
+      if(near(d,.0985))p.setY(i,22.790)
+      continue
+    }
+    const post=u<3.2
+    const dx=Math.abs(u-(post?(u<2?1.2405:join):4.390675))
+    const foot=post?22.788:returning?22.796:22.792
+    const oldBed=post?22.898:22.877
+    const neck=foot+.70*(oldBed-foot)
+    if(near(dx,.105)&&near(d,.095)&&near(y,foot))p.setY(i,22.790)
+    else if(near(dx,.145)&&(near(d,.1315)||near(d,.085))){
+      if(near(y,neck))p.setY(i,22.847)
+      else if(near(y,oldBed)||near(y,oldBed-.004))p.setY(i,22.877)
+      else if(near(y,oldBed+.085))p.setY(i,22.962)
+      else continue
+      if(near(d,.085)){
+        const delta=Math.sign(v)*.001
+        if(returning)p.setXYZ(i,x+delta*Math.SQRT1_2,p.getY(i),z+delta*Math.SQRT1_2)
+        else p.setZ(i,z+delta)
+      }
+    }else continue
+    // The bevel shrank in height. Apply inverse scale to its normal
+    // and the direct scale to its grain tangent.
+    if(!n||n.getY(i)>-.01||n.getY(i)<-.99)continue
+    const scale=.057/(neck-foot)
+    function stretch(a,s){
+      const x=a.getX(i),y=a.getY(i)*s,z=a.getZ(i),r=1/Math.hypot(x,y,z)
+      a.setXYZ(i,x*r,y*r,z*r)
+    }
+    stretch(n,1/scale)
+    if(t)stretch(t,scale)
+  }
+}
+
 export function fitMidBearing(g,m){
   const id=typeof m==='number'?m:m?.name==='timber_wood31'?31:m?.name==='cedar_wood32'?32:m?.name==='puzuoUnder'?133:0
   if((id!==31&&id!==32&&id!==133)||done.has(g))return
@@ -211,7 +260,7 @@ export function fitMidBearing(g,m){
   const {min,max}=g.boundingBox
   if(id===32&&sid==null&&!near(min.y,21.495)&&!near(min.y,30.257))return
   if(id===133){
-    if(min.y<22.78&&max.y>22.79&&max.z>12){meet(g,false,true);sideSlots(g,2)}
+    if(min.y<22.78&&max.y>22.79&&max.z>12){meet(g,false,true);sideSlots(g,2);railBeds(g)}
     if(min.y<30.81&&max.y>30.82&&max.z>11)wallJoint(g,true)
     done.add(g)
     return
@@ -241,7 +290,7 @@ export function fitMidBearing(g,m){
   done.add(g)
   const corner=min.x>0,base=second?21.272:30.034
   if(id===31){
-    if(second)meet(g,corner,false)
+    if(second){meet(g,corner,false);railBeds(g)}
     else wallJoint(g,false)
   }
   if(id===31&&corner&&second)sideSlots(g,2)
