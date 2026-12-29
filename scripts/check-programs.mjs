@@ -78,6 +78,14 @@ function program(edit=()=>{}){
 const [key,shared]=program()
 const alias='#define vNormalMapUv vMapUv'
 assert(shared.includes(alias))
+assert(shared.includes('#undef RE_IndirectSpecular'))
+assert(!program(m=>m.envMap=new Texture())[1].includes('#undef RE_IndirectSpecular'))
+// The bells add sky and stone reflection to the radiance accumulator.
+const bell=program(m=>{
+  m.customProgramCacheKey=()=>'chime-false'
+  m.onBeforeCompile=s=>{s.uniforms.bellDaylight={value:1}}
+})[1]
+assert(!bell.includes('#undef RE_IndirectSpecular'))
 assert(!shared.includes('#include <transmission_fragment>'))
 for(const edit of [
   m=>m.normalMap.channel=1,

@@ -57,6 +57,12 @@ export function prepareSectionMaterial(m,plane){
     // Avoid handing the GLSL translator inactive transmission, iridescence
     // and environment chunks on every standard, directly lit material.
     if(m.isMeshStandardMaterial&&!m.isMeshPhysicalMaterial&&!m.envMap&&!s.envMap){
+      // With no environment both IBL inputs are zero. Omit the split-sum
+      // integration without touching direct GGX, hemispherical diffuse
+      // or explicit additions to reflectedLight from custom finishes.
+      // Wind bells inject a nonzero radiance without an environment map.
+      if(!s.uniforms.bellDaylight)s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_pars_fragment>',
+        '#include <lights_physical_pars_fragment>\n#ifndef USE_ENVMAP\n#undef RE_IndirectSpecular\n#endif')
       s.fragmentShader=s.fragmentShader.replace(/#include <(?:iridescence_fragment|cube_uv_reflection_fragment|envmap_common_pars_fragment|envmap_physical_pars_fragment|transmission_pars_fragment|transmission_fragment|iridescence_pars_fragment)>/g,'')
     }
     // A single live interpolator, with all three texture fetches and
