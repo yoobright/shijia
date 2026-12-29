@@ -154,7 +154,7 @@ function checkLotus(doc,attribute,name){
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
-function checkGeometry(glb, name, fullBells, drips) {
+function checkGeometry(glb, name, fullBells, drips, rafterJoints) {
   const size = glb.readUInt32LE(12)
   const doc = JSON.parse(glb.toString('utf8', 20, 20 + size))
   function attribute(id) {
@@ -179,7 +179,7 @@ function checkGeometry(glb, name, fullBells, drips) {
   checkFanSeat(doc, attribute, name)
   checkBearerContact(doc, attribute, name)
   checkEaveRows(doc, attribute, name, drips)
-  checkBoards(doc, attribute, name)
+  checkBoards(doc, attribute, name, rafterJoints)
   checkUpperCorners(doc, attribute, name)
   checkTopBearing(doc, attribute, name)
   checkInfill(doc, attribute, name)
@@ -221,10 +221,10 @@ function checkGeometry(glb, name, fullBells, drips) {
 const work = mkdtempSync(join(tmpdir(), 'shijia-check-'))
 try {
   let fullBells
-  const drips=new Map()
+  const drips=new Map(),rafterJoints=new Map()
   for (const name of ['yingxian.glb', 'overview.glb']) {
     const glb = gunzipSync(readFileSync(join(assets, name + '.gz')))
-    fullBells = checkGeometry(glb, name, fullBells, drips)
+    fullBells = checkGeometry(glb, name, fullBells, drips, rafterJoints)
     writeFileSync(join(work, name), glb)
   }
   const overview = join(work, 'overview.glb')

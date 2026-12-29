@@ -5,7 +5,7 @@ import {fitEaveBoards} from '../src/eave-boards.js'
 // Exercise the renderer's actual vertex fit on both levels of detail.
 // A simplified edge must not leave a gap, rotate the long grain or move
 // a bearing that shares the cedar material with the flying rafters.
-export function checkBoards(doc,attribute,name){
+export function checkBoards(doc,attribute,name,joints){
   let returns=0
   const roundStock=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
@@ -138,6 +138,19 @@ export function checkBoards(doc,attribute,name){
     const count=counts[level],wing=wings[level]
     assert.equal(cuts.size,4*count,name+' coincident tips')
     assert.deepEqual(cuts,sides,name+' detached flying-rafter ends')
+    // The cut is permanent. Zoom replaces only the stock behind it.
+    // Each model can be closed in isolation while the streamed pair
+    // has a gap. Require coincident vertices across those two sources.
+    if(joints){
+      const rim=new Set([...round.values()].map(({point})=>point.toArray().join()))
+      const prior=joints.get(level)
+      if(prior){
+        let missing=0
+        for(const xyz of prior.cuts)if(!sides.has(xyz))missing++
+        assert.equal(missing,0,'open square tips after detail swap on eave '+level)
+        for(const xyz of prior.rim)assert(rim.has(xyz),'open round tips on eave '+level)
+      }else joints.set(level,{cuts,rim})
+    }
     assert.equal(edges.size,2*count)
     assert.equal(round.size,12*count)
     for(const [key,{point}] of round)

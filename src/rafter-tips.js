@@ -47,9 +47,11 @@ export function fitTips(g,mark,courses,end,round=false){
         const drop=top?0:(-2*dy-rise)/Math.hypot(1,m.rake)
         const sin=side*Math.sin(m.roll),cos=Math.cos(m.roll)
         const shift=across*cos+drop*sin-half
-        // On the two widest eaves the simplified board spans longer
-        // chords. Seat the heads just inside its underside in the overview.
-        const bed=g.userData.sid!=null&&level<2?.006:0
+        // The end cap is permanent, while the adjoining bevel and
+        // shaft stream separately. Use the same seat on both meshes.
+        // Only tuck the top under the long chords of the two widest
+        // battens. Keep the visible lower arris on its full-detail line.
+        const bed=top&&level<2 ? .006 : 0
         p.setXYZ(i,X+u*shift+v*back,m.Y+bed+Math.abs(dy)+across*sin-drop*cos,Z+v*shift-u*back-drop*m.rake)
         if(end)mark.setXYZ(i,right,top,1)
         else mark.setXY(i,shoulder?.97:1,top)
