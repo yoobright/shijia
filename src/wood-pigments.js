@@ -115,27 +115,31 @@ const rail=`
   }
 `
 
+// Relative colours from the registered plates. No photographed shadow
+// or highlight is baked into the grain. The three puzuo stocks share the
+// same map, including the end-grain islands in its last quarter.
 const bracket=`
-  // Positions are in the unrotated bay. Keep the inner ring and its
-  // painted ceilings untouched. Differentiate outer arms from wall arms.
-  float reach=smoothstep(.13,1.40,vLocalPoint.z-wallRadius+.16*agePatch);
-  // Worn balcony arms meet sheltered beams at different heights.
-  vec4 seatDist=abs(vec4(memberHeight+.055*agePatch)-vec4(17.4,26.135,34.895,42.85));
-  vec4 exposure=1.-smoothstep(vec4(.59,.65,.60,.54),vec4(.92,.98,.92,.87),seatDist);
-  float atSeat=dot(exposure,vec4(1.));
+  float reach=smoothstep(.13,1.35,vLocalPoint.z-wallRadius);
   float endWood=1.-vSeason.w;
-  float fibres=smoothstep(-.14,.39,loss+.33*flank+.17*threads+.20*reach);
-  float stainRed=smoothstep(.06,.50,.33*stock-.71*agePatch-.84*flank+.21*pit+.18*(1.-reach));
-  float rub=clamp(.36*reach+.22*atSeat+.35*fibres+.26*endWood,0.,1.);
-  vec3 coolCut=vec3(1.225,1.00,.836);
-  vec3 honey=vec3(1.635,.947,.496);
-  vec3 root=mix(vec3(1.48,.89,.664),vec3(1.91,.672,.49),stainRed*.74);
-  vec3 exposed=mix(root,honey,rub);
-  exposed=mix(exposed,coolCut,(.32*endWood+.09)*fibres);
-  float warmth=mix(1.09,1.72,rub)+.13*atSeat;
-  stockColour=mix(stockColour,valueWood*exposed*warmth,.81);
-  stockColour*=1.+.15*flank+.16*threads+.17*agePatch;
-  grainRough+=.057*fibres+.07*endWood-.04*stainRed;
+  float bare=smoothstep(-.16,.49,loss+.22*flank+.12*threads+.15*reach);
+  float flake=smoothstep(.02,.46,.32*stock-.79*agePatch-.65*flank+.24*pit-.17*reach);
+  float rub=clamp(.48*bare+.31*endWood+.17*scuffed,0.,1.);
+  // e0, e1, e2, e3, wing4, e5. The high east bay retains a redder
+  // coat, while the south return on three is more grey than its cuts.
+  float red=memberHeight<11.?.64:memberHeight<16.?.46:memberHeight<25.?.29:
+    memberHeight<34.?.19:memberHeight<42.?.27:.65;
+  vec3 earth=mix(vec3(1.42,.945,.70),vec3(1.79,.685,.54),red*(.34+.66*flake));
+  vec3 worn=mix(vec3(1.51,1.08,.735),vec3(1.27,1.045,.92),.47*endWood+.27*bare);
+  vec3 hue=mix(earth,worn,rub);
+  if(memberHeight>45.)hue*=vec3(1.08,.965,1.055);
+  stockColour=mix(stockColour,valueWood*hue*(1.11+.13*rub),.88);
+  // Porch cheeks show discontinuous red low in the sheltered grain.
+  // Anchor remnants to coating loss, not a fixed stripe at an old bed.
+  if(memberHeight<11.){
+    float redFleck=flake*(1.-bare)*vSeason.w;
+    stockColour*=mix(vec3(1.),vec3(1.47,.51,.38),redFleck);
+  }
+  grainRough+=.064*bare+.073*endWood-.021*flake;
 `
 
 const screen=`

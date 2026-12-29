@@ -8,6 +8,7 @@ import {courses} from './infill-geometry.js'
 // shoulder by its height, radial position and the actual rise of the cut.
 const falloff=[.88,.48,.77,.62,.43,.68]
 const heads=courses.map(({base},i)=>`vec2(${(base-.17).toFixed(3)},${falloff[i]})`)
+const opening=courses.map(({cap},i)=>`vec2(${cap},${[.24,.52,.46,.193,.127,.214][i]})`)
 const headLevel=`vec2 headData=${heads.map((v,i)=>i===5?v:`memberHeight<${[11,16,25,34,42][i]}.?${v}:`).join('\n    ')};
   float down=headData.x-memberHeight;
   float radial=vLocalPoint.z-wallRadius;
@@ -90,6 +91,37 @@ const bearing=`
   // feet just above at +129…140 mm. The former 119 mm cutoff erased
   // their entire shelf. Keep the +118 mm balcony seat on its own map.
   float outside=(balcony?smoothstep(.119,.153,reach):smoothstep(.067,.106,reach))*step(7.4,memberHeight);
+  // The shelter probes are spaced about 10 cm apart. An 85 mm
+  // normal offset can abruptly switch a rolled arm between a socket
+  // and full sky. Estimate the broad opening below the eave using the
+  // same course heights as the wall, retaining local contact occlusion.
+  // This affects only indirect light and the unshadowed court bounce.
+  if(!balcony){
+    vec2 opening=${opening.map((v,i)=>i===5?v:`memberHeight<${[11,16,25,34,42][i]}.?${v}:`).join('\n      ')};
+    float riseFraction=(-down-.17)/opening.x;
+    float cover=smoothstep(.28,.88,riseFraction);
+    // At a hip either adjacent facade may be the closest one.
+    float projection=max(vLocalPoint.z,.70710678*(abs(vLocalPoint.x)+vLocalPoint.z))-wallRadius;
+    float outboard=smoothstep(-.06,.46,projection);
+    float socketLight=smoothstep(.08,.47,cornerColour.g);
+    float lower=memberHeight>=11.&&memberHeight<25.?.95:1.;
+    float aperture=mix(lower,opening.y,cover)*(.69+.31*outboard);
+    // The short upper arms see the soffit. The inner cheek also
+    // receives light returned from the roof below the open floor.
+    float elbow=smoothstep(.56,.97,projection);
+    aperture*=1.-.23*elbow*(1.-cover);
+    if(memberHeight<11.)aperture=mix(1.,aperture,smoothstep(.50,.78,riseFraction));
+    // A broad ash-grey surface on the lower shoulders, where the
+    // outer coating has gone. No lift inside the actual mortise.
+    float base=memberHeight<11.?.85:memberHeight<16.?.24:memberHeight<25.?.25:
+      memberHeight<34.?.57:memberHeight<42.?.15:.25;
+    float washed=base*(1.-cover)*socketLight*(.59+.41*outboard);
+    washed*=clamp(1.+.77*agePatch+.49*fines+.35*pit,.21,1.23);
+    vec3 ashWood=memberHeight<11.?vec3(2.83,2.56,2.14):vec3(2.48,2.13,1.73);
+    stockColour=mix(stockColour,valueWood*ashWood,washed);
+    grainRough+=.078*washed;
+    skyWood=vec2(aperture,outerStock*socketLight*(.935+.046*cover));
+  }
   float nose=smoothstep(.28,1.16,reach);
   float endCut=1.-vSeason.w;
   float scoured=smoothstep(-.23,.47,.67*bloom+.76*agePatch+.48*scuff+.34*fines);
@@ -126,9 +158,25 @@ const bearing=`
   // the lip has lost most of its colour. Do not brighten the joint.
   float rollWear=outside*vRollWear*openLip*(.29+.41*loose+.23*scoured);
   float chalked=ash*rubbed+(.21+.55*ash)*rollWear*cheek;
-  stockColour=mix(stockColour,valueWood*vec3(2.14,1.78,1.39),min(.82,chalked));
+  stockColour=mix(stockColour,valueWood*vec3(1.64,1.36,1.09),min(.82,chalked));
   stockColour*=1.-(.16+.19*socket)*undercut-.14*sheltered*(1.-openLip);
   grainRough+=.14*chalked-.048*undercut;
+
+  // Broken grain and small dark losses on the exposed cheeks.
+  // Reuse the filtered wood-space mask and the finer deposit field.
+  // Only a small fraction of the raised fibres retain pale flecks.
+  float lift=smoothstep(-.18,.33,grainAge.g-.502+.41*agePatch+.29*scuff);
+  float flecks=texture2D(firingField,board*vec2(.96,1.13)+.09*site).g-.502;
+  float pores=smoothstep(.038,.35,-flecks);
+  float dots=smoothstep(.05,.37,flecks);
+  float broken=detail*openLip*(.32+.68*cheek);
+  float scar=broken*pores*(.38+.62*lift);
+  float speck=broken*dots*(1.-scar);
+  float friable=clamp(.55+.51*lift+.42*fines,0.,1.);
+  stockColour*=1.-.67*scar+.72*speck+friable*(.19*grit+.29*pit+.12*fines+.19*scuff);
+  stockColour*=1.-.22*socket*edgeFibres;
+  grainAge.b*=.68+.51*lift;
+  grainRough+=.097*scar+.041*speck;
 
   // b2, c2. Two tiers of projecting ang. Their sloping cuts have
   // greyed fibres while some red survives on the sheltered upper cheeks.
@@ -153,7 +201,7 @@ const bearing=`
     // warm in the low side light at 01:00.
     float pale=outside*cheek*(.13+.47*scoured)*smoothstep(25.,26.,memberHeight)
       *(1.-smoothstep(36.,37.,memberHeight));
-    stockColour=mix(stockColour,valueWood*vec3(1.92,1.54,1.32),pale);
+    stockColour=mix(stockColour,valueWood*vec3(1.65,1.34,1.12),pale);
     stockColour*=1.-tip*(.14+.49*checks);
     grainRough+=tip*(.063+.13*checks);
   }
@@ -174,7 +222,7 @@ const bearing=`
     float eastTip=five && vTowerPoint.x>10. && vTowerPoint.z<0.?1.:0.;
     float fleck=blade*detail*(.22+.49*eastTip)*(.34+.66*loose);
     powder=max(powder,fleck);
-    stockColour+=fleck*vec3(.19,.158,.096);
+    stockColour=mix(stockColour,valueWood*vec3(2.,1.84,1.38),fleck*openLip);
     grainRough+=.15*fleck;
   }
   // beam / e5. Only the two east capitals have this reference. Their
@@ -191,7 +239,7 @@ const bearing=`
     float chalk=(ear+head)*detail*step(-.001,drop)*
       (1.-smoothstep(.007,mix(.149,.053,head),drop+.036*fines))*
       smoothstep(.46,.83,track+.11*head);
-    stockColour+=chalk*vec3(.44,.38,.285);
+    stockColour=mix(stockColour,valueWood*vec3(5.05,4.42,3.67),chalk*openLip);
     grainRough+=.16*chalk;
   }
 `

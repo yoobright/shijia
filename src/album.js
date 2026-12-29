@@ -7,8 +7,7 @@ import {frames} from './frames.js'
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
   file==='ironwork-model.webp'||file==='finial.webp' ? '?v=crown83' :
-  /^(?:e0|se0|ea0|ne0|no0|we0|sw0|so0|porch|up|air|side|north|compare)-model\.webp$/.test(file) ? '?v=porch97' :
-  file.endsWith('-model.webp') ? '?v=crown94' :
+  file.endsWith('-model.webp') ? '?v=wood98' :
   galleryRenders.has(file) ? '?v=gate75' : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
@@ -24,6 +23,13 @@ const collection = {
     ['finial.webp', '塔刹与八道铁链', '沿腰箍看覆钵的镂孔，再向上数五重相轮。八条铁链从刹身向各条屋脊垂落，链节与垂度为造型推拟。']
   ]]
 }
+// The first camera is the landing view. Other angles can start the same
+// floor-by-floor study. On c2, "bracket" is a bay, not the corner.
+const cornerCameras = {
+  e0: ['e0'], e1: ['e1'], e2: [bracketPhotos.corner[0]],
+  e3: ['b3', 'e3', 'c3'], e4: ['wing4', 'wing4b', 'wing4f', 'wing4s'], e5: ['wing5']
+}
+const cornerSpot = id => id === bracketPhotos.corner[0] ? bracketPhotos.corner[1] : 'bracket'
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
 const padded = n => String(n).padStart(2, '0')
 let dispose
@@ -64,6 +70,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     positions[Number(blend)] = slider.valueAsNumber
   }
   function switchCamera(id, selector) {
+    const bracket = selector === '.fo-floors' && floor &&
+      cornerCameras[current.id]?.includes(angle.id) && views[activeView]?.[6] === cornerSpot(angle.id)
     const casement = headView && views[activeView]?.[6] === 'casement' &&
       selector === '.fo-floors' && windowHeads[id]
     const corner = selector === '.fo-floors' && (angle.id === 'crest4' || angle.id === 'crest5' || views[activeView]?.[6] === 'terminal')
@@ -71,14 +79,15 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
       && eaveViews.find(v => (v.floor || v.id) === id && v.infillView)
     const rafters = selector === '.fo-floors' && floor &&
       (views[activeView]?.[6] === 'end-cut' || (angle.id === 'wing4' && views[activeView]?.[6] === 'soffit'))
-    if (rafters) id = id === 'e4' ? 'wing4' : id === 'e5' ? 'crest5' : id
+    if (bracket) id = cornerCameras[id][0]
+    else if (rafters) id = id === 'e4' ? 'wing4' : id === 'e5' ? 'crest5' : id
     else if (corner) id = terminals[group.findIndex(g => g.id === id)]
     if (infill) id = infill.id
     if (casement) id = casement[0]
     if (id === angle.id) return
     savePosition()
     const paired=angle?.id.startsWith('wing4')&&id.startsWith('wing4')
-    const spot=rafters?(id==='wing4'?'soffit':'end-cut'):
+    const spot=bracket?cornerSpot(id):rafters?(id==='wing4'?'soffit':'end-cut'):
       paired?'bracket':corner&&id!=='crest4'?'terminal':infill?'infill':casement?'casement':views[activeView]?.[6]==='ridge' && tileViews.some(t=>t.id===id&&t.face==='nw') ? 'ridge' : undefined
     onCamera?.(id,spot)
     // Carry just the last displayed bitmap across rapid camera changes.

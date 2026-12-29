@@ -222,8 +222,17 @@ export function finishTurns(m){
         float edgeFibres=1.-smoothstep(.002,.022+.014*knot+.006*fork,distanceWood);
         float scuffed=clamp(.64*edgeFibres+.53*vRollWear,0.,1.);
         vec3 crossGrain=vec3(.393,.288,.199)*(1.+.31*knot+.235*fork);
-        diffuseColor.rgb=mix(diffuseColor.rgb,crossGrain*diffuse,.55*scuffed);
-        diffuseColor.rgb*=cornerColour*(1.+.15*wornEdge+.093*scuffed*fork);
+        if(bracketWood){
+          // Keep the dark end checks through the turn. A rubbed edge
+          // changes colour gradually, with no continuous bright trim.
+          diffuseColor.rgb=mix(diffuseColor.rgb,crossGrain*diffuse,.16*scuffed);
+          // Keep dark contact values intact. High vertex values on
+          // exposed tips already include part of the old sky response.
+          diffuseColor.rgb*=min(cornerColour,.42+.39*cornerColour);
+        }else{
+          diffuseColor.rgb=mix(diffuseColor.rgb,crossGrain*diffuse,.55*scuffed);
+          diffuseColor.rgb*=cornerColour*(1.+.15*wornEdge+.093*scuffed*fork);
+        }
       `)
       .replace('#include <lights_physical_fragment>',`
         // Vary the rounding in physical millimetres. Derive a surface
@@ -239,9 +248,16 @@ export function finishTurns(m){
         float lipWood=focusWood*wornEdge;
         vec3 gradWood=slopeWood*sign(det)/max(abs(det),1e-12);
         normal=mix(normal,nonPerturbedNormal,.29*scuffed);
-        normal=normalize(normal-gradWood*(.59*focusWood/max(1.,length(gradWood))));
-        roughnessFactor=mix(roughnessFactor,.78,.38*lipWood);
+        normal=normalize(normal-gradWood*((bracketWood?.19:.59)*focusWood/max(1.,length(gradWood))));
+        // A rounded return on weathered timber is still porous. Keep
+        // the dust roughness and attenuate the grazing lobe as well.
+        if(bracketWood)roughnessFactor=max(roughnessFactor,.88+.06*dustCover);
+        else roughnessFactor=mix(roughnessFactor,.78,.38*lipWood);
         #include <lights_physical_fragment>
+        if(bracketWood){
+          material.specularColor*=.29;
+          material.specularF90*=.18*(1.-.54*dustCover);
+        }
       `)
   }
 }

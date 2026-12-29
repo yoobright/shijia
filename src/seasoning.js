@@ -60,6 +60,7 @@ function grainMask({pixels,w,h}){
 }
 
 let mask
+export const grainTexture=()=>mask?.value
 // Generate alongside the model request. Only transfer the finished pixels,
 // once, and keep a synchronous path for offline captures or blocked workers.
 export async function prepareWood(){
@@ -171,7 +172,12 @@ const mixedStock=[`
   if(paintedWood){${paint}}else{${bareWood}}
 `, '(paintedWood?.29+.25*silver:.25)']
 const profiles=new Map([
-  ['turned', mixedStock],['plain',mixedStock],
+  ['turned',[`
+    vec2 skyWood=vec2(0.);
+    if(bracketWood){
+      silver=smoothstep(.04,.54,loss);
+    }else{${mixedStock[0]}}
+  `,mixedStock[1]]],['plain',mixedStock],
   ['wood', [bareWood,'.25']],
   ['puzuo', [bareWood,'.25']],
   ['balustrade', [rails,'.25']],
@@ -184,7 +190,7 @@ function finish(surface,pigment,turns){
     #include <color_fragment>
     vec2 board=vSeason.xy;
     float stock=vSeason.z;
-    // The original scan and wear mask have different periods. Broad
+    // The base atlas and wear mask have different periods. Broad
     // exposure crosses adjacent boards, while splits follow the local U.
     vec2 site=vec2(vTowerPoint.x+.74*vTowerPoint.z,vLocalPoint.y);
     float bloom,flank,scuff,pit,agePatch;
@@ -217,7 +223,9 @@ function finish(surface,pigment,turns){
     ${pigment.code}
     float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
     float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
-    diffuseColor.rgb*=max(.33,1.+.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood);
+    float variation=.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood;
+    ${turns?'if(bracketWood)variation=.52*variation+.18*agePatch+.18*bloom;':''}
+    diffuseColor.rgb*=max(.33,1.+variation);
     ${pigment.dust?'diffuseColor.rgb=mix(diffuseColor.rgb,dustTone,dustCover);':''}
     diffuseColor.rgb*=1.-.79*checkWood;
   `
@@ -227,9 +235,9 @@ function finish(surface,pigment,turns){
 export function seasonWood(m){
   const {surface,nominalRepeatMetres}=m.userData
   if(!m.map||(surface!=='end'&&!profiles.has(surface)))return
-  // The scanned arms and rails already have deep normal maps. Keep their
+  // The arms and rails already have deep normal maps. Keep their
   // growth lines quieter than the cuts and the newly exposed grain.
-  if(surface==='puzuo')m.normalScale.multiplyScalar(.66)
+  if(surface==='puzuo')m.normalScale.multiplyScalar(.28)
   if(surface==='balustrade')m.normalScale.multiplyScalar(.80)
   const prior=m.onBeforeCompile,key=m.customProgramCacheKey()
   const turned=turnedMember(m)
@@ -274,9 +282,10 @@ export function seasonWood(m){
     if(turned)shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       if(bracketWood){
-        float intact=smoothstep(.052,.245,sampledDiffuseColor.g);
-        float outer=smoothstep(7.4,8.8,vLocalPoint.z);
-        vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.375,.289,.211),(.34+.36*intact)*(1.-.44*outer));
+        // The dark checks survive the dull grey film. Above the
+        // deepest cuts reduce parallel contrast without sharpening it.
+        float film=.31+.39*smoothstep(.003,.064,sampledDiffuseColor.g);
+        vec3 wornWood=mix(sampledDiffuseColor.rgb,vec3(.360,.263,.177),film);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*wornWood,vSeason.w);
       }
     `)
@@ -288,7 +297,7 @@ export function seasonWood(m){
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
         #ifdef USE_NORMALMAP_TANGENTSPACE
-          normal=normalize(normal+tbn[1]*((grainAge.a-.502)*.44*vSeason.w));
+          normal=normalize(normal+tbn[1]*((grainAge.a-.502)*${turned?'(bracketWood?.18:.44)':'.44'}*vSeason.w));
         #endif
       `)
     if(pigment.dust)shader.fragmentShader=shader.fragmentShader

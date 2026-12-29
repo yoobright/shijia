@@ -30,7 +30,7 @@ import {fitSpire} from './spire.js'
 import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
 import {chamberLight} from './chamber.js'
-import { loadTimberLight, timberSky } from './timber.js'
+import { loadTimberLight, timberSky, shelterTexture } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {deviceStats} from './device-stats.js'
@@ -49,7 +49,8 @@ import {embeddedJPEG} from './embedded.js'
 
 import {toolbar,icon,scenery} from './scenery.js'
 import {palette} from './finishes.js'
-import {prepareWood} from './seasoning.js'
+import {weatherTexture} from './weather.js'
+import {prepareWood,grainTexture} from './seasoning.js'
 import {seatPorch} from './dais.js'
 import {stoneContact} from './stone.js'
 import {openAlbum,closeAlbum} from './album.js'
@@ -1717,6 +1718,11 @@ async function primeOverview(imagesReady,whole){
   if(whole){
     await shaders
     await batches(renderer.info.programs,program=>program.getUniforms())
+    // Custom uniforms are absent from material.map. Submit the available
+    // fields while embedded images decode, without waiting for the volume.
+    await batches([weatherTexture,grainTexture(),shelterTexture()],t=>{
+      if(t)renderer.initTexture(t)
+    })
   }
   await imagesReady()
   if(whole)await batches(maps,t=>renderer.initTexture(t))
