@@ -109,15 +109,16 @@ const bearing=`
     float elbow=smoothstep(.56,.97,stockDepth);
     aperture*=1.-.23*elbow*(1.-cover);
     if(memberHeight<11.)aperture=mix(1.,aperture,smoothstep(.50,.78,riseFraction));
-    // A broad ash-grey surface on the lower shoulders, where the
-    // outer coating has gone. No lift inside the actual mortise.
-    float base=memberHeight<11.?.85:memberHeight<16.?.24:memberHeight<25.?.25:
-      memberHeight<34.?.57:memberHeight<42.?.15:.25;
-    float washed=base*(1.-cover)*socketLight*(.59+.41*outboard);
-    washed*=clamp(1.+.77*agePatch+.49*fines+.35*pit,.21,1.23);
-    vec3 ashWood=memberHeight<11.?vec3(2.83,2.56,2.14):vec3(2.48,2.13,1.73);
-    stockColour=mix(stockColour,valueWood*ashWood,washed);
-    grainRough+=.078*washed;
+    // The same weathered wood continues around the corner. Only the
+    // open shoulder can lose a patch of the coating. Keep reflected
+    // court light out of albedo, including on the lowest bearing.
+    float washed=(1.-cover)*socketLight*(.45+.55*outboard)*
+      clamp(.73+.64*agePatch+.54*bloom+.32*fines+.19*pit,.12,1.);
+    washed*=memberHeight<11.?.29:memberHeight<16.?.20:memberHeight<25.?.28:
+      memberHeight<34.?.59:memberHeight<42.?.14:.24;
+    stockColour=mix(stockColour,valueWood*vec3(1.97,1.72,1.47),washed);
+    timberFilm*=1.-washed;
+    grainRough+=.09*washed;
     float broad=memberHeight<11.?.63+.29*cover:.91+.07*cover;
     skyWood=vec2(aperture,outerStock*socketLight*broad);
   }
@@ -164,79 +165,72 @@ const bearing=`
   // Centimetre-scale islands of coating survive in the grain. The
   // torn boundary uses the same filtered fields as the dust and checks.
   // Bias losses towards the lower arris of a roll and the exposed nose.
-  // The innermost returned arm already belongs to the porch hip.
-  // Do not fade into the much darker wall bay across the same member.
-  float hip=memberHeight<11.?smoothstep(4.23,4.96,abs(vLocalPoint.x)):
-    smoothstep(.29,.40,abs(vLocalPoint.x)/wallRadius);
   float lowEdge=rollWear*smoothstep(.0,.62,-vTimberNormal.y);
-  float chips=.83*agePatch+.53*flank+.36*scuff+.12*pit;
-  float islands=smoothstep(-.20,.37,chips+.24*edgeFibres+.25*lowEdge);
-  float missing=mix(.46,islands,detail);
-  float damage=clamp(.52*chalked+.25*endCut+.46*rollWear+.22*socket,0.,1.);
-  timberFilm=mix(timberFilm,(1.-damage)*(.28+.72*vSeason.w),.39)
-    *(1.-.94*missing)*outerStock;
-  stockColour*=mix(vec3(1.),vec3(1.16,.72,.77),timberFilm);
-  stockColour*=1.+(.09*cheek+.17*endCut+.23*lowEdge)*(missing-.46);
+  float chips=.77*agePatch+.48*bloom+.41*flank+.19*scuff+.09*pit;
+  float islands=smoothstep(-.08,.44,chips+.21*edgeFibres+.28*lowEdge);
+  float missing=mix(.30,islands,detail);
+  float damage=clamp(.55*chalked+.24*endCut+.39*rollWear+.17*socket,0.,1.);
+  timberFilm=mix(timberFilm,(1.-damage)*(.30+.70*vSeason.w),.39)
+    *(1.-.91*missing)*outerStock;
+  stockColour*=mix(vec3(1.),vec3(1.09,.82,.78),timberFilm);
+  stockColour*=1.+(.08*cheek+.11*endCut+.16*lowEdge)*(missing-.30);
   if(balcony){
-    // 00:15–16: broad return from the lower roof reaches the projecting
-    // face of the gallery arm, but not the recess immediately behind it.
+    // The gallery receives light from below. The wood itself does
+    // not turn white as its distance from the wall increases.
     float exposed=outside*openLip*smoothstep(.10,.57,reach);
-    skyWood=vec2(1.,.68*exposed);
-    stockColour*=mix(vec3(.93,.92,.94),vec3(1.65,1.73,1.84),exposed);
+    skyWood=vec2(1.+.42*exposed,.68*exposed);
+    vec3 dryBoard=valueWood*vec3(1.84,1.51,1.33);
+    stockColour=mix(stockColour,dryBoard,exposed*(.48+.37*scoured));
   }else if(memberHeight<11.){
-    // Porch, front vs hip. Only the lowest bearing is broadly stripped.
-    // The rolled edge of the arms and the ends of the jumps are broken
-    // into islands of pale fibres in a much darker reddish ground.
+    // porch / e0 / side / north. A continuous, dark oxidised coat
+    // wraps both the axial and diagonal arms. Abrasion breaks through
+    // along rolled arrises, end grain and the exposed foot of the dou.
+    // Neither colour nor film depends on the lateral position in a bay.
     float riseWood=-down-.17;
-    float foot=1.-smoothstep(.132,.209,riseWood+.036*agePatch+.019*fines);
-    float head=smoothstep(.82,1.02,riseWood);
-    float mouth=smoothstep(.29,.43,reach);
-    float trunk=mouth*(1.-head);
-    float inner=1.-smoothstep(.14,.24,reach);
-    // At the spring of the upper roll there is a fine rubbed ridge.
-    // Keep the broad cheek continuous above it, with short losses only
-    // on the lower return. Avoid a stipple screen over the entire bay.
-    float turnedEdge=smoothstep(.22,.87,-vTimberNormal.y)*rollWear;
-    float scratch=(.24+.76*missing)*max(turnedEdge,.63*edgeFibres);
-    float tear=clamp(.74*foot+.51*scratch+.45*missing*trunk,0.,1.);
-    float value=dot(stockColour,vec3(.30,.56,.14));
-    vec3 base=vec3(1.25,.925,.92);
-    vec3 bare=mix(vec3(1.40,1.08,.95),vec3(1.56,1.16,.84),foot);
-    vec3 bay=value*mix(base,bare,tear);
-    // The broad face on the lower arm is exposed. Only its joint keeps
-    // the dark coating. The projecting block is paler at the rolled toe.
-    float lowerArm=inner*(1.-smoothstep(.31,.48,riseWood));
-    float dry=1.+1.12*foot+1.12*inner*socket+.39*lowerArm;
-    float cap=1.-.26*head*smoothstep(1.02,1.16,reach);
-    float cut=mix(1.03,.53,mouth)*(1.-.52*inner*endCut);
-    float exposedSide=1.-smoothstep(.19,.49,abs(vLocalPoint.x));
-    float tip=mix(.83,1.48,exposedSide);
-    bay*=dry*cap*cut*mix(1.,tip,trunk);
-    bay*=1.+(.05+.25*trunk)*(missing-.46)+.23*scratch;
-    // Continuous, sheltered colour on the broad faces. Release wood
-    // only at interrupted edges, with the film thinned at the same spots.
-    float remnant=(1.-tear)*(1.-.69*trunk);
-    float exposedRim=detail*edgeFibres*openLip*
-      smoothstep(-.06,.27,.77*agePatch+.55*flank+.26*scuff);
-    bay*=mix(vec3(1.),vec3(1.62,1.29,1.17),head*remnant);
-    bay+=valueWood*vec3(1.46,1.08,.76)*exposedRim*(.72+.47*head);
-    timberFilm=mix(timberFilm,.59*remnant,.66*(1.-hip))*(1.-exposedRim);
-    bay+=valueWood*vec3(1.16,.87,.63)*(.43*scratch+.17*tear+.62*turnedEdge);
-    vec3 corner=stockColour*mix(vec3(1.63,1.64,1.34),vec3(2.25,2.65,2.25),tear);
-    // In the hip photograph the lower horizontal grain and exposed
-    // rolled tip are pale. The axial cut above the foot stays darker.
-    float wornSide=cheek*(1.-vRollWear)*openLip;
-    float returned=smoothstep(.74,1.03,reach);
-    corner*=1.+.27*inner*cheek-.18*trunk+wornSide*(.50*(1.-head)+.28*returned);
-    stockColour=mix(bay,corner,hip);
-    timberFilm*=1.-.82*tear;
+    float foot=1.-smoothstep(.119,.210,riseWood+.055*agePatch+.017*fines);
+    float edge=max(lowEdge,.69*edgeFibres*detail);
+    float noseBand=smoothstep(.28,.47,reach)*(1.-smoothstep(.88,1.12,riseWood));
+    // A projecting arm can also expose its long side. Use the actual
+    // face direction so a complete swept wing is never treated as end grain.
+    vec3 axis=normalize(vTimberNormal);
+    float shoulder=cheek*smoothstep(.74,.96,2.*abs(axis.x*axis.z));
+    float outerEnd=noseBand*(1.-shoulder);
+    float toe=(1.-smoothstep(.26,.49,riseWood))*(1.-smoothstep(.16,.32,reach));
+    float abrasion=.18*cheek+.41*endCut+.71*edge+.24*outerEnd+.34*rollWear;
+    // Broken coating at the noses. A continuous field determines
+    // the size of the losses, fibres and checks only roughen the edge.
+    float burst=smoothstep(-.09,.21,chips+.09*stock+.12*edge+.045*outerEnd);
+    float bare=clamp(openLip*((.10+.90*burst)*abrasion+.39*toe)+foot*(.77+.22*burst),0.,1.);
+    float coat=(1.-bare)*(.88-.25*missing)*(.71+.29*vSeason.w);
+    // Keep the original joint attenuation on bare wood as well as
+    // pigment. Bright short fibres stop at the foot of the joint.
+    vec3 oxide=valueWood*mix(vec3(1.34,.967,.94),vec3(1.72,1.35,1.31),toe);
+    vec3 exposed=mix(vec3(2.05,1.69,1.42),vec3(2.48,2.08,1.68),foot);
+    stockColour=mix(stockColour,oxide,coat);
+    stockColour=mix(stockColour,valueWood*exposed,bare);
+    stockColour*=1.+bare*(.20*threads+.21*flank+.36*pit+.26*scuff);
+    // The dry lower block, trimmed shoulders and hand-worn noses
+    // have lost their dark film. Retain small dark islands under it.
+    float hollow=(1.-outerEnd)*(1.-smoothstep(.18,.37,reach));
+    float stripped=clamp(.66*foot+.42*toe+.32*edge+.33*hollow*socket,0.,1.);
+    stockColour=mix(stockColour,valueWood*vec3(2.88,2.23,1.74),stripped);
+    stockColour*=1.+.45*foot+.54*socket*hollow+.12*toe;
+    float wornNose=outerEnd*(1.-.38*rollWear);
+    stockColour*=1.-wornNose*(.25+.30*(.54-burst)+.14*smoothstep(.60,.78,riseWood));
+    float wearBand=max(.45*edge,shoulder)*noseBand*openLip;
+    vec3 agedSide=valueWood*vec3(2.04,1.73,1.41);
+    stockColour=mix(stockColour,agedSide,wearBand*(.52+.35*burst));
+    timberFilm*=1.-.52*wearBand;
+    timberFilm=mix(timberFilm,.65*coat,.66)*(1.-bare)*(1.-stripped);
+    grainRough+=.11*bare-.029*coat;
   }else{
-    // Dry end grain, oxidised sides and the cooler upper east bays.
-    vec3 aged=memberHeight<16.?vec3(1.16,1.14,1.34):
-      memberHeight<25.?vec3(1.36,1.32,1.25):memberHeight<34.?vec3(1.50,1.57,1.68):
-      memberHeight<42.?mix(vec3(1.28,1.22,1.15),vec3(.82,.88,.82),hip):
-      vec3(1.45,1.41,1.51);
-    stockColour*=aged;
+    // Relative preservation of the exposed faces on each storey,
+    // shared by the long arms and the returns. The gallery and clear
+    // storey timbers have aged differently even in diffuse light.
+    vec3 substrate=memberHeight<16.?vec3(1.14,1.13,1.19):
+      memberHeight<25.?vec3(1.35,1.30,1.24):memberHeight<34.?vec3(1.50,1.60,1.73):
+      memberHeight<42.?vec3(1.12,1.12,1.08):vec3(1.42,1.40,1.49);
+    stockColour*=mix(vec3(1.),substrate,.77+.23*openLip);
   }
 
   // Broken grain and small dark losses on the exposed cheeks.
@@ -250,7 +244,7 @@ const bearing=`
   float scar=broken*pores*(.38+.62*lift);
   float speck=broken*dots*(1.-scar);
   float friable=clamp(.55+.51*lift+.42*fines,0.,1.);
-  stockColour*=1.-.67*scar+.72*speck+friable*(.19*grit+.29*pit+.12*fines+.19*scuff);
+  stockColour*=1.-.47*scar+.37*speck+friable*(.16*grit+.24*pit+.09*fines+.14*scuff);
   stockColour*=1.-.22*socket*edgeFibres;
   grainAge.b*=.68+.51*lift;
   grainRough+=.097*scar+.041*speck;

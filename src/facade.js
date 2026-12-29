@@ -66,6 +66,9 @@ function sheltered(shader){
     `)
 }
 function plaster(m){
+  // The exposed red layer is a continuous render. Its grain is much
+  // shallower than the bare brick foot (porch, north and side).
+  m.normalScale.multiplyScalar(.42)
   m.customProgramCacheKey=()=> 'porch-plaster'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
@@ -77,7 +80,10 @@ function plaster(m){
       // The battered octagon ends at z=12.6963. The projecting south
       // doorway sits on a separate, lower brick foot from z=12.72 out.
       float reveal=1.-smoothstep(.001,.006,abs(abs(p.x)-1.745));
-      float portal=max(smoothstep(12.6963,12.72,p.z),reveal*step(12.159,p.z));
+      // Only the south entrance projects. A local x test alone copied
+      // its jamb shadows as two dotted seams across every other wall.
+      reveal*=step(12.159,vTowerPoint.z);
+      float portal=max(smoothstep(12.6963,12.72,p.z),reveal);
       float depth=1.-smoothstep(4.82,7.87,p.y);
       float toDado=p.y-mix(4.455,4.215,portal);
       float lime=mottling(q*vec2(1.01,1.73));
@@ -85,16 +91,20 @@ function plaster(m){
       float flake=mottling(q*vec2(23.,16.));
       float rain=stain(q*vec2(12.,.85)+.024*flake);
       float powder=1.-smoothstep(-.025,.31,toDado+.14*lime+.045*flake);
-      float chips=smoothstep(.46,.77,flake+.19*grain+.32*powder);
+      float chips=smoothstep(.35,.67,flake+.26*grain+.27*powder);
       float streak=smoothstep(.29,.59,rain+.12*flake-.21*lime);
       // The original UV axes rotate at the gate and on the return.
       // Preserve the fine plaster and suppress its grid-sized colour drift.
       vec3 old=sampledDiffuseColor.rgb;
       vec3 broad=textureLod(map,vMapUv,max(0.,log2(float(textureSize(map,0).x)/18.))).rgb;
-      vec3 paint=mix(old,vec3(.61,.552,.455)+old-broad,.95);
-      paint*=vec3(1.,.94,1.02)*(1.+.092*lime+.058*flake+.036*grain);
+      // The drum and portal share the same scan. Remove the broad grid
+      // of the substrate without erasing runs of lime at the reveals.
+      vec3 paint=vec3(.505,.510,.458)+(.37+.24*powder)*(old-broad);
+      float rubbed=smoothstep(.04,.58,flake+.54*rain+.46*lime);
+      paint*=1.+.151*lime+.098*flake+.064*grain-.12*rain;
+      paint+=vec3(.012,.058,.061)*rubbed*(.31+.69*depth);
       paint+=vec3(.029,.046,.055)*(powder+.43*streak);
-      paint+=vec3(.08,.19,.22)*chips*(.25+powder);
+      paint+=vec3(.08,.19,.22)*chips*(.46+powder);
       diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,exposed);
       // Pale vertical wear close to the north casing and the two front
       // corners of the south porch. Keep the lime visible in diffuse light.
@@ -113,8 +123,14 @@ function plaster(m){
         (1.+.52*grain+.26*lime),rim*(.28+.63*peels));
       diffuseColor.rgb*=1.-.22*trickle;
       float foot=mix(.59,1.,smoothstep(.0,.075,toDado));
-      vec3 access=mix(vec3(1.),foot*mix(vec3(.36,.32,.38),vec3(1.02,1.,.98),depth),exposed);
+      // Scattered light from the paving reaches the middle of the wall
+      // before the sun does. Preserve the separate directional shadow.
+      float returnLight=mix(depth,smoothstep(.02,.69,depth),.77);
+      vec3 access=mix(vec3(1.),foot*mix(vec3(.35,.30,.36),vec3(1.02,1.,.98),returnLight),exposed);
       access*=1.-innerWall*(.25+.32*smoothstep(.0,1.7,15.09-p.z));
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.905+.038*grain+.042*powder,exposed);
     `)
     sheltered(shader)
   }
@@ -320,7 +336,7 @@ function porch(m){
       float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);
       vec3 paint=diffuseColor.rgb*vec3(.88,.94,1.);
       float lightness=dot(paint,vec3(.26,.59,.15));
-      vec3 faded=(.84*lightness+.085)*vec3(1.24,1.,.85);
+      vec3 faded=(.82*lightness+.085)*vec3(1.10,1.,.94);
       diffuseColor.rgb=mix(paint,faded,bare)*(.98+.17*streak+.11*fine+.10*flakes);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.64,.69,.73),base);
       float head=smoothstep(3.49,4.21,h);

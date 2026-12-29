@@ -17,6 +17,9 @@ const rail=`
   float third=step(23.,memberHeight)-step(32.,memberHeight);
   float fourth=step(32.,memberHeight)-upper;
   float lowerSouth=(1.-step(23.,memberHeight))*south;
+  // Pale wood is also visible on the top gallery in diffuse daylight.
+  // Use the scanned long grain, not the colour of the sunset in the film.
+  float bleached=upper*(.63+.26*smoothstep(-.29,.37,.76*bloom+.55*stock+.35*flank));
   float raw=clamp(.74*upper+.58*lowerSouth+.11+.15*stock+.42*flank+.29*agePatch,0.,1.);
   float bareEdge=smoothstep(.11,.38,loss+.38*pit+.12*threads);
   // The side facing the large inscription still has a red wash (00:20).
@@ -30,7 +33,7 @@ const rail=`
   float wornTone=min(1.25,.252/(.137+valueWood));
   vec3 onGrain=vec3(1.48,.892,.638);
   vec3 straw=vec3(1.71,.925,.432);
-  vec3 oxide=vec3(1.91,.735,.534);
+  vec3 oxide=vec3(1.71,.793,.645);
   vec3 ashWood=vec3(1.16,1.015,.895);
   if(woodBand<480.){
     // Thin horizontal remnants of the red wash on the third and fourth
@@ -38,13 +41,30 @@ const rail=`
     float scar=stain(board*vec2(3.8,159.)+stock);
     float seam=smoothstep(.21,.47,scar+.5*flank+.22*threads+.19*pit);
     float rubLine=smoothstep(.48,.76,abs(vRail.z-.25)*3.1+.24*seam+.25*flank);
-    float weather=max(rubLine,max(seam,bareEdge));
+    // A board retains coherent paint fields. Overlap, cap and lower
+    // water line define where small flecks can break through the coat.
+    float bottom=1.-smoothstep(.266,.327,vRail.z+.029*agePatch+.014*scuff);
+    float field=.84*bloom+.64*stock+.39*flank+.21*agePatch;
+    float weather=max(rubLine,max(.76*seam,smoothstep(.15,.55,field+.35*bottom+.12*pit)));
+    float coat=(1.-weather)*(1.-.75*upper);
+    filmCoverage=.73*coat;
+    grainAge.b*=1.-.78*coat;
+    grainAge.a=mix(grainAge.a,.502,.62*coat);
     vec3 face=mix(oxide,straw*1.63,raw);
     face=mix(face,ashWood*1.31,(.17+.37*third+.26*fourth)*weather);
     face=mix(face,ashWood*1.42,greyBoard*(.48+.48*weather));
-    face=mix(face,vec3(2.91,1.15,.44),upper*(.83-.21*weather));
+    face=mix(face,vec3(1.84,1.07,.691),upper*(.83-.21*weather));
     stockColour=mix(stockColour,valueWood*face,.76+.12*greyBoard);
-    stockColour*=wornTone*(1.09+.11*scar+.13*seam+.24*fourth+.13*third);
+    stockColour*=wornTone*(1.03+.09*scar+.10*seam+.08*fourth+.06*third);
+    stockColour*=1.-.11*third*bottom;
+    stockColour=mix(stockColour,valueWood*vec3(1.91,1.43,1.054),bleached*.91);
+    // At 00:55–01:00 the break between boards is a thin dark line,
+    // interrupted by worn pale fibres below. It must not follow the UV.
+    float seamY=.300-.005*(step(23.,memberHeight)+step(32.,memberHeight)+upper);
+    float gap=vRail.z-seamY+.002*scuff+.003*flank;
+    float split=closeRail*(1.-smoothstep(.0007,.0047,abs(gap)));
+    stockColour*=1.-.65*split;
+    grainRough+=.087*split;
     // Pale run of exposed fibres at the foot of the panel in 00:55–62.
     float foot=(1.-smoothstep(.109,.173,vRail.z+.018*scar+.022*flank))*bareEdge;
     stockColour+=valueWood*vec3(.64,.59,.49)*(foot+.53*fleck);
@@ -78,15 +98,23 @@ const rail=`
     float grip=(1.-smoothstep(.043,.114,vRail.y+.017*flank))*(upper+.41*greyBoard);
     stockColour=mix(stockColour,valueWood*vec3(2.14,1.73,1.13),.84*grip);
     stockColour*=wornTone*(1.13+.08*flank+.32*fleck);
-    grainRough-=.13*rub+.062*grip;
+    stockColour=mix(stockColour,valueWood*vec3(1.71,1.47,1.24),.86*bleached);
+    grainAge.b*=.48;
+    filmCoverage=.50*rub+.24*grip;
   }else if(woodBand<1232.){
     float rub=smoothstep(.20,.61,loss+.24*scuff+.24*lipWear);
     stockColour=mix(stockColour,valueWood*mix(mix(oxide*1.13,onGrain*1.28,raw),ashWood*1.43,rub),.73);
     float cap=1.-smoothstep(-.003,.003,vRail.z);
     float scoured=smoothstep(-.12,.43,flank+.55*scuff+.25*threads);
     stockColour=mix(stockColour,valueWood*straw*1.17,upper*(.47+.29*scoured));
-    stockColour*=wornTone*(1.+.48*fleck+.12*cap*scoured);
-    grainRough+=.09*fleck-.084*rub;
+    // Lower rail wears at the lip. Its face keeps the red-brown wash.
+    float outside=step(.20,vLocalPoint.z-2.41421356*vRailEnds.x);
+    float boardFace=outside*(1.-smoothstep(-.067,-.003,vRail.z));
+    stockColour*=wornTone*(1.+.39*fleck+.10*cap*scoured);
+    stockColour=mix(stockColour,valueWood*vec3(1.55,.82,.68),.62*boardFace*(third+fourth));
+    stockColour=mix(stockColour,valueWood*vec3(1.81,1.47,1.16),bleached*.91);
+    grainRough+=.09*fleck;
+    filmCoverage=.52*(1.-rub);
   }else if(woodBand<1584.){
     // Posts lose paint on the head, with streaks down the vertical grain.
     float crownLoss=1.-smoothstep(.01,.19,vRail.y+.044*flank+.019*pit);
@@ -95,7 +123,9 @@ const rail=`
     float wash=max(wearPost,(.85*greyBoard+.72*upper)*upright);
     stockColour=mix(stockColour,valueWood*mix(oxide,ashWood*1.48,wash),.70);
     stockColour*=wornTone*(1.-.21*(1.-smoothstep(.10,.23,vRail.z+.07*flank))+.30*fleck);
+    stockColour=mix(stockColour,valueWood*vec3(1.92,1.48,1.18),.89*bleached);
     grainRough+=.07*wash;
+    filmCoverage=.50*(1.-wash);
   }else if(woodBand<1940.){
     stockColour=mix(stockColour,valueWood*mix(onGrain,straw*1.16,.60+.30*raw),.68);
     // The fascia under the panel has local losses at its lower edge.
@@ -104,6 +134,7 @@ const rail=`
     float chips=rim*smoothstep(.02,.39,bloom+.76*flank+.38*agePatch);
     float pores=closeRail*chips*smoothstep(.035,.39,scuff+.76*pit+.28*threads);
     stockColour*=mix(vec3(1.16),vec3(1.10,.89,.77),upper)+.13*flank;
+    stockColour=mix(stockColour,valueWood*vec3(1.78,1.42,1.09),.93*bleached);
     stockColour*=1.-.18*chips-.53*pores;
     grainRough+=.11*chips+.09*pores;
   }else{
@@ -199,6 +230,11 @@ const screen=`
   }
   wash*=mix(vec3(1.),vec3(.82,.87,.91),fourthLeaf);
   wash*=mix(vec3(1.),vec3(1.056,1.,.876),highLeaf);
+  // Broad rails and the sheltered recessed panel hold a lighter, matte
+  // dressing. A lattice stick exposes less of it than a horizontal rail.
+  float panel=step(2.5,tag)*(1.-step(3.5,tag));
+  wash*=mix(vec3(1.),vec3(1.22,1.14,1.04),panel);
+  wash*=vec3(1.023,1.05,1.067);
   wash*=1.+.13*weathered*(streak+.36*flank);
   stockColour=mix(stockColour,valueWood*wash,.86);
   // A split wider than a muntin reads as a painted stripe. Retain the
@@ -215,9 +251,12 @@ const surround=`
   // the flanks. Quiet the pale wash near the inscription but leave checks.
   float protectedHead=1.-smoothstep(.14,.77,vRebate.z+.11*agePatch);
   float washLoss=smoothstep(.08,.56,.43*flank+.45*agePatch+.27*pit+.54*loss);
-  vec3 redFilm=vec3(1.83,.62,.49)*(.56*valueWood+.041);
+  vec3 redFilm=vec3(1.53,.837,.757)*(.48*valueWood+.057);
   stockColour=mix(stockColour,redFilm,(.54+.21*protectedHead)*(1.-.73*washLoss));
-  grainRough+=.055*washLoss-.026*protectedHead;
+  stockColour*=vec3(.927,1.104,1.125);
+  grainAge.b*=.31+.53*washLoss;
+  grainRough+=.064*washLoss;
+  filmCoverage=(.44+.19*protectedHead)*(1.-washLoss);
   if(vJamb.z>.5 && vTowerPoint.z>10.34){
     vec2 st=vec2((2.5+51.*vJamb.x)/112.+.5*step(0.,vLocalPoint.x),vJamb.y/1.46);
     vec4 ink=texture2D(jambInk,st);
@@ -230,6 +269,7 @@ const surround=`
     lapis*=clamp(1.+1.31*letters,.18,1.36)*(.79+1.5*valueWood);
     stockColour=mix(lapis,stockColour,.035+.47*nick+.29*cutEdge);
     grainRough+=.048+.041*letters+.067*nick;
+    filmCoverage*=nick;
     grainAge.b*=.28;
   }
 `
@@ -251,22 +291,37 @@ const posts=`
   stockColour*=1.105+.09*flank+.10*agePatch-.06*nearJoint;
   grainRough+=.078*stripped-.034;
   if(memberHeight<11.){
-    // The shaded porch beam has a cooler red ground below the plate.
+    // A red-brown layer survives under the projecting plate.
     float intact=beam*(1.-.75*stripped);
-    stockColour*=mix(vec3(1.),vec3(.94,1.09,1.43),intact);
+    stockColour*=mix(vec3(1.),vec3(.96,1.018,.99),intact);
+    float rubbed=smoothstep(-.05,.41,bloom+.50*flank+.35*agePatch+.20*pit);
+    float kept=(.93-.56*rubbed)*beam;
+    stockColour=mix(stockColour,valueWood*vec3(1.81,1.06,.99),kept);
     float lowerBeam=smoothstep(.012,.084,gap)*(1.-smoothstep(.147,.278,gap));
-    stockColour*=1.+.49*lowerBeam*beam;
-    timberFilm=outerStock*intact*.42;
+    stockColour*=1.+.28*lowerBeam*beam;
+    timberFilm=outerStock*intact*(.59-.27*rubbed);
   }
-  // Narrow pale losses in the upper posts, b4 and c4. The bright broad
-  // streak in the scan must not repeat across every bay as a white patch.
-  float caseRed=step(17.,memberHeight)*step(.0,gap);
-  float retain=caseRed*(.69-.30*stripped);
-  vec3 coat=vec3(1.88,.635,.512)*(.56*valueWood+.042);
-  float flea=smoothstep(.61,.79,pit+.45*scuff+.43*agePatch);
-  stockColour=mix(stockColour,coat,retain);
-  stockColour+=caseRed*flea*vec3(.15,.14,.11);
-  grainRough+=caseRed*(.093*flea-.027);
+  // e2 / beam / e5 show an older grey-red layer on the east posts.
+  // Shoulders and the beam soffit retain a connected dull film. Expose
+  // streaks of grey fibres rather than tinting every grain bright red.
+  if(memberHeight>17. && gap>=0. && !capPlateWood){
+    float second=1.-step(24.,memberHeight);
+    float reach=1.-beam;
+    float age=.76*bloom+.47*flank+.27*stock+.23*agePatch;
+    float opening=smoothstep(.11,.48,age+.14*pit+.14*reach);
+    float binder=clamp(.93-.57*opening-.19*scuffed,.0,1.);
+    vec3 coat=vec3(1.556,.809,.729);
+    vec3 timber=vec3(1.205,.998,.922);
+    float ground=.69*valueWood+min(.033,.62*valueWood);
+    float covered=ground*(1.-.08*beam);
+    stockColour=mix(valueWood*timber,covered*coat,binder);
+    stockColour*=1.-.084*second*reach;
+    float chip=smoothstep(.52,.70,pit+.51*scuff+.34*threads)*(.10+.90*opening);
+    stockColour+=chip*vec3(.164,.152,.125);
+    grainRough+=.064*opening+.10*chip;
+    grainAge.b*=1.-.59*binder;
+    timberFilm=outerStock*binder*.59*(1.-chip);
+  }
   // Porch, e2 and beam. The plate under the feet has a worn upper
   // edge and scattered pale runs. Never drag them down the round posts.
   if(capPlateWood && gap<.001 && gap>-.171 && vTimberNormal.z>.98){
@@ -292,7 +347,7 @@ const posts=`
     vec3 bare=mix(vec3(1.21,1.03,.96)*valueWood,vec3(.24,.178,.124),.32);
     stockColour=mix(stockColour,bare,chip*(.24+.64*arris));
     // Oxide survives on the sheltered lower return. On the porch,
-    // pale specks interrupt its darker violet-brown surface. Only the
+    // pale specks interrupt its darker umber surface. Only the
     // east fifth-storey plate carries closely spaced chalky trails.
     float lowerEdge=smoothstep(.123,.166,drop+.011*scuff+.006*pit);
     float ashSpot=detail*smoothstep(.34,.54,pit+.5*scuff+.3*flank);
@@ -300,7 +355,11 @@ const posts=`
                 *(1.-smoothstep(.035,.158,drop+.061*agePatch+.028*scuff));
     float deposit=fascia*min(1.,.73*chalk+.42*ashSpot*(lowPorch+deckMark)+streak);
     vec3 film=mix(vec3(.88,.9,.96),vec3(.55,.63,.83),max(lowPorch,deckMark));
-    film=mix(film,vec3(.82,1.18,1.81),lowPorch);
+    film=mix(film,vec3(.85,.90,.84),lowPorch);
+    // The projected short return at a capital and the cap in the bay
+    // share a dull ground. No bright rectangle over the corner post.
+    vec3 umber=valueWood*mix(vec3(1.22,.79,.74),vec3(1.33,1.04,.87),chip);
+    stockColour=mix(stockColour,umber,lowPorch*(.64-.23*arris));
     stockColour*=mix(vec3(1.),film*(1.-.30*lowerEdge),fascia);
     timberFilm*=1.-max(chip,deposit);
     stockColour=mix(stockColour,vec3(.52,.462,.385)*(.91+.48*pit+.27*scuff),deposit);
@@ -317,13 +376,20 @@ const ground=`
   float stripped=clamp(.71*strip+.39*bare+.28*base,0.,1.);
   vec3 patinaPost=mix(vec3(1.62,.803,.676),vec3(1.235,.992,.87)*1.15,stripped);
   stockColour=mix(stockColour,valueWood*patinaPost,.60);
+  // Pale, deeply furrowed shafts on the east. The reddish wash is
+  // retained at the neck and around the less exposed courtyard faces.
+  float erosion=east*smoothstep(.13,.77,bare+.31*streak+.21*flakes);
+  vec3 exposedPost=valueWood*vec3(1.093,1.045,1.033);
+  stockColour=mix(stockColour,exposedPost,erosion*.86);
   stockColour*=1.+.084*threads+.067*streak;
+  stockColour=mix(stockColour,exposedPost*.89,east*neck*.26);
   // Grey splash mark above the stone foot, interrupted by vertical splits.
   float wick=1.-smoothstep(.08,.24,h+.13*streak+.036*fine+.12*flakes);
   float chalk=wick*smoothstep(-.18,.48,.51*flakes+.78*streak+.31*fine);
   stockColour=mix(stockColour,vec3(1.10,1.,.93)*valueWood,.44*wick);
   stockColour+=vec3(.034,.033,.032)*chalk;
   grainRough+=.13*stripped-.048+.069*chalk;
+  filmCoverage=.42*(1.-stripped)*(1.-chalk);
 `
 
 const natural=`
@@ -340,7 +406,7 @@ const natural=`
   // exposed lip. Follow the porch course, including its returned ends.
   if(memberHeight>9.20 && memberHeight<9.85){
     float canopy=smoothstep(9.20,9.33,memberHeight)*(1.-smoothstep(9.65,9.85,memberHeight));
-    stockColour*=mix(vec3(1.),vec3(.77,.82,1.09),canopy);
+    stockColour*=mix(vec3(1.),vec3(.85,.88,.91),canopy);
   }
 `
 
@@ -396,7 +462,7 @@ const stackFinish=`
     float dryGrain=faded*(.47+.53*scatter)*(1.-.74*sheltered);
     wood=mix(wood,vec3(1.25,1.06,.92)*(valueWood+.04),dryGrain);
     wood*=1.-.29*sheltered+.33*wear-.18*smoothstep(.59,1.,above/limit);
-    if(memberHeight<11.)wood*=vec3(.95,1.09,1.48);
+    if(memberHeight<11.)wood*=vec3(.97,1.02,1.06);
     stockColour=mix(stockColour,wood,face);
     grainRough+=face*(.092*dryGrain+.055*exposure-.084*oldFinish+.073*wear);
   }
@@ -439,7 +505,8 @@ export function woodPigment(m){
   const ring=turned||role===natural
   const dust=settledWood(m)
   const id=turned?'':role===natural?'stock':unique.indexOf(role)
-  return {dust,id,seated,plate,code:`
+  const film=role===rail||role===surround||role===ground
+  return {dust,id,seated,plate,film,code:`
     ${role===natural?'if(!doorLeaf)':''}{
       float memberHeight=vLocalPoint.y;
       float wallRadius=memberHeight<11.?14.9825:memberHeight<16.?11.5375:

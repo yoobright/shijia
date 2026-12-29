@@ -104,7 +104,13 @@ const timberLighting=lighting.replace('directLight.color *= bounced;',`
   #if NUM_DIR_LIGHT_SHADOWS > 0
     if(bracketWood){
       float scatter=.82-.20*binder;
-      reflectedLight.directDiffuse+=scatter*saturate(dot(geometryNormal,directLight.direction))*
+      // The court is an extended diffuse source below the roof.
+      // Integrate a broad lobe across the cheek as it turns away from
+      // the centre of the court. The small specular response stays
+      // directional. A closed mortise retains its contact attenuation.
+      float cosine=dot(geometryNormal,directLight.direction);
+      float court=max(.0,.29+.71*cosine);
+      reflectedLight.directDiffuse+=scatter*court*
         directLight.color*BRDF_Lambert(material.diffuseColor);
       directLight.color*=1.-scatter;
     }

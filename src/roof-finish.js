@@ -176,7 +176,10 @@ function tiles(m,roll){
       // porch roof, particularly on the west and north photographs.
       float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash+.32*mineral);
       float porchRun=stain(vec2(p.x*1.69+slopeSeed,run*.55));
-      float damp=apron*(p.y<13. ? .30+.21*porchRun : .084+.058*porchRun);
+      // On the lower roof a broad rain-darkened strip survives on
+      // the north return. Much less is visible above the east porch.
+      float leeFace=smoothstep(.19,.98,-bay.x);
+      float damp=apron*(p.y<13. ? .16+.19*leeFace+.14*porchRun : .076+.049*porchRun);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -255,8 +258,8 @@ function tiles(m,roll){
         frost=frostLine*(.19+.46*rimClay+.28*eroded)*resolve*(.70+.30*warm-.72*damp);
         pocks=smoothstep(.222,.50,pore+.51*chip+.56*grit)*resolve;
         float dusty=smoothstep(-.29,.48,.62*limeSpot+.57*patina-.37*iron+.25*rain);
-        vec3 sandy=mix(vec3(.396,.371,.325),vec3(.607,.472,.304),dusty);
-        vec3 grey=mix(vec3(.264,.281,.287),vec3(.458,.430,.377),dusty);
+        vec3 sandy=mix(vec3(.397,.389,.357),vec3(.564,.487,.388),dusty);
+        vec3 grey=mix(vec3(.264,.281,.287),vec3(.45,.445,.422),dusty);
         sandy=mix(grey,sandy,warm);
         float chalk=(cover?.42:.39)*(.48+.72*eroded)*(1.-.56*toBed);
         chalk*=mix(.56,1.,warm)*(1.-damp);
@@ -271,7 +274,7 @@ function tiles(m,roll){
         float charcoal=smoothstep(.33,.54,-fire-.19*iron+kilnRun+.07*root);
         // At 16–18 s individual blue-black firings interrupt the warm
         // rolls, even on the side where the sun cannot reach the pans.
-        float kilnSkin=.34*fire-.21*charcoal;
+        float kilnSkin=.23*fire-.18*charcoal;
         tint+=vec3(-.085,-.026,.045)*charcoal;
         clay*=1.+lapMask*(tint+kilnSkin)-.24*resolve*kilnRun;
         float spall=smoothstep(.19,.53,grit-.48*pore+.48*chip)*resolve;
@@ -357,6 +360,13 @@ function tiles(m,roll){
           deposits+=socket;
         }
       }
+      // 00:14–00:18. The chalky wash is continuous over several
+      // overlaps. Where it breaks, keep the darker clay and pits.
+      // Let the real slope normal carry the travelling highlight.
+      float dry=smoothstep(-.33,.30,.78*patina+.48*rain+.31*mineral+.23*ash);
+      float wash=(.56+.44*dry)*(1.-.66*silt)*(1.-.82*trough)*(1.-.56*pocks);
+      wash*=1.-.34*step(45.,p.y);
+      clay+=wash*vec3(.044,.047,.049)*(cover?1.:.73);
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <color_fragment>',`
       // The baked occlusion on some broad pans varies from 112 to 255
@@ -367,7 +377,7 @@ function tiles(m,roll){
       float hipShade=toHip*(.59+.37*stainEdge);
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
       float rollBase=smoothstep(.76,.998,abs(rollX));
-      float contact=cover ? 1.005-.27*rollBase : .83-.27*shoulder;
+      float contact=cover ? 1.005-.21*rollBase : .87-.24*shoulder;
       if(!cover)contact*=1.-.11*channel*(1.-smoothstep(.02,.19,abs(acrossLane)));
       contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
       // Along the lifted tips, baked corner values alternate between
@@ -389,7 +399,8 @@ function tiles(m,roll){
       roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
                              +.105*bloom+.064*silt+.06*lapMask*fire-polish
                              +.095*frost+.097*pocks+.071*trough+.057*salt
-                             +.062*toHip-.049*wetJoint+.062*lipWall+.083*deposits,.69,.975);
+                             +.062*toHip-.049*wetJoint+.062*lipWall+.083*deposits
+                             +.065*wash,.69,.975);
     `).replace('#include <normal_fragment_maps>',`
       vec3 meshN=normal;
       #include <normal_fragment_maps>
@@ -528,7 +539,9 @@ function lime(m){
         // Carry the material around the octagonal arris with the shared
         // tower-space mineral field, fading only the face-bound detail.
         float turn=1.-smoothstep(.012,.22,joint+.018*chalk);
-        vec3 base=vApron.x*vec3(1.014,1.009,.981)+(.32-.22*turn)*grain;
+        // The pointing at 00:54–01:00 reads as a continuous grey
+        // field in shade. Keep the per-course relief and small voids.
+        vec3 base=vApron.x*vec3(1.037,1.067,1.089)+(.19-.11*turn)*grain;
         drip=mix(drip,chalk,turn);
         relief*=1.-.65*turn;
         // Warm sand between cooler grey washes. Keep both on the
@@ -552,7 +565,7 @@ function lime(m){
         relief*=intact*(1.-.46*filled);
         base*=1.+grooves*((.23*lip-.46*cut)*(1.-.52*filled)
                      -.29*seam*(1.-.96*filled)+.21*slip)*intact;
-        base*=1.+.28*chips+.19*pores-.18*stainEdge;
+        base*=1.+.18*chips+.14*pores-.13*stainEdge;
         // Ragged repointing at the ledge, sparse white inclusions and
         // granular losses, most legible in the moving light at 60 s.
         // The slope projection goes almost tangent on the upright

@@ -220,12 +220,14 @@ function finish(surface,pigment,turns){
     float silver;
     ${tint}
     float grainRough=0.;
+    ${pigment.film?'float filmCoverage=0.;':''}
     ${pigment.dust?'float dustHeight=0.,dustCover=0.,dustCavity=0.,dustRound=0.,dustRise=0.; vec3 dustTone=vec3(0.);':''}
     ${pigment.code}
     float checkWood=min(1.,grainAge.b*(.94+.70*pit+.48*scuff))*vSeason.w;
     float threadWood=(threads*${fibre}+.15*scuff)*vSeason.w;
     float variation=.15*stock+.29*bloom+.14*flank+.21*agePatch+threadWood;
     ${turns?'if(bracketWood)variation=.52*variation+.18*agePatch+.18*bloom;':''}
+    ${pigment.film?'variation*=1.-.39*filmCoverage;':''}
     diffuseColor.rgb*=max(.33,1.+variation);
     ${pigment.dust?'diffuseColor.rgb=mix(diffuseColor.rgb,dustTone,dustCover);':''}
     diffuseColor.rgb*=1.-.79*checkWood;
@@ -306,6 +308,16 @@ export function seasonWood(m){
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         reflectedLight.indirectDiffuse*=1.-dustCavity;
+      `)
+    if(pigment.film)shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_physical_fragment>',`
+        // The surviving binder fills fine grooves. Its lobe follows
+        // the view and light, while the pigment stays on the timber.
+        float film=filmCoverage*(1.-checkWood)${pigment.dust?'*(1.-dustCover)':''};
+        normal=normalize(mix(normal,nonPerturbedNormal,.38*film));
+        roughnessFactor=mix(roughnessFactor,.54+.09*silver,film);
+        #include <lights_physical_fragment>
+        material.specularColor*=mix(.52,1.,film);
       `)
   }
 }

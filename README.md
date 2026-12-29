@@ -437,6 +437,16 @@ npm run check:stream
 - 视频 00:08.32、00:08.80 的南门邻面只用来交叉检查副阶出头与后腔的明暗顺序。00:15、00:16 的平座与 [b3 画面上方](https://shijia-ten.vercel.app/#compare/b3)交叉检查突出栱头、阴影和横木下的暗红带。各镜头曝光不同，具体磨损范围依近照推拟。
 - `python3 scripts/check-bracket-colours.py` 检查 37 处对应木面和漆带，取各通道 sRGB 中位数转 CIELAB（D65），同时报告 ΔE76、去掉 L* 后的色度距离和副阶局部亮度第 90 与第 10 百分位之差。测试阈值只适用于这些画幅和曝光。照片没有色卡，色差反映画面对照，无法从中推算颜料成分或实测光泽度。
 
+### 副阶转角的本色与环境光
+
+[北偏东转角](https://shijia-ten.vercel.app/#compare/side/bracket)可对照角柱上方的栌斗、两翼横栱和相邻铺作。[北门正面](https://shijia-ten.vercel.app/#compare/north/bracket)能同时看到左右两个转角。南面东端另有[东南斜照](https://shijia-ten.vercel.app/#compare/se0)和[正对角梁的近照](https://shijia-ten.vercel.app/#compare/e0/bracket)。
+
+- 厚漆处木纹较浅，露底处纤维较清晰，积尘集中在能承灰的平面和斗耳附近。磨损依据截面、卷杀、斗脚和木纹分布，不再按离明间的距离整朵提亮。庭院的散射光随环境方向变化，避免把单张照片里的暖光当作木胎底色。
+- 用视频 14 至 22 秒和 54 至 60 秒的连续画面辨认瓦面搭接、栏板磨蚀和活动的阴影。不同朝向的照片先比同框中相近受光的邻件，再在统一白光下复查材质。没有现场色卡或光谱数据，木色与漆膜留存范围均为视觉推定。
+- `python3 scripts/check-porch-return.py` 复查三组转角和邻间的相对明暗、红绿及蓝绿比值的变化。与上面的两组测试一起使用。取样区已参与校准，不能据此推算复原百分比。
+
+独立评审使用 [authenticity_critic](.codex/agents/authenticity_critic.toml) 与[视觉量表](docs/material-review.md)。先分别记录各候选的长短处，再用未参与调色的画面寻找反例。
+
 ## 檐下受光
 
 近看[檐下仰视](http://127.0.0.1:3000/#soffit)与[二层柱头](http://127.0.0.1:3000/#near)，可在「日照」中调节日期、时刻与云量。网页使用 `assets/timber-light.bin.gz` 表示六道檐口与四层平座的局部遮挡。它与模型并行加载，由远近景共用。日照方向和投影实时计算，独立 GLB 保留原有接触阴影和材质。
