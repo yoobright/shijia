@@ -137,8 +137,70 @@ def check(models, pairs=PAIRS):
         raise SystemExit("复查檐下前后层次、光向和取样位置。")
 
 
+# Each entry has a projecting face and its own recessed member. The
+# matching photograph and model crops are registered separately. The
+# tight "corner" crop is part of e2 and must not count as another view.
+RETURNS = {
+    "e2": [
+        ((604, 469, 661, 482), (636, 526, 710, 539), (606, 460, 660, 475), (639, 507, 696, 522)),
+        ((816, 466, 889, 480), (788, 521, 833, 535), (822, 460, 876, 474), (782, 507, 847, 522)),
+        ((640, 335, 705, 349), (544, 325, 582, 339), (648, 329, 695, 341), (548, 315, 584, 323)),
+    ],
+    "b2": [((1143, 399, 1181, 412), (1076, 357, 1112, 382), (1146, 388, 1172, 401), (1067, 361, 1101, 384))],
+    "e4": [((723, 750, 761, 762), (791, 764, 819, 778), (730, 747, 752, 758), (805, 771, 835, 782))],
+}
+
+
+def check_recess(models):
+    def values(patch):
+        pixels = patch.get_flattened_data() if hasattr(patch, "get_flattened_data") else patch.getdata()
+        return sorted(.2126 * r + .7152 * g + .0722 * b for r, g, b in pixels)
+
+    def relative(im, front, back):
+        return median(values(im.crop(back))) / max(1, median(values(im.crop(front))))
+
+    def bay(im):
+        # On the straight facade compare the area darker than the local
+        # rafter shadows. Leave out both outer returns and the plaque.
+        w, h = im.size
+        w, h = 390, round(h * 390 / w)
+        im = im.resize((w, h), Image.Resampling.LANCZOS)
+
+        def strip(top, bottom):
+            return values(im.crop((round(.25*w), round(top*h), round(.75*w), round(bottom*h))))
+
+        reference = strip(.59, .68)
+        threshold = reference[round(.10 * (len(reference) - 1))]
+        arm = strip(.702, .823)
+        return sum(y < threshold for y in arm) / len(arm)
+
+    def images(key):
+        for directory, kind in ((PLATES, "real"), (models, "model")):
+            with Image.open(directory / f"{key}-{kind}.webp") as image:
+                yield image.convert("RGB")
+
+    errors = []
+    for key, samples in RETURNS.items():
+        photo, model = images(key)
+        if photo.size != model.size:
+            raise ValueError(f"Plate size mismatch {key}")
+        for a, b, c, d in samples:
+            x, y = relative(photo, a, b), relative(model, c, d)
+            print(f"{key} 后腔 / 前材  {x:.3f} → {y:.3f}")
+            errors.append(abs(x - y))
+    dark = []
+    for key in ("ea2", "ne2", "se2", "no2", "we2", "sw2"):
+        x, y = map(bay, images(key))
+        print(f"{key} 正身暗部面积占比  {x:.1%} → {y:.1%}")
+        dark.append(abs(x - y))
+    print(f"后腔比值误差中位 {median(errors):.3f}，正身暗部占比误差中位 {median(dark):.1%}")
+    if median(errors) > .08 or max(errors) > .16 or median(dark) > .12:
+        raise SystemExit("复查翼角侧方遮挡是否缺失，或遮蔽是否蔓延至整排正身。")
+
+
 if __name__ == "__main__":
     models = Path(argv[1]) if len(argv) > 1 else PLATES
     if "--capital" not in argv:
         check(models)
+        check_recess(models)
     check(models, HEADS)

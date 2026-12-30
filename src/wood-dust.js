@@ -244,7 +244,7 @@ const bearing=`
     // receives less reflected light than its downward-facing cheek.
     // Under the top deck the roof comes closer to the outer lip.
     // A smaller opening still throws light onto the long-grain face.
-    float face=cheek*(1.-endCut)*(memberHeight>42.?.52:memberHeight>33.?1.:.77);
+    float face=cheek*(1.-endCut)*(memberHeight>42.?.52:memberHeight>33.?.67:.77);
     float reflected=.68+.30*undercut+.61*face;
     skyWood.xy=vec2(reflected,(.44+.26*face)*exposed);
     skyWood.z*=1.+.37*face*exposed-.19*(1.-exposed)*socket;

@@ -118,20 +118,41 @@ const sample=`
     float face=max(p.z,.70710678*(abs(p.x)+p.z));
     vec2 bay=(vec2(p.y,face)-box.xz)/(box.yw-box.xz);
     float recess=bay.x+.51*(.5-bay.y);
-    float rear=smoothstep(.398,.645,bay.x+.78*(.48-bay.y));
+    float enclosure=bay.x+.78*(.48-bay.y);
+    float rear=smoothstep(.398,.645,enclosure);
     float deck=smoothstep(.46,.597,recess);
-    float hidden=mix(.601*rear,.748*deck,balcony);
+    // An open deck returns light from the slope below. Keep the
+    // local pocket and the deck shadow from blocking it twice.
+    float reflectedTile=step(3.,float(band))*balcony*smoothstep(.284,.41,bay.y)*(1.-smoothstep(.48,.64,bay.y));
+    float hidden=mix(.601*rear,(.748-.162*reflectedTile)*deck,balcony);
     // The narrow gap behind paired heads sees only the adjacent wood.
-    // Keep the roof reflection out of the slot even when an exposed
-    // shoulder carries much lighter vertex colours.
     float enclosed=1.-smoothstep(.12,.39,access);
     well*=1.-step(1.,float(band))*blend*max(.53*enclosed,
       hidden*(1.-.34*smoothstep(.35,.64,access)));
-    // The nose of the gallery overhangs a second row against the wall.
-    // Cut off light from the roof slope inside this pocket, keeping the
-    // underside open. Compare the short arm and inner block in b3, e5.
     float pocket=balcony*blend*smoothstep(.26,.41,bay.x)*(1.-smoothstep(.413,.51,bay.y));
-    well*=1.-.395*pocket*(1.-.49*smoothstep(.19,.86,-n.y));
+    // The first gallery opens directly onto the broader skirt below.
+    // Its rear joists receive diffuse light from the lower slope.
+    float coverage=band==2?.147:.395;
+    well*=1.-coverage*pocket*(1.-.49*smoothstep(.19,.86,-n.y))*(1.-.46*reflectedTile);
+    // On the second storey the paired corner arms cover a second layer
+    // of beams. A projecting arm sees the court where the trapped
+    // upright against the wall sees only the adjoining timbers. Keep
+    // the downward-facing cheek open to the reflection from below.
+    if(band==3){
+      // The arm from the neighbouring eave screens only the return.
+      // Along the straight facade the same beam still sees the court.
+      float hipDistance=abs(.92387953*abs(p.x)-.38268343*p.z);
+      float crossing=1.-smoothstep(.80,1.57,hipDistance);
+      float inner=smoothstep(.505,.618,enclosure);
+      float trap=smoothstep(.28,.434,bay.x)*(1.-smoothstep(.51,.63,bay.y));
+      float closed=inner*trap*(1.-smoothstep(.52,.675,access));
+      float upright=1.-smoothstep(.05,.63,-n.y);
+      float head=smoothstep(.473,.555,bay.x);
+      float beam=.17+.58*head+.5*outward;
+      float local=mix(.42,1.,smoothstep(.250,.335,access));
+      // A downward face receives a small return from the sloping tiles.
+      well*=1.-crossing*blend*closed*local*mix(-.164,min(.731,beam),upright);
+    }
     // The roof boards see the courtyard through the spaces between
     // rafters. At the same depth the vertical faces of adjacent shafts
     // screen one another. Both still receive the direct sun separately.
