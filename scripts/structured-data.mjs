@@ -39,7 +39,9 @@ export function annotate(file, html) {
     const photos = photographs(file, html).map(({src, caption, author, source, license}) => ({
       '@type': 'ImageObject', contentUrl: new URL(src, page.url).href,
       caption, about: page.about, creator: {'@type': 'Person', name: author},
-      creditText: '摄影 © ' + author, license, isBasedOn: source
+      creditText: '摄影 © ' + author, copyrightNotice: '© ' + author,
+      // The source lists the rights for this specific photo. The CC deed gives the terms.
+      license, acquireLicensePage: source, isBasedOn: source
     }))
     if (file === 'guide.html') {
       const article = {

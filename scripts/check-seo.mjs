@@ -25,6 +25,16 @@ const checkAsset = url => {
   const path = new URL(url).pathname
   assert.ok(path.startsWith('/assets/') && existsSync('public' + path), url)
 }
+function checkPhoto(photo, file) {
+  assert.equal(photo['@type'], 'ImageObject')
+  checkAsset(photo.contentUrl)
+  assert.ok(photo.caption && photo.creator.name && photo.creditText && photo.isBasedOn, file)
+  assert.equal(photo.copyrightNotice, '© ' + photo.creator.name, file)
+  assert.match(photo.license, /^https:\/\/creativecommons\.org\/licenses\//)
+  assert.equal(photo.acquireLicensePage, photo.isBasedOn, file)
+  assert.equal(new URL(photo.acquireLicensePage).protocol, 'https:', file)
+  photoCount++
+}
 for (const [i, file] of files.entries()) {
   const html = read('public/' + file)
   assert.doesNotMatch(html, /https?:\/\/[^/\s"]+\.vercel\.app\b/i, file)
@@ -59,6 +69,8 @@ for (const [i, file] of files.entries()) {
     assert.equal(page.mainEntity['@id'], model['@id'])
     assert.equal(model.about['@id'], tower['@id'])
     checkAsset(model.encoding.contentUrl)
+    const roofPhoto = schema['@graph'].find(item => item['@id'] === base + '#roof-photo')
+    checkPhoto(roofPhoto, file)
     for (const ref of page.image) {
       const asset = schema['@graph'].find(item => item['@id'] === ref['@id'])
       assert.equal(asset['@type'], 'ImageObject')
@@ -74,13 +86,7 @@ for (const [i, file] of files.entries()) {
     if (file !== 'photoglyphs.html') {
       const photos = (byType('Article') || page).image
       assert.ok(Array.isArray(photos) && photos.length, file)
-      for (const photo of photos) {
-        assert.equal(photo['@type'], 'ImageObject')
-        checkAsset(photo.contentUrl)
-        assert.ok(photo.caption && photo.creator.name && photo.creditText && photo.isBasedOn, file)
-        assert.match(photo.license, /^https:\/\/creativecommons\.org\/licenses\//)
-        photoCount++
-      }
+      for (const photo of photos) checkPhoto(photo, file)
     }
   }
   const body = html.replace(/<(template|script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
