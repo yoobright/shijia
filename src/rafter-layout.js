@@ -82,7 +82,11 @@ export function rafterLayout(level,courses){
     // Thirteen measured centres in e2 constrain a broader middle
     // interval. Smooth both ends so the next bay has no spacing jump.
     const offset=level===2?fan*fan*(.045*(3-2*fan)+.96*(1-fan)**2):-pitch*.001*j*fan*fan
-    const start=atX(fly[0],old[0]+offset)
+    // At the last roof Wang et al. record 21 straight pairs at
+    // 250 mm centres. The graded outer eight meet the existing hip.
+    const station=half-j
+    const top=station<=10 ? .250*station : 2.5+fan*(2.281+.063*fan*fan)
+    const start=atX(fly[0],level===5?top:old[0]+offset)
     function along(q,origin,slope){
       let z=original(q)[2],p
       for(let k=0;k<3;k++){
@@ -98,12 +102,22 @@ export function rafterLayout(level,courses){
     const lastX=width-K*tail+.012
     const slope=Math.max(Math.tan(round*deg)*fan,
       level===5?0:(toe[0]-lastX+.14*j)/(toe[2]-R+tail))
-    // Table 17 (Xiao, 2026) places the next fifth-storey support
-    // 663.3 mm in and 304.3 mm up. End the fit at the eave support,
-    // tapering its displacement to keep that next ring and the clipped
-    // hip tails fixed. A full rotation here folds the simplified mesh.
-    const ideal=along(timber[1],toe,slope)
-    const seat=level===5?atX(timber[1],original(timber[1])[0]*.8+ideal[0]*.2):ideal
+    const seat=along(timber[1],toe,slope)
+    if(level===5){
+      // Follow the same plan axis to the first inner purlin, 663.3 mm
+      // further in and 304.3 mm up (Xiao, Table 17). The public streams
+      // omit different vertices on its dressed edge.
+      const radius=9.63655,source=original([R-radius,0,.037])
+      const X=toe[0]-(toe[2]-source[2])*slope
+      const x=ratio*width-oldSlope*(R-radius)
+      // Beyond the first bearing the old hip cuts fix the other end.
+      // Interpolate the lateral correction over the intervening purlins.
+      const stop=Math.max(1.4,x/K+.155/Math.sin(Math.PI/8))
+      const landing={x:source[0],dx:X-source[0],stop,centre:x}
+      const bearings=buckets.bearings??=[]
+      for(let k=Math.floor((landing.x-.072)*5);k<=Math.floor((landing.x+.072)*5);k++)
+        (bearings[k]??=[]).push(landing)
+    }
     const yaw=Math.atan2(toe[0]-seat[0],toe[2]-seat[2])
     for(const kind of [0,1]){
       const rings=kind?timber:fly
@@ -127,4 +141,12 @@ export function rafterLayout(level,courses){
     }
   }
   return cache[level]=buckets
+}
+
+// Sweep of the first roof purlin above the fifth eave in metres.
+export function purlinRise(x){
+  if(x<1.99)return x*.004/1.99
+  if(x<3.01)return .004+(x-1.99)*.006/1.02
+  if(x<3.53)return .010+(x-3.01)*.006/.52
+  return .016+(Math.min(x,4.1)-3.53)*.011/.57
 }

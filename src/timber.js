@@ -153,6 +153,31 @@ const sample=`
       float local=mix(.42,1.,smoothstep(.250,.335,access));
       // A downward face receives a small return from the sloping tiles.
       well*=1.-crossing*blend*closed*local*mix(-.164,min(.731,beam),upright);
+      // Second-eave hip. Measure from the corner-post axis at the
+      // foot of this set. Behind the first rolled end the crossing
+      // screens the lower roof. The block above has a separate bevel.
+      vec2 axis=vec2(.38268343*sign(p.x),.92387953);
+      float run=dot(p.xz,axis)-11.94636;
+      float headY=p.y-21.272;
+      float exposed=smoothstep(1.944,2.077,run);
+      float shoulder=smoothstep(1.682,1.823,run)*(1.-smoothstep(2.36,2.45,run));
+      float under=smoothstep(.13,.95,-n.y);
+      vec2 across=vec2(axis.y,-axis.x);
+      // The two sides see different parts of the slope. A cloudy
+      // sky reduces this directional difference at the same point.
+      float sideLight=dot(sunLocal,across)*sign(dot(p.xz,across));
+      float lit=clamp(.256+1.076*diffuseSky+1.315*(1.-diffuseSky)*sideLight,-.185,1.);
+      float rolled=(1.-smoothstep(.052,.151,abs(headY-1.206)))*
+        smoothstep(.056,.194,hipDistance)*(1.-smoothstep(.36,.539,hipDistance));
+      float lip=(1.-smoothstep(.055,.120,abs(headY-1.661)))*
+        smoothstep(.428,.576,hipDistance)*(1.-smoothstep(.759,.835,hipDistance));
+      float bed=(1.-smoothstep(.028,.076,abs(headY-1.445)))*
+        smoothstep(.283,.42,hipDistance)*(1.-smoothstep(.561,.623,hipDistance));
+      float outer=mix(-.414,lit,exposed);
+      float faceReturn=mix(.724,2.48,diffuseSky);
+      float slope=bed*(1.-upright)*(.656-.169*exposed);
+      float bounce=under*(rolled*outer+lip*lit*faceReturn)+slope;
+      well*=1.+shoulder*blend*(bounce-.195*upright*rolled*lit);
     }
     // The roof boards see the courtyard through the spaces between
     // rafters. At the same depth the vertical faces of adjacent shafts
@@ -555,7 +580,8 @@ export function timberFinish(m){
         // the eight rotated instances. The sky itself is shared.
         vec2 sunLocal=vec2(0.);
         #if NUM_DIR_LIGHTS>0
-        if(vLocalPoint.y>29.1&&vLocalPoint.y<41.55){
+        if((vLocalPoint.y>29.1&&vLocalPoint.y<41.55)||
+           (vLocalPoint.y>22.18&&vLocalPoint.y<23.14)){
           vec3 dir=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
           vec2 rotated=vTowerPoint.xz/max(.01,dot(vLocalPoint.xz,vLocalPoint.xz));
           vec2 bay=vec2(dot(rotated,vLocalPoint.xz),dot(rotated,vec2(vLocalPoint.z,-vLocalPoint.x)));

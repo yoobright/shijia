@@ -44,6 +44,23 @@ def faces(g, key="ix"):
     return np.array(g["pts"])[np.array(g[key], int).reshape(-1, 3)]
 
 
+def check_canopy_rim(q, status):
+    # The upper hub meets the next casting. Only the rim left open at
+    # that joint may be closed for the volume test. Check the actual
+    # unsealed edges before accepting the temporary cap returned by mm.
+    v, ix = np.unique(q.reshape(-1, 3), axis=0, return_inverse=True)
+    f = ix.reshape(-1, 3)
+    edges = np.stack([f, np.roll(f, 1, axis=1)], axis=2).reshape(-1, 2)
+    edges, counts = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+    assert counts.max() == 2
+    rim = edges[counts == 1]
+    points, degree = np.unique(rim, return_counts=True)
+    assert len(points) in (5, 32) and np.all(degree == 2)
+    assert status == f"cap{len(points)}"
+    assert np.max(abs(v[points, 2] - 14657)) < .01
+    assert np.max(abs(np.linalg.norm(v[points, :2], axis=1) - 135)) < .01
+
+
 def parse(d):
     t = {}
     m = {}
@@ -88,7 +105,11 @@ def parse(d):
                 if sid == 660 and (a[2] > 7250 or b[2] < 14300):
                     continue
                 v, status = mm(q)
-                assert v and status in ("ok", "exact"), (name, status)
+                assert v, (name, status)
+                if sid == 657:
+                    check_canopy_rim(q, status)
+                else:
+                    assert status in ("ok", "exact"), (name, status)
                 insert("spire" + (name if sid == 656 else str(sid)), q, v, 0)
             elif sid == 598 and len(q) < 180:
                 v, status = mm(q)
@@ -100,6 +121,32 @@ def parse(d):
                     key = ("hip" if sid == 598 else name) + "." + str(i)
                     insert(key, q, v, i)
     return t, m, np.vstack(covered), rafters
+
+
+def check_fan(sticks):
+    # Cut the outer run twice, clear of the eave cap and the purlin joint.
+    # A diagonal cut through a centrally symmetric section keeps its centre.
+    def section(q, depth):
+        a, b = q.reshape(-1, 3), np.roll(q, -1, axis=1).reshape(-1, 3)
+        cut = (a[:, 1] < depth) != (b[:, 1] < depth)
+        a, b = a[cut], b[cut]
+        x = a[:, 0] + (b[:, 0] - a[:, 0]) * (depth - a[:, 1]) / (b[:, 1] - a[:, 1])
+        return (x.min() + x.max()) / 2, (x.max() - x.min()) / 2
+
+    sticks = [s.vert_properties[s.tri_verts, :3].astype(float) for s in sticks]
+    outer, inner = np.array(sorted((section(q, 11500), section(q, 10550))
+                                   for q in sticks)).transpose(1, 2, 0)
+    yaw = np.degrees(np.arctan2(outer[0] - inner[0], 950))
+    for x, r in (outer, inner):
+        # Up to 0.5 mm of quantisation / polygon asymmetry in the overview.
+        assert np.max(abs(np.diff(x[8:-8]) - 250)) < 0.6
+        assert np.max(abs(x + x[::-1])) < 0.6
+        assert np.min(np.diff(x) - r[1:] - r[:-1]) > 60
+    assert np.max(abs(yaw[8:-8])) < 0.04
+    assert np.max(abs(yaw + yaw[::-1])) < 0.04
+    assert np.all(np.diff(yaw[-9:]) > 2.5)
+    assert abs(yaw[-1] - 22.253) < 0.02
+    assert abs(yaw[-8] - 2.928) < 0.02
 
 
 def validate(d):
@@ -244,6 +291,7 @@ def validate(d):
     # Line contacts on the bevels. Probe one tenth mm into the seat.
     # Two pairs of very short tails are supported at the hip instead.
     assert len(rafters) == 37
+    check_fan([v.to_mesh() for v in rafters])
     hits = []
     for i in range(5):
         ring = m[f"purlin{i}.0"]

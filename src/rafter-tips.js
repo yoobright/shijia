@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {rafterLayout} from './rafter-layout.js'
+import {rafterLayout,purlinRise} from './rafter-layout.js'
 
 // Three materials share the same ring transforms. In an overview primitive
 // the shafts may be merged with the hip beam and both sets of cuts merged
@@ -11,10 +11,36 @@ export function fitTips(g,mark,courses,end,round=false){
   for(let i=0;i<p.count;i++){
     if(!end&&!round&&mark.getZ(i))continue
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    if(round&&y>48.85&&y<51.83&&z>3.4&&z<7.8){
+      const r=Math.abs(z-7.65735)<.056?7.65735:
+              Math.abs(z-5.66265)<.056?5.66265:
+              Math.abs(z-3.52355)<.056?3.52355:0
+      const seats=r&&rafterLayout(5,courses).bearings[Math.floor(Math.abs(x)*5)]
+      if(seats)for(const m of seats){
+        if(Math.abs(Math.abs(x)-m.centre)>.068||r-m.stop<.20)continue
+        const u=(r-m.stop)/(9.63655-m.stop)
+        p.setX(i,x+Math.sign(x)*u*m.dx)
+        changed=true
+        break
+      }
+      continue
+    }
     if(level<0||Math.abs(courses[level][0]-y)>2.9){
       level=courses.findIndex(([e])=>y>=e-.25&&y<e+2.9)
       if(level<0)continue
       layout=rafterLayout(level,courses)
+    }
+    if(round&&level===5&&Math.abs(z-9.63655)<.046){
+      const w=Math.abs(x)
+      const seats=layout.bearings[Math.floor(w*5)]
+      if(seats)for(const m of seats){
+        if(Math.abs(w-m.x)>.068)continue
+        p.setX(i,Math.sign(x)*(w+m.dx))
+        p.setY(i,y+purlinRise(w+m.dx)-purlinRise(w))
+        changed=true
+        break
+      }
+      continue
     }
     const circular=round||end&&Math.abs(n.getY(i))>.09
     const side=x<0?-1:1,list=layout[+circular][Math.floor(Math.abs(x)*5)]

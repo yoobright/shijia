@@ -84,7 +84,15 @@ export function checkBoards(doc,attribute,name,joints){
       if((mat===26||mat===28&&!mark.getZ(i))&&moved(i)){
         // End cuts lie inside the hip. The surrounding fascia and corner
         // splice, sharing this primitive on the overview, must stay fixed.
-        assert(points[3*i+2]>9.7&&Math.abs(ratioAt(points[3*i],points[3*i+2]))<975,
+        const [x,y,z]=points.subarray(3*i,3*i+3)
+        // The fifth roof now projects the corrected plan axis through
+        // the first inner purlin. The ring moves only across its bed.
+        const firstSeat=mat===26&&Math.abs(z-9.63655)<.046&&Math.abs(y-48.3)<.155&&
+          Math.abs(x)<3.86&&xyz[2]===z&&Math.abs(xyz[0]-x)<.36&&Math.abs(xyz[1]-y)<.009
+        const inner=mat===26&&y>48.85&&y<51.83&&
+          [7.65735,5.66265,3.52355].some(r=>Math.abs(z-r)<.056)&&
+          xyz[1]===y&&xyz[2]===z&&Math.abs(xyz[0]-x)<.18
+        assert((z>9.7||firstSeat||inner)&&Math.abs(ratioAt(x,z))<975,
           name+' moved unrelated timber')
         if(!doc.scenes[0].extras?.stream)assert(mesh.name.includes('椽列'),name+' moved '+mesh.name)
       }

@@ -64,11 +64,67 @@ def samples(source, crest):
                 yield dark, mid, order
 
 
+# Three distinct views of the second eave. Each pair follows the same
+# shoulder in the photo and render. Coordinates are in the original plates.
+ROLLS = [
+    ('e2', 'topL', [(591, 267), (604, 273), (626, 276)], [(588, 235), (604, 244), (614, 245)], 18),
+    ('e2', 'topR', [(862, 275), (888, 273), (902, 265)], [(870, 245), (884, 241), (896, 234)], 18),
+    ('e2', 'lowerL', [(661, 351), (681, 355), (710, 357)], [(662, 344), (681, 348), (710, 351)], 17),
+    ('e2', 'lowerR', [(773, 355), (811, 349), (830, 346)], [(774, 351), (803, 348), (818, 345)], 17),
+    ('c2', 'topL', [(897, 412), (909, 419), (925, 421)], [(894, 390), (902, 394), (910, 395)], 13),
+    ('c2', 'topR', [(1097, 421), (1114, 419), (1121, 413)], [(1098, 395), (1109, 393), (1117, 389)], 13),
+    ('c2', 'lowerL', [(940, 470), (957, 477), (980, 479)], [(941, 470), (957, 473), (980, 475)], 13),
+    ('c2', 'lowerR', [(1030, 479), (1057, 476), (1073, 470)], [(1030, 475), (1053, 473), (1065, 470)], 13),
+]
+STRIPS = [
+    ('nearLower', (952, 394, 997, 412), (955, 368, 993, 382), (952, 407, 986, 420), (953, 378, 987, 393)),
+    ('rearLower', (997, 409, 1037, 417), (998, 383, 1037, 398), (995, 423, 1035, 431), (996, 397, 1036, 414)),
+    ('nearSeat', (955, 344, 989, 354), (955, 330, 989, 339), (956, 352, 985, 363), (956, 335, 987, 346)),
+    ('rearSeat', (1012, 350, 1053, 358), (1011, 334, 1053, 344), (1008, 360, 1049, 372), (1008, 339, 1049, 352)),
+]
+
+
+def rolled_edge(img, knots, step):
+    # Three rows centred on the bevel, then the same lines higher up.
+    path = [(x, round(y0 + (x - x0) * (y1 - y0) / (x1 - x0)))
+            for (x0, y0), (x1, y1) in zip(knots, knots[1:])
+            for x in range(x0, x1)] + [knots[-1]]
+    low, high = [int(median(img.getpixel((x, y + d - up))
+                            for x, y in path for d in (-1, 0, 1)))
+                 for up in (0, step)]
+    return low - high
+
+
+def second_eave(args):
+    samples = {}
+    for name in ("e2", "c2", "b2"):
+        for kind, directory in (("model", args.models), ("real", args.photos)):
+            with Image.open(directory / f"{name}-{kind}.webp") as plate:
+                samples[name, kind] = plate.convert("L")
+    errors = []
+    for name, key, observed, rendered, step in ROLLS:
+        actual = rolled_edge(samples[name, "real"], observed, step)
+        model = rolled_edge(samples[name, "model"], rendered, step)
+        errors.append(abs(actual - model))
+        print(name, key, actual, model)
+    side = []
+    for key, a, b, c, d in STRIPS:
+        real, model = [int(median(img.crop(box).tobytes())) - int(median(img.crop(back).tobytes()))
+                       for img, box, back in ((samples["b2", "real"], a, b),
+                                              (samples["b2", "model"], c, d))]
+        side.append(abs(real - model))
+        print("b2", key, real, model)
+    print(f"Mean edge and side errors {mean(errors):.2f}, {mean(side):.2f}")
+    if mean(errors) > 24 or mean(side) > 6:
+        raise SystemExit("Check the rolled ends and bevels at the second eave")
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path, nargs="?", default=PLATES)
     parser.add_argument("--photos", type=Path, default=PLATES)
     args = parser.parse_args()
+    second_eave(args)
     losses = []
     inversions = pairs = 0
     for name, (yc, yr) in CRESTS.items():

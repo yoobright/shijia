@@ -1,6 +1,7 @@
 // Offline, complementary lap cuts at the outer hips. Use one template for
 // the stream and the packed overview. No CSG or per-frame mesh changes.
 import {BufferAttribute,BufferGeometry} from 'three'
+import {purlinRise} from './rafter-layout.js'
 import stock from './eave-stock.json' with {type:'json'}
 import visibility from './eave-access.json' with {type:'json'}
 import {decodeReturns} from './return-codec.js'
@@ -187,12 +188,6 @@ function fall(z){
 }
 // Lower chords on the rectangular roof purlins. The first one
 // follows the sweep towards the hip. Heights include the 46 m datum.
-function rise(x){
-  if(x<1.99)return x*.004/1.99
-  if(x<3.01)return .004+(x-1.99)*.006/1.02
-  if(x<3.53)return .010+(x-3.01)*.006/.52
-  return .016+(Math.min(x,4.1)-3.53)*.011/.57
-}
 const beds=[
   [9.63655,48.232,.462,.012],[7.65735,49.151,.48,.012],
   [5.66265,50.1888,.57,.024],[3.52355,51.523,.673,.012]
@@ -221,7 +216,7 @@ function land(p,n,t,uv,i,x,z){
   for(let j=0;j<4;j++){
     const [r,h,pitch,step]=beds[j]
     if(Math.abs(z-r)>=.056)continue
-    const top=h+(j===0?rise(x):0)
+    const top=h+(j===0?purlinRise(x):0)
     if(y-top+(z-r)*pitch<=.003){
       p.setZ(i,r-step)
       p.setY(i,top)

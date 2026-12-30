@@ -191,9 +191,9 @@ npm run check:stream
 | [二层](https://shijia.zhaoxiang.work/#compare/e2/end-cut) | 43 | 11 | 306 / 278 | 21.3° / 23.0° |
 | [三层](https://shijia.zhaoxiang.work/#compare/e3/end-cut) | 41 | 12 | 285 / 253 | 20.4° / 22.8° |
 | [四层](https://shijia.zhaoxiang.work/#compare/wing4/soffit) | 39 | 9 | 301 / 270 | 20.9° / 22.6° |
-| [五层](https://shijia.zhaoxiang.work/#compare/crest5/end-cut) | 37 | 8 | 301 / 264 | 21.3° / 22.8° |
+| [五层](https://shijia.zhaoxiang.work/#compare/crest5/end-cut) | 37 | 8 | 310 / 272 | 21.3° / 22.3° |
 
-- [Wang 等，2024](https://doi.org/10.3390/buildings14082464) 的[研究模型](https://drive.google.com/drive/folders/1OYKjZZPXLcOWRyCKTPBmz3EVBWbQQnDU?usp=sharing)南面六檐合计 262 对，分坡为 54、45、45、45、36、37。参考其各翼随排位递增的扇出规律，用原照片核定本模型的根数，椽尾另受八角屋面进深和相邻净距约束。研究附件未打包。四层沿用附件中方飞子 21642 的下口退降比约 26.42 / 75.51，最大横转取约 12.8°。
+- [Wang 等，2024](https://doi.org/10.3390/buildings14082464) 的[研究模型](https://drive.google.com/drive/folders/1OYKjZZPXLcOWRyCKTPBmz3EVBWbQQnDU?usp=sharing)南面六檐合计 262 对，分坡为 54、45、45、45、36、37。参考其各翼随排位递增的扇出规律，用原照片核定本模型的根数，椽尾另受八角屋面进深和相邻净距约束。[五明的椽列](docs/eave-joints.md#五明正身和两翼的椽列)取研究模型的 21 对直列，中心距 250 毫米，两翼各八对。这里记录的是模型复原值，缺少现场逐根实测。研究附件未打包。四层沿用附件中方飞子 21642 的下口退降比约 26.42 / 75.51，最大横转取约 12.8°。
 - 二层东南面同一相机，依次读 13 个圆头横坐标（像素）为 33、86、137、189、248、298、353、409、465、515、566、611、663。用同一排第 30–42 根对比相邻 12 档，平均绝对误差由 2.81 降至 2.56 像素。正面与侧面仍有差别，四层正面左翼第三对方、圆头的横向错位估读约 61 像素，模型由约 9 增至 20 像素。保留左右对称，未将单张照片里的歪闪套到八角。
 - 四层套兽下方，2013 年 12-54-43 正面及相邻照片可见窄木，12-46-36 斜照可辨较宽的后肩。用 500 × 920 的原尺度裁图核对，前段实景宽约 64–66 像素。按近景网格最前方的可见木面，在第 613、619、625、631 行取样，由 94 降到 64 像素，不含后肩。研究模型构件 12145、12137 分别宽约 131、307 毫米，可辅助判断层次。本模型四层子角梁从梁口往后两道截面取约 170、185 毫米，向内逐渐复宽。其余檐按各自套兽和可见轮廓推定。老角梁、挂环、风铎、瓦口保持原位。
 - 横栱以[一层东檐](https://shijia.zhaoxiang.work/#compare/e1/column)、[二层东端](https://shijia.zhaoxiang.work/#compare/c2/side-ang)、[三层两翼](https://shijia.zhaoxiang.work/#compare/b3)和[五层北端](https://shijia.zhaoxiang.work/#compare/wing5/side-ang)核对。弧棱止于斗口，座面留平。一层第二跳分开定位斜斗脚和上槽，去掉穿入斜材的两角，保留对角的两只耳，校正总览中约 13 毫米的悬空。副阶保留斜削，四层保留上文测绘尺寸和斗口。
