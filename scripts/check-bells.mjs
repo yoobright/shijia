@@ -145,7 +145,7 @@ export function checkBells(doc,attribute,name,full){
     }
     const casting=surface==='windShell',tongue=surface==='windTongue'
     const affected=vanes[tier].map(mask=>tongue&&mask!==null)
-    const added=affected.filter(Boolean).length*(near?112:76)
+    const added=affected.filter(Boolean).length*112
     const removed=casting&&near?2*48:0
     assert.equal(g.index.count,indices.length+3*(added-removed),'unexpected triangle count '+mesh.name)
     assert.deepEqual(g.index.array,streamed.index.array)
@@ -222,8 +222,8 @@ export function checkBells(doc,attribute,name,full){
       }
       if(tongue){
         assert(leafDepth[s]>=.5,'missing wind leaf '+key)
-        assert.equal(wire[s].length,affected[s]?(near?64:36):0,'replacement wire '+key)
-        assert.equal(sail[s].length,affected[s]?(near?48:40):76,'moving wind vane '+key)
+        assert.equal(wire[s].length,affected[s]?64:0,'replacement wire '+key)
+        assert.equal(sail[s].length,affected[s]?48:76,'moving wind vane '+key)
         assert.deepEqual(topology(sail[s],key),[0],'moving plate needs a pierced neck '+key)
         if(affected[s])assert.deepEqual(topology(wire[s],key),[0],'open link '+key)
       }
@@ -240,7 +240,7 @@ export function checkBells(doc,attribute,name,full){
     }
   }
   assert.equal(pieces.size,6*3*2)
-  assert.equal(total,original+8*(near?5*112-12*48:5*76),'instanced triangle budget')
+  assert.equal(total,original+8*(5*112-(near?12*48:0)),'instanced triangle budget')
   if(full)assert(total<full.total,'Missing bell LOD')
   console.log(name,'94 visible bells, closed shells, hangers and clappers,',total,'triangles')
   return {pivots,pieces,total}

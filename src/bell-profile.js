@@ -1,5 +1,5 @@
 import {BufferAttribute,Vector3} from 'three'
-import {addVanes,fitBellMask} from './bell-vane.js'
+import {addVanes,fitBellMask,bellTurns,vaneSeat} from './bell-vane.js'
 
 // The source castings are described in scripts/rebuild-bells.py. Each
 // outer/inner pair shares its mount locations with all eight instances.
@@ -43,6 +43,10 @@ const crown={
   89:[.089,.022,0,-.98],
   101:[.103,.056,.75,-.72]
 }
+// The fourth tier has a canted striker. Keep just the two contact
+// arcs at full resolution in the overview as well as in the detail.
+export const strikeArc=(a,tier)=>Math.abs(Math.sin(a))<(tier===4?.61:.36)
+
 const fitted=new WeakMap()
 const ids={windMount:130,windShell:131,windTongue:132}
 const clamp=t=>Math.min(1,Math.max(0,t))
@@ -60,7 +64,7 @@ export function fitBell(g,material,source){
   fitted.set(g,pins)
   const pair=pins[level]
   const faceted=id===ids.windShell
-  const sparse=faceted&&g.index.count<4200
+  const sparse=faceted&&Boolean(g.attributes.normal?.normalized)
   const corners=faceted?rimCorners(g,pair):0
   const rolled=[]
   let ends=0
@@ -68,7 +72,7 @@ export function fitBell(g,material,source){
   const faces=faceted?splitArrises(g,pair):null
   const cap=[]
   const {position:p,normal:n,tangent:t,color:c}=g.attributes
-  const reshape=level===4&&id===ids.windTongue
+  const reshape=id===ids.windTongue
   const rigid=reshape?new Float32Array(3*p.count):null
   const mid=(pair[0][2]+pair[1][2])*.5
   for(let i=0;i<p.count;i++){
@@ -79,7 +83,19 @@ export function fitBell(g,material,source){
     const h=.096+(y-p.getY(i))/size
     if(id===ids.windMount){
       // Keep the pin and upper eye fixed. Lengthen only the free link.
-      if(link&&h>.03)p.setY(i,p.getY(i)-link*clamp((h-.03)/.035))
+      let shift=-link*clamp((h-.03)/.035)
+      // The two crown rings interlock. The lower eye uses the 21 mm
+      // half-length chart, the upper eye the 18 mm chart. Their shared
+      // stations 0 and 6 are separated in height.
+      if(h>.024&&h<.080){
+        const uv=g.attributes.uv,V=uv.getY(i)
+        const t=(uv.getX(i)-(level*3%8)/8-.24)*.71*12/(Math.PI*2*.021)
+        const k=Math.round(t)
+        if(V>.21&&V<.33&&k>=-1&&k<12&&Math.abs(k-t)<.001&&(k%6!==0||h>.04)){
+          shift+=size*(level===4?(j?.002525:.00264):.00153)
+        }
+      }
+      if(shift)p.setY(i,p.getY(i)+shift)
       continue
     }
     let radius=1,lower=0,shade=1,turn=yaw
@@ -107,7 +123,7 @@ export function fitBell(g,material,source){
         lower=foot-archHeight*rise[k]+offset-h
         diagonal=halfDiagonal*Math.round(1000*sourceRadius)/120
         if(k===5){
-          if(sparse&&sourceRadius<.117)diagonal-=.002
+          if(sparse&&!strikeArc(a-Math.PI/4,level)&&sourceRadius<.117)diagonal-=.002
           if(offset===0)ends|=1<<corner
           if(offset===-.003)rolled.push(i,corner)
         }
@@ -129,7 +145,7 @@ export function fitBell(g,material,source){
           // Long diagonals across missing stations cut inside the outer arris.
           // Recess the inside shoulder and widen the adjacent outside waist.
           if(inside)diagonal-=.011*clamp((.212-h-lower)/.095)
-          if(h>.211){
+          if(h>.211&&!strikeArc(a-Math.PI/4,level)){
             if(inside&&Math.abs(phase)>.78)diagonal-=.002
             if(!inside&&Math.abs(Math.abs(phase)-Math.PI/5)<.001)diagonal+=.007
           }
@@ -197,6 +213,14 @@ export function fitBell(g,material,source){
       rigid[3*i+2]=z+v*cs-u*sn
     }
     p.setXYZ(i,x+radius*(u*cs+v*sn),p.getY(i)-link-lower*size,z+radius*(v*cs-u*sn))
+    if(reshape&&level!==4&&h>.34){
+      const uv=g.attributes.uv
+      const U=uv.getX(i)-(level*3%8)/8,V=uv.getY(i)
+      const [linkDrop,vaneDrop]=vaneSeat[2*level+j]
+      if(U>.22&&U<.4&&V>.22&&V<.29&&h<.396){
+        fitLink(p,i,x,y-size*linkDrop*.001,z,axis+yaw-Math.PI/4-bellTurns[2*level+j],size,U,V)
+      }else if(U>.62)p.setY(i,p.getY(i)-size*(linkDrop+vaneDrop)*.001)
+    }
     for(const a of [n,t]){
       if(!a)continue
       const ax=a.getX(i),az=a.getZ(i)
@@ -220,14 +244,26 @@ export function fitBell(g,material,source){
     if(t)g.computeTangents()
   }else if(rigid)relight(g,rigid)
   if(id===ids.windTongue){
-    // Only the overview quantizes normals. A repaired UV seam can
-    // split vertices without changing the level of detail.
-    const low=Boolean(n?.normalized)
-    addVanes(g,level,bellPivots(pins)[level],bellScales,low)
+    addVanes(g,level,bellPivots(pins)[level],bellScales)
   }
   fitBellMask(g,level,mid)
   g.computeBoundingBox()
   g.computeBoundingSphere()
+}
+
+// Decode the ten stations and five wire samples in rebuild-bells.py
+// (oval). The lower chord crosses the eye of the vane at depth 389 mm.
+// Match the added links, retaining the source faces, UVs and seams.
+function fitLink(p,i,x,y,z,angle,size,u,v){
+  const tau=Math.PI*2
+  const a=Math.round((u-.24)*.71*10/(tau*.018))*tau/10
+  const b=Math.round((v-.24)*.34*5/(tau*.0032))*tau/5
+  const width=.016,length=.022/Math.cos(Math.PI/10),r=.0024
+  const ca=Math.cos(a),sa=Math.sin(a)
+  const d=r*Math.cos(b)/Math.hypot(length*ca,width*sa)
+  const dx=-r*Math.sin(b),dy=(length+d*width)*sa-.271,dz=(width+d*length)*ca
+  const c=Math.cos(angle),s=Math.sin(angle)
+  p.setXYZ(i,x+size*(dx*c+dz*s),y+size*dy,z+size*(dz*c-dx*s))
 }
 
 // Preserve smoothing across the striker and hook as their lengths change.

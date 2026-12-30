@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import {solidBlocks} from './overview-blocks.mjs'
 import {restoreCharts} from './overview-uv.mjs'
 import {farIndices} from './roof-lod.mjs'
+import {bellScales,strikeArc} from '../src/bell-profile.js'
 await Promise.all([simplify.ready,encoder.ready])
 const [input,folder,output,mode]=process.argv.slice(2)
 const stream=mode==='--stream'
@@ -248,6 +249,30 @@ function reduce(name,prim,forced,refs){
     // through its fitted outline while a different detail level loads.
     const windows=prim.material===22&&/^L[2-5]_明层·外柱$/.test(name)
     const lock=bell||seats||eaveSeat||gallery||windows?new Uint8Array(pos.length/3):null
+    // Retain the two arcs swept by the opposed ends of the striker.
+    // Collapsing a station here changes the point of first impact.
+    if(bell){
+      const pins=g.materials.find(m=>m.extras?.surface==='windTongue').extras.pivots
+      const tier=pins.findIndex(([pin])=>Math.abs(pin[1]-pos[1])<.5)
+      assert(tier>=0,'bell station')
+      const pair=pins[tier],mid=(pair[0][2]+pair[1][2])*.5
+      for(let i=0;i<lock.length;i++){
+        const side=Number(pos[3*i+2]<mid)
+        const [x,y,z,axis]=pair[side]
+        const h=.096+(y-pos[3*i+1])/bellScales[2*tier+side]
+        if(surface==='windShell'){
+          if(h<.211)continue
+          const angle=Math.atan2(pos[3*i]-x,pos[3*i+2]-z)-axis
+          if(strikeArc(angle,tier))lock[i]=1
+        }else if(surface==='windMount'){
+          // The two crown rings cross at this height.
+          if((h>.017&&h<.058)||(tier===4&&h>.008&&h<.071))lock[i]=1
+        }else if(surface==='windTongue'){
+          // Keep the hook, lower link and pierced neck together.
+          if(h>.34)lock[i]=1
+        }
+      }
+    }
     if(windows){
       const [foot,rise,head,front,back]=[[18.195,20.742,21.102,11.21885,11.037],
         [26.973,29.504,29.864,10.76015,10.6585],
@@ -312,7 +337,7 @@ function reduce(name,prim,forced,refs){
   }
   // Keep the original stream boundary so a restored box never
   // renumbers another row, or moves its neighbours to a new chunk.
-  const changed=result.length!==raw.length
+  const changed=result.length!==raw.length||surface==='windTongue'
   if(changed&&surface==='puzuo'&&mat==='timber'){
     result=solidBlocks(pos,raw,result)
   }
@@ -320,9 +345,9 @@ function reduce(name,prim,forced,refs){
   const counts=audits[label]??={source:0,placed:0,error:0}
   counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
   counts.error=Math.max(counts.error,err)
-  // U on a clapper separates the loose vane from the hanging link.
-  // Keep that authored split through every simplified triangle.
-  if(result.length!==raw.length&&mat!=='course'&&surface!=='windTongue'){
+  // U distinguishes the two interlocked loops and separates the sail
+  // from its wire. Preserve those coordinates through simplification.
+  if(result.length!==raw.length&&mat!=='course'&&surface!=='windTongue'&&surface!=='windMount'){
     const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres,surface==='puzuo')
     counts.charts=(counts.charts||0)+fixes
   }

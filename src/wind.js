@@ -1,4 +1,4 @@
-import {bellTurns,missingBell} from './bell-vane.js'
+import {bellTurns,missingBell,vaneSeat} from './bell-vane.js'
 import {bellScales as scales,bellPivots} from './bell-profile.js'
 import {Vector3} from 'three'
 import {gusts,breeze,duration} from './gust.js'
@@ -105,7 +105,9 @@ function windRig(pivots,angles,bodies){
     const a=pins[4*i+3]-Math.PI/4-bellTurns[i]
     return [((i>>1)===4?.367:.293)*size,Math.cos(a),-Math.sin(a),((i>>1)*3%8)/8]
   }))
-  return {pins,hinges,angles,bodies}
+  const seats=new Float32Array(vaneSeat.flatMap(([drop,,a,b,r],i)=>
+    [drop,a,b,r].map(mm=>mm*.001*scales[i])))
+  return {pins,hinges,angles,bodies,seats}
 }
 
 // One vertex program serves a fixed hanger, a swinging shell and its
@@ -119,14 +121,17 @@ function mountRig(material,rig,plaster,part){
       shader.uniforms.windPins={value:rig.pins}
       shader.uniforms.windHinges={value:rig.hinges}
       shader.uniforms.windBodies={value:rig.bodies}
-      if(part===2)shader.uniforms.windAngles={value:rig.angles}
+      if(part===2){
+        shader.uniforms.windAngles={value:rig.angles}
+        shader.uniforms.windSeats={value:rig.seats}
+      }
     }
     // Instance buffers get reordered by view and shadow culling. Read the
     // rotation instead of gl_InstanceID, including on a newly streamed LOD.
     shader.vertexShader=`
       attribute float bellVane;
       uniform int windPart;
-      uniform vec4 windPins[12],windHinges[12],windAngles[48];
+      uniform vec4 windPins[12],windHinges[12],windAngles[48],windSeats[12];
       uniform vec2 windBodies[48];
       mat3 turnWind(vec3 u,float a){
         float c=cos(a),s=sin(a);
@@ -146,8 +151,10 @@ function mountRig(material,rig,plaster,part){
         int id=k+(inside?1:0);
         vec4 pin=windPins[id],eye=windHinges[id];
         // The top pad is 18 mm above the pin on the unscaled casting.
-        // Use one rigid transform for shell and clapper after local swings.
-        vec3 bearing=pin.xyz+vec3(0.,eye.x*(.018/(floorID==4?.367:.293)),0.);
+        // Work relative to the pin through all three rotations. Adding
+        // the storey height between them rounds away the link clearance.
+        posed-=pin.xyz;
+        vec3 bearing=vec3(0.,eye.x*(.018/(floorID==4?.367:.293)),0.);
         vec3 axis=vec3(-cos(pin.w),0.,sin(pin.w));
         mat3 body=turnWind(axis,windBodies[pairID][inside?1:0]);
         mat3 rotation=body;
@@ -159,14 +166,21 @@ function mountRig(material,rig,plaster,part){
           // Use its hinge, leaving the metal wire and crossbar rigid.
           if(uv.x-eye.w>.62 && position.y<pin.y-.93*eye.x){
             float tilt=clamp(inside?motion.w:motion.z,-.63,.63);
-            vec3 hinge=pin.xyz-vec3(0.,eye.x,0.);
+            vec4 seat=windSeats[id];
+            vec3 hinge=vec3(0.,-eye.x-seat.x,0.);
             mat3 swing=turnWind(vec3(eye.y,0.,eye.z),-tilt)*turnWind(vec3(0.,1.,0.),tilt*.34);
-            posed=hinge+swing*(position-hinge);
+            // Across a tilted bore the wire projects to a wider ellipse.
+            // Slide the neck up by the rim slope and the increase in
+            // apparent wire radius, keeping the high edge on the wire.
+            float secant=1./swing[1].y;
+            float slope=sin(tilt)*secant;
+            float lift=seat.y*abs(slope)+seat.z*slope+seat.w*(secant-1.);
+            posed=hinge+swing*(posed-hinge+vec3(0.,lift,0.));
             rotation=rotation*swing;
           }
-          posed=pin.xyz+rod*(posed-pin.xyz);
+          posed=rod*posed;
         }
-        posed=bearing+body*(posed-bearing);
+        posed=pin.xyz+(bearing+body*(posed-bearing));
         objectNormal=rotation*objectNormal;
         #ifdef USE_TANGENT
           objectTangent=rotation*objectTangent;

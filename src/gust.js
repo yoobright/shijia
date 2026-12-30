@@ -2,7 +2,9 @@ import {missingBell} from './bell-vane.js'
 
 // Steady contact intervals and irregular gusts. Times are on the Web Audio
 // clock, so a slow frame or a streamed geometry swap cannot replay the sound.
-export const stops=[[.110,.087],[.115,.092],[.103,.112],[.111,.089],[.114,.090],[.095,.090]]
+// The smaller of the first two opposing contacts in the mounted mesh,
+// rounded down in radians. Both levels of detail retain the same stop.
+export const stops=[[.1277,.1158],[.1302,.1686],[.1712,.1277],[.1277,.1686],[.1408,.1093],[.1388,.1242]]
 const pitch=[1,.998,1.002,.997,1.001,1.003]
 
 // A travelling gust reaches the six roofs and the eight corners at different

@@ -28,7 +28,15 @@ const bareHooks=[[0,0],[0,0],[0,0],[0,1<<7],[1,1],[0,0]]
 export const bellTurns=[.13,.46,-.22,1.20,.07,-.34,.43,.38,.53,-.115,1.13,.11]
 const missing=[[],[],[0],[1],[0,1],[1]]
 
-export function addVanes(g,level,pins,scales,low){
+// Contact in the local frame, before scaling. The original links are
+// pentagonal, the additional links square. Keep both through the LOD swap.
+// Drop of the link, extra drop of the hanging plate, then the effective
+// thickness, asymmetric bevel and projected radius at the eye (mm).
+export const vaneSeat=bellTurns.map((_,k)=>missing[k>>1].includes(k&1)
+  ? [5.207,4.010,1.34,.298,2.18]
+  : k===1?[5.30,4.319,1.398,.392,3.713]:[5.30,4.32,1.342,.304,2.826])
+
+export function addVanes(g,level,pins,scales){
   if(g.attributes.bellVane)return
   const first=g.attributes.position.count
   const xyz=[],uv=[],rgb=[],faces=[],wire=[],masks=[]
@@ -38,10 +46,12 @@ export function addVanes(g,level,pins,scales,low){
     const angle=axis-Math.PI/4-bellTurns[i]
     const scale=scales[i],c=Math.cos(angle),s=Math.sin(angle)
     const extra=level===4?.074:0
+    const [wireDrop,plateDrop]=vaneSeat[i]
     function vertex([a,h,b],u,v,color){
       const index=xyz.length/3
       masks.push(bareHooks[level][j])
-      xyz.push(x+scale*(a*c+b*s),y-scale*(h+extra-.096),z+scale*(b*c-a*s))
+      const fall=(wireDrop+(u>.62?plateDrop:0))*.001
+      xyz.push(x+scale*(a*c+b*s),y-scale*(h+extra-.096+fall),z+scale*(b*c-a*s))
       uv.push(u+offset,v)
       rgb.push(...color)
       return index
@@ -52,7 +62,7 @@ export function addVanes(g,level,pins,scales,low){
 
     // Vertical loop in the plane perpendicular to the vane. Its upper
     // arc passes inside the hook, the lower arc through the pierced neck.
-    const n=low?6:8,m=low?3:4
+    const n=8,m=4
     // Center a segment in each opening to clear both ends of the swing.
     const width=.016,length=.022/Math.cos(Math.PI/n),radius=.0024
     for(let a=0;a<=n;a++){
@@ -71,11 +81,11 @@ export function addVanes(g,level,pins,scales,low){
     const skew=[0,0,.003,-.009,0,-.012][level]
     const outline=[[-.008,.376],[.008,.376],[.028,.400],[.041,.516+skew],
                    [-.043,.516-skew],[-.027,.400]]
-    const hole=Array.from({length:low?4:6},(_,k)=>{
-      const a=(low?90*k-90:60*k-120)*Math.PI/180
+    const hole=Array.from({length:6},(_,k)=>{
+      const a=(60*k-120)*Math.PI/180
       return [.007*Math.cos(a),.389+.007*Math.sin(a)]
     })
-    const neck=low?[0,0,1,2,2,3]:[0,1,2,3,4,5]
+    const neck=[0,1,2,3,4,5]
     function sheet([a,h],sign){
       const t=(h-.376)/.14
       return [a+.002*t*t,h,sign*.00135+1.32*a*a+t*a*.072-.002*Math.sin(t*Math.PI)]
