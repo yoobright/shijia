@@ -26,7 +26,7 @@ import {fitGallery} from './gallery.js'
 import {seatSlope} from './spire.js'
 import {fitInfill} from './infill-geometry.js'
 import {fitPorch} from './porch.js'
-import {eastPaint,eastURL} from './infill.js'
+import {eastPaint,eastURL,porchWash,washURL} from './infill.js'
 import {southJambs,jambURL} from './facade.js'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {visibility} from './visible.js'
@@ -244,6 +244,7 @@ export function createStream(root,renderer,unpack,redraw){
         walls.push(wall)
         for(const file of row.files)(file.walls??=[]).push(wall)
         if(murals[sid].row===1)row.east=maps(eastPaint,{value:eastURL})[0]
+        if(murals[sid].row<=2)row.porchWash=maps(porchWash,{value:washURL})[0]
       }
       rows.push(row)
       if(original){
@@ -689,6 +690,10 @@ export function createStream(root,renderer,unpack,redraw){
         if(clay||!files.length||scale/depth<threshold)continue
         if(painted&&!faceVisible(row,v,camera))continue
         if(row.east&&v.transform.elements[8]>.98)include(row.east,priority+1)
+        if(row.porchWash){
+          const {8:x,10:z}=v.transform.elements
+          if((x>.70&&x<.98)||z<-.98||x<-.98)include(row.porchWash,priority+1)
+        }
         if(row.jambs&&v.transform.elements[10]>.98&&scale/depth>78)include(row.jambs,priority+1)
         for(const file of files){
           const color=file.bindings[0].slot==='map'

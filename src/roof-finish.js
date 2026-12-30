@@ -1,6 +1,6 @@
 import {mineralField,hipFoot,lapUV,panCollar,collarNormal} from './roof-patina.js'
 import {eaveGrid,bindEaves} from './lip.js'
-import {slope,tileRegistration} from './roof-tiles.js'
+import {eaves,slope,tileRegistration} from './roof-tiles.js'
 import {weatherField} from './weather.js'
 
 // Refit the shared section to the measured shift of each side. Shadow,
@@ -176,10 +176,22 @@ function tiles(m,roll){
       // porch roof, particularly on the west and north photographs.
       float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash+.32*mineral);
       float porchRun=stain(vec2(p.x*1.69+slopeSeed,run*.55));
-      // On the lower roof a broad rain-darkened strip survives on
-      // the north return. Much less is visible above the east porch.
-      float leeFace=smoothstep(.19,.98,-bay.x);
-      float damp=apron*(p.y<13. ? .16+.19*leeFace+.14*porchRun : .076+.049*porchRun);
+      // The porch and first storey overlap in plan. Vertical rain reaches
+      // the foot outside the upper drip, then wind, splash and drainage
+      // spread the transition across several laps. Reconstruct the swept
+      // first-storey eave at this station, even in exploded / cut views.
+      // Sheltered clay dries to a paler surface on the sunny side.
+      // On the north even the tiles under cover are duller. This
+      // orientation is fixed to the tower, independent of the live sun.
+      float shelterDry=clamp(.5+.5*bay.x,0.,1.);
+      float washed=0.;
+      if(p.y<${eaves[0].below}.){
+        float tip=clamp(2.*abs(p.x)/${(eaves[1].front*Math.tan(Math.PI/8)).toFixed(5)}-1.,0.,1.);
+        float drip=${eaves[1].front}+${eaves[1].wing}*tip*tip*tip*tip+.121;
+        float reach=p.z-drip+.26*rain+.31*patina+.17*ash+.10*porchRun;
+        washed=smoothstep(-.365,.53,reach+.09*silt);
+      }
+      float damp=p.y<13. ? washed*(.142+.05*shelterDry+.054*porchRun) : apron*(.076+.049*porchRun);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -420,6 +432,20 @@ function tiles(m,roll){
       float wash=(.56+.44*dry)*(1.-.66*silt)*(1.-.82*trough)*(1.-.56*pocks);
       wash*=1.-.34*step(45.,p.y);
       clay+=wash*vec3(.044,.047,.049)*(cover?1.:.73);
+      // Aerial detail: pale dust survives behind the drip. The exposed
+      // low run loses that coat, especially in the channels. This is dry
+      // fired clay: keep highlights on the moving normal, not in the wash.
+      if(p.y<13.){
+        float runoffBand=washed*(.372+.196*shelterDry+.058*channel+.054*runoff+.036*silt);
+        float loam=(1.-shelterDry)*washed*(.59+.32*silt);
+        clay*=1.-vec3(1.,.995,.975)*runoffBand-.232*(1.-shelterDry)*(1.-.55*washed);
+        clay*=1.+.38*shelterDry*(1.-washed);
+        clay*=1.+loam*vec3(.114,.046,-.153);
+        // The open channels darken between consecutive rolls. Filter
+        // the lateral contrast before the trough is sub-pixel.
+        float resolved=1.-smoothstep(.055,.116,footprint);
+        clay*=1.+(cover?.164:-.339)*resolved*smoothstep(.085,.33,toLip);
+      }
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <color_fragment>',`
       // The baked occlusion on some broad pans varies from 112 to 255
@@ -450,7 +476,7 @@ function tiles(m,roll){
       // channel bottom has a duller streak where the water pools.
       float polish=cover?.076*crown*lapMask*(1.+.54*rain):
                          -.055*channel*(1.-smoothstep(.05,.30,abs(acrossLane)));
-      roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView
+      roughnessFactor=clamp(roughnessFactor+.07*patina-.05*waterline+.06*farView-.057*washed*crown+.037*washed*channel
                              +.105*bloom+.064*silt+.06*lapMask*fire-polish
                              +.095*frost+.097*pocks+.071*trough+.057*salt
                              +.062*toHip-.049*wetJoint+.062*lipWall+.083*deposits

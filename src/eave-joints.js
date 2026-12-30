@@ -13,8 +13,8 @@ const [rings,...floors]=decodeReturns(stock)
 const cuts=Object.assign({},...floors),rows=Object.entries(cuts)
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const used=new WeakSet(),cache=new Map()
-const rails=new Map()
-const types={cedar:28,dark:25,under:30,timber:26,timber_wood31:31,cedar_wood32:32,puzuoUnder:133}
+let fifthRail
+const types={mud:21,cedar:28,dark:25,under:30,timber:26,timber_wood31:31,cedar_wood32:32,puzuoUnder:133}
 
 export function member(sid,row){
   if(cache.has(sid))return cache.get(sid)
@@ -28,8 +28,20 @@ export function member(sid,row){
     const a=Math.cos(k*Math.PI/8),b=Math.sin(k*Math.PI/8),cos=1/Math.sqrt(1+slope*slope)
     const phase=(Number(id)*.117+level*.297+mat*.147)%1
     const ids=new Map()
-    let vmin=Infinity,vmax=-Infinity,hmin=Infinity,hmax=-Infinity
+    // Code 9 is a short vertical post. Project the two square ends
+    // on the horizontal section. All four cheeks have upright fibres.
+    const post=k===9
+    // ea0 / se0: dark, sheltered scrolls lie just above the plate. The
+    // short upright weathers more on its cheeks. Leave the raised saddle
+    // above the next eave alone. Keep the sky term and the end cuts.
+    const scroll=k===1&&level<2&&(row.stock[id+16]?.[0]===9||row.stock[id+32]?.[0]===9)
+    const surface=scroll?(level?.76:.46):post&&level<2?(level?.87:.54):1
+    let umin=Infinity,umax=-Infinity,vmin=Infinity,vmax=-Infinity,hmin=Infinity,hmax=-Infinity
     for(let i=0;i<points.length;i+=3){
+      if(post){
+        const u=a*points[i]+b*points[i+1]
+        umin=Math.min(u,umin);umax=Math.max(u,umax)
+      }
       const v=a*points[i+1]-b*points[i]
       const h=cos*(points[i+2]-slope*(a*points[i]+b*points[i+1]))
       vmin=Math.min(v,vmin);vmax=Math.max(v,vmax)
@@ -61,9 +73,9 @@ export function member(sid,row){
       const mag=Math.sqrt(nx*nx+nv*nv+ny*ny)
       const normal=a*nx+b*nv,side=Math.abs(a*nv-b*nx)
       const along=cos*(normal+slope*ny),height=cos*(ny-slope*normal)
-      const end=Math.abs(along)>Math.max(.87*side,.82*Math.abs(height))
+      const end=post?Math.abs(ny)>.8*mag:Math.abs(along)>Math.max(.87*side,.82*Math.abs(height))
       const flat=!end&&Math.abs(height)>side
-      const cell=((Number(id)*5+level+(along>0?2:0))%6+.5)/6
+      const cell=((Number(id)*5+level+((post?ny:along)>0?2:0))%6+.5)/6
       const normalId=Math.round(nx/mag*100)*65536+Math.round(nv/mag*100)*256+Math.round(ny/mag*100)
       const projection=k===8
         ?Math.abs(ny)>Math.max(Math.abs(nx),Math.abs(nv))?2:Math.abs(nv)>Math.abs(nx)?0:1
@@ -85,7 +97,15 @@ export function member(sid,row){
           else pos.push(x+(c*t+s*d)*1e-5,base+y*1e-5,r+(c*d-s*t)*1e-5)
           const run=a*t+b*d,w=a*d-b*t-centre
           const L=cos*(run+slope*y),z=cos*(y-slope*run)-mid
-          if(k===8)uv.push((projection===2?t:y)/226000+phase+stripe,
+          if(post){
+            const u=run-(umin+umax)*.5
+            if(end)uv.push(cell+u*.00000355,.875+w*.00000445)
+            else uv.push(phase+y/240000,band+(Math.abs(normal)>side?w:u)/160000)
+          }else if(mat===21){
+            // Project across the cheek rather than stretching the
+            // front through its return. The mud shader has no end cut.
+            uv.push((flat||Math.abs(nx)<=Math.abs(nv)?t:d)/165000,(flat?d:y)/165000)
+          }else if(k===8)uv.push((projection===2?t:y)/226000+phase+stripe,
             (projection===0?t:d)/113000+.57)
           else if(frame){
             const tint=key.startsWith('lid')&&ny<-.65*mag?48:stripe
@@ -102,8 +122,11 @@ export function member(sid,row){
           const foot=toe?Math.max(0,-ny/mag)*(openness-.40):0
           const shade=(.39+.72*openness)*sky*(1+.40*roll+.63*foot-endLoss)
           const tone=frame?(mat===68?222:flat?161:172):(mat===30?140:board?149:mat===31?175:161)*(end?1.02:flat?.89:1)
-          const shade8=Math.min(247,Math.round(tone*shade*(.95+phase*.08)))
-          color.push(shade8,Math.round(1.006*shade8),Math.round(1.014*shade8),255)
+          const shade8=Math.min(247,Math.round(tone*shade*surface*(.95+phase*.08)))
+          if(mat===21){
+            const clay=Math.round(255*(.46+.51*openness))
+            color.push(clay,Math.round(.992*clay),Math.round(.985*clay),255)
+          }else color.push(shade8,Math.round(1.006*shade8),Math.round(1.014*shade8),255)
         }
         indices.push(index)
       }
@@ -128,6 +151,11 @@ function match(g,rule,y){
   if(!g.index||g.index.count!==3*rule[0])return false
   let low=Infinity
   const p=g.attributes.position,idx=g.index.array
+  // An append-only row keeps its original triangles (the third level mud band).
+  if(rule.length===1){
+    if(!g.boundingBox)g.computeBoundingBox()
+    return Math.abs(1000*g.boundingBox.min.y-y)<1
+  }
   for(let i=1;i<rule.length;i+=2){
     const limit=3*(rule[i]+rule[i+1])
     for(let j=rule[i]*3;j<limit;j++)low=Math.min(low,p.getY(idx[j]))
@@ -275,8 +303,9 @@ export function fitHipCrossing(g,m,sid=g.userData.sid){
     rule=g.index.count===3*row.near[0]?row.near:row.far
     // The west and northwest gallery lights are installed before this
     // step. They replace only the tail of the shared dark lining.
+    if(sid==='216'&&g.userData.eye)rule=[260,...row.near.slice(1)]
     if(sid==='445'&&g.userData.eye){
-      rule=[{w:192,nw:232}[g.userData.eye],...row.near.slice(1)]
+      rule=[{w:192,nw:232,se:232,n:276}[g.userData.eye],...row.near.slice(1)]
     }
     if(g.index.count!==3*rule[0])return
   }
@@ -286,9 +315,9 @@ export function fitHipCrossing(g,m,sid=g.userData.sid){
   // Brackets and corner stock are separate downloads. The first six
   // intervals at either end of this purlin must retain the same soffit
   // even when only one of those two downloads has completed.
-  if((sid==='586'||row.rail)&&rule===row.far){
-    if(!rails.has(sid))rails.set(sid,railProfile(row.rail||rings))
-    patches.push(rails.get(sid))
+  if(sid==='586'&&rule===row.far){
+    fifthRail??=railProfile(rings)
+    patches.push(fifthRail)
   }
   editContacts(g,rule,patches.map(p=>p.userData.contacts||{faces:p.index.count/3}))
   if(sid==='598'&&g.index.count)hipTails(g)

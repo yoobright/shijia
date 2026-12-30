@@ -176,7 +176,9 @@ export function packOverview(glb,json){
     table.push(entry)
   }
   const packed=Buffer.concat([file,...table])
-  const result=gzipSync(packed,{level:9})
+  // Smaller deflate blocks follow the changes of predictor between
+  // attributes better. Only the build is affected, not the wire format.
+  const result=gzipSync(packed,{level:9,memLevel:5})
   const restored=restoreOverview(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.length))
   if(!Buffer.from(restored,0,glb.length).equals(glb))throw Error('Overview round-trip mismatch')
   return result

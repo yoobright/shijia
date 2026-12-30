@@ -26,10 +26,10 @@ function deltas(list){
 }
 
 export function packReturns(models){
-  const words=new Map()
-  function pattern(list){
+  const words=new Map(),records=[]
+  function pattern(list,kind){
     const word=deltas(list)
-    if(!words.has(word))words.set(word,words.size)
+    if(!words.has(word))words.set(word,{word,kind})
     return words.get(word)
   }
   function visit(v){
@@ -49,15 +49,27 @@ export function packReturns(models){
       for(const axis of axes){
         const values=[...new Set(axis)].sort((a,b)=>a-b)
         const ids=new Map(values.map((x,i)=>[x,i]))
-        order.push(pattern(values),pattern(axis.map(x=>ids.get(x))))
+        order.push(pattern(values,0),pattern(axis.map(x=>ids.get(x)),1))
       }
-      return {lead,order,f:pattern(q)}
+      const record={lead,order,f:pattern(q,2)}
+      records.push(record)
+      return record
     }
     if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)]))
     return v
   }
   const tree=visit(models)
-  const result={tree,words:[...words.keys()]}
+  // Keep axis values, permutations and triangle lists near similar
+  // words in the compressor window. Only table indices change. Decoding
+  // still has the same cost and recovers the exact original integers.
+  const table=[...words.values()].sort((a,b)=>a.kind-b.kind||a.word.length-b.word.length||
+    (a.word<b.word?-1:a.word>b.word?1:0))
+  table.forEach((entry,i)=>{entry.id=i})
+  for(const r of records){
+    r.order=r.order.map(e=>e.id)
+    r.f=r.f.id
+  }
+  const result={tree,words:table.map(e=>e.word)}
   assert.deepEqual(decodeReturns(result),models)
   return result
 }

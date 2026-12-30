@@ -66,7 +66,7 @@ function sheltered(shader){
     `)
 }
 // The red wash has a shallower relief than the uncoated mud panels.
-// Some vertices in the mud batch are the infill below the second hip.
+// Some vertices in the mud batch are the infill below the second and third hips.
 // Keep the gain local so those returns match the red drum in raking light.
 const renderedNormals=ShaderChunk.normal_fragment_maps.replace(
   'mapN.xy *= normalScale;', 'mapN.xy *= normalScale * ((drumRender || pocket) ? .42 : 1.);')
@@ -81,14 +81,17 @@ function plaster(m){
       #include <map_fragment>
       vec3 p=vLocalPoint;
       vec2 q=vec2(vTowerPoint.x+.63*vTowerPoint.z,p.y);
-      // The small returns under the second-storey hips use the same
+      // The small returns under the second- and third-storey hips use the same
       // earthen render, on their own board. Local coordinates keep the
       // grain scale constant even when viewed along the octagon.
-      bool pocket=!drumRender&&p.y>22.46&&p.y<23.2&&p.z>12.7;
+      bool upperReturn=!drumRender&&p.y>31.53&&p.y<31.86&&p.z>11.99;
+      bool pocket=upperReturn||(!drumRender&&p.y>22.46&&p.y<23.2&&p.z>12.7);
       float exposed=drumRender?smoothstep(11.68,12.13,p.z):float(pocket);
       vec3 baseRender=drumRender?diffuse:vec3(.637204,.217295,.200271);
       vec2 seam=vec2(.92387953*p.x-.38268343*p.z,.38268343*p.x+.92387953*p.z-11.946363);
       if(pocket){
+        // Align only the local weathering coordinates of the higher pocket.
+        if(upperReturn)seam.y+=1.138;
         // Use the orientation of the octant, constant across the return.
         // A changing world position sheared the lime into diagonal streaks.
         vec2 azimuth=vec2(dot(p.xz,vTowerPoint.xz),dot(vec2(p.z,-p.x),vTowerPoint.xz))/dot(p.xz,p.xz);
@@ -165,16 +168,18 @@ function plaster(m){
         float grit=stain(q*231.);
         float arris=smoothstep(.056,.088,abs(seam.x)+.021*grain);
         float gritBed=.39*grain+.30*grit+.14*flake+.45*lift;
-        float toe=1.-smoothstep(1.248,1.312,p.y-21.272);
+        float rel=p.y-(upperReturn?30.319:21.272);
+        float toe=1.-smoothstep(1.248,1.312,rel);
         float nose=smoothstep(2.453,2.49,seam.y);
         float cheek=1.-smoothstep(.044,.097,abs(seam.x));
-        float roughToe=1.-smoothstep(1.306,1.506,p.y-21.272+.113*flake+.091*grit+.064*lift);
-        float west=step(12.,vTowerPoint.z)*step(2.,-vTowerPoint.x);
+        float roughToe=1.-smoothstep(1.306,1.506,rel+.113*flake+.091*grit+.064*lift);
+        float west=upperReturn?.41:step(12.,vTowerPoint.z)*step(2.,-vTowerPoint.x);
         float lowerCheek=nose*(.22+.78*cheek)*roughToe*(.13+1.2*west);
-        float peel=1.-smoothstep(1.244,1.281,p.y-21.272+.039*lift);
+        float peel=1.-smoothstep(1.244,1.281,rel+.039*lift);
         float edge=smoothstep(.161,.585,gritBed+.168*arris+.085*toe+.49*lowerCheek+.11*peel);
         diffuseColor.rgb=mix(baseRender*paint,ground*vec3(1.38,1.13,.931),edge*.84)*(1.+.22*grit+.14*lift);
         access=vec3(.37+.42*smoothstep(2.25,2.48,seam.y));
+        if(upperReturn)access*=.55-.34*abs(rel-1.34);
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -360,8 +365,9 @@ const woodDetail=`
   access*=exposed;
 `
 
-// East porch photograph and the north doorway show different amounts of
-// surviving paint. Use the outer column face, not the camera, for exposure.
+// se0, ea0, ne0 and we0 show neighbouring shafts ageing together. Sample
+// aspect once around the full ring. Across a shaft the outward face loses
+// coating before the courtyard face, independently of the moving shadow.
 function porch(m){
   m.customProgramCacheKey=()=> 'porch-posts'
   m.onBeforeCompile=shader=>{
@@ -369,8 +375,11 @@ function porch(m){
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float h=vLocalPoint.y-3.635;
-      vec2 outward=normalize(vTowerPoint.xz);
-      float east=smoothstep(.43,.97,outward.x);
+      vec2 aspect=normalize(vTowerPoint.xz);
+      // Retained wash is strongest around the north gate (08:16:22).
+      // A broad, continuous lobe reaches the adjacent corner posts.
+      float coat=max(-aspect.y,0.);
+      coat*=coat*sqrt(coat);
       float front=smoothstep(14.97,15.30,vLocalPoint.z);
       // Circumferential UVs split at the back and at the taper. Project the
       // paint wear along the shaft in two horizontal directions instead.
@@ -379,12 +388,12 @@ function porch(m){
       float flakes=mottling(postPlane*12.+h*vec2(2.5,-2.1));
       float streak,fine;
       stains(postPlane*61.+h*vec2(.91,1.02),postPlane*194.+h*vec2(6.3,3.9),streak,fine);
-      float age=.20*front+.57*east+.23*flakes+.17*streak+.07*fine;
-      float bare=smoothstep(.25,.72,age);
+      float age=.396+.120*front+.014*aspect.x-.283*coat+.125*flakes+.130*streak+.069*fine;
+      float bare=smoothstep(.10,.65,age);
       float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);
       vec3 paint=diffuseColor.rgb*vec3(.88,.94,1.);
       float lightness=dot(paint,vec3(.26,.59,.15));
-      vec3 faded=(.82*lightness+.085)*vec3(1.10,1.,.94);
+      vec3 faded=(.82*lightness+.066)*vec3(1.093,1.,.947);
       diffuseColor.rgb=mix(paint,faded,bare)*(.98+.17*streak+.11*fine+.10*flakes);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.64,.69,.73),base);
       float head=smoothstep(3.49,4.21,h);

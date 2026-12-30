@@ -21,7 +21,7 @@ const field={value:volume(new Uint8Array([117]),1,1,1)}
 export const shelterTexture=()=>field.value.image.width===W?field.value:null
 export async function loadTimberLight(unpack){
   try{
-    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter109')
+    const bytes=await unpack('assets/timber-light.bin.gz?v=shelter111')
     const data=restoreShelter(new Uint8Array(bytes))
     const prior=field.value
     field.value=volume(data,W,H*5,D*2)
@@ -83,7 +83,7 @@ const sample=`
     // The older vertex contact term already darkens joints strongly.
     ambient+=.23*(1.-smoothstep(.09,.40,tone))*(1.-ambient);
     // Skylight scattered by cloud cover reaches farther into an open bay.
-    ambient=mix(ambient,1.,.37*diffuseSky);
+    ambient=mix(ambient,1.,.26*diffuseSky);
     // Light reflected by the roof immediately below a balcony reaches
     // the exposed arms. The joints inboard still see little of that roof.
     float outward=max(0.,n.z);
@@ -263,7 +263,7 @@ export function timberFinish(m){
       .replace('#include <lights_fragment_begin>',`
         float well;
         float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,well);
-        ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y);':''}
+        ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y)*skyWood.z;':''}
         openSky*=well;
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${turned?timberLighting:lighting}

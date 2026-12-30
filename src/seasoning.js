@@ -1,6 +1,7 @@
 import {ceilingPaint,wellFinish} from './caisson.js'
 import {sectionVertex,sectionAtlas,sectionStock} from './end-section.js'
 import {powderLight} from './wood-dust.js'
+import {galleryRender} from './gallery-render.js'
 import {turnedMember} from './wood-turns.js'
 import {woodPigment} from './wood-pigments.js'
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
@@ -179,13 +180,13 @@ const paint=`
   diffuseColor.rgb*=1.+.17*pit+.22*smoothstep(.51,.84,loss+.42*pit);
 `
 const porch=`
-  silver=smoothstep(-.09,.38,loss+.46*bare-.27+.11*east);
+  silver=smoothstep(-.16,.49,loss+.32*(bare-.5));
   // Less rain reaches the upper shaft. Alter the coating gradually
   // along the grain. The hard edge of the eave shadow belongs to light.
   float neck=smoothstep(3.03,4.31,h-.24*loss-.18*flakes-.10*vSeason.z);
   float exposedLight=dot(diffuseColor.rgb,vec3(.26,.59,.15));
-  diffuseColor.rgb=mix(diffuseColor.rgb,exposedLight*vec3(1.55,1.41,1.27),
-    silver*(1.-.33*neck)*(.60-.24*base));
+  diffuseColor.rgb=mix(diffuseColor.rgb,exposedLight*vec3(1.30,1.22,1.15),
+    silver*(1.-.35*neck)*(.48-.24*base));
 `
 const rails=`
   float crown=1.-smoothstep(.006,.055,abs(vRail.y));
@@ -204,7 +205,8 @@ const mixedStock=[`
 `, '(paintedWood?.29+.25*silver:.25)']
 const profiles=new Map([
   ['turned',[`
-    vec2 skyWood=vec2(0.);
+    // Nominal aperture, its weight, and court transfer below the overhang.
+    vec3 skyWood=vec3(0.,0.,1.);
     float timberFilm=0.;
     if(bracketWood){
       silver=smoothstep(.04,.54,loss);
@@ -359,6 +361,8 @@ export function seasonWood(m){
         #include <lights_fragment_end>
         reflectedLight.indirectDiffuse*=1.-dustCavity;
       `)
+    if(pigment.id==='stock')shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_physical_fragment>',galleryRender(false)+'\n#include <lights_physical_fragment>')
     if(pigment.film)shader.fragmentShader=shader.fragmentShader
       .replace('#include <lights_physical_fragment>',`
         // The surviving binder fills fine grooves. Its lobe follows

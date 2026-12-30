@@ -2,6 +2,7 @@
 // Pass the exact eight correction bytes in one interleaved vertex stream.
 // This follows geometry swaps and disposal without a unique texture,
 // material clone and per-draw sampler update for each piece of timber.
+import {galleryRender} from './gallery-render.js'
 import {InterleavedBuffer,InterleavedBufferAttribute} from 'three'
 
 export function turnedMember(m){
@@ -86,6 +87,10 @@ export function woodLookup(g){
     }
   }
   for(let t=0;t<tri.length;t+=3){
+    // Infill uses the fourth byte for its height. The bake already
+    // joins its coplanar colours across bays. Smoothing over a timber
+    // cheek at a diagonal housing would pull the wood shadow onto it.
+    if(c.itemSize===4&&c.getW(tri[t])<.99)continue
     for(let k=0;k<3;k++){
       const a=tri[t+k]
       uses[a]++;sum[a]+=t
@@ -258,6 +263,7 @@ export function finishTurns(m){
         else roughnessFactor=mix(roughnessFactor,.78,.38*lipWood);
         roughnessFactor=mix(roughnessFactor,.51+.12*silver,binder);
         normal=normalize(mix(normal,nonPerturbedNormal,.39*binder));
+        ${galleryRender(true)}
         #include <lights_physical_fragment>
         if(bracketWood){
           material.specularColor*=mix(.22,.94,binder);

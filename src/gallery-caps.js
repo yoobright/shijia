@@ -32,11 +32,12 @@ const nudge=(a,b)=>Math.abs(a-b)<.00004
 // Stock coordinates [across, along, up]. Seed per member, never per
 // face. Project the same fibres through the flare and both upper ears.
 function timber({r,y,i,lip},tag){
+  const course=tag==='throat'||tag==='west'||tag==='north'
   const [sky,mask]=access[i+'-'+tag]||[]
   const values=sky&&atob(sky)
   const positions=[],uv=[],color=[],index=[]
-  function member(X,axis,key,turn=false,axisU=0,axisH=0,origin=r,endW=.365,endH=.455){
-    const cap=tag==='throat'&&key===16
+  function member(X,axis,key,turn=false,axisU=0,axisH=0,origin=r,{endW=.365,endH=.455,renderHeight=0}={}){
+    const cap=course&&key===16
     const ca=Math.cos(axis),sa=Math.sin(axis),phase=(key*.382+i*.833)%1
     if(cap){endW=.388;endH=.582}
     function face(poly,axis,sign,light,cut=axis===1,flat=axis===2,end=sign){
@@ -59,7 +60,7 @@ function timber({r,y,i,lip},tag){
             if(cut)uv.push(.51+(w+1.35)*.176,.988-(h-lip)*.49)
             else uv.push(.13+x/3.5,flat?.768+(w+1.43)*.2:.8034-(h-lip)*.2778)
           }
-        }else if(cut)uv.push(((key*5+i+(end>0?2:0))%6+.5)/6+(w-axisU)*(tag==='throat'&&key===18?.211:endW),.875+(h-axisH)*endH)
+        }else if(cut)uv.push(((key*5+i+(end>0?2:0))%6+.5)/6+(w-axisU)*(course&&key===18?.211:endW),.875+(h-axisH)*endH)
         else{
           const across=flat?w-axisU:h-axisH
           if(cap)uv.push(.11+i*.046+q/2.92,.507+.066*phase+across*.623)
@@ -71,8 +72,15 @@ function timber({r,y,i,lip},tag){
         // The projecting cut and short exposed sides lose their red hue
         // before the sheltered neck. No cast shadows are stored in the wood.
         const weather=cap?Math.max(0,Math.min(1,(Math.abs(q)-r*t-.14)/.35)):0
-        const a=Math.min(248,Math.round(light*shade*(.96+.06*phase)*(cap?.628-.286*weather:1)))
-        color.push(a,Math.round((1.007+.058*weather)*a),Math.round((1.019+.114*weather)*a),255)
+        const rear=(tag==='west'||tag==='north')&&renderHeight&&w>.043&&w<.045
+        const a=Math.min(248,Math.round((rear?.513:1)*light*shade*(renderHeight?1:.96+.06*phase)*(cap?.628-.286*weather:1)))
+        // Opaque stock uses 255 in the spare byte. Only the scribed
+        // infills store their local height (0..250). A cut or oblique
+        // return carries the very same finish as the front.
+        // The scribed return above a diagonal can descend 2 mm
+        // below the main field. Never wrap its height into a timber code.
+        const surface=renderHeight?Math.max(0,Math.round(250*(.5+(h-axisH)/renderHeight))):255
+        color.push(a,Math.round((1.007+.058*weather)*a),Math.round((1.019+.114*weather)*a),surface)
       }
       for(let j=2;j<poly.length;j++){
         if(reverse)index.push(k,k+j,k+j-1)
@@ -493,16 +501,22 @@ const hip=Math.PI/8,along=Math.PI/2
 function assembly(layer,tag){
   const {i,y}=layer,b=sole[i]-y
   const {member,finish}=timber(layer,tag)
-  const put=([v,f],x,angle,key,mirror=false,roll=null,offset=0)=>{
+  const put=([v,f],x,angle,key,mirror=false,roll=null,offset=0,field=null)=>{
     let low=Infinity,high=-Infinity
-    for(let j=2;j<v.length;j+=3){
-      low=Math.min(low,v[j]);high=Math.max(high,v[j])
+    const extent=field?.[0]||v
+    for(let j=2;j<extent.length;j+=3){
+      low=Math.min(low,extent[j]);high=Math.max(high,extent[j])
     }
     const h=b+(low+high)*.5e-6
-    const face=member(x,angle,key,false,offset,h)
+    const face=member(x,angle,key,false,offset,h,layer.r,{renderHeight:field?(high-low)*1e-6:0})
     putSolid(face,v,f,angle,mirror,false,false,b,roll)
   }
-  return {put,finish}
+  // Tag only the solid between the two mitred beams. The lower
+  // apron, sill, end blocks and the dark ventilation slots stay separate.
+  // Keep inserted slivers and the main field on the same height
+  // scale, even if the third-gallery fork cuts off a sliver's crest.
+  const infill=(mesh,key,mirror=false,field=mesh)=>put(mesh,0,along,key,mirror,null,0,field)
+  return {put,infill,finish}
 }
 // Four cardinal and four intercardinal bays share the upper pair of
 // slants. Keep the lower alternatives in two small instanced meshes, so
@@ -591,9 +605,9 @@ export function separateFourthBays(root){
   for(const [parent,mesh] of add)parent.add(mesh)
 }
 
-function throat(layer){
+function throat(layer,tag='throat'){
   const {i,X,pitch}=layer,levels=stations(layer)
-  const {put,finish}=assembly(layer,'throat')
+  const {put,infill,finish}=assembly(layer,tag)
   const {rows,heads,fill}=rails[i]
   for(const [j,[run,mid,post,angle,ears]] of rows.entries()){
     const {source,tip,low}=levels[j]
@@ -603,8 +617,9 @@ function throat(layer){
     put(post,-pitch,0,5+j*5,true)
     put(angle,X,hip,14+j*5,false,[source,low])
     if(ears)put(ears,X,hip+along,18)
-    put(fill[j],0,along,27+j)
-    put(fill[j],0,along,31+j,true)
+    const field=tag==='north'&&j===0?rails[i].north:fill[j]
+    infill(field,27+j,false,fill[j])
+    infill(tag==='west'&&j<2?rails[i].west[j]:field,31+j,true,fill[j])
   }
   if(i===2){
     const [a,b]=rails[i].variant.upper
@@ -620,12 +635,12 @@ function throat(layer){
   return finish()
 }
 function alternate(layer,forked){
-  const {put,finish}=assembly(layer,forked?'forked':'plain')
+  const {put,infill,finish}=assembly(layer,forked?'forked':'plain')
   for(const [j,[arm,core,insert,relief]] of Object.values(rails[1].profiles).entries()){
     put(forked?arm:core,0,0,10+j*3)
     if(forked){
-      put(insert,0,along,28+j)
-      put(insert,0,along,32+j,true)
+      infill(insert,28+j,false,rails[1].fill[j+1])
+      infill(insert,32+j,true,rails[1].fill[j+1])
     }else if(relief)put(relief,0,along,21+j*4)
   }
   const [a,b,slant,plain]=rails[1].branch
@@ -659,7 +674,7 @@ function floorFrame(layer){
       low=Math.min(low,v[j+2]);high=Math.max(high,v[j+2])
     }
     const width=Math.min(.365,64000/span),height=Math.min(.455,181000/(high-low))
-    const face=member(x,angle,k+62,false,0,b+(low+high)*.5e-6,z,width,height)
+    const face=member(x,angle,k+62,false,0,b+(low+high)*.5e-6,z,{endW:width,endH:height})
     putSolid(face,v,f,0,false,false,false,b)
   }
   return finish()
@@ -985,7 +1000,9 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
   if(part===2||part===5)sizeHipBlock(g,layer)
   if(part===14){
     if(i===2)remove(g,(x,h,z)=>Math.abs(x)<1&&z>r+.12&&h>sole[i]+.86&&h<y-.091)
-    if(!variant)install(g,patch.throat??=throat(layer))
+    if(i===0&&g.userData.eye==='w')install(g,patch.west??=throat(layer,'west'))
+    else if(i===2&&g.userData.eye==='n')install(g,patch.north??=throat(layer,'north'))
+    else if(!variant)install(g,patch.throat??=throat(layer))
     else install(g,patch['centre'+forked]??=alternate(layer,forked))
     return
   }
@@ -1154,9 +1171,11 @@ function unpartitioned(g,m){
 }
 
 // Offline lighting and diagnostic sections only. Tree-shaken in the app.
-export function gallerySamples(index){
+export function gallerySamples(index,variants=false){
   const a=courses[index]
   return {
+    ...(index===0&&variants?{west:throat(a,'west')}:{}),
+    ...(index===2&&variants?{north:throat(a,'north')}:{}),
     ...(index===2?{cardinal:fourthBays('cardinal'),chamfer:fourthBays('chamfer')}:{}),
     throat:throat(a),diagonal:diagonal(a),lower:lowerCaps(a),seat0:radial(a,0),seat1:radial(a,1),seat2:radial(a,2),
     binder:binder(a),ties:outriggers(a),lock:heelLock(a),

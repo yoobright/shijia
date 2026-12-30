@@ -30,6 +30,16 @@ SAMPLES = [
 ]
 
 
+# Keep the original thirteen-pair baseline independent. The two
+# photographs of the roll are the *same* corner at different angles.
+# Measure the earthen return against its timber nose in each one.
+JOINTS = [
+    ("c3", "斜视竖面 / 卷头木口", ((733,403,15,19),(728,446,16,10)), ((751,423,17,14),(750,451,16,13))),
+    ("e3", "正视竖面 / 卷头木口", ((848,551,9,17),(848,577,8,10)), ((838,554,10,11),(838,574,10,8))),
+    ("wing4", "外斗 / 卷栱", ((616,313,88,29),(640,388,69,24)), ((615,306,88,21),(632,369,62,24))),
+]
+
+
 def median_tone(image, box):
     x, y, w, h = box
     if not (0 <= x < x + w <= image.width and 0 <= y < y + h <= image.height):
@@ -49,18 +59,27 @@ def ratio(path, boxes):
     return round(a / b, 2)
 
 
-def check(models):
+def pairs(models, samples):
     errors = []
     print("机位    实拍  模型   对照木面")
-    for camera, label, photo_roi, model_roi in SAMPLES:
+    for camera, label, photo_roi, model_roi in samples:
         real = ratio(PLATES / f"{camera}-real.webp", photo_roi)
         render = ratio(models / f"{camera}-model.webp", model_roi or photo_roi)
         errors.append(abs(real - render))
         print(f"{camera:7} {real:4.2f}  {render:4.2f}  {label}")
     print(f"平均绝对差 {mean(errors):.3f}")
+    return errors
+
+
+def check(models):
+    errors = pairs(models, SAMPLES)
     # Broad regression limits for relighting. Never fit to exact RGB values.
     if max(errors) > .4 or mean(errors) > .16:
         raise SystemExit("复查取样位置、栱梢受光和上下跳遮蔽。")
+
+    joints = pairs(models, JOINTS)
+    if max(joints) > .4 or mean(joints) > .22:
+        raise SystemExit("复查三层角栱木口明暗和四层栱端散斗的积灰。")
 
 
 if __name__ == "__main__":

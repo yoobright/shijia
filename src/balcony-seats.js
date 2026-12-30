@@ -165,18 +165,8 @@ export function seatFinish(m,turned=false){
     float sillRub=smoothstep(-.21,.46,loss+.5*flank+.36*threads+.42*scuff+.54*agePatch);
     vec3 redWear=mix(redGround,stockColour*1.21+vec3(.069,.050,.041),.76*sillRub);
     ${id===30?`
-    // 16–17 s: traces of oxide on the backing behind the feet. At
-    // 58–62 s the lowest lip on five has lost patches of this layer.
-    // Only the inset backing receives this, never the timber in front.
+    // The lower infill has its own matte finish on the scribed faces.
     float unseat=memberHeight-(shelf.y-.195);
-    float lowLip=1.-smoothstep(.077,.155,unseat+.056*agePatch+.021*pit);
-    float exposurePatch=.34*bloom+.42*flank+.37*agePatch+.21*scuff+.12*pit;
-    float barePatch=step(41.,memberHeight)*lowLip*smoothstep(.16,.37,exposurePatch+.13*heel);
-    redWear=mix(redWear,vec3(.37,.252,.17)*(1.+.55*pit+.37*agePatch),barePatch);
-    float reveal=1.-smoothstep(.004,.038,abs(unseat+.013*pit+.018*scuff));
-    float veil=reveal*redStrip*onFace*smoothstep(-.28,.27,.61*agePatch+.72*flank+.44*pit);
-    redWear=mix(redWear,vec3(.21,.166,.129)*(.94+.31*pit),.52*veil);
-    grainRough+=.104*barePatch*onFace*redStrip+.135*veil;
     // Recessed back of the four bays at the south face. The sunk
     // surface takes light and real occlusion from the shoulders above.
     if(unseat>-.005 && unseat<.30 && abs(offsetSeat+.088)<.001 && onFace>.94){

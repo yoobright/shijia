@@ -8,9 +8,8 @@
 // Dimensions in the bay's own coordinates, before octagonal instancing.
 import {BufferAttribute,BufferGeometry} from 'three'
 import access from './paired-access.json' with {type:'json'}
-import {openBacking,notchLime} from './paired-wall.js'
+import {openBacking,notchLime,wallGap,wallSeats} from './paired-wall.js'
 
-const wallGap=1.003
 const slope=Math.SQRT2-1,cos=Math.cos(Math.PI/8),tip=.085*cos
 const levels=[
   {r:11.037,y:21.832,first:.486,out:.830,back:.817,offset:.0024405,
@@ -162,6 +161,7 @@ function tools(g,inside,arm){
 // deep. The corresponding ledges on 33359 are part of the seat below.
 const relief=.0153
 const roll=[[0,.153],[.013,.1166],[.0573,.0725],[.125,.0334],[.212,.0073],[.272,0]]
+
 function rise(x){
   for(let i=1;i<roll.length;i++){
     const [b,v]=roll[i]
@@ -407,10 +407,12 @@ function wing(make,level,far){
 function wallAssembly(make,level,far){
   const {y,r,seat:{front,back}}=level
   const second=level===levels[0],frame=([d,h,w])=>[d,w]
-  const line=second?[.527,.833]:[.408,.731]
+  const line=second?wallSeats:[.408,.731]
   for(let k=0;k<2;k++){
     const d=line[k],span=d+.085,b=y+.354*k
-    const rollEnd=far?[[span-.272,0],[span-.108,.039],[span,.153]]:
+    // On floor 2 the infill timbers have been scribed directly against
+    // these two rolls. Reducing either profile would open a visible joint.
+    const rollEnd=far&&!second?[[span-.272,0],[span-.108,.039],[span,.153]]:
       roll.map(([v,h])=>[span-v,h]).reverse()
     const profile=rollEnd.slice().reverse().map(([x,h])=>[-x,h]).concat(rollEnd)
     member(make(r+(front-back)/2,b,1,frame),(front+back)/2,.252,profile)
@@ -549,7 +551,7 @@ export function fitPairedSeats(g,m){
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
   if(id===33){
-    notchLime(g,wallGap)
+    notchLime(g)
     done.add(g)
     return
   }

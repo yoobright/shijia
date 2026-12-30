@@ -5,6 +5,8 @@ const east = n => photo('ScareCriterion12','应县木塔2020_('+n+').jpg','by-sa
 // Keep the dock and the return links in the overlay on the same member.
 export const bracketPhotos={
   'wing-joint':['corner','wing'],'ang-grain':['b2','corner-ang'],
+  'porch-posts':['se0','shafts'],'gallery-earth':['se1','earth'],'porch-slope':['air','runoff'],
+  'roll-third':['c3','rolled-end'],'wing-beds':['wing4','outer-seats'],
   'sill-fourth':['b3','sill'],'nw-rail':['nw3','nw-rail'],'wing-tip':['wing5','tips'],
   'hip-seat':['ea1','hip-seat'],'hip-third':['ea2','hip-seat'],'west-grille':['we0','west-grille'],
   near:['b2','column'],infill:['c2','bracket'],corner:['c2','side-ang'],
@@ -124,6 +126,7 @@ export const eaveViews = [
     credit:zhang('12-54-43')+' · <a href="https://doi.org/10.12329/20969368.2022.01004" target="_blank" rel="noopener noreferrer">散斗尺寸参照表 8</a>',
     spots:[
       ['角轴',782,600,878,485,'风铎下，角轴两边各露出一只斗耳。沿横栱下缘向中间看，上下两道各有一对浅弧交出尖棱。','bracket'],
+      ['栱端散斗',778,384,554,302,'从风铎向两侧看，左斗有浅色垂痕，右斗隐在暗处。两斗分别坐在横栱卷起处，上方两木在转角交搭。','outer-seats'],
       ['飞椽',778,198,872,391,'套兽和第一枚风铎之间是较窄的子角梁。看它两侧，越靠近角梁，方形椽头的下棱越向中间收。下排圆头是檐椽。','soffit'],
       ['枋间',1066,711,579,348,'角柱右边，横枋挡住一部分灰壁，斜栱之间仍露出窄墙面。顺着枋底的阴影看前后距离。','infill'],
       ['斜栱',1095,595,668,414,'沿右侧看，从角柱斜出的两支栱逐层加长。到上面的横栱，方向才转为顺着檐面。','side-ang'],
@@ -233,6 +236,7 @@ export const eaveViews = [
     spots:[
       ['翼角',440,510,811,549,'沿左侧檐口向上看，椽头逐渐转向角梁。飞子和檐椽的端头在角部形成两条弧线。'],
       ['枋间',1064,537,507,322,'从左侧角柱的栌斗往右看，两层横栱贴着灰壁伸向邻柱。上排两只散斗之间，还能看见一段暗红残色。','infill'],
+      ['卷头',763,446,350,246,'看竖面下的短木口。下缘从斗上伸出，向前逐渐卷起。竖面贴着角梁下皮，背面接法按两张斜照推定。','rolled-end'],
       ['转角',867,557,608,456,'从角柱顶端看斜栱如何分向两面。右上方是南面柱头，左下方是西南面柱头。','bracket'],
       ['西南面',510,788,589,525,'顺着横枋寻找相邻两柱之间的斜栱。越靠近画面左侧，铺作的出挑越容易从侧面看清。'],
       ['悬匾',1424,512,619,661,'「釋迦塔」竖匾上缘靠近檐椽，下缘悬在门上。匾面外倾的角度依据多张斜拍照片推定。','plaques']

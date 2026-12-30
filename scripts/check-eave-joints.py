@@ -1,8 +1,24 @@
 """Inspect the installed meshes, including the two rotated adjacent faces."""
 
-from eave_stock import R, C, bounds, bb, data, rot, hip, first, mm, mesh, pieces, ROOT, np, json
+from eave_stock import (
+    HIP_RAFTERS,
+    R,
+    C,
+    bounds,
+    bb,
+    data,
+    rot,
+    hip,
+    first,
+    mm,
+    mesh,
+    pieces,
+    ROOT,
+    np,
+    json,
+)
 from itertools import combinations
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 import sys
 
@@ -27,11 +43,11 @@ def read_layer(loaded, hi, layer):
             solids[name] = (t, s)
 
     extra = {2: [216, 240, 212, 249], 5: [565, 589, 598]}.get(l, [])
-    if l in (0, 1, 3, 4):
-        extra.append({0: 133, 1: 169, 3: 354, 4: 475}[l])
+    if l in HIP_RAFTERS:
+        extra.append(HIP_RAFTERS[l][0])
     if l == 1:
         info[118] = next(item["118"] for item in tables if "118" in item)
-    extra.extend({0: [118], 1: [118, 163], 3: [321, 345], 4: [445, 463, 466]}.get(l, []))
+    extra.extend({0: [118], 1: [118, 163], 3: [317, 321, 345], 4: [445, 463, 466]}.get(l, []))
     if 1 <= l <= 4:
         a = (210, 315, 439, 559)[l - 1]
         extra.extend((a - 1, a, a + 1))
@@ -83,6 +99,23 @@ def rotated(solids, l, step):
     return extra
 
 
+def core(solid, margin=0.012):
+    # The stock is snapped to 0.01 mm then installed in float32. Very
+    # thin films can cover hundreds of square centimetres. Reject a
+    # connected bite that survives displacements along all six axes,
+    # even where the volume alone is below the 500 mm³ guard.
+    lo, hi = np.array(solid.bounding_box()).reshape(2, 3)
+    if (hi - lo).min() <= margin * 2:
+        return 0.0
+    t = solid
+    for shift in np.eye(3) * margin:
+        for sign in (1, -1):
+            t = t ^ solid.translate(shift * sign)
+            if t.is_empty():
+                return 0.0
+    return t.volume()
+
+
 def overlaps(solids, l):
     base = list(solids)
     all_parts = {**solids, **rotated(solids, l, 1), **rotated(solids, l, -1)}
@@ -101,6 +134,8 @@ def overlaps(solids, l):
                 continue
             r = all_parts[k][1] ^ all_parts[n][1]
             if r.volume() > 0.2:
+                v = core(r)
+                assert v < 0.001, ("Continuous overlap", l, k, n, r.volume(), v, r.bounding_box())
                 out.append((r.volume(), k, n, bb(np.array(r.bounding_box()))))
     return sorted(out, reverse=True)
 
@@ -118,8 +153,15 @@ def bed(p, q, covered=None):
     top = av > limit
     bottom = bv < -limit
     flat = sloped = 0
+    if not top.any() or not bottom.any():
+        return flat, sloped
+    # Cull triangle pairs before clipping in plan. At the long purlins
+    # a single pair of bounding boxes spans many rafter beds.
+    qlo, qhi = q.min(1), q.max(1)
+    q0, q1 = qlo[bottom].min(0), qhi[bottom].max(0)
+    top &= (np.minimum(p.max(1), q1) + 0.02 > np.maximum(p.min(1), q0)).all(1)
     for r, f in zip(p[top], u[top]):
-        sel = bottom & (np.minimum(r.max(0), q.max(1)) + 0.02 > np.maximum(r.min(0), q.min(1))).all(1)
+        sel = bottom & (np.minimum(r.max(0), qhi) + 0.02 > np.maximum(r.min(0), qlo)).all(1)
         for b, g in zip(q[sel], v[sel]):
             uv = Polygon(r[:, :2]).intersection(Polygon(b[:, :2]))
             if uv.area < 0.01:
@@ -153,6 +195,32 @@ def bed(p, q, covered=None):
     return flat, sloped
 
 
+def bilateral_seat(p, base, top, width, start, end, minimum, drift):
+    patches = []
+    for name in (top, top + "N"):
+        bed(p[base][0], p[name][0], patches)
+    contact = unary_union(patches)
+    sides = [contact.intersection(box(i, start, i + width, end)).area for i in (-width, 0)]
+    assert min(sides) > minimum and abs(sides[0] - sides[1]) < drift, (base, sides)
+    print("Left and right beds", base, np.round(sides, 1))
+
+
+def post_foot(p, sid, n):
+    # A low return abuts the post sideways. Rotate its true contact
+    # onto the horizontal test plane, and check the broad bottom too.
+    def side(k):
+        mesh = rot(p[f"{sid}:{n+k}"][0], -np.pi / 8)
+        return mesh[:, :, [1, 2, 0]]
+    stem = side(44)
+    for k in (12, 28):
+        wing = side(k)
+        flat, _ = bed(wing, stem) if k == 12 else bed(stem, wing)
+        assert flat >= 326 * 120.5 * .999, (sid, n+k, flat)
+        v = wing[:, :, [2, 0, 1]]
+        area, horizontal = dep(v)
+        assert -area[horizontal & (abs(v[:, 0, 2]) < .01)].sum() > 148000
+
+
 def outer_bays(level, p, seat):
     # All thresholds below are projected contact areas in mm². They
     # flag a missing seat or veneer-thin contact, not a load rating.
@@ -164,8 +232,12 @@ def outer_bays(level, p, seat):
             pair(sid, a, b, 18000)
             pair(sid, b, c, 16000)
 
+    upper = f"{first[level]+4}:0"
+    beam = f"{HIP_RAFTERS[level][0]}:0"
+    for end in ("", "N"):
+        seat(upper + end, beam, 29000)
     if level == 0:
-        seat("123:384*" if "123:384*" in p else "123:0-inner*", "121:216", 479500)
+        seat("123:0*", "121:216", 479500)
         seat("123:21859", "121:216", 13000)
         seat("123:21859N", "121:216", 13000)
         crossing(122, [(116, 224, 0), (160, 268, 44), (204, 312, 88)])
@@ -185,7 +257,7 @@ def outer_bays(level, p, seat):
             for n in [476, 512, 548]:
                 seat(a(396), a(n), 32500)
                 seat(a(n), a(584), 32000)
-            seat(a(584), "123:0*" + ("N" if i else ""), 0, 220000)
+            seat(a(584), "123:0" + ("N" if i else ""), 0, 220000)
             a = lambda n: f"119:{n+580*i}"
             b = lambda n: f"120:{n+88*i}"
             seat(a(0), a(108), 85000)
@@ -194,7 +266,7 @@ def outer_bays(level, p, seat):
             seat("123:432", a(564), 30000)
             seat(b(44), a(564), 28000)
             seat(a(564), a(498), 35000)
-            seat(a(498), "123:0*", 0, 50000)
+            seat(a(498), "123:0", 0, 50000)
             seat(a(564), "123:21859", 47000)
             upper = f"119:{23200+i}"
             seat(a(564), upper, 407800)
@@ -202,6 +274,8 @@ def outer_bays(level, p, seat):
             seat("123:21859", upper, 22200)
             # Check both sides of the hip, including the neighbour's bay.
             d = 636 * i
+            post_foot(p, 119, 2012 + d)
+            seat(f"119:{2056+d}", f"119:{2068+d}", 294 * 294 * .999)
             for n in (2398, 2440):
                 pair(119, 2362 + d, n + d, 36000)
                 seat(f"119:{n+d}", "123:432", 45000)
@@ -211,8 +285,10 @@ def outer_bays(level, p, seat):
             seat(f"119:{n}", "123:21859", 50000)
         seat("119:1280", "120:176", 25000)
         seat("120:220", "119:1864", 27500)
-        seat("119:1798", "123:0*", 0, 49000)
+        seat("119:1798", "123:0", 0, 49000)
     elif level == 1:
+        post_foot(p, 156, 1888)
+        seat("156:1932", "156:1944", 294 * 294 * .999)
         crossing(159, [(120, 320, 0), (148, 348, 492), (204, 404, 44), (76, 92, 292)])
         seat("158:0", "159:120", 92000)
         seat("159:0", "158:66", 35000)
@@ -230,25 +306,29 @@ def outer_bays(level, p, seat):
             seat(a(712), a(928), 19500)
             seat(a(928), a(862), 37000)
             for n in (778, 820, 862):
-                seat(a(n), "160:0*", 0, 49000)
+                seat(a(n), "160:0", 0, 49000)
             block = f"158:{726+618*i}"
             seat(f"159:{232+200*i}", block, 36000)
             seat(block, f"159:{276+200*i}", 52500)
-            seat("158:174", "160:0*" + ("N" if i else ""), 0, 27300)
+            seat("158:174", "160:0" + ("N" if i else ""), 0, 27300)
         seat("157:328", "156:2486", 0, 32000)
         seat("156:2486", "157:344", 0, 42000)
         seat("157:344", "156:2552", 23000, 6500)
         seat("156:2552", "157:360", 46000)
-        seat("157:360", "160:0*", 0, 160000)
+        seat("157:360", "160:0", 0, 160000)
     elif level == 3:
         crossing(341, [(60, 210, 0), (88, 238, 444), (116, 266, 540), (144, 294, 540)])
+        seat("342:25000", "342:0", 1680000)
+        seat("342:25000", "342:25000N", 32000)
         crossing(339, [(264, 292, 1324)])
         for i in range(2):
             a = lambda n: f"340:{n+496*i}"
+            seat(a(580), f"340:{25001+i}", 32000)
+            seat(f"340:{25001+i}", "342:25000" + ("N" if i else ""), 38000)
             seat(a(580), a(624), 34000)
             seat(a(580), a(694), 24500)
             for n in (624, 694):
-                seat(a(n), "342:0*" + ("N" if i else ""), 0, 50000)
+                seat(a(n), "342:25000" + ("N" if i else ""), 0, 50000)
             rail = "342:8386" + ("N" if i else "")
             for n in (430, 472):
                 seat(a(n), rail, 36000)
@@ -269,11 +349,17 @@ def outer_bays(level, p, seat):
             seat("342:8386", f"338:{n}", 19500)
             seat("342:8394", f"338:{23000+i}", 19500)
             seat(f"339:{44+88*i}", f"338:{n}", 26000)
-            seat(f"338:{n-66}", "342:0*", 0, 46500)
+            seat(f"338:{n-66}", "342:25000", 0, 46500)
         seat("342:8386", "341:44", 10400)
         seat("341:44", "342:8394", 10400)
         seat("341:540", "340:174", 29500)
         seat("340:174", "341:44", 17000)
+        seat("341:44", "317:0", 31100)
+        seat("317:0", "354:0", 0, 41000)
+        # The projecting strip is halved at the mitre. Measure the
+        # footprint on each side of the supporting roll, not the portion
+        # attributed to each instance in the draw list.
+        bilateral_seat(p, "341:44", "342:25000", 81, 1089, 1550, 13700, 630)
     elif level == 4:
         crossing(461, [(116, 356, 0), (144, 384, 536), (172, 412, 28), (192, 432, 28)])
         seat("461:0", "460:24000", 33000)
@@ -282,7 +368,9 @@ def outer_bays(level, p, seat):
         seat("460:24001", "461:172", 54000)
         seat("461:28", "460:174", 35000)
         seat("460:174", "460:146", 34500)
-        seat("463:0", "462:0*", 0, 1150000)
+        seat("463:0", "463:0N", 22500)
+        bilateral_seat(p, "460:146", "463:0", 103, 670, 1070, 19000, 12)
+        seat("463:0", "462:0", 0, 1150000)
         for i in range(2):
             a = lambda n: f"460:{n+396*i}"
             b = lambda n: f"461:{n+i*240}"
@@ -298,7 +386,11 @@ def outer_bays(level, p, seat):
             for n in (470, 506):
                 seat(b(192), a(n), 30500)
                 seat(a(n), "463:0" + side, 0, 32500)
-            seat("460:146", "463:0" + side, 0, 14000)
+            seat(b(192), f"460:{25001+i}", 32000)
+            seat(f"460:{25001+i}", "463:0" + side, 40000)
+            # The new lower wing passes beneath the other half. Each
+            # strip has a horizontal and a raked bed over the centre.
+            seat("460:146", "463:0" + side, 4500, 4500)
             # The short first jump stops at the side of the hip.
             sign = 1 if i else -1
             assert abs(min(p[b(56)][0][:, :, 0].flatten() * sign) - 89) < 0.04
@@ -539,11 +631,14 @@ def support_graph(level, solids, upper):
     # These free ends and final courses transfer no load from another
     # member *in this cut list*. They still need a bed from below.
     last = {
-        0: set(),
-        1: {"118:47801"},
+        # post_foot tests the full side joint of each decorative return.
+        0: {"119:2024", "119:2040", "119:2660", "119:2676"},
+        1: {"118:47801", "156:1900", "156:1916"},
         3: {"341:178", "341:194", "341:328", "341:344", "321:45401"},
         4: {"462:12102", "445:44201"},
     }[level]
+    # The top of the hip beam takes roof boards outside this cut list.
+    last.add(f"{HIP_RAFTERS[level][0]}:0")
     assert last.issubset(solids)
     count = 0
     for i, (name, (q, _)) in enumerate(solids.items()):
@@ -557,11 +652,35 @@ def support_graph(level, solids, upper):
                 continue
             t = neighbours[names[j]][0]
             up += sum(bed(q, t))
-            down += sum(bed(t, q))
+            # The earthen return fits below the beam. Do not credit
+            # it with carrying timber in the support graph.
+            if names[j].rstrip("PN") != "317:0":
+                down += sum(bed(t, q))
         assert down > 9000 or abs(low[i, 2]) < 0.05, (level, name, "foot", down)
         assert up > 9000 or name in last, (level, name, "top", up)
         count += 1
     print("Checked neighbours of", count, "members at level", level, flush=True)
+
+
+def verify_rafters(level, solids):
+    # The original circular rafters share a stream with the replaced hip.
+    # Test every retained piece, including the simplified overview.
+    sid, num = HIP_RAFTERS[level]
+    rail = solids[f"{first[level]+4}:0"][0]
+    low, high = rail.min(1), rail.max(1)
+    clusters = []
+    for name, (q, _) in solids.items():
+        if not name.startswith(f"{sid}:") or "*" not in name:
+            continue
+        lo, hi = bounds(q)
+        touching = (np.minimum(high, hi) + 0.05 > np.maximum(low, lo)).all(1)
+        contact = []
+        bed(rail[touching], q, contact)
+        total = unary_union(contact).area
+        assert total > 5000, (name, total)
+        clusters.append(total)
+    assert len(clusters) == num, (level, len(clusters))
+    print("Rafters on purlin", level, num, "min contact", round(min(clusters), 1))
 
 
 def validate(level, solids, hi, upper):
@@ -577,11 +696,21 @@ def validate(level, solids, hi, upper):
 
     def seat(a, b, level=0, rake=0):
         nonlocal count
-        x, y = bed(p[a][0], p[b][0])
+        # Narrow triangles around the new scribed rails are verified
+        # vertex by vertex on the actual contact polygons.
+        exact = b.rstrip("NP") in {"123:0", "160:0", "342:25000", "463:0", "462:0", "317:0", "354:0"}
+        x, y = bed(p[a][0], p[b][0], [] if exact else None)
         assert x >= level and y >= rake, (a, b, x, y, level, rake)
         count += 1
 
     if level == 2:
+        # Second-storey post on the depressed bed, then its own
+        # central block. The unaltered block can be in either buffer.
+        seat("233:1888", "233:1932", 279.6 ** 2 * .999)
+        q = [k for k, (t, _) in p.items() if k.startswith("233:") and k.endswith("*")
+             and abs(t[:, :, 2].min() - 380) < .01 and abs(t[:, :, 2].max() - 650) < .01]
+        assert len(q) == 1, q
+        seat("233:1932", q[0], 279.6 ** 2 * .999)
         for shift in (0, 1):
             a = lambda k: f"233:{k+944*shift}"
             b = lambda k: f"234:{k+120*shift}"
@@ -691,6 +820,7 @@ def validate(level, solids, hi, upper):
                 pieces = solids[block][1].slice(600).decompose()
                 assert len(pieces) == 4 and all(2995 < v.area() < 3015 for v in pieces)
         outer_bays(level, p, seat)
+        verify_rafters(level, solids)
         if "--graph" in sys.argv:
             support_graph(level, solids, upper)
     print("Verified interfaces", level, "near" if hi else "overview", count, flush=True)

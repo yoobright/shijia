@@ -12,6 +12,7 @@ from eave_stock import (
     rot,
     hip,
     first,
+    HIP_RAFTERS,
     mesh,
     pieces,
     mm,
@@ -797,6 +798,30 @@ def frame_clearance(j, d, ids):
     return arms, boards
 
 
+def extend_second_board(board, course):
+    # The backing blanks stop at the outside of the *upper* pair of
+    # blocks. That cut across all three courses was visible as a black
+    # rectangle in c2 and ne2. Extend each piece to its own bed before
+    # subtracting the actual paired arms, ears and diagonal returns.
+    # Keep the original mitres and depths on both sides of the joint.
+    origin = placed(2, 0)
+    direction = placed(2, 1) - origin
+
+    def extend(p):
+        u = (p - origin) @ direction
+        end = np.abs(np.abs(u) - 1003) < .02
+        t = np.sign(u[end]) * [340, 686, 940][course]
+        p = p.copy()
+        p[end] += (t - u[end])[:, None] * direction
+        return p
+
+    # Behind each exposed lime strip the stock lining ended 6 mm
+    # below the next timber. Close it after separating the blanks,
+    # before scribing the bottom of the next course against the arms.
+    top = round(solid_limits(board)[1, 2], 2)
+    return remap(board.warp_batch(extend), top, top + 6)
+
+
 def underlay(j, d, report=False):
     h = j.level
     sid = first[h] + 4
@@ -856,7 +881,9 @@ def underlay(j, d, report=False):
         # The stock is a compound of stepped courses. Union its
         # individual solids before intersecting the next housing.
         board = flat(join(*b[k].decompose(), b[k2]))
-        if h == 5:
+        if h == 2:
+            board = extend_second_board(board, ((offset - 348) // 24) % 3)
+        else:
             board = flat(board + j.relief)
         full.append(board)
         finish(k, board, arms, 2000)
@@ -891,8 +918,9 @@ def whole(d, l):
             if k not in p:
                 m, st = mm(q)
                 p[k] = (q, m, st, ix, *bounds(q))
-    if l == 5:
-        k, ix, t = next(pieces(598, d[598]))
+    if l != 2:
+        beam = 598 if l == 5 else HIP_RAFTERS[l][0]
+        k, ix, t = next(pieces(beam, d[beam]))
         q = hip(t, l)
         m, st = mm(q)
         p[k] = (q, m, st, ix, *bounds(q))
@@ -1235,6 +1263,40 @@ def regular0(j):
         j.put(A(21000 + k), subtract(body, [v for v, _, _ in j.out.values()]), 1)
     rear0(j)
     porch_backing(j)
+
+
+def short_posts(j):
+    # Xiao II §3.3.2. Wang 106–109, 30333–35 and 31505: a vertical
+    # short post with low independent returns. In the second storey
+    # 33366–67 show a different support, a continuous raised saddle.
+    # Fit the existing bearing heights, not the survey file's datum.
+    l = j.level
+    sid, starts = {0: (119, (2012, 2648)), 1: (156, (1888,)), 2: (233, (1888,))}[l]
+    for n in starts:
+        bed = j.take(key(sid, n))
+        centre = np.mean(np.array(bed.bounding_box()).reshape(2, 3), axis=0)
+        x = round(rot(centre - placed(l, 0), -np.pi / 8)[0], 2)
+        j.skip(*keys(sid, n + 12, n + 28))
+        stem = key(sid, n + 44)
+        top = round(j.take(stem).bounding_box()[5], 2)
+        if l == 2:
+            # The measured curve turns back under the outer roll.
+            # Retain the lower shoulder under the 279.6 mm post.
+            # The front lime field is scribed from this same contour.
+            half = json.loads((ROOT / "src" / "second-saddle.json").read_text())
+            rim = [(-u, h) for u, h in reversed(half)] + half
+            j.put(key(sid, n), section(rim, 0, 364.52, 1).translate(placed(l, x)), 1)
+            r, base = half[0]
+        else:
+            # Approximate the two low curls. Neither end is a triangular
+            # brace and neither sits underneath the central post.
+            r, base = 163, 0
+            rim = [(r, 0), (r, 120.5), (272, 108), (363, 80), (400, 68), (442, 70),
+                   (475, 63), (524, 45), (550, 42), (595, 52), (608, 48), (616, 33), (619.35, 0)]
+            for k, sign in ((12, -1), (28, 1)):
+                profile = [(u * sign, h) for u, h in rim]
+                j.put(key(sid, n + k), section(profile, 0, 326, 1).translate(placed(l, x)), 1)
+        j.put(stem, face_box(l, x - r, x + r, -r, r, base, top), 9)
 
 
 def porch_backing(j):
@@ -1849,6 +1911,73 @@ def regular3(j):
     finish_back3(j, upper2)
 
 
+def third_roll(e):
+    # The end visible from both sides at the third eave turns up. Keep
+    # the original root, width, and three-way crossing below the plateau.
+    lo, hi = solid_limits(e)
+    bottom = lo[2]
+    nose = section(
+        [
+            (1089, bottom),
+            (1475, bottom),
+            (1564, bottom + 3),
+            (1646, bottom + 20),
+            (1710, bottom + 47),
+            (1746, bottom + 86),
+            (1768, bottom + 132),
+            (1768, 1505),
+            (1544, 1505),
+            (1544, 1623.29),
+            (1148, 1623.29),
+            (1114, 1613.29),
+            (1089, 1613.29),
+        ],
+        -(lo[0] + hi[0]) / 2,
+        hi[0] - lo[0],
+        4,
+    )
+    return flat(e.trim_by_plane((0, -1, 0), -1090) + nose)
+
+
+def third_fill(beam):
+    # Separate exterior plaster return, respecting the underside of
+    # the hip. Neither the inboard extent nor a hidden tenon was surveyed.
+    profile = [
+        (1551, 1505),
+        (1756, 1505),
+        (1762, 1530),
+        (1759, 1540),
+        (1765, 1558),
+        (1770, 1610),
+        (1769, 1664),
+        (1756, 1875),
+        (1492, 1875),
+        (1492, 1648),
+        (1546, 1628),
+        (1558, 1600),
+        (1567, 1593),
+        (1555, 1577),
+        (1562, 1551),
+    ]
+    q = section(profile, 0, 152, 4)
+    q = q.trim_by_plane((1, -1, 0), -1827 / np.sqrt(2))
+    q = q.trim_by_plane((-1, -1, 0), -1827 / np.sqrt(2))
+    return flat(q - beam)
+
+
+def third_cheek(beam):
+    # The two soffit stations in front of the last lap are inferred from
+    # the paired views. Leave the top surface and the bell mount fixed.
+    def underside(vertices):
+        for v, z, dz in [(1602.58, 1722.29, 53), (1807.68, 1658.39, 94.1)]:
+            mask = (np.abs(vertices[:, 1] - v) < 0.04) & (np.abs(vertices[:, 2] - z) < 13)
+            assert mask.any(), (v, z)
+            vertices[mask, 2] += dz
+        return vertices
+
+    return beam.warp_batch(underside)
+
+
 def angle3(j):
     a = lambda n: key(340, n)
     b = lambda n: key(341, n)
@@ -1916,7 +2045,7 @@ def angle3(j):
                 a(off), j.block(a(off), keys(340, off + 20, off + 28), foot=hh, top=t, cutters=stock), k
             )
     e = j.take(b(44))
-    e = remap(e, 1248.29, 1260.29)
+    e = third_roll(remap(e, 1248.29, 1260.29))
     x, y, e = three(*arms, e, 1335, 1410)
     lower = j.out.pop("342:8386")[0]
     upper = j.out.pop("342:8394")[0]
@@ -1938,6 +2067,10 @@ def angle3(j):
             point = j.take(b(n + d))
             point = remap(point, point.bounding_box()[2], 1260.29)
             t, point = lap(t, point, 1370)
+            # Both tips met the lower rail in a tall triangular
+            # sliver. The cut follows its actual arris across the lap.
+            if n == 194:
+                point = point - (adjacent(lower, 3, -1) if i else lower)
             point = point - rail
             stock.append(point)
             j.put(b(n + d), point, 8 - k)
@@ -2106,7 +2239,9 @@ def regular4(j):
     firstrail = octagon(4, 480, 126.212, 1294.04, 244.012)
     roof = j.stock["462:0"][1]
     support = j.take("463:0")
-    eave = j.put("463:0", support - roof.translate([0, 0, -0.007]), 1)
+    radial = support - roof.translate([0, 0, -0.007])
+    tips = wing_stock(radial, 4, 779.85, 911.84, 1367.25, 988, 1416.5)
+    eave = j.put("463:0", tips - adjacent(roof, 4, -1) - adjacent(roof, 4, 1), 1)
     j.skip("459:220", "459:248")
     for i in range(3):
         mid = i == 2
@@ -2524,6 +2659,74 @@ def board_fit(j, d, low_detail):
     trim_flakes(j)
 
 
+def wing_stock(m, l, d0, d1, z0, reach, crossing):
+    # Extend both ends of the lower strip past the mitre. Leave the
+    # upper meeting faces in place. Cut one heel high and the other low.
+    from eave_stock import R, T
+
+    s = box(0, reach, d0, d1, z0, z0 + 100)
+    end = rz(s, 1).trim_by_plane((1, 0, 0), -0.07)
+    far = rz(rz(end, -1).mirror((1, 0, 0)).translate([-2 * R[l] * T, 0, 0]), 1)
+    raw = flat(join(m, end, far))
+    a, b = adjacent(raw, l, -1), adjacent(raw, l, 1)
+    return flat(raw - plane(a, crossing, 3400) - plane(b, crossing - 3400, 3400))
+
+
+def wing_blocks(j, sid, support, x, d, bottom, top):
+    # W7239/7255 and W9881/9753. The local underside of the actual
+    # crossing dictates the depth and lateral position of the slot.
+    levels = [(bottom, 98.45), (bottom + 71, 153.6), (top, 153.6)]
+    points = [[x + a * w, d + b * w, h] for h, w in levels for a in (-1, 1) for b in (-1, 1)]
+    blank = rz(M.hull_points(np.array(points)), 1)
+    j.put(f"{sid}:25001", blank - support, 1)
+    j.put(f"{sid}:25002", reflect(blank) - adjacent(support, j.level, -1), 7)
+
+
+def outer_seats(j, hi):
+    l = j.level
+    sid, count = HIP_RAFTERS[l]
+    key = f"{first[l]+4}:0"
+    blade = f"{sid}:0"
+    purlin, beam = j.take(key), j.take(blade)
+
+    if l == 3:
+        # Carry the third tier's projecting ends on a distinct
+        # underlay. Never notch the top beam down to its lower lap.
+        h = 1723.29
+        base = wing_stock(below(purlin, h), 3, 1149, 1275.2, 1623.29, 1180, 1673.29)
+        # Seat the strip on both corner heads. Its old lower arris
+        # varied by a few mm on the two sides of the octant.
+        stem = j.out["341:44"][0]
+        base = base - stem - adjacent(stem, 3, 1)
+        purlin = flat(above(purlin, h))
+        s = j.put("342:25000", base - adjacent(purlin, 3, -1) - adjacent(purlin, 3, 1), 1)
+        wing_blocks(j, 340, s, 1015.7, 1147.7, 1484.29, 1657.5)
+    if l == 4:
+        s = j.out["463:0"][0]
+        wing_blocks(j, 460, s, 778, 814, 1192, 1388)
+
+    # The old purlins stopped at the bisector, but each half crossed
+    # the full hip. The purlins keep the lower wood, the hip the upper.
+    h = {0: 1803, 1: 1979, 3: 1908, 4: 1654}[l]
+    purlin = flat(purlin - above(beam, h) - above(adjacent(beam, l, 1), h))
+    # Scribe the crowns, not the rafter profiles. The matching generators
+    # are kept in the low mesh as well (see build-overview.mjs).
+    rods = []
+    for n, ix, q in pieces(sid, hi[sid]):
+        if n == blade:
+            continue
+        r, status = mm(hip(q, l))
+        assert status == "cap12" and r is not None, (n, status)
+        rods.append(r)
+    assert len(rods) == count, (sid, len(rods), count)
+    j.put(key, purlin - join(*rods), 1)
+    top = beam - below(purlin, h) - below(adjacent(purlin, l, -1), h)
+    if l == 3:
+        top = third_cheek(top)
+        j.put("317:0", third_fill(top), 4)
+    j.put(blade, top, 4, -0.32)
+
+
 def cut_level(j, hi, lo):
     if j.level == 0:
         porch_angle(j)
@@ -2541,6 +2744,7 @@ def cut_level(j, hi, lo):
         backrail4(j)
     common_back(j, hi)
     board_fit(j, hi, lo)
+    outer_seats(j, hi)
 
 
 def templates(l, hi, lo):
@@ -2569,6 +2773,8 @@ def templates(l, hi, lo):
         sill_frame.pair(j, face_box)
     elif l < 5:
         sill_frame.offset(j, hi, lo)
+    if l <= 2:
+        short_posts(j)
     lookup = map_pieces(j, k)
     floor = {}
     for name, (s, ax, slope) in j.out.items():
@@ -2624,16 +2830,12 @@ def templates(l, hi, lo):
         for a, cnt in xs:
             high[sid].extend(range(a, a + cnt))
             low[sid].extend(range(a, a + cnt))
-    sid = first[l] + 4
-    if l not in (2, 5):
-        extra = len(k[f"{sid}:0"][3])
-        low[int(sid)].extend(range(extra))
     # The unbatched GLB groups each storey separately, including the
     # otherwise shared dark soffits. Other full stock matches the stream.
     raw = {
         # The standalone inner headpiece accompanies the cedar braces
         # only in the batched delivery, never in the full model.
-        **{i: [48, 0, 48] for i in (209,314,438,558)},
+        **{i: [48, 0, 48] for i in (209, 314, 438, 558)},
         711: [108, 0, 108],
         713: [82, 0, 82],
         714: [80, 0, 80],
@@ -2645,10 +2847,25 @@ def templates(l, hi, lo):
         565: [164, 0, 164],
         712: [30, 0, 16, 18, 10],
         715: [2, 0, 2],
+        **{n: [count, 0, count] for n, count in [(133, 136), (169, 124), (354, 112), (475, 112)]},
         598: [184, 0, 184],
         589: [420, 60, 360],
     }
     pack = {}
+    if l == 3:
+        # Retain the entire original mud band, append the small separate
+        # infill in the same floor, material and eight-way instancing row.
+        assert len(hi[317]["ix"]) == len(lo[317]["ix"]) == 36
+
+        pack[317] = {
+            "mat": 21,
+            "level": 3,
+            "y": 24440,
+            "near": [12],
+            "far": [12],
+            "full": [12],
+            "stock": floor[317],
+        }
     for n in sorted(high):
 
         def spec(source, target):
@@ -2667,12 +2884,6 @@ def templates(l, hi, lo):
             "full": raw.get(n, near),
             "stock": floor.get(n, {}),
         }
-        if l not in (2, 5) and n == sid:
-            import subprocess
-
-            pack[n]["rail"] = json.loads(
-                subprocess.check_output(["node", "scripts/corner-purlin.mjs", "rail", str(n)], cwd=ROOT)
-            )
         if n == 565:
             pack[n]["extra"] = [[60, 0, 60], 47706]
         if n == 711:

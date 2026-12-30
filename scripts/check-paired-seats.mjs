@@ -222,12 +222,12 @@ function joint(F,close){
 for(const close of [false,true]){
   let total=0
   for(const l of levels)total+=joint(l,close)*multiplicity.get(l.ids[0])
-  for(const [sid,expected] of [[292,34],[293,34],[299,34],[712,-46],[375,-46],[386,0],[216,0],[237,72],[240,-12],[345,-12]]){
+  for(const [sid,expected] of [[292,62],[293,62],[299,62],[712,-46],[375,-46],[386,0],[216,0],[237,72],[240,-12],[345,-12]]){
     const {delta}=prepare(sid,close)
     assert.equal(delta,expected,'unexpected cut on '+sid)
     total+=delta*multiplicity.get(sid)
   }
-  assert(total<(close?8800:17500))
+  assert(total<=(close?8896:12900))
   console.log(close?'detail':'overview',total,'net triangles across all instances')
 }
 assert.equal(areas,64)

@@ -30,6 +30,13 @@ eastPaint.value.colorSpace=SRGBColorSpace
 eastPaint.value.anisotropy=4
 export const eastURL='assets/murals/east-porch.webp?v=1'
 
+// SE, NE, N, W. Neutral is 128. Only relative pigment on the visible
+// lime is registered. Keep RGB, relief and illumination on the model.
+export const porchWash={value:new Texture()}
+porchWash.value.flipY=false
+porchWash.value.anisotropy=4
+export const washURL='assets/murals/porch-wash.webp?v=1'
+
 // Project the distance to the timber lips before the atlas UVs change
 // between the overview and the close-up. On the painted front the last
 // component measures fractional height above the plate, independent of
@@ -53,6 +60,7 @@ export function infillFinish(m){
     weatherField(shader)
     shader.uniforms.eastPaint=eastPaint
     shader.uniforms.ochreMap=ochreMap
+    shader.uniforms.porchWash=porchWash
     const vary='varying vec4 vInfill;\n'
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -67,14 +75,18 @@ export function infillFinish(m){
                 position.z>14.89 && position.y<8.7;
       // The east detail has transparent margins outside the visible
       // paint (rows 24–86 of 95). Fit the motif inside the exposed field.
-      bool turn=normal.z>.98 && face.x>.70 &&
-                face.z>.70 && position.z>14.89 && position.y<8.7;
+      float strip=0.;
+      if(normal.z>.98&&position.z>14.89&&position.y<8.7&&!east){
+        if(face.x>.70)strip=face.z>0.?-1.:-2.;
+        else if(face.z<-.98)strip=-3.;
+        else if(face.x<-.98)strip=-4.;
+      }
       bool beam=position.y>46. && face.x>.98;
       vInfill=vec4((.5+position.x/${2*halfWidth}),
-                   .263+.63*(${porchWall.base+porchWall.h}-position.y)/${porchWall.h},east?1.:turn?-1.:beam?.25:0.,-1.);
+                   .263+.63*(${porchWall.base+porchWall.h}-position.y)/${porchWall.h},east?1.:beam?.25:strip,-1.);
       ${limeFaces}
     `)
-    shader.fragmentShader=vary+'uniform sampler2D eastPaint,ochreMap;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=vary+'uniform sampler2D eastPaint,ochreMap,porchWash;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float infillRough=0.;
       vec2 infillSlope=vec2(0.);
@@ -145,7 +157,7 @@ export function infillFinish(m){
         vec4 motif=texture2D(eastPaint,vInfill.xy);
         vec3 paint=max(vec3(.06),1.24*motif.rgb-.066);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,.98*motif.a);
-      }else if(vInfill.z<-.5 && vInfill.x<.16){
+      }else if(abs(vInfill.z+1.)<.1 && vInfill.x<.16){
         // The return has a faint ochre curl. Bring up the surviving
         // pigment from this bay without reflecting the south motif.
         float faded=1.-smoothstep(.09,.16,vInfill.x);
@@ -196,6 +208,17 @@ export function infillFinish(m){
         }
         if(vLocalPoint.y<10.){
           base*=vec3(1.14,1.11,1.12);
+          if(vInfill.z<-.5){
+            float row=-1.-vInfill.z;
+            vec2 st=vec2(vInfill.x,(row+(8.+68.*(1.-rise))/84.)*.25);
+            // Eight blank texels separate the fields. Resolve the curls
+            // only above the wall-detail threshold, including on zoom out.
+            float detail=1.-smoothstep(.010,.022,abs(dFdx(vLocalPoint.x))+abs(dFdy(vLocalPoint.x)));
+            vec4 imprint=texture2D(porchWash,st);
+            float contrast=imprint.a*(imprint.r-128./255.);
+            vec3 pigment=vec3(1.35,1.44,1.51)*contrast;
+            base*=1.+detail*pigment;
+          }
         }else if(vLocalPoint.y>45. && vInfill.z>.12){
           // The fifth east panel has warm remnants near its head, but
           // the lower ground has almost entirely faded to pale lime.

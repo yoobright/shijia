@@ -527,6 +527,7 @@ const roofViews={
   tile:['瓦面','五层 · 瓦面'],
   channel:['板瓦','五层 · 板瓦弧槽与搭接'],
   mouth:['瓦口','五层 · 瓦当与滴水'],
+  'porch-slope':['下檐','副阶 · 上檐滴水与下檐瓦坡'],
   kiln0:['副阶瓦面','副阶 · 筒瓦与雨蚀带'],
   kiln1:['一层瓦面','一层 · 板瓦搭接'],
   kiln2:['二层瓦面','二层 · 瓦鼻与暗缝'],
@@ -592,6 +593,8 @@ const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.ha
 const nearStudies={
   grain:'corner',corner4:'corner',corner5:'corner','east-eave':'near',
   'dou-pair':'infill','dou-seat':'infill','wing-joint':'corner','ang-grain':'corner','wing-tip':'corner',
+  'porch-posts':'frame','gallery-earth':'backbeam',
+  'roll-third':'corner','wing-beds':'corner',
   'hip-seat':'corner','hip-third':'corner','sill-fourth':'corner','west-grille':'backbeam','nw-rail':'backbeam',
   'infill-wall':'backbeam','eave-wall':'backbeam',wall3:'backbeam',wall4:'backbeam',wall5:'backbeam',
   'seat-south':'seat5',tier5:'seat5'
@@ -600,10 +603,10 @@ const nearKey=key=>Object.hasOwn(nearStudies,key)?nearStudies[key]:key
 const category=name=>bellView(name)?'top':wallView(name)||cofferView(name)||buddhaView(name)?'section':materialView(name)?'wood':Object.keys(groups).find(g=>Object.hasOwn(groups[g],nearKey(name)))
 const steleView=key=>key==='stele'||key==='tablet'||inscription(key)?.kind==='stele'
 const framedDetail=key=>gateDetail(key)||key==='roof'||key==='finial'||key==='ironwork'||key==='lotus'||bellView(key)||cofferView(key)||buddhaView(key)||steleView(key)||!!inscription(key)||roofDetail(key)||stoneDetail(key)
-const frameView=key=>Object.hasOwn(groups.frame,key)
+const frameView=key=>Object.hasOwn(groups.frame,nearKey(key))
 const muralView=key=>key!=='paint'&&Object.hasOwn(paintViews,key)
 const bearingView=key=>key==='dou-seat'||key==='dou-pair'
-const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='wing-tip'||key==='hip-seat'||key==='hip-third'||key==='sill-fourth'||key==='west-grille'||key==='nw-rail'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
+const studyView=key=>bearingView(key)||key==='wing-joint'||key==='ang-grain'||key==='wing-tip'||key==='gallery-earth'||key==='roll-third'||key==='wing-beds'||key==='hip-seat'||key==='hip-third'||key==='sill-fourth'||key==='west-grille'||key==='nw-rail'||key==='seat-south'||key==='ironwork'||key==='lotus'||Object.hasOwn(infillPhotos,key)||key==='rail'||key==='grain'||key==='east-eave'||key==='corner4'||key==='corner5'||bellView(key)||materialView(key)||frameView(key)||wallView(key)||cofferView(key)||buddhaView(key)
 const hipPhotos={
   'hip-porch':'nw-porch','hip-one':'nw-first','hip-beast':'nw-second',
   'hip-head':'nw-second','hip-three':'nw3','hip-low':'nw4','hip-ridge':'nw4','hip-five':'nw5'
@@ -656,6 +659,11 @@ const details={
   'ang-grain':[-5.395,22.55,13.027,30.03,-13.89,1.53,1.88,12,2],
   'hip-seat':[12.369,17.658,4.069,92,-20,1.15,2.84,21.7,2],
   'hip-third':[11.883,26.436,3.868,92,-20,1.15,2.84,21.7,3],
+  'porch-posts':[10.6066,7.88,10.6066,45,0,8.94,13.9,7.2,1],
+  'gallery-earth':[7.21675,17.289,8.69188,45,0,1.46,1.96,8,2],
+  'porch-slope':[-11.1,10.86,11.1,-48,16,5.62,12.6,11.4,1],
+  'roll-third':[-5.04,31.527,12.133,28.93,-18.91,1.03,1.40,12,3],
+  'wing-beds':[4.546,39.965,10.96,23.03,-25.18,1.37,2.25,12,4],
   'sill-fourth':[4.294,34.285,10.38,15.64,-18.10,1.05,2.03,12,4],
   'nw-rail':[-6.5896,34.375,-7.9175,-119,-6,.873,1.996,30.55,4],
   'west-grille':[-11.56,12.805,1.068,-90,-6,.846,1.54,34,1],
@@ -1443,7 +1451,7 @@ function reset(){
 }
 function overlayRoute(){
   const hash=location.hash.slice(1)
-  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|sill|hip-seat|west-grille|nw-rail|wing|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
+  const match=/^(?:compare|alignment)(?:\/(roofseat|ironwork|crest[45]|air|side|up|north|nw(?:[2-5]|-porch|-first|-second)?|(?:ne|sw|se|ea|we|so|no)[0-5]|south|e[0-5]|wing[45]|wing4[bsf]|[bc][234]|porch|beam|corner|petals|railphoto))?(?:\/(column|shoulder|infill|bearing|soffit|casement|bay|plaques|jambs|recess|terminal|side-ang|corner-ang|sill|shafts|earth|runoff|rolled-end|outer-seats|hip-seat|west-grille|nw-rail|wing|bracket|tips|deck|spire|apron|porch-row|first-row|second-row|row|left-end|right-end|ridge|flower|end-cut|bell))?\/?$/.exec(hash)
   if(match)return {kind:'alignment',camera:match[1]||'porch',spot:match[2]}
   if(hash==='gallery'||hash==='photos')return {kind:'photos'}
   if(hash==='tea')return {kind:'about',spot:'tea'}

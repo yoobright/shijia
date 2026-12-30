@@ -2,9 +2,25 @@
 // through the wall there are short wall arms and packing pieces instead.
 // Split just these boards, keeping the octagonal end cuts and the grain
 // phase on each side. Use the same wall datum after fitInfill at both LODs.
-import {BufferAttribute,BufferGeometry} from 'three'
+import {BufferAttribute,BufferGeometry,ShapeUtils,Vector2} from 'three'
+import saddle from './second-saddle.json' with {type:'json'}
 import {append} from './upper-corners.js'
-import {courses} from './infill-geometry.js'
+import {courses,pitchOf} from './infill-geometry.js'
+
+// The arm at the centre of the second storey stops at ±612 mm,
+// then ±918 mm. At each change in level the dou projects another
+// 85 mm. A single rectangular opening sized for the last dou left
+// empty corners on both sides of the lower roll (c2, ne2, no2).
+// The three lime reveals fall above the roll and across the
+// vertical end, the flared bearing and finally the continuous top rail.
+export const wallSeats=[.527,.833]
+export const wallGap=wallSeats[1]+.170
+function trim(j,bottom,top){
+  if(j===3)return [[wallGap,bottom],[wallGap,top]]
+  const seat=wallSeats[j-1],foot=.252+.354*(j-1),flare=.072
+  const at=h=>[seat+.085*(1+Math.max(0,Math.min(1,(h-foot)/flare)))+.00002,h]
+  return [bottom,foot,foot+flare,top].filter(h=>h>=bottom&&h<=top).map(at)
+}
 
 export function openBacking(g,dark,opening){
   const {position:p}=g.attributes
@@ -53,7 +69,7 @@ export function openBacking(g,dark,opening){
 // Trim only the three planar fields of the second-storey mural. Reuse
 // the original four UV corners for each field, including the plain lime
 // strip above it, so the high resolution atlas still swaps in place.
-export function notchLime(g,opening){
+export function notchLime(g){
   const {base,r,h,front,wall}=courses[2]
   const {position:p}=g.attributes
   if(p.count!==24||Math.abs(g.boundingBox.min.y-base+.004)>.00002||
@@ -61,13 +77,16 @@ export function notchLime(g,opening){
   const patch=new BufferGeometry(),rows=[],tri=[],old=new Set()
   // At the rear only the last 10 mm of the flare enter the plaster.
   const cross=h-.18+.110*(.200-.145)/.065
+  // One continuous lime field below the cut. The outer rolls turn
+  // back under themselves, so a single width per height leaves holes.
+  // Share the measured section with the offline saddle, in mm.
+  const roll=saddle.map(([x,y])=>[x*.001,y*.001])
   const faces=[
-    [front,[[-.004,0,0,0],[0,.035,.580,.580],[.035,.136,.580,.272],
-      [.136,.380,.1405,.1405],[.380,.490,.145,.210],[.490,h+.004,.210,.210]]],
-    [-.2,[[-.004,cross,0,0],[cross,.490,.200,.210],[.490,h+.004,.210,.210]]],
+    [front,[[.210,h+.004],[.210,.490],[.145,.380],[roll[0][0],.380],...roll]],
+    [-.2,[[.210,h+.004],[.210,.490],[.200,cross]]],
     [wall,null]
   ]
-  for(const [depth,segments] of faces){
+  for(const [depth,cut] of faces){
     const ids=[]
     for(let i=0;i<p.count;i++)
       if(Math.abs(p.getZ(i)-r-depth)<.00002&&Math.abs(g.attributes.normal.getZ(i))>.99)ids.push(i)
@@ -75,15 +94,29 @@ export function notchLime(g,opening){
     ids.sort((a,b)=>p.getY(a)-p.getY(b)||p.getX(a)-p.getX(b))
     for(const k of ids)old.add(k)
     const w=p.getX(ids[1]),lo=p.getY(ids[0])-base,hi=p.getY(ids[3])-base
-    for(const [b,t,x0,x1] of segments||[[lo,hi,opening,opening]]){
-      for(const side of [-1,1]){
-        const i=rows.length
-        for(const [x,y] of [[x0,b],[w,b],[w,t],[x1,t]]){
-          const u=.5+.5*side*x/w,v=(y-lo)/(hi-lo)
-          rows.push({ids,x:x*side,y:base+y,z:r+depth,weights:[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v]})
-        }
-        if(side*Math.sign(depth)>0)tri.push(i,i+1,i+2,i,i+2,i+3)
-        else tri.push(i,i+2,i+1,i,i+3,i+2)
+    const add=points=>{
+      const k=rows.length
+      for(const [x,y] of points){
+        const u=.5+.5*x/w,v=(y-lo)/(hi-lo)
+        rows.push({ids,x,y:base+y,z:r+depth,weights:[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v]})
+      }
+      for(const [a,b,c] of ShapeUtils.triangulateShape(points.map(([x,y])=>new Vector2(x,y)),[])){
+        if(depth>0)tri.push(k+a,k+b,k+c)
+        else tri.push(k+a,k+c,k+b)
+      }
+    }
+    if(cut){
+      const half=[[w,lo],[w,hi],...cut]
+      add([...half,...half.reverse().map(([x,y])=>[-x,y])])
+    }else{
+      // Only the three strips between the timbers are exposed. Meet
+      // their edges exactly, without embedding a sheet behind the wood.
+      const pitch=pitchOf(courses[2])
+      for(let j=1;j<=3;j++){
+        const upper=j*pitch,lower=upper-courses[2].reveal
+        const profile=trim(j,lower,upper).reverse()
+        for(const sign of [-1,1])add([[sign*w,h+lower],[sign*w,h+upper],
+          ...profile.map(([x,y])=>[sign*x,h+y])])
       }
     }
   }

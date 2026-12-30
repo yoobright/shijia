@@ -238,12 +238,15 @@ def offset(j, hi, lo):
         tap(328 + 12 * k, along(m), 4, (crown - foot) / (end - centre))
 
     # Panel stock and the hip boards are machined only at the joint.
-    # The sheathing is not a bearing. Leave 0.03 mm at the shaft
+    # The sheathing is not a bearing. Leave 0.02–0.03 mm at the shaft
     # to allow for the two independent quantization frames after turning.
     liners = []
-    for shaft in all_posts:
+    for i, shaft in enumerate(all_posts):
         centre = np.array(shaft.bounding_box()).reshape(2, 3).mean(0)
-        liners.append(shaft.translate(-centre).scale([1.00012, 1.00012, 1]).translate(centre))
+        # Both copies of the second-storey hip post have a scribed
+        # foot. Scaling too far expands the recess into the return.
+        scale = 1.00008 if l == 2 and i in (0, len(posts)) else 1.00012
+        liners.append(shaft.translate(-centre).scale([scale, scale, 1]).translate(centre))
     front = (118, 216, 321, 445)[l - 1]
     for k, (m, ax, slope) in list(j.out.items()):
         if int(k.split(":")[0]) != front:

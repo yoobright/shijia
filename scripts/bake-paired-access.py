@@ -4,6 +4,7 @@ Offline only. From shijia/ run python scripts/bake-paired-access.py
 with NumPy and embreex. No photograph or light / camera vectors enter
 the calculation. The result is four bits per vertex in the JS bundle.
 """
+import argparse
 import base64
 import json
 from math import cos, sin, sqrt
@@ -78,12 +79,21 @@ def bake(data):
         v = access(scene, *part)
         q = np.rint(v * 15).astype('B')
         assert len(q) % 2 == 0
-        result[key] = base64.b64encode((q[::2] | (q[1::2] << 4)).tobytes()).decode()
+        result[str(key)] = base64.b64encode((q[::2] | (q[1::2] << 4)).tobytes()).decode()
         print(key, len(v), np.round(np.percentile(v, (10, 50, 90)), 3))
     return result
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='compare without writing')
+    args = parser.parse_args()
     rows = subprocess.check_output(['node', '--input-type=module', '-e', FIXTURES], cwd=ROOT).splitlines()
     values = [bake(json.loads(row)) for row in rows]
-    (ROOT / 'src/paired-access.json').write_text(json.dumps(values, indent=2) + '\n')
+    path = ROOT / 'src/paired-access.json'
+    if args.check:
+        if values != json.loads(path.read_text()):
+            raise SystemExit('Paired-seat contact data differs from the assembled geometry')
+        print('Paired-seat contact data OK')
+    else:
+        path.write_text(json.dumps(values, indent=2) + '\n')

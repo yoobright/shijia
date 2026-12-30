@@ -18,6 +18,8 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 从[二层转角正面](https://shijia-ten.vercel.app/#wing-joint)看翼形栱与四只散斗的承托，再转到[南檐西端](https://shijia-ten.vercel.app/#ang-grain)看红色土墙的短脚、下方托木与斜昂平口。材料判读和隐蔽做法的依据见[转角复原说明](docs/corner-dou.md)，外观与加载的复核见[材质记录](docs/finish-review.md)。
 
+[副阶柱列、瓦坡和枋间墙](docs/exterior-weather.md)列出实景对照、模型剖面和复核方法。
+
 [外观综合复核](docs/authenticity-review.md)先看整塔，再查逐层承托及物理关系。基础分按结构与形制 35 分、总体氛围 30 分、物理合理性 25 分、局部材质 10 分分配。明显突兀的异常另行倒扣，单项和累计均无上限，最终分可以为负。确认有明显结构硬伤时，即使总分达标也不能通过。运行 `npm run check:authenticity` 可按[逐笔记录](docs/authenticity-records.json)复算。
 
 在「屋顶」选[风铃](http://127.0.0.1:3000/#bell)，从副阶逐层切换到五层。近看[一层圆孔](http://127.0.0.1:3000/#bell-one-close)、[二层四瓣孔](http://127.0.0.1:3000/#bell-high-close)和[三层并列竖孔](http://127.0.0.1:3000/#bell-three-close)，仰看[四层撞杆与挂钩](http://127.0.0.1:3000/#bell-four-mouth)，或沿角梁看[五层双铎](http://127.0.0.1:3000/#bell-five)。默认静音，檐下的风铎仍会随风轻摆。点首页顶部「风铃」，听六道檐的 94 枚风铎随风交错作响，每 48 秒循环一次。播放中可以旋转、缩放和切换机位，再点一次停止声音。打开图录或离开页面也会停声。系统开启「减少动态效果」时默认静止，主动播放时才会轻摆，铎身和风叶的摆幅减至通常的四成。原始 GLB 保留静态几何，摆动和拟音由网页实现。

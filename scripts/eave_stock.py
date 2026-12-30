@@ -13,6 +13,9 @@ S, C, T = np.sin(np.pi / 8), np.cos(np.pi / 8), np.tan(np.pi / 8)
 R = np.array([14982.5, 11537.5, 11037.0, 10658.5, 10225.5, 9638.0])
 Y = np.array([8012.0, 12531.0, 21272.0, 30034.0, 38745.0, 46483.0])
 first = np.array([119, 156, 233, 338, 458, 582])
+# Each stream starts with the hip beam, followed by retained circular
+# rafters. The second and fifth eaves have separate seat builders.
+HIP_RAFTERS = {0: (133, 52), 1: (169, 47), 3: (354, 41), 4: (475, 39)}
 ROOT = Path(__file__).resolve().parents[1]
 
 

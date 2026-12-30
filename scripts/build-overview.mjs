@@ -235,7 +235,27 @@ function reduce(name,prim,forced,refs){
     // masonry vertex rotates a whole course when the near mesh arrives.
     const flags=bell||mat==='course'?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
     const seats=name==='L5_五层·椽列与飞子'&&mat==='timber'
-    const lock=bell||seats?new Uint8Array(pos.length/3):null
+    // The third of four rings runs through the purlin. Lock its lower
+    // generator and both neighbouring ends, retaining the splayed tips.
+    const eaveSeat=mat==='timber'&&/^(L1_副阶|L1_一层|L3_三层|L4_四层)·椽列与飞子$/.test(name)
+    // The lime fields on the gallery are scribed to the inclined feet.
+    // Collapsing one arris on the block alone opens a crescent against
+    // that cut. Keep the changes of slope at the wall on both meshes.
+    const gallery=prim.material===31&&/^L[2-5]_平座·(外槽|[正斜]面补间)铺作$/.test(name)
+    const lock=bell||seats||eaveSeat||gallery?new Uint8Array(pos.length/3):null
+    if(gallery){
+      const [r,y,cheek]=[[11.249028,16.72,.1315],[10.762564,25.5,.14],
+        [10.257993,34.21,.129],[9.712381,42.375,.13635]][+name[1]-2]
+      for(let i=0;i<lock.length;i++){
+        const h=pos[3*i+1]-y
+        if(Math.abs(Math.abs(pos[3*i+2]-r)-cheek)<.00001&&h>.42&&h<1.192)lock[i]=1
+      }
+    }
+    if(eaveSeat){
+      const back=name.includes('副阶')?13.8:name[1]==='1'?12.25:name[1]==='3'?11.05:10.35
+      for(let i=0;i<lock.length;i++)
+        if(pos[3*i+2]>back&&norm[3*i+1]<(name[1]==='4' ? .31 : -.14))lock[i]=1
+    }
     // Preserve the lowest chord where a rafter crosses a purlin. Keeping
     // the whole ring here nearly doubles the cost of the attic rafters.
     if(seats){

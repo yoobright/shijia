@@ -51,11 +51,15 @@ for(const batch of [true,false]){
     for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite))
     assert.ok(g.index.array.every(j=>j<g.attributes.position.count))
   }
-  assert.equal(seen.size,9)
-  assert.equal(root.children.reduce((n,o)=>n+(o.count??1),0),34)
+  assert.equal(seen.size,15)
+  assert.equal(root.children.reduce((n,o)=>n+(o.count??1),0),36)
   for(const [i,a] of directions){
     const [r,base,p]=levels[i],{8:X,10:Z}=a.elements
+    const westSlot=i===0&&nearly(X,-1)
+    const northwestSlot=i===0&&nearly(X,-Math.SQRT1_2)&&nearly(Z,-Math.SQRT1_2)
+    const se=i===2&&nearly(X,Math.SQRT1_2)&&nearly(Z,Math.SQRT1_2)
     const nw=i===2&&nearly(X,-Math.SQRT1_2)&&nearly(Z,-Math.SQRT1_2)
+    const north=i===2&&nearly(Z,-1)
     const w=i===2&&nearly(X,-1)
     const south=i===3&&nearly(Z,1),face=south?-.088:.043,back=south?-.2:-.097
     for(const sign of [1,-1]){
@@ -74,10 +78,25 @@ for(const batch of [true,false]){
       for(const s of [1,-1]){
         for(const h of [.016,.1,.18]){
           for(const x of [0,p,p-.171,p+.171,r*(Math.SQRT2-1)-.107])ray(x*s,h)
-          ray((p+.55)*s,h,face,back)
+          if(se&&s>0){
+            for(const x of [2.322,3.625])ray(x,h,.038,-.078)
+            for(const x of [2.531,2.617,2.691,2.839,2.913,2.987,3.209,3.370])
+              ray(x,h,h===.1?.036:-.009,-.054)
+            for(const x of [2.412,2.778,3.117,3.51])h===.1?ray(x,h,.036,-.009):ray(x,h)
+            continue
+          }
+          const slot=s<0?westSlot:northwestSlot
+          ray((p+.55)*s,h,slot&&h>.112?-.063:face,back)
+          ray(3.51*s,h,slot&&h>.112?-.063:face,back)
+          if(i===0)ray(3.86*s,h,face,back)
         }
       }
       for(const h of [.03,.101,.171]){
+        if(north){
+          for(const x of [.34,-.34,-1.44,1.52])ray(x,h,h>.081?.038:face,back)
+          for(const x of [.735,-.86,-1.54,1.30,1.59])ray(x,h,h>.081?-.063:face,back)
+          continue
+        }
         if(nw){
           for(const x of [-.353,-1.545])ray(x,h,.038,-.078)
           for(const x of [-.564,-1.253])h===.101?ray(x,h,.036,-.009):ray(x,h)

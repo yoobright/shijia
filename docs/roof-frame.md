@@ -34,5 +34,5 @@
 ## 可复现检查
 
 1. [放样](../scripts/carve-attic.py)和[环檩](../scripts/roof_rings.py)输出[木架数据](../src/roof-frame.json)，由[装配模块](../src/roof-frame.js)接入两档及回退整模。运行 `python scripts/carve-attic.py --check`、`node scripts/paint-well.mjs --check` 与 `node scripts/check-finial.mjs`。纹样生成需要支持 libwebp 的 ffmpeg。
-2. `python scripts/check-roof-frame.py` 从实装几何复算两档。每档 445 件、1219 对向下接触。限于抽核的新木架，单对最大残交约 1138 立方毫米，位于东西斜梁交口。独立复核剔除仅有侧靠和不足 1500 平方毫米的平托，坡板另认其斜向接触，受检新件仍能向下追到支承。此条件用于排查悬空，不能用于承载力评定。
+2. `python scripts/check-roof-frame.py` 从实装几何复算两档。每档 445 件、1219 对向下接触。限于抽核的新木架，单对最大残交约 1138 立方毫米，位于东西斜梁交口。东西两处斜梁交口分别核对。单处平托接触投影约 93,632 平方毫米。对各自的相交体按连通片拆开，沿每片顶点分布方差最小的方向量厚，最厚一片约 0.009 毫米，低于现有 0.04 毫米对面检查容差。这个量描述模型接缝，不能推断实物榫口加工精度。独立复核剔除仅有侧靠和不足 1500 平方毫米的平托，坡板另认其斜向接触，受检新件仍能向下追到支承。此条件用于排查悬空，不能用于承载力评定。
 3. `npm run check:parts` 另验切档、剖开时接触面复原、跨扇拼合、莲瓣和立骨数。圆椽过檐枋上棱的简化见[外檐](eave-joints.md)。

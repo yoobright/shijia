@@ -151,22 +151,33 @@ function visible(i,groups,variant=374){
 // panel also cannot be used as common occluders.
 function samples(){
   const result=radii.map((_,i)=>{
-    const {groups}=fixture(i,true),parts=gallerySamples(i)
-    const [first,tails]=beams[i],query={}
+    const {groups}=fixture(i,true),parts=gallerySamples(i,true)
+    const [first,tails]=beams[i],query={},render={}
     for(const [key,g] of Object.entries(parts)){
-      query[key]=[Array.from(g.attributes.position.array),Array.from(g.attributes.normal.array),Array.from(g.index.array)]
+      const {position,normal,color}=g.attributes
+      query[key]=[Array.from(position.array),Array.from(normal.array),Array.from(g.index.array)]
+      // Exclude all timber, including the uncovered bearing planes.
+      for(let j=0;j<color.count;j++)if(color.getW(j)<.99&&normal.getZ(j)>.999)
+        (render[key]??=[]).push(j)
     }
     function group(g){
       const stock={...g}
       delete stock[tails+2]
-      const near=visible(i,stock),alternate=i===1||i===2?visible(i,stock,385):null
+      // The western wall on the second gallery is slightly deeper.
+      // Keep shared contact faces visible if either variant exposes them.
+      const near=visible(i,stock),alternate=i===0?
+        visible(i,{...stock,222:pieces(parts.west).flat()}):
+        i===1||i===2?visible(i,stock,385):null
       let common=stock
-      if(i>=2){
-        const y=i===2?34.210:42.375
+      if(i!==1){
+        const y=i===0?16.72:i===2?34.210:42.375
         common={...stock,[first]:stock[first].filter(t=>t.every(v=>v[1]>y+.31))}
       }
       const refs=[visible(i,common)]
-      if(alternate)refs.push(visible(i,common,385))
+      if(i===0)refs.push(visible(i,{...common,222:pieces(parts.west).flat()}))
+      else if(alternate)refs.push(visible(i,common,385))
+      const north=i===2?visible(i,{...stock,451:pieces(parts.north).flat()}):null
+      if(north)refs.push(visible(i,{...common,451:pieces(parts.north).flat()}))
       const radial=[[],[]]
       for(const [name,faces] of Object.entries(stock)){
         const list=faces.filter(t=>t.some(([x,y,z])=>Math.hypot(x,z)<7.55))
@@ -175,11 +186,11 @@ function samples(){
         if(!b)radial[0].push(...list)
         if(!a)radial[1].push(...list)
       }
-      return {refs,near,alternate,radial,core:g[tails+2]}
+      return {refs,near,north,alternate,radial,core:g[tails+2]}
     }
-    const {near,alternate,refs,radial,core}=group(groups)
+    const {near,north,alternate,refs,radial,core}=group(groups)
     const far=group(fixture(i,false).groups)
-    return {near,alternate,refs:[...refs,...far.refs],radial,core,outer:far.radial,distant:far.core,query}
+    return {near,north,alternate,refs:[...refs,...far.refs],radial,core,outer:far.radial,distant:far.core,query,render}
   })
   process.stdout.write(JSON.stringify(result))
 }

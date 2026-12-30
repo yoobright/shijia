@@ -654,7 +654,7 @@ def side_forks(c, arm):
     full = bent.rotate((0, 0, -angle)).translate((853, 805, 0))
     stock = c.rails[2][0]
     stock, body, a, b = slant_lap(stock, arm, full, start, end)
-    return body, [finish(a), finish(mirror(b))], finish(stock)
+    return body, [finish(a), finish(mirror(b))], finish(stock), bed_render(c, stock, body, a, b)
 
 
 # Register the inner stack at the web sill, lower through-member and
@@ -854,6 +854,20 @@ def slant_lap(run, arm, one, foot, top):
     return lower, upper, a, b
 
 
+def bed_render(c, run, arm, a, b):
+    # The diagonal pair finishes 2 mm below the full through member.
+    # Where its lap opens the rail, follow both seated heads with the
+    # underside of the earthen fill. Raising the entire branch instead
+    # would change the end of the roll at the next projection.
+    h = c.H(2, 212)
+    seat = ((a + b).slice(h - 2.1) ^ c.fill[2].slice(h + .1)).simplify(.001)
+    assert seat.num_contour() == 1
+    tongue = validate(seat.extrude(2).translate((0, 0, h - 2)))
+    for part in (run, arm, a, b, c.fill[2]):
+        independent(tongue, part)
+    return tongue
+
+
 # Liang, fourth gallery, (c) and (d). Both have a pair of upper branches.
 # Only the intercardinal faces have a second pair sharing the lower bed
 # with a splayed, chamfered transverse arm. The photographs and text do
@@ -884,6 +898,8 @@ def fourth_branches(c, arm, upper):
     if upper:
         row = c.rails[2]
         row[0], arm, a, b = slant_lap(row[0], arm, beam, bed, head)
+        # Both the cardinal and the diagonal bays carry this pair.
+        c.fill[2] += bed_render(c, row[0], arm, a, b)
         return arm, [finish(a), finish(mirror(b))]
     # The four lower cheeks of the central block are retained.
     # Scribe the back of the incoming members instead.
@@ -1026,6 +1042,36 @@ def plate(c):
     return [finish(bored), finish(place(post, -pitch)), finish(place(hip, -c.X))]
 
 
+def west_patches(c):
+    # West, northern two bays only. Zhangzhugang 13:04:13, Yumeto
+    # 08:18:24. Carry the scribed ends right up to the flared blocks.
+    # Preserve a shallow back: the photographs do not prove a through
+    # opening. Keep the diagonal infill at the hip past 4100 mm.
+    spans = [(468, 1720, 2590), (840, 1300, 2995)]
+    west = []
+    for patch, (a, b, d) in zip(c.fill, spans):
+        tool = block(a, b, -44, 80, 400, 900) + block(d, 4100, -44, 80, 400, 900)
+        cut = patch - tool
+        assert len(cut.decompose()) == len(patch.decompose())
+        assert 0 < cut.volume() < patch.volume()
+        independent(cut, tool)
+        west.append(finish(cut))
+    return west
+
+
+def north_patches(c):
+    # 2008, views 555 and 556. The two small recesses follow the
+    # inclined cheeks of the posts. Retain the crossbeam and the
+    # entire back. No photographic evidence for a through opening.
+    field = c.fill[0]
+    tool = block(500, 1450, -44, 80, 400, 600)
+    cut = field - tool
+    assert len(cut.decompose()) == len(field.decompose())
+    assert 0 < cut.volume() < field.volume()
+    independent(cut, tool)
+    return finish(cut)
+
+
 def rails(i):
     c = Course(i).setup()
     posts = [socket(c, False), socket(c, True)]
@@ -1074,7 +1120,10 @@ def rails(i):
             extra = extra - (c.units[j] + c.units[j + 1])
             independent(extra, c.fill[j])
             if j == 2:
-                straight, branch, slant = side_forks(c, straight)
+                straight, branch, slant, tongue = side_forks(c, straight)
+                # Here only the four cardinal bays have a diagonal slot.
+                # Pack the lip with their existing infill, not the ring.
+                extra += tongue
                 branch += [slant, finish(run)]
                 c.rails[j][0] = None
                 wing = None
@@ -1097,6 +1146,8 @@ def rails(i):
         heads=result,
         stems=stems,
         fill=[finish(b) for b in c.fill],
+        **({"west": west_patches(c)} if i == 0 else {}),
+        **({"north": north_patches(c)} if i == 2 else {}),
         profiles=profiles,
     )
 

@@ -121,9 +121,13 @@ function run(high){
     const tx=matrices(m)
     for(const t of tx)(all[sid]??=[]).push(Math.round(Math.atan2(t[8],t[10])*4/Math.PI+8)%8)
     const eye=g.userData.eye
-    const rule=sid===445&&eye?[eye==='nw'?232:192,12,36]:high?row.near:row.far
+    // The opening replaces the end of a lining before its hip cuts.
+    // Check each wall independently of the fitter's fallback selection.
+    let rule=high?row.near:row.far
+    if(eye&&sid===216)rule=[{w:260,nw:260}[eye],12,48]
+    if(eye&&sid===445)rule=[{w:192,nw:232,se:232,n:276}[eye],12,36]
     const keep=rule.reduce((n,v,i)=>i>0&&i%2===0?n-v:n)
-    const patch=patches[sid],extra=(sid===586||row.rail)&&!high?384:0
+    const patch=patches[sid],extra=sid===586&&!high?384:0
     assert.equal(count(g),keep+(patch?count(patch):0)+extra,'missing cut '+sid)
     if(patch)assert(compare(g,patch,extra),'replaced a different face '+sid)
     if(g.userData.fullEave){

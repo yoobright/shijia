@@ -193,6 +193,18 @@ adjusted for exposure and encoded as a WebP texture. This adaptation and
 its use in the east porch comparison are licensed under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 
+Porch infill pigment, assets/murals/porch-wash.webp
+© Yumeto, 2025. 20250604 Ying Xian Muta, photographs of the
+southeast, northeast, north and west elevations, respectively.
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(080826).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081325).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg
+https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081824).jpg
+The four views were registered to the lime fields. Obstructions were
+masked and local contrast was extracted as a grayscale WebP atlas.
+The adapted texture and its use in the porch plates are licensed
+under CC BY-SA 4.0. https://creativecommons.org/licenses/by-sa/4.0/
+
 East fifth-storey infill, src/east-pigment.js and its use in model views
 © ScareCriterion12, 2020. 应县木塔2020 (4).jpg
 https://commons.wikimedia.org/wiki/File:应县木塔2020_(4).jpg

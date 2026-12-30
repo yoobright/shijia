@@ -529,23 +529,17 @@ const posts=`
 `
 
 const ground=`
-  // Runnels run down the post, not around the grain. Preserve the dark
-  // footing, and keep exposed fibres cooler than the red paint above.
-  float strip=smoothstep(.11,.43,.36*flakes+.53*streak+.42*loss+.12*fine+.15*east);
-  float stripped=clamp(.55*strip+.33*bare+.26*base,0.,1.);
-  vec3 patinaPost=mix(vec3(1.77,.735,.602),vec3(1.235,.992,.87)*1.15,stripped);
-  // Intact coats on the porch columns mask broad, silvery patches in
-  // the wood scan. Keep the grey eastern shafts and dark foot separate.
-  float solid=(1.-east)*(1.-base)*(1.-stripped);
-  float oldRed=mix(valueWood,min(.122,.036+.41*valueWood),solid);
-  stockColour=mix(stockColour,oldRed*patinaPost,.60+.25*solid);
-  // Pale, deeply furrowed shafts on the east. The reddish wash is
-  // retained at the neck and around the less exposed courtyard faces.
-  float erosion=east*smoothstep(.13,.77,bare+.31*streak+.21*flakes);
-  vec3 exposedPost=valueWood*vec3(1.093,1.045,1.033);
-  stockColour=mix(stockColour,exposedPost,erosion*.86);
+  // One mineral wash around the ring. Long furrows continue down the
+  // shaft, while the protected neck and inner face retain more binder.
+  // Do not apply a second orientation threshold to the pigment or gloss.
+  float strip=smoothstep(-.32,.41,.29*flakes+.46*streak+.33*loss+.12*fine);
+  float stripped=clamp(.694*bare+.212*strip+.114*front+.206*base-.104*neck,0.,1.);
+  float solid=(1.-stripped)*(1.-base);
+  vec3 washPost=vec3(1.698,.775,.691);
+  vec3 fibresPost=vec3(1.064,1.039,.979);
+  float postValue=mix(valueWood,.048+.450*valueWood,.68*solid);
+  stockColour=mix(stockColour,postValue*mix(washPost,fibresPost,stripped),.84);
   stockColour*=1.+.084*threads+.067*streak;
-  stockColour=mix(stockColour,exposedPost,east*neck*.18);
   // Grey splash mark above the stone foot, interrupted by vertical splits.
   float wick=1.-smoothstep(.08,.24,h+.13*streak+.036*fine+.12*flakes);
   float chalk=wick*smoothstep(-.18,.48,.51*flakes+.78*streak+.31*fine);

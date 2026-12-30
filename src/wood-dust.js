@@ -124,9 +124,60 @@ const bearing=`
     timberFilm*=1.-washed;
     grainRough+=.09*washed;
     float broad=memberHeight<11.?.63+.29*cover:.91+.07*cover;
-    skyWood=vec2(aperture,outerStock*socketLight*broad);
+    // At the third corner the roll faces an opening, below the
+    // sheltered vertical fill. Only its exposed underside and nose
+    // catch the pale return from below (e3 and c3).
+    if(memberHeight>31.29&&memberHeight<31.66&&vLocalPoint.z>11.9){
+      float lip=dot(vLocalPoint.xz,vec2(.38268343,.92387953))-11.5368;
+      float sky=smoothstep(1.41,1.61,lip)*socketLight;
+      float lateral=dot(vLocalPoint.xz,vec2(.92387953,-.38268343));
+      float shoulder=(1.-smoothstep(.045,.088,abs(lip-1.491+.012*fines)))*step(abs(lateral),.081)*socketLight;
+      float powderLine=shoulder*detail*smoothstep(-.39,.41,.26*pit+.46*scuff+.51*fines);
+      stockColour=mix(stockColour,valueWood*vec3(3.52,2.56,1.58),powderLine*.61);
+      grainRough+=.067*powderLine;
+      aperture+=.092*shoulder;
+      float tip=dot(vTimberNormal.xz,vec2(.38268343,.92387953));
+      float belly=smoothstep(.20,.85,-vTimberNormal.y+.34*tip);
+      aperture+=sky*(.038+.18*belly);
+      stockColour*=1.+sky*(.065+.43*belly)*vec3(1.25,1.,.64);
+    }
+    skyWood.xy=vec2(aperture,outerStock*socketLight*broad);
+  }else{
+    // The nose receives return light from the roof below. Less of the
+    // court is visible to the crosspieces recessed under the gallery.
+    // Leave the separate plaster finish to its own contact falloff.
+    skyWood.xy=vec2(.0,.31*(1.-smoothstep(.12,.49,reach))*outerStock*step(.99,vColor.a));
   }
   float nose=smoothstep(.28,1.16,reach);
+  // Light from the tiles and court arrives from below the overhang.
+  // The crosspiece between the first two projections sees less of that
+  // source than the end. Use the same smooth depth for a rolled edge as
+  // its cheek. The wall behind it, clay and closed joints are separate.
+  float shoulderLight=smoothstep(.065,.22,reach)*(1.-smoothstep(.48,.84,reach));
+  float viewBelow=smoothstep(.52,balcony?1.08:1.27,reach);
+  float occluded=balcony?.32:memberHeight<11.?.088:memberHeight<16.?.18:memberHeight<25.?.235:.413;
+  float scatterGain=balcony?.38:memberHeight<11.?.21:memberHeight<16.?.08:
+    memberHeight<25.?.05:memberHeight<34.?.24:memberHeight<42.?.32:.46;
+  float shoulderOpen=smoothstep(.045,.25,cornerColour.g);
+  // At a hip the two lower slopes illuminate the cheeks from opposite
+  // directions. Beneath the converging fascia the projecting end sees
+  // less sky, while the inner cheek still sees the neighbouring slope.
+  // Compare the same corner in wing4, wing4b and wing4s.
+  float hipGap=abs(abs(vLocalPoint.x)-.41421356*vLocalPoint.z);
+  float turn=1.-smoothstep(1.12,1.93,hipGap);
+  float transfer=scatterGain*viewBelow-occluded*shoulderLight;
+  // The two open sides at the porch hip see the pale courtyard.
+  // The hip above it sees a sloping tile roof and a tighter fascia.
+  if(!balcony&&memberHeight<11.){
+    transfer+=turn*(.081+.124*shoulderLight);
+  }else if(!balcony&&memberHeight>25.){
+    float twoSlopes=smoothstep(.16,.58,reach)*(1.-smoothstep(.71,1.065,reach));
+    float underWing=smoothstep(.68,1.16,reach);
+    float hipReflect=memberHeight<34.?.125:.174;
+    float underFascia=memberHeight<34.?.061:.206;
+    transfer=mix(transfer,twoSlopes*hipReflect-underWing*underFascia,turn);
+  }
+  skyWood.z+=outerStock*step(.99,vColor.a)*shoulderOpen*transfer;
   float endCut=1.-vSeason.w;
   float scoured=smoothstep(-.23,.47,.67*bloom+.76*agePatch+.48*scuff+.34*fines);
   // The line of contact is still dark. Fines collect beside the foot
@@ -182,7 +233,7 @@ const bearing=`
     // The gallery receives light from below. The wood itself does
     // not turn white as its distance from the wall increases.
     float exposed=outside*openLip*smoothstep(.10,.57,reach);
-    skyWood=vec2(1.+.42*exposed,.68*exposed);
+    skyWood.xy=vec2(1.+.42*exposed,.68*exposed);
     vec3 dryBoard=valueWood*vec3(1.84,1.51,1.33);
     stockColour=mix(stockColour,dryBoard,exposed*(.48+.37*scoured));
   }else if(memberHeight<11.){
@@ -485,18 +536,28 @@ const bearing=`
   // beam / e5. Only the two east capitals have this reference. Their
   // ears and the projecting end above have short pale vertical deposits.
   // Do not transfer them to the dark groove, the arms or adjacent facets.
-  if(memberHeight>46.708 && vTowerPoint.x>9.76 && vTimberNormal.z>.98){
+  // wing4 shows a separate curtain of pale runs on the exposed edge
+  // of one outer block. The opposite side of this corner remains bare.
+  bool lowerTip=memberHeight>40.005&&memberHeight<40.134&&vTowerPoint.z>11.&&vTowerPoint.x>4.
+    &&abs(vLocalPoint.x-4.37)<.111
+    &&abs(dot(vLocalPoint.xz,vec2(.70710678))-11.1931)<.001;
+  if(lowerTip||(memberHeight>46.708 && vTowerPoint.x>9.76 && vTimberNormal.z>.98)){
     float dx=abs(abs(vLocalPoint.x)-1.8245);
     float ear=step(.084,dx)*step(dx,.277)*step(abs(radial-.2576),.002);
     float head=step(dx,.086)*step(abs(radial-.99086),.002);
-    float drop=mix(46.85,47.47,head)-memberHeight;
-    vec2 scale=vec2(131.,17.)/256.;
+    float drop=(lowerTip?40.133:mix(46.85,47.47,head))-memberHeight;
+    vec2 scale=(lowerTip?vec2(397.,14.):vec2(131.,17.))/256.;
     float trail=textureGrad(firingField,vLocalPoint.xy*scale,dxWood.xy*scale,dyWood.xy*scale).r;
     float track=trail+.23*pit+.19*grit;
-    float chalk=(ear+head)*detail*step(-.001,drop)*
+    float chalk=(lowerTip?1.:ear+head)*detail*step(-.001,drop)*
       (1.-smoothstep(.007,mix(.149,.053,head),drop+.036*fines))*
-      smoothstep(.46,.83,track+.11*head);
-    stockColour=mix(stockColour,valueWood*vec3(5.05,4.42,3.67),chalk*openLip);
+      smoothstep(lowerTip?.61:.46,.83,track+.11*head);
+    if(lowerTip){
+      stockColour*=vec3(1.53,1.26,1.16);
+      skyWood.x+=.083;
+      chalk=min(1.,chalk*(1.04+.66*grit));
+    }
+    stockColour=mix(stockColour,valueWood*(lowerTip?vec3(6.4,5.1,3.5):vec3(5.05,4.42,3.67)),chalk*openLip);
     grainRough+=.16*chalk;
     timberFilm*=1.-chalk;
   }

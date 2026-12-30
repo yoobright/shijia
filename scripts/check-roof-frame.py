@@ -162,6 +162,23 @@ def validate(d):
             print(k, [(n, round(pairs[n, k], 1)) for n in sorted(incoming[k])])
         print("foot", [(u, v, round(x, 1)) for (u, v), x in pairs.items() if "spire" in u + v][:20])
     assert maximal[0] < 1500 and not missing
+    # Check the opposing diagonal beams at each of the two crossings.
+    # Rounding the fitted notch coordinates may leave separate slivers
+    # on its cheeks. A volume limit alone also admits a short thick spur.
+    for sign in (-1, 1):
+        u, v = (f"wingF{sign}/{i}" for i in (0, 1))
+        spans = []
+        for part in (m[u] ^ m[v]).decompose():
+            points = np.asarray(part.to_mesh64().vert_properties)[:, :3]
+            if not len(points):
+                continue
+            centred = points - points.mean(axis=0)
+            axis = np.linalg.svd(centred, full_matrices=False)[2][-1]
+            spans.append(float(np.ptp(centred @ axis)))
+        area = pairs.get((u, v), 0) + pairs.get((v, u), 0)
+        widest = max(spans, default=0)
+        print(u, v, "bearing mm²", round(area, 2), "max sliver thickness mm", round(widest, 6))
+        assert area > 93000 and widest < 0.04, (u, v, area, spans)
     # Require a path down from every timber to the pre-existing brackets.
     # Two opposing shoulders can meet one another without an outside support.
     grounded = set(t) - set(spec)
