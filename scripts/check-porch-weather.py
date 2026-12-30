@@ -14,7 +14,7 @@ from PIL import Image
 
 
 PLATES = Path(__file__).resolve().parents[1] / "assets" / "plates"
-SIZES = {"we0": (2502, 1050), "air": (1440, 1980), "side": (1152, 2048), "se0": (2758, 1158), "ne0": (2680, 1124)}
+SIZES = {"nw": (2000, 1350), "we0": (2502, 1050), "air": (1440, 1980), "side": (1152, 2048), "se0": (2758, 1158), "ne0": (2680, 1124)}
 
 
 def lab(rgb):
@@ -188,6 +188,45 @@ def check_grille(root, failures):
         failures.append("west adjacent stile contrast")
 
 
+def northern_return(root, key, source):
+    # Use the grey bed above the apron as a local exposure reference.
+    # Camera registration differs across the two surfaces by a few pixels.
+    image = plate(root, key, source)
+    if key == "ne0":
+        top, row = (517, 562) if source == "real" else (540, 580)
+        windows = [(x, x + 192, top, row) for x in (918, 1134, 1350, 1566)]
+        jitter, upper, lower = 3, 14, 13
+    else:
+        windows = [(908, 955, 1118, 1152, 1159), (1057, 1112, 1122, 1158, 1162),
+                   (1175, 1250, 1125, 1162, 1165), (1351, 1426, 1129, 1166, 1170)]
+        windows = [(x, end, y, a if source == "real" else b) for x, end, y, a, b in windows]
+        jitter, upper, lower = 2, 12, 10
+
+    def level(x, end, y, h):
+        # Mask the red scaffolding in the northwest photograph.
+        return median(.2126 * r + .7152 * g + .0722 * b
+                      for r, g, b in pixels(image, x, y, end - x, h) if abs(r - b) <= 30)
+
+    values, crest = [], []
+    for x, end, y, row in windows:
+        values.append(median(level(x, end, row + d, lower) / max(1, level(x, end, y + d, upper))
+                             for d in range(-jitter, jitter + 1)))
+        crest.extend(max(p) for p in pixels(image, x, row, end - x, lower))
+    return values, sum(c > 250 for c in crest) / len(crest)
+
+
+def check_north_return(root, failures):
+    for key in ("ne0", "nw"):
+        ref, _ = northern_return(PLATES, key, "real")
+        model, clipped = northern_return(root, key, "model")
+        print(key, "apron / bed", *(round(x, 3) for x in ref),
+              "model", *(round(x, 3) for x in model), "bright fraction", round(clipped, 4))
+        if min(model) <= 1 or not .82 <= median(model) / median(ref) <= 1.19:
+            failures.append(key + " apron contrast")
+        if clipped > .03:
+            failures.append(key + " apron highlights")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path, nargs="?", default=PLATES)
@@ -199,6 +238,7 @@ def main():
     failures = []
     check_grille(args.models, failures)
     check_channels(args.models, failures)
+    check_north_return(args.models, failures)
     print(f"{'pair':16} {'metric':6}  photo   model")
     for key, reference in real.items():
         value = model[key]

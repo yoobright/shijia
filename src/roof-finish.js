@@ -186,10 +186,11 @@ function tiles(m,roll){
       float shelterDry=clamp(.5+.5*bay.x,0.,1.);
       float sunFace=clamp(bay.x-abs(bay.y),0.,1.);
       float crossFace=max(0.,abs(bay.y)-abs(bay.x));
-      float washed=0., skyCut=1., glare=0., lipView=0., rollOcclusion=0., returnGain=0.;
+      float clearBank=0., raking=0., rimReturn=0., returnRoll=0.;
+      float drip=0., washed=0., skyCut=1., glare=0., lipView=0., rollOcclusion=0., returnGain=0.;
       if(p.y<${eaves[0].below}.){
         float tip=clamp(2.*abs(p.x)/${(eaves[1].front*Math.tan(Math.PI/8)).toFixed(5)}-1.,0.,1.);
-        float drip=${eaves[1].front}+${eaves[1].wing}*tip*tip*tip*tip+.121;
+        drip=${eaves[1].front}+${eaves[1].wing}*tip*tip*tip*tip+.121;
         #if NUM_DIR_LIGHTS > 0
         // Central section of the nine existing pan courses. Project the
         // upper lip into the lower plane. The clear projected part of
@@ -504,6 +505,14 @@ function tiles(m,roll){
         float oldLane=cover?mix(-.558,.876-.085*oblique,ridge):(-.53-.095*shelterDry)*(.78+.22*channel)+bank*.736*oblique;
         oldLane=oldLane-.08*oblique*(cover?0.:1.);
         float flush=clamp(water*oldLane,-.89,1.73);
+        // The northern pitches dry more slowly. Water carries fines to
+        // the pans without bleaching each ridge to a continuous stripe.
+        float north=max(0.,-bay.x);
+        float axial=max(0.,north-abs(bay.y));
+        float lee=north*north;
+        float capillary=(1.-washed)*lee*smoothstep(-.09,.84,drip-p.z+.26*patina+.11*porchRun);
+        float overflow=smoothstep(-.35,.43,runoff+.37*patina+.45*porchRun+.19*rain);
+        flush*=1.-north*.046*mix(.94,.36,overflow);
         float openDust=(1.-washed)*mix(.3871,-.2543,shelterDry)*(cover?-.52:1.);
         openDust+=(1.-washed)*(.360*crossFace-.052*oblique)*(cover?-.35:1.);
         float windswept=1.-.49*sunFace-.973*crossFace;
@@ -538,7 +547,84 @@ function tiles(m,roll){
         // roll and channel. The wash reaches the exposed run first.
         float dustFilm=openTile*(1.-washed)*(.096*oblique+.074*crossFace);
         clay*=1.+dustFilm*(cover?-1.:1.61);
-        clay*=1.+openTile*(1.-shelterDry)*(1.-shelterDry)*(cover?.15:-.27);
+        float oldBed=(1.-shelterDry)*(1.-shelterDry);
+        oldBed*=1.-1.128*capillary+.046*washed*north;
+        clay*=1.+openTile*oldBed*(cover?.15:-.27);
+        clay*=1.+openTile*.91*north*(overflow-.5)*(cover?.18:-.33);
+        float spillEdge=smoothstep(.036,.95,p.z-drip+.089*porchRun+.069*patina);
+        float moisture=mix(.122,.252,washed)-.116*spillEdge;
+        clay*=1.-lee*moisture;
+        float runOut=smoothstep(-.36,.94,p.z-drip+.092*runoff+.072*porchRun);
+        clay*=1.-axial*runOut*.197;
+        // Only the direct/diffuse balance changes the light in
+        // sheltered grooves. The film stays in slope coordinates.
+        #if NUM_DIR_LIGHTS > 0
+        float faceSun=dot(toward,mat3(viewMatrix)*vec3(bay.y,0.,bay.x));
+        float strength=smoothstep(.025,.8,directionalLights[0].color.g);
+        float rainShadow=1.-smoothstep(-.89,.65,p.z-drip+.09*porchRun);
+        float bankWeight=min(1.,2.*lee)*strength;
+        float shadowBank=bankWeight*smoothstep(.35,.80,faceSun);
+        // A wide overcast dome cannot produce the narrow bright
+        // stripe along a roll. Estimate the direct fraction before
+        // shading. Keep both the fines and the path of the drip fixed.
+        float concentrated=0.;
+        #if NUM_HEMI_LIGHTS > 0
+        float solar=directionalLights[0].color.g;
+        float dome=max(.02,hemisphereLights[0].skyColor.g);
+        concentrated=smoothstep(.515,.714,solar/(dome+solar));
+        #endif
+        // Use the opening over the sheltered return for the soft
+        // component even as the sun changes side.
+        float masked=bankWeight*(1.-axial)*(1.-concentrated);
+        clay*=1.-masked*mix(.202,.582,rainShadow);
+        clay*=1.+masked*openTile*mix(.09,-.083,rainShadow)*(cover?1.:-1.);
+        float skyReturn=smoothstep(.27,.793,-faceSun)*bankWeight;
+        clay*=1.+skyReturn*.095*mix(1.,.61,washed)*concentrated;
+        float sideSun=dot(toward,vAcross);
+        float ridgeReturn=shadowBank*concentrated*smoothstep(.18,.593,abs(sideSun));
+        // Grazing sunshine can hit the crest before reaching
+        // the pan. A small return from the next bank survives on
+        // shaded faces. The bright rim also needs direct light.
+        raking=smoothstep(.46,.80,abs(sideSun))*axial*strength*concentrated;
+        float crest=cover?1.-smoothstep(.19,1.03,abs(vRoll.x-.18*sideSun)):.0;
+        float wetFront=smoothstep(-2.07,.2,p.z-drip);
+        float shade=mix(.69,1.24,crest);
+        float brightEdge=smoothstep(-.254,.17,sideSun*rollX);
+        float illuminated=cover?mix(.39,1.,max(crest,brightEdge)):.54;
+        float radiant=mix(1.63,2.72,wetFront);
+        clearBank=raking*radiant*mix(shade,illuminated,wetFront*.81);
+        rimReturn=raking*2.74*illuminated;
+        returnRoll=ridgeReturn*mix(3.54,1.42,washed)*(cover?1.:.764);
+        #endif
+        float slow=washed*lee*openTile;
+        float drained=smoothstep(.12,1.14,p.z-drip+.072*runoff+.095*rain);
+        clay*=1.+slow*mix(-.14,.182,drained)*(cover?.72:-.66);
+        #if NUM_DIR_LIGHTS > 0
+        // Shadow hiding in a fine powder layer, strongest looking
+        // along the path of the sun. Open lower laps hold less dust.
+        float hot=smoothstep(.38,.93,dot(toward,eye));
+        float powder=oblique*openTile*smoothstep(.12,1.4,directionalLights[0].color.g)
+                     *smoothstep(-.08,.53,faceSun);
+        float shine=hot*mix(.083,-.081,washed);
+        float returnDust=powder*(shine+(.443+.145*washed)*(1.-hot));
+        // At low incidence the sunlit side of a roll screens the
+        // opposite bank and the pan. Keep the effect on the actual
+        // section of the roll and include the direction of the sun.
+        float edgeLight=cover?smoothstep(-.35,.39,sin(vRoll.x)*sideSun):.0;
+        float crossShade=cover?mix(-.72,.57,edgeLight):-.413;
+        float deepGroove=powder*1.73*(1.-hot)*mix(.86,1.06,washed);
+        float slopeGain=returnDust+deepGroove*crossShade;
+        float transverse=smoothstep(.13,.68,abs(lateral));
+        float beam=smoothstep(.47,.84,faceSun);
+        // A roll only screens the opposing bank when light reaches
+        // over the crest and the observer sees both banks.
+        float weight=beam*transverse;
+        float collected=mix(shine*powder,slopeGain,weight);
+        float litBank=smoothstep(.04,.5,dot(toward,normalize(vNormal)));
+        float room=mix(1.12,.81,litBank);
+        clay*=max(.31,1.+min(collected,room));
+        clay*=1.-powder*hot*(1.-washed)*.038*(cover?-.34:1.19);
+        #endif
         float fill=sheltered*crossFace*openTile*(.14+.86*smoothstep(.007,.024,footprint));
         clay*=1.+fill*(cover?-.162:.213);
         float clearRunnel=.255*washed*oblique*openTile*(1.-lipView)*(1.-glare);
@@ -628,9 +714,19 @@ function tiles(m,roll){
         // the diffuse response after the local eave has cut the sky.
         vec3 lit=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse*skyCut;
         float incoming=dot(lit,vec3(.2126,.7152,.0722));
+        // Scatter into a dull flank as the neighbouring crown lights
+        // up. Do not double a hot crest or fill the black contact.
+        float peak=max(lit.g,max(lit.r,lit.b));
+        float room=max(0.,.952+.077*raking-peak);
+        float litFactor=dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722));
+        float facet=min(1.,litFactor/max(.02,incoming));
+        returnRoll+=clearBank+facet*rimReturn;
+        float collect=returnRoll*room/max(.002,room+returnRoll*peak);
+        collect*=mix(smoothstep(.055,.235,incoming),smoothstep(.009,.039,incoming),raking);
         float energy=incoming*(1.+returnGain);
         float limit=.438*smoothstep(.367,.974,energy);
         float extra=returnGain-limit*max(0.,returnGain);
+        extra+=collect*max(0.,1.-max(0.,returnGain));
         reflectedLight.directDiffuse*=1.+extra;
         reflectedLight.indirectDiffuse*=1.+extra;
       }
@@ -849,6 +945,29 @@ function lime(m){
                  +up*(.13*smoothstep(.82,1.,h)));
       }
       normal=normalize(normal+up*relief);
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      if(vApron.z>0.&&p.y<13.){
+        vec3 outward=cross(vArris,up),sunward=directionalLights[0].direction;
+        float alt=dot(sunward,up);
+        float sideLight=smoothstep(.18,.64,-dot(sunward,outward));
+        // The upright lime bed is tucked under the next eave.
+        // The apron in front still sees the low sky on this side.
+        float low=1.-smoothstep(.45,.645,alt);
+        float back=sideLight*low*smoothstep(.3,1.75,directionalLights[0].color.g);
+        vec3 north=mat3(viewMatrix)*vec3(0.,0.,-1.);
+        float axial=smoothstep(.71,.993,dot(north,outward));
+        float east=smoothstep(.435,.80,abs(dot(vArris,sunward)));
+        float ceiling=0.;
+        #if NUM_DIR_LIGHTS > 1
+        float lowBounce=dot(directionalLights[1].direction,outward);
+        ceiling=axial*east*smoothstep(.13,.88,lowBounce)*directionalLights[1].color.g;
+        ceiling=min(.561,.533*ceiling);
+        #endif
+        reflectedLight.indirectDiffuse*=1.-max(.64*back,ceiling);
+      }
+      #endif
     `)
   }
 }
