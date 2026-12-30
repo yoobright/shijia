@@ -1,3 +1,9 @@
+import {railCourses} from './rail-bearings.js'
+
+const stations=railCourses.map(({deck,bay,r})=>
+  `vec4(${(deck+.98).toFixed(3)},${bay},${(r*(Math.SQRT2-1)).toFixed(6)},${deck.toFixed(3)})`
+)
+
 // Distances are in the local frame of a single balcony face. Each tier
 // gives the rail crown, post offset, corner and deck height in metres.
 // Sample contact only on the receiving piece. The sun keeps its own shadows.
@@ -8,10 +14,10 @@ export function railFinish(material){
   material.onBeforeCompile=shader=>{
     shader.vertexShader=inputs+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vec4 course = position.y<23. ? vec4(19.405,2.135,5.14453,18.375)
-        : position.y<32. ? vec4(28.148,1.9475,4.98506,27.128)
-        : position.y<40. ? vec4(36.879,1.8975,4.76139,35.869)
-        : vec4(44.690,1.851,4.51079,43.690);
+      vec4 course = position.y<23. ? ${stations[0]}
+        : position.y<32. ? ${stations[1]}
+        : position.y<40. ? ${stations[2]}
+        : ${stations[3]};
       vRail=vec4(position.x,course.x-position.y,position.y-course.w,course.y);
       vRailEnds=vec2(course.z,uv.y*2304.);
     `)
@@ -70,18 +76,15 @@ export function railFinish(material){
       float edgeBand=0.;
       float footY=vRail.z;
       if(woodBand<480.){
-        edgeBand=abs(footY-.3+.005*(step(23.,vLocalPoint.y)+step(32.,vLocalPoint.y)+step(40.,vLocalPoint.y)));
+        edgeBand=min(abs(footY-.422),abs(footY-.002));
       }else if(woodBand<928.){
         edgeBand=abs(vRailEnds.x-abs(vRail.x)-.11);
       }else if(woodBand<1232.){
-        float cap=min(abs(vRail.y-.108),abs(vRail.y-.185));
-        float seat=min(abs(vRail.y-.354),abs(vRail.y-.4465));
-        edgeBand=min(min(cap,seat),min(abs(footY-.105),abs(footY+.005)));
+        float rim=min(abs(vRail.y-.436),abs(vRail.y-.558));
+        edgeBand=min(rim,min(abs(footY-.002),abs(footY+.120)));
       }else if(woodBand<1584.){
-        // Match the fitted half widths in gallery.js, including the
-        // short collar copies either side of the corner.
-        vec2 halfPost=footY<.54?vec2(.095,.076):vec2(.067,.054);
-        postX=min(postX,abs(vRailEnds.x-.178-abs(vRail.x)));
+        vec2 halfPost=footY<.54?vec2(.11809,.059885):vec2(.091,.054);
+        postX=min(postX,abs(vRailEnds.x-.155-abs(vRail.x)));
         // The octagonal rail ends at radius * tan(pi/8). Measure both
         // distances so the entire return face cannot become a white strip.
         float postZ=abs(vLocalPoint.z-2.41421356*vRailEnds.x);
@@ -166,8 +169,8 @@ export function railFinish(material){
       float contact=1.;
       if(woodBand<480.) {
         // Screens sit behind the uprights and between the two face rails.
-        float lateral=min(shortPost-.095,corner-.110);
-        float vertical=min(below-.557,above-.105);
+        float lateral=min(shortPost-.11809,corner-.2168);
+        float vertical=min(below-.558,above-.002);
         contact*=mix(.51,1.,smoothstep(-.005,.048,lateral));
         contact*=mix(.39,1.,smoothstep(-.003,.040,vertical));
       } else if(woodBand<928.) {
@@ -176,11 +179,11 @@ export function railFinish(material){
         contact*=mix(.48,1.,smoothstep(.10,.161,corner));
       } else if(woodBand<1232.) {
         float root=1.-smoothstep(.088,.150,shortPost);
-        contact*=1.-.33*root*(1.-smoothstep(.0,.048,abs(below-.445)));
+        contact*=1.-.33*root*(1.-smoothstep(.0,.048,abs(below-.436)));
         contact*=mix(.55,1.,smoothstep(.10,.15,corner));
         contact*=mix(.64,1.,smoothstep(.105,.17,below));
       } else if(woodBand<1584.) {
-        float gap=max(min(below-.185,.354-below),min(below-.557,above-.105));
+        float gap=max(min(below-.096,.436-below),min(below-.558,above-.002));
         contact*=1.-.50*smoothstep(.143,.206,corner)*(1.-smoothstep(-.003,.032,gap));
       } else if(woodBand>=1584. && above<0.) {
         float joint=1.-smoothstep(.0,.043,abs(above+.12));
@@ -191,7 +194,7 @@ export function railFinish(material){
       }
       // A projecting lip shades the panel from the sky. Keep this
       // in the incident light so a low sun can still enter below it.
-      if(woodBand<480.)contact*=mix(.47,1.,smoothstep(.543,.668,below));
+      if(woodBand<480.)contact*=mix(.47,1.,smoothstep(.558,.684,below));
       reflectedLight.indirectDiffuse*=contact;
       reflectedLight.indirectSpecular*=contact;
     `)

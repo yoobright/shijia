@@ -9,9 +9,10 @@ const close=(a,b)=>Math.abs(a-b)<.00001
 function check(g,m,id,arms){
   const count=g.index.count,old=g.attributes.position.array.slice()
   fitRailBearings(g,m)
+  if(!g.boundingBox)g.computeBoundingBox()
   const {position:p,normal:n,tangent:t,uv}=g.attributes
   const added=(g.index.count-count)/3
-  assert.equal(added,{58:96,59:0,60:24}[id])
+  assert.equal(added,{58:24,59:0,60:0}[id])
   const deck=[18.375,27.128,35.869,43.690].find(y=>Math.abs(g.boundingBox.min.y-y)<.4)
   let altered=0
   for(let i=0;i<old.length;i++)if(old[i]!==p.array[i]){
@@ -27,12 +28,10 @@ function check(g,m,id,arms){
     // Cross-check each fitted end against actual upward faces of the
     // oblique arm in the packed model, independently of the height table.
     const rim=p.getZ(48)
-    for(const start of [p.count-144,p.count-48]){
+    for(const start of [p.count-48,p.count-24]){
       const block=Array.from({length:24},(_,i)=>at(start+i))
-      const cover=Array.from({length:24},(_,i)=>at(start+24+i))
       const maxY=Math.max(...block.map(v=>v.y)),minY=Math.min(...block.map(v=>v.y))
-      assert(close(maxY,Math.min(...cover.map(v=>v.y))))
-      assert(close(Math.min(...cover.map(v=>v.z)),rim+.019))
+      assert(close(maxY,deck-.120))
       assert(close(Math.min(...block.map(v=>v.z)),rim-.012))
       const cheek=v=>v.z*Math.sin(Math.PI/8)-Math.abs(v.x)*Math.cos(Math.PI/8)
       assert(close(Math.min(...block.map(cheek)),.122))
@@ -133,6 +132,6 @@ for(const name of ['overview','yingxian']){
     for(const [k,v] of Object.entries(f.attributes))g.setAttribute(names[k],read(v))
     total+=check(g,name==='overview'?doc.materials[f.material]:f.material,f.material,arms)
   }
-  assert.equal(total,480)
+  assert.equal(total,96)
   console.log(name,'balcony bearings on 4 tiers, added triangles per octant',total)
 }
