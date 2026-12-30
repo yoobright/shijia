@@ -538,7 +538,7 @@ function lime(m){
         float y=position.y;
         // About twelve exposed beds above the rolls at 54–60 s. Allow
         // for the bottom of this band hidden behind the fourth roof.
-        vec4 band=y<13.?vec4(11.894,12.180, 5.,.205):
+        vec4 band=y<13.?vec4(11.941,12.482,11.,.328):
                   y<19.?vec4(15.720,16.430,12.,.280):
                   y<28.?vec4(24.392,25.220,16.,.292):
                   y<37.?vec4(32.950,33.910,17.,.324):
@@ -662,8 +662,29 @@ function lime(m){
         float fan=smoothstep(.175,.43,drip+.21*chalk+.09*stipple)*(1.-turn);
         float streak=fan*smoothstep(.34,.86,h+.29*ash+.19*mineral);
         powder=pointingPatch*(.44+.32*salt)+limeDust*(.36+.48*head)+.22*streak;
+        // Beneath the first infill the broad upper pointing drains
+        // onto several courses below. Reuse the projected mineral
+        // field: coherent runoff, broken on the scale of a single bed.
+        if(p.y<13.){
+          float washed=smoothstep(.32,.83,h+.36*ash+.37*stipple+.17*mineral);
+          float fleck=smoothstep(-.1,.34,stipple+.67*drip+.3*chips-.15*ash);
+          powder+=washed*(.06+.95*fleck)+.31*lip*grooves;
+          powder+=.29*fleck*max(seam,cut)*grooves;
+          base*=1.-(.22*cut+.19*seam)*grooves+.26*chips+.13*drip;
+          relief+=grooves*(.09*lip-.14*cut)*(1.-.63*washed);
+        }
         base*=1.-.19*head*(1.-pointingPatch)-.13*fan*cut*grooves;
         base=mix(base,vec3(.587,.548,.457)*(1.+.42*chips+.31*pores),min(.91,powder));
+        if(p.y<13.){
+          // Recess just under the set-back at 12.157 m. The worn
+          // lower beds stay legible even beside a sunlit hip.
+          float stepY=p.y-12.157+.003*ash+.004*chips;
+          float cutback=1.-smoothstep(.006,.024,abs(stepY+.009));
+          float bead=1.-smoothstep(.003,.014,abs(stepY-.014));
+          float edge=1.-smoothstep(.011,.034,pixelRow*.049);
+          base*=1.+edge*(.33*bead-.53*cutback+.31*stipple+.14*pores);
+          relief+=edge*(.17*bead-.22*cutback);
+        }
         base*=1.-voids*(.34+.25*pointingPatch);
         // Hairlines cross multiple courses. Keep each anchored to a
         // physical face when visibility compacts the instance array.

@@ -156,7 +156,7 @@ const bearing=`
   float shoulderLight=smoothstep(.065,.22,reach)*(1.-smoothstep(.48,.84,reach));
   float viewBelow=smoothstep(.52,balcony?1.08:1.27,reach);
   float occluded=balcony?.32:memberHeight<11.?.088:memberHeight<16.?.18:memberHeight<25.?.235:.413;
-  float scatterGain=balcony?.38:memberHeight<11.?.21:memberHeight<16.?.08:
+  float scatterGain=balcony?.09:memberHeight<11.?.21:memberHeight<16.?.08:
     memberHeight<25.?.05:memberHeight<34.?.24:memberHeight<42.?.32:.46;
   float shoulderOpen=smoothstep(.045,.25,cornerColour.g);
   // At a hip the two lower slopes illuminate the cheeks from opposite
@@ -178,6 +178,13 @@ const bearing=`
     transfer=mix(transfer,twoSlopes*hipReflect-underWing*underFascia,turn);
   }
   skyWood.z+=outerStock*step(.99,vColor.a)*shoulderOpen*transfer;
+  // The higher bracket courses look into the eave. The rolled
+  // soffit still receives diffuse return from the tiles below it.
+  float throat=outerStock*step(.99,vColor.a)*smoothstep(.64,1.37,reach);
+  if(!balcony){
+    float height=smoothstep(1.35,2.12,memberHeight-(memberHeight<11.?8.012:memberHeight<16.?12.531:memberHeight<25.?21.272:memberHeight<34.?30.034:memberHeight<42.?38.745:46.483));
+    skyWood.z*=1.-.33*height*throat*(1.-.55*smoothstep(.05,.88,-vTimberNormal.y));
+  }
   float endCut=1.-vSeason.w;
   float scoured=smoothstep(-.23,.47,.67*bloom+.76*agePatch+.48*scuff+.34*fines);
   // The line of contact is still dark. Fines collect beside the foot
@@ -233,9 +240,16 @@ const bearing=`
     // The gallery receives light from below. The wood itself does
     // not turn white as its distance from the wall increases.
     float exposed=outside*openLip*smoothstep(.10,.57,reach);
-    skyWood.xy=vec2(1.+.42*exposed,.68*exposed);
-    vec3 dryBoard=valueWood*vec3(1.84,1.51,1.33);
-    stockColour=mix(stockColour,dryBoard,exposed*(.48+.37*scoured));
+    // A cantilever faces a tile slope, not the whole sky. Its end
+    // receives less reflected light than its downward-facing cheek.
+    // Under the top deck the roof comes closer to the outer lip.
+    // A smaller opening still throws light onto the long-grain face.
+    float face=cheek*(1.-endCut)*(memberHeight>42.?.52:memberHeight>33.?1.:.77);
+    float reflected=.68+.30*undercut+.61*face;
+    skyWood.xy=vec2(reflected,(.44+.26*face)*exposed);
+    skyWood.z*=1.+.37*face*exposed-.19*(1.-exposed)*socket;
+    vec3 dryBoard=valueWood*vec3(1.64,1.422,1.22);
+    stockColour=mix(stockColour,dryBoard,exposed*(.46+.33*scoured));
   }else if(memberHeight<11.){
     // porch / e0 / side / north. A continuous, dark oxidised coat
     // wraps both the axial and diagonal arms. Abrasion breaks through

@@ -160,15 +160,15 @@ export function fitInfill(g,m){
           p.setY(i,base+level.cap-.015)
           changed=true
         }else if(near(p.getY(i),old)&&(near(d,-.206)||near(d,-.090))){
-          p.setY(i,base+h-.001)
+          p.setY(i,base+h)
           changed=true
         }
       }
     }else if(near(min.y,base-.004)&&near(max.z,r-.088)){
-      // Four mm of hidden stock at both ends. Preserve the complete
+      // Seat the plaster flush on the plate. Preserve the complete
       // atlas row, including its painted upper border, in both UV sets.
       for(let i=0;i<p.count;i++){
-        if(p.getY(i)>base)p.setY(i,base+h+.004)
+        p.setY(i,p.getY(i)>base?base+h:base)
         if(near(p.getZ(i),r-.088)){
           p.setZ(i,r+front)
           p.setX(i,Math.sign(p.getX(i))*(r+front)*K)

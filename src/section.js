@@ -1,27 +1,35 @@
-import {DoubleSide,Plane,ShaderChunk,Vector4} from 'three'
+import {DoubleSide,Plane,ShaderChunk,Vector4,WebGLRenderTarget,NearestFilter,DepthTexture,UnsignedIntType,LessEqualCompare,LinearFilter} from 'three'
 
-// Same PCF kernel and nearest-filtered depth map as Three's PCFShadowMap.
-// Keep one comparison inside the loop instead of emitting 17 copies of
-// the packed-depth decoder into every wood, stone and tile program.
+// Sample the depth attachment of the existing shadow pass directly.
+// Each tap filters the comparisons, never the depth discontinuity itself.
+// Keep the packed colour target for the ground and other stock materials.
+const effectiveDepth={value:null}
+export function filterSun(shadow){
+  const {x:w,y:h}=shadow.mapSize
+  const depth=new DepthTexture(w,h,UnsignedIntType)
+  depth.compareFunction=LessEqualCompare
+  depth.minFilter=depth.magFilter=LinearFilter
+  shadow.map=new WebGLRenderTarget(w,h,{depthTexture:depth,minFilter:NearestFilter,magFilter:NearestFilter})
+  effectiveDepth.value=depth
+}
+
 const shadow=ShaderChunk.shadowmap_pars_fragment.replace(
   /#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?(?=#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \))/,
   `#if defined( SHADOWMAP_TYPE_PCF )
-    vec2 stride=(1./shadowMapSize)*shadowRadius;
-    shadow=0.;
+    // Match the second and fourth spatial moments of the two
+    // overlapping three-by-three grids, with bilinear comparisons.
+    vec2 stride=shadowRadius/shadowMapSize;
+    shadow=.1652249135*texture(towerSunMap,shadowCoord.xyz);
     for(int k=0;k<towerTaps;k++){
-      shadow+=texture2DCompare(shadowMap,shadowCoord.xy+taps[k]*stride,shadowCoord.z);
+      shadow+=taps[k].z*texture(towerSunMap,vec3(shadowCoord.xy+taps[k].xy*stride,shadowCoord.z));
     }
-    shadow*=1./17.;
   `)
-// Keep offsets in uniform storage. A variable index into a constant
-// vector array can expand into a chain of selects on mobile compilers.
-const taps={value:17}
+// The variable loop avoids expanding all offsets on mobile drivers.
+const taps={value:8}
+const d=Math.sqrt(17/26),w=169/1156,c=1/16
 const kernel={value:new Float32Array([
-  -1,-1, 0,-1, 1,-1,
-  -.5,-.5, 0,-.5, .5,-.5,
-  -1,0, -.5,0, 0,0, .5,0, 1,0,
-  -.5,.5, 0,.5, .5,.5,
-  -1,1, 0,1, 1,1
+  -d,0,w, d,0,w, 0,-d,w, 0,d,w,
+  -1,-1,c, 1,-1,c, -1,1,c, 1,1,c
 ])}
 const directional='getDirectionalLightInfo( directionalLight, directLight );'
 
@@ -45,9 +53,10 @@ export function prepareSectionMaterial(m,plane){
     prior.call(this,s,r)
     s.doubleSided=true
     s.uniforms.towerPlane=plane
+    s.uniforms.towerSunMap=effectiveDepth
     s.uniforms.towerTaps=taps
     s.uniforms.taps=kernel
-    s.fragmentShader='uniform vec4 towerPlane;\nuniform int towerTaps;uniform vec2 taps[17];\n'+s.fragmentShader
+    s.fragmentShader='uniform highp sampler2DShadow towerSunMap;uniform vec4 towerPlane;\nuniform int towerTaps;uniform vec3 taps[8];\n'+s.fragmentShader
       .replace('#include <clipping_planes_fragment>','if(dot(vViewPosition,towerPlane.xyz)>towerPlane.w) discard;')
       .replace('#include <shadowmap_pars_fragment>',shadow)
       .replace('#include <lights_fragment_begin>',ShaderChunk.lights_fragment_begin)

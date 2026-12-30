@@ -378,8 +378,9 @@ function porch(m){
       vec2 aspect=normalize(vTowerPoint.xz);
       // Retained wash is strongest around the north gate (08:16:22).
       // A broad, continuous lobe reaches the adjacent corner posts.
-      float coat=max(-aspect.y,0.);
-      coat*=coat*sqrt(coat);
+      float north=max(-aspect.y,0.);
+      float gate=max(0.,dot(aspect,vec2(.48,-.877268)));
+      float coat=.572*north*north+.424*gate*gate;
       float front=smoothstep(14.97,15.30,vLocalPoint.z);
       // Circumferential UVs split at the back and at the taper. Project the
       // paint wear along the shaft in two horizontal directions instead.
@@ -388,8 +389,12 @@ function porch(m){
       float flakes=mottling(postPlane*12.+h*vec2(2.5,-2.1));
       float streak,fine;
       stains(postPlane*61.+h*vec2(.91,1.02),postPlane*194.+h*vec2(6.3,3.9),streak,fine);
-      float age=.396+.120*front+.014*aspect.x-.283*coat+.125*flakes+.130*streak+.069*fine;
-      float bare=smoothstep(.10,.65,age);
+      // Broad surviving sheets follow the fibres. Weather through the
+      // outer face first. Thin streaks erode just the perimeter.
+      float sheetWear=stain(postPlane*4.1+h*vec2(.76,-.38));
+      float age=.383+.115*front+.014*aspect.x-.292*coat+.130*sheetWear+
+        .099*flakes+.104*streak+.053*fine;
+      float bare=smoothstep(.10,.645,age);
       float base=1.-smoothstep(.02,.39,h+.13*flakes+.10*streak);
       vec3 paint=diffuseColor.rgb*vec3(.88,.94,1.);
       float lightness=dot(paint,vec3(.26,.59,.15));

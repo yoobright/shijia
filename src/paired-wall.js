@@ -32,7 +32,7 @@ export function openBacking(g,dark,opening){
     if(x<4||!near(x,z*(Math.SQRT2-1)))continue
     if(dark){
       if(!near(v,-.206)&&!near(v,-.090))continue
-      if(!(near(d,-.001)||near(d,courses[2].cap-h+.049)))continue
+      if(!(near(d,0)||near(d,courses[2].cap-h+.049)))continue
     }else{
       if(d<-.00001||d>.95)continue
       if(!near(v,-.107)&&!near(v,board)&&!near(v,-.093)&&!near(v,wall-.018))continue
@@ -72,7 +72,7 @@ export function openBacking(g,dark,opening){
 export function notchLime(g){
   const {base,r,h,front,wall}=courses[2]
   const {position:p}=g.attributes
-  if(p.count!==24||Math.abs(g.boundingBox.min.y-base+.004)>.00002||
+  if(p.count!==24||Math.abs(g.boundingBox.min.y-base)>.00002||
     Math.abs(g.boundingBox.max.z-r-front)>.00002)return
   const patch=new BufferGeometry(),rows=[],tri=[],old=new Set()
   // At the rear only the last 10 mm of the flare enter the plaster.
@@ -82,8 +82,8 @@ export function notchLime(g){
   // Share the measured section with the offline saddle, in mm.
   const roll=saddle.map(([x,y])=>[x*.001,y*.001])
   const faces=[
-    [front,[[.210,h+.004],[.210,.490],[.145,.380],[roll[0][0],.380],...roll]],
-    [-.2,[[.210,h+.004],[.210,.490],[.200,cross]]],
+    [front,[[.210,h],[.210,.490],[.145,.380],[roll[0][0],.380],...roll]],
+    [-.2,[[.210,h],[.210,.490],[.200,cross]]],
     [wall,null]
   ]
   for(const [depth,cut] of faces){

@@ -40,7 +40,7 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   const signature=[vertexShader,fragmentShader,Object.keys(uniforms).sort()]
   if(sources.has(key))assert.deepEqual(signature,sources.get(key),name)
   else sources.set(key,signature)
-  assert.equal(uniforms.taps.value.length,2*uniforms.towerTaps.value)
+  assert.equal(uniforms.taps.value.length,3*uniforms.towerTaps.value)
   if(surface!=='photo')assert.equal(uniforms.firstStain.value,0)
   materials.set(name,{key,uniforms})
 }

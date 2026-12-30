@@ -1,3 +1,4 @@
+import {installCoping} from './porch-coping.js'
 import {fitCasing} from './casing.js'
 import {installWindowTie} from './window-tie.js'
 import {installRoofFrame} from './roof-frame.js'
@@ -45,6 +46,7 @@ export function* assembleTower(root,sectionable=true){
   separateGalleryLights(root)
   openWest(root)
   installRoofFrame(root)
+  installCoping(root)
   installWindowTie(root)
   if(sectionable)shareVertexLayout(root)
   const meshes=[]

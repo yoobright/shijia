@@ -83,32 +83,36 @@ function woodwork(){
   const {quad,build}=patch()
   const z=lip-.017,w=.055,d=.087,bar=.045,head=.038
   const pitch=(right-left-2*w+bar)/5
-  function stick(a,b,c,e,vertical,seed){
+  function stick(a,b,c,e,vertical,seed,strip=0){
     const pos=[[a,c],[b,c],[b,e],[a,e]]
     function surface(pts,level){
       const uv=[],colors=[]
       for(const [x,y,v] of pts){
         const end=pts.every(q=>q[vertical?1:0]===pts[0][vertical?1:0])
         const u=end?v:vertical?y:x
-        const cross=end?(vertical?x:y):pts.every(q=>q[2]===pts[0][2])?(vertical?x:y):v
-        uv.push([seed+u/2.26,cross/1.13])
+        const width=vertical?x-a:y-c
+        const cross=end||pts.every(q=>q[2]===pts[0][2])?width: z-v
+        uv.push([seed+u/2.26,(strip+cross)/1.13])
         const l=level*(v<z?.58:1)
-        colors.push([l*.85,l*.94,l,1])
+        colors.push([l*.76,l*1.19,l*1.46,1])
       }
       quad(pts,uv,colors)
     }
-    surface(pos.map(p=>[...p,z]),.91)
+    surface(pos.map(p=>[...p,z]),.98)
     surface(pos.map(p=>[...p,z-d]).reverse(),.55)
     for(let i=0;i<4;i++){
       const u=pos[i],v=pos[(i+1)%4]
       surface([[...u,z],[...u,z-d],[...v,z-d],[...v,z]],.51)
     }
   }
-  stick(left,right,bottom,bottom+head,false,.17)
-  stick(left,right,top-head,top,false,.71)
+  stick(left,right,bottom,bottom+head,false,.228,.09)
+  stick(left,right,top-head,top,false,.203,.16)
   for(let j=0;j<=5;j++){
+    // A small grille is ripped from adjacent strips. Advance across
+    // the grain with x and stagger the ends by one short offcut. The old
+    // UV increment put consecutive stiles half a weather cycle apart.
     const x=left+w-bar+j*pitch
-    stick(j?x:left,j===5?right:x+bar,bottom+head,top-head,true,j*.278)
+    stick(j?x:left,j===5?right:x+bar,bottom+head,top-head,true,.202+j*.005,.234+j*.059)
   }
   const g=build()
   g.userData={mat:26,westStiles:true}
@@ -125,7 +129,10 @@ export function openWest(root){
     if(o.material.name!=='mud_mural33'||o.geometry.userData.westOpening)return
     const g=o.geometry
     if(!g.boundingBox)g.computeBoundingBox()
-    if(Math.abs(g.boundingBox.min.y-base+.004)>.00002||g.attributes.position.count!==24)return
+    // Accept the raw stock and the already seated panel. In a shared
+    // scene its sibling may have fitted the atlas before this split.
+    const bottom=g.boundingBox.min.y-base
+    if(Math.min(Math.abs(bottom+.004),Math.abs(bottom))>.00002||g.attributes.position.count!==24)return
     const matrix=o.matrixWorld.clone()
     for(let k=0;k<(o.isInstancedMesh?o.count:1);k++){
       if(o.isInstancedMesh){o.getMatrixAt(k,matrix);matrix.premultiply(o.matrixWorld)}

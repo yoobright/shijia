@@ -64,7 +64,7 @@ export function checkInfill(doc,attribute,name){
       if(min.y>base+.8||max.y<base||min.z>r+.08||max.z<r-.10)continue
       const row=results[j]
       if(id===33){
-        if(!near(min.y,base-.004))continue
+        if(!near(min.y,base))continue
         const {uv,normal,tangent,color}=g.attributes
         const origNormals=attribute(f.attributes.NORMAL),origUV=attribute(f.attributes.TEXCOORD_0)
         assert.equal(extra,0)
@@ -79,7 +79,7 @@ export function checkInfill(doc,attribute,name){
             // Including the upper edge of every painted front.
             assert.equal(uv.getX(i),origUV[i*2])
             assert.equal(uv.getY(i),origUV[i*2+1])
-            assert(near(p.getY(i),input[3*i+1]>base?top+.004:base-.004))
+            assert(near(p.getY(i),input[3*i+1]>base?top:base))
             continue
           }
           lid.add(i)
@@ -124,7 +124,7 @@ export function checkInfill(doc,attribute,name){
         original=Math.max(original,input[i*3+1])
       }
       if(!Number.isFinite(low))continue
-      assert(near(low,top-(id===26?0:.001)),name+' lower edge '+id+' tier '+j+' '+low)
+      assert(near(low,top),name+' lower edge '+id+' tier '+j+' '+low)
       const {cap,n,wall}=courses[j]
       const pitch=pitchOf(courses[j]),gap=slits[j]
       if(id===26){

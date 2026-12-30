@@ -222,7 +222,11 @@ function reduce(name,prim,forced,refs){
   const ix=Uint32Array.from(forced||raw)
   const {surface,nominalRepeatMetres}=g.materials[prim.material].extras
   // Do not simplify the matched rings and troughs independently a second time.
-  const e=name.endsWith('·瓦当与滴水')||['lion','beast','dais-steps','ashlar'].includes(surface)?0:tolerance(name,mat)
+  // Keep both lower arrises of each lintel at its two post beds.
+  // A diagonal left by collapsing opposite corners leaves the middle
+  // of a bearing above the socket. Keep the original streamed row.
+  const housed=prim.material===22&&/^L1_(副阶|明层)·外槽阑额与普拍枋$/.test(name)
+  const e=housed||name.endsWith('·瓦当与滴水')||['lion','beast','dais-steps','ashlar'].includes(surface)?0:tolerance(name,mat)
   let result=ix,err=0
   if(e&&ix.length>=24&&mat!=='trim'){
     const attrs=new Float32Array(pos.length/3*5)
@@ -248,7 +252,8 @@ function reduce(name,prim,forced,refs){
     // collapsed edge here would either admit daylight or push a post
     // through its fitted outline while a different detail level loads.
     const windows=prim.material===22&&/^L[2-5]_明层·外柱$/.test(name)
-    const lock=bell||seats||eaveSeat||gallery||windows?new Uint8Array(pos.length/3):null
+    const socket=/^L1_(副阶|明层)·外柱$/.test(name)
+    const lock=bell||seats||eaveSeat||gallery||windows||socket?new Uint8Array(pos.length/3):null
     // Retain the two arcs swept by the opposed ends of the striker.
     // Collapsing a station here changes the point of first impact.
     if(bell){
@@ -271,6 +276,17 @@ function reduce(name,prim,forced,refs){
           // Keep the hook, lower link and pierced neck together.
           if(h>.34)lock[i]=1
         }
+      }
+    }
+    // Keep both inclined posts and their sawn socket perimeter. The
+    // adjacent tie can be in a different stream (porch and first floor).
+    if(socket){
+      const porch=name.includes('副阶'),r=porch?14.9825:11.5375
+      const head=porch?7.842:12.361,bed=porch?7.492:12.001
+      for(let i=0;i<lock.length;i++){
+        const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2]
+        if(y>head-.001||y>bed-.002&&(Math.abs(z-r)<.106||
+          x>3.5&&Math.abs((x+z)*Math.SQRT1_2-r)<.106))lock[i]=1
       }
     }
     if(windows){
@@ -337,7 +353,7 @@ function reduce(name,prim,forced,refs){
   }
   // Keep the original stream boundary so a restored box never
   // renumbers another row, or moves its neighbours to a new chunk.
-  const changed=result.length!==raw.length||surface==='windTongue'
+  const changed=housed||result.length!==raw.length||surface==='windTongue'
   if(changed&&surface==='puzuo'&&mat==='timber'){
     result=solidBlocks(pos,raw,result)
   }

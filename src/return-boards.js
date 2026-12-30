@@ -10,7 +10,7 @@ export function housePostArms(g,level,liner){
   const stock=[]
   for(const [front,back,h,H,parts] of plates){
     const gap=front===-11
-    const lo=liner?h-1:gap?h-3:h,hi=liner?1116.7:gap?H-6:H
+    const lo=gap&&!liner?h-3:h,hi=liner?1116.7:gap?H-6:H
     const z=liner?90:front
     const test=(x,a,b)=>Math.abs(x)>3.8&&
       (Math.abs(a*1000-y-lo)<.02||Math.abs(a*1000-y-hi)<.02)&&

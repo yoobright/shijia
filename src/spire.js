@@ -80,10 +80,19 @@ export function spireFinish(m){
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       ${crown?'metalnessFactor-=.31*weathering;':''}
+      // The oxide wash is a dielectric. Only the exposed iron retains
+      // the stronger directional response, including the wire.
+      if(strapAge)metalnessFactor*=1.-.90*weathering;
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       #if NUM_HEMI_LIGHTS > 0
-        if(p.y>48.){
+        if(strapAge){
+          vec3 view=normalize(vViewPosition);
+          float rim=pow(1.-clamp(dot(view,normal),0.,1.),3.);
+          float sky=smoothstep(-.21,.81,dot(reflect(-view,normal),hemisphereLights[0].direction));
+          reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*
+            (.005+.018*sky+.037*rim)*(1.-.79*weathering);
+        }else if(p.y>48.){
           // Broad, view-dependent sky reflection on the worn convex castings.
           vec3 eye=normalize(vViewPosition);
           vec3 ray=reflect(-eye,normal);

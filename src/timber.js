@@ -15,6 +15,8 @@ function volume(bytes,w,h,d){
   t.needsUpdate=true
   return t
 }
+const enclosedStorey={value:1}
+export function timberEnclosure(value){enclosedStorey.value=value}
 const diffuseSky={value:0}
 export function timberSky(cloud){diffuseSky.value=cloud}
 const field={value:volume(new Uint8Array([117]),1,1,1)}
@@ -45,12 +47,26 @@ const vary='varying vec3 vTimberNormal;\n'
 const sample=`
   uniform highp sampler3D shelter;
   uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
-  uniform float diffuseSky;
+  uniform float diffuseSky,enclosedStorey;
+  uniform vec3 eavePieces;
   float timberLight(vec3 p,vec3 n,float tone,vec3 eye,out float well) {
     // Four upper chambers seen through the lattice. Their joists continue
     // well behind the sampled eave volumes, where the sky is occluded.
     well=1.;
     float room=1.;
+    // First-storey clerestory. A ray entering the west grille reaches
+    // the far timber 4.44 m behind the facade, below the first gallery.
+    // Limit the return in the whole octagon. Opening a section or lifting
+    // the gallery exposes the joists to light again.
+    if(p.y>11.8&&p.y<17.1){
+      vec2 span=abs(p.xz);
+      float depth=11.5375-max(max(span.x,span.y),.70710678*(span.x+span.y));
+      float chamber=smoothstep(.42,3.68,depth)*smoothstep(11.8,12.56,p.y)*
+        (1.-smoothstep(16.55,17.1,p.y));
+      vec2 eyeXZ=abs(cameraPosition.xz);
+      float outside=smoothstep(9.4,11.42,max(max(eyeXZ.x,eyeXZ.y),.70710678*(eyeXZ.x+eyeXZ.y)));
+      well-=.811*chamber*enclosedStorey*outside;
+    }
     if(p.y>18.){
       float wall=p.y<25.?11.16:p.y<33.?10.73:p.y<41.?10.25:9.71;
       float inside=wall-p.z;
@@ -109,8 +125,25 @@ const sample=`
     // Keep the roof reflection out of the slot even when an exposed
     // shoulder carries much lighter vertex colours.
     float enclosed=1.-smoothstep(.12,.39,access);
-    well=1.-step(1.,float(band))*blend*max(.53*enclosed,
+    well*=1.-step(1.,float(band))*blend*max(.53*enclosed,
       hidden*(1.-.34*smoothstep(.35,.64,access)));
+    // The nose of the gallery overhangs a second row against the wall.
+    // Cut off light from the roof slope inside this pocket, keeping the
+    // underside open. Compare the short arm and inner block in b3, e5.
+    float pocket=balcony*blend*smoothstep(.26,.41,bay.x)*(1.-smoothstep(.413,.51,bay.y));
+    well*=1.-.395*pocket*(1.-.49*smoothstep(.19,.86,-n.y));
+    // The roof boards see the courtyard through the spaces between
+    // rafters. At the same depth the vertical faces of adjacent shafts
+    // screen one another. Both still receive the direct sun separately.
+    float eave=blend*(1.-balcony)*smoothstep(.29,.53,bay.x);
+    float bottom=smoothstep(.06,.61,-n.y);
+    float lip=smoothstep(.59,.92,bay.y);
+    float boards=eave*eavePieces.x*(.21+.57*bottom)*(1.-.69*lip);
+    well=mix(well,.92,boards);
+    ambient+=boards*(.51+.33*smoothstep(.03,.36,access))*(1.-ambient);
+    float rafters=eavePieces.y*eave*(.62+.38*smoothstep(.12,.58,bay.y));
+    float reveal=eavePieces.z*eave*smoothstep(.39,.85,bay.y);
+    ambient*=1.-rafters*(.54-.22*bottom)-.39*reveal;
     return min(room,mix(1.,ambient,blend));
   }
 `
@@ -174,6 +207,10 @@ const eaveCuts=`
   vec3 tipNormal=normalize(vTimberNormal);
   vec2 place=vTowerPoint.xz+vLocalPoint.y*vec2(.36,.05);
   float wear=stain(place*4.3);
+  // The exposed ends in one repair run share a weather history.
+  // Preserve the pith of each short cut separately.
+  float run=stain(.96*place+.21*vLocalPoint.y);
+  wear=.90*wear+.67*run;
   if(fascia){
     float contact=dripContact(vLocalPoint,vTowerPoint.xz,.0245);
     float face=smoothstep(.64,.94,tipNormal.z);
@@ -212,7 +249,11 @@ const eaveCuts=`
     float loss=detail*(.26*fibre+.26*pore+.24*fray-.68*max(heart,check));
     vec3 aged=mix(vec3(1.10,.99,.91),vec3(.51,.38,.345),lower);
     vec3 pigment=mix(vec3(.85,.80,.78),aged,detail);
-    diffuseColor.rgb*=pigment*max(.12,1.+.44*wear+loss*mix(.53,1.,lower));
+    // Weather under the lip is correlated across nearby ends. Keep
+    // short groups of fresh cuts amongst the darkened old timber.
+    float original=smoothstep(-.55,.52,-.11-.74*run+wear*.19);
+    float edgeColour=mix(1.,.45+.29*lower,original);
+    diffuseColor.rgb*=pigment*edgeColour*max(.12,1.+.35*wear+loss*mix(.53,1.,lower));
   }
 `
 const woods=new Set(['timber','cedar','edge','under','dark','timber_wood31','cedar_wood32','puzuoUnder','timber_wood55','end','eave_red37','post','red'])
@@ -229,6 +270,8 @@ export function timberFinish(m){
     shader.uniforms.timberBoxes=boxes
     shader.uniforms.timberFrames=frames
     shader.uniforms.diffuseSky=diffuseSky
+    shader.uniforms.enclosedStorey=enclosedStorey
+    shader.uniforms.eavePieces={value:['under','cedar','end'].map(k=>Number(m.name===k))}
     // The weather field already carries the exact local vertex position.
     weatherField(shader)
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`

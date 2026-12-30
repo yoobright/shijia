@@ -76,7 +76,7 @@ export function woodLookup(g){
     // Check both ends. One smooth endpoint does not make a square stop
     // into part of a rolled cheek. Preserve the hinge at a stopped roll.
     const da=dot(a,i),db=dot(b,j)
-    if(Math.min(da,db)>.48){
+    if(!g.userData.lapPlate&&Math.min(da,db)>.48){
       split(a,i);split(b,j)
       const fa=Math.min(1,(da-.48)*5),fb=Math.min(1,(db-.48)*5)
       if(i!==a){bring(a,i,fa);bring(i,a,fa)}

@@ -14,7 +14,7 @@ from PIL import Image
 
 
 PLATES = Path(__file__).resolve().parents[1] / "assets" / "plates"
-SIZES = {"air": (1440, 1980), "side": (1152, 2048), "se0": (2758, 1158), "ne0": (2680, 1124)}
+SIZES = {"we0": (2502, 1050), "air": (1440, 1980), "side": (1152, 2048), "se0": (2758, 1158), "ne0": (2680, 1124)}
 
 
 def lab(rgb):
@@ -97,6 +97,38 @@ def column_ring(root):
               f"mean Δab {sum(gaps) / len(gaps):.2f}")
 
 
+def west_grille(root, source):
+    # Registered once on the two jambs. Sample the centres of all five
+    # gaps and four inner stiles. The oblique views share the same photo.
+    image = plate(root, "we0", source)
+    if source == "real":
+        gaps, bars, y = (1325, 1341, 1357, 1373, 1389), (1334, 1349, 1365, 1381), 413
+    else:
+        gaps, bars, y = (1332, 1349, 1365, 1382, 1399), (1341, 1359, 1374, 1390), 423
+
+    def strip(x, r):
+        rgb = pixels(image, x - r, y, 2 * r + 1, 26)
+        return median(.2126 * red + .7152 * green + .0722 * blue for red, green, blue in rgb)
+
+    dark = [strip(x, 2) for x in gaps]
+    light = [strip(x, 1) for x in bars]
+    if min(light) <= 0:
+        raise ValueError("West grille disappeared")
+    # Compare within one exposure. This is an image ratio, not albedo.
+    return median(dark) / median(light), max(dark) / min(light), max(light) / min(light)
+
+
+def check_grille(root, failures):
+    photo = west_grille(PLATES, "real")
+    model = west_grille(root, "model")
+    print("west grille (median gap / stile, brightest gap / darkest stile, stile spread)")
+    print("photo", *(round(x, 3) for x in photo), "model", *(round(x, 3) for x in model))
+    if not (.45 * photo[0] <= model[0] <= 1.8 * photo[0] and model[1] < .57):
+        failures.append("west gap / stile")
+    if model[2] > photo[2] * 1.20:
+        failures.append("west adjacent stile contrast")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path, nargs="?", default=PLATES)
@@ -106,6 +138,7 @@ def main():
         column_ring(args.ring)
     real, model = samples(PLATES, "real"), samples(args.models, "model")
     failures = []
+    check_grille(args.models, failures)
     print(f"{'pair':16} {'metric':6}  photo   model")
     for key, reference in real.items():
         value = model[key]

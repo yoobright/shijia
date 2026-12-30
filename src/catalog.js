@@ -11,11 +11,11 @@ import {turnedMember,woodLookup} from './wood-turns.js'
 import {edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
 import {chamberLight} from './chamber.js'
-import { loadTimberLight, timberSky, shelterTexture } from './timber.js'
+import { loadTimberLight, timberSky, timberEnclosure, shelterTexture } from './timber.js'
 import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {deviceStats} from './device-stats.js'
-import {sectionPass} from './section.js'
+import {sectionPass,filterSun} from './section.js'
 import {createStream} from './stream.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
@@ -107,6 +107,7 @@ function setup(){
   sun.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,coarse?1536:innerWidth<1440?2048:3072))
   Object.assign(sun.shadow.camera,{left:-40,right:40,bottom:-48,top:53,near:20,far:200})
   sun.shadow.camera.updateProjectionMatrix()
+  filterSun(sun.shadow)
   sun.shadow.normalBias=.042;sun.shadow.bias=-.000094
   world.matrixAutoUpdate=false
   world.add(sky,fill,sun,sun.target)
@@ -1329,6 +1330,7 @@ function syncLayers(){
   active($('clay'),clay);active($('cut'),section);$('offsetBox').hidden=!section
   $('offset').value=crop.constant;$('offset').nextElementSibling.value=crop.constant.toFixed(1)+' m'
   $('layers').classList.toggle('on',count<entries.length||spread>0||section||clay||!$('layerPanel').hidden&&!$('float').hidden)
+  timberEnclosure(section||count<entries.length?0:1-Math.min(1,spread*8))
   const next=[spread,section,crop.constant,...entries.map(e=>e.shown)].join('/')
   requestDraw(shadowLayout!==next)
   shadowLayout=next

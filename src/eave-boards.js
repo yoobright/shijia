@@ -323,6 +323,14 @@ const cheeks=`
   bare=mix(bare,foldWood*(1.+.49*flank+.29*foldGrain-.31*low),.71*turn);
   bare=mix(bare,lime,limeWear);
   roughnessFactor+=.033*limeWear;
+  // The board and its neighbour occlude most of the upper sky.
+  // Grey the weathered projecting portion. Reduce only the warm,
+  // exposed surface of the flying rafter under the tile mouth.
+  float repair=stain(vTowerPoint.xz*1.12+.34*vLocalPoint.y);
+  float old=smoothstep(-.82,.77,vEavePart.y+.82*repair);
+  float sheltered=low*(1.-.74*turn);
+  bare*=1.-sheltered*(.37+.36*old+.125*repair);
+  bare*=1.-(.225+.206*old)*(1.-low)*(1.-turn);
   diffuseColor.rgb=mix(wood,bare,exposed);
   roughnessFactor=clamp(roughnessFactor+exposed*(.065*ribbon-.064*rub),.59,.995);
   roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);

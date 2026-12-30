@@ -113,8 +113,14 @@ export function checkPanBed(doc,attribute,name){
     for(let k=0;k<pos.count;k++){
       const i=k*3
       const move=Math.abs(pos.getX(k)-raw[i])
-      assert(move<widening[at]+.000005)
-      assert.equal(pos.getZ(k),raw[i+2])
+      const tail=at===0&&Math.abs(raw[i+2]-11.73)<.00001
+      if(tail&&surface==='pan')assert.equal(pos.getX(k),Math.fround(raw[i]*11.8675/raw[i+2]))
+      else assert(move<widening[at]+.000005)
+      assert.equal(pos.getZ(k),tail?Math.fround(11.8675):raw[i+2])
+      if(tail){
+        assert(pos.getY(k)<12.08,'Tile pierced porch wall head')
+        if(surface==='pan')assert.equal(pos.getY(k),Math.fround(raw[i+1]-.519*(11.8675-raw[i+2])))
+      }
 
       if(move>widening[at]-.000005)feet++
       highest=Math.max(highest,pos.getY(k)-raw[i+1])

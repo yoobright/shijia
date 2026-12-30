@@ -82,7 +82,7 @@ function fittings(){
       const flange=x=>edge(y=>pair(x,y,tip*radius(y),rim(y)))
       band.unshift(flange(s<0?-2.466:end))
       band.push(flange(s<0?-end:2.466))
-      iron.strip(band,side>0?(h===upper?200:178):137)
+      iron.strip(band,side>0?(h===upper?200:144):119)
     }
 
     // Flush shoulders. The narrow tie passes in front of the plank and
@@ -194,7 +194,7 @@ export function installWindowTie(root){
   const iron=metal.clone(),plank=wood.clone()
   iron.userData.windowTie=true
   plank.color.setRGB(1.,.986,.953)
-  iron.color.setRGB(.295,.149,.151)
+  iron.color.setRGB(.526,.227,.186)
   iron.metalness=.45
   for(const [g,m,name] of [[brace(),plank,'东南窗前斜材'],[fittings(),iron,'东南柱箍及细索']]){
     const o=new Mesh(g,m)

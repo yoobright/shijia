@@ -1,3 +1,4 @@
+import {fitCoping} from './porch-coping.js'
 import {eaves} from './roof-tiles.js'
 import rows from './eave-rows.json' with {type:'json'}
 
@@ -80,6 +81,7 @@ function fitRings(p,count,r,sleeve){
 // last exposed tile intact. Apply before generating extra pan stations,
 // so the depth pass, the neutral model and the textured one agree.
 export function fitRoof(g,m){
+  if(m===44||m?.name==='ridge_lime44')return fitCoping(g)
   const cover=m===39||m===40||m?.userData?.surface==='roll'
   const end=m===35||m?.name==='eave'
   const sleeve=m===42||m?.name==='cap2_ceramic42'
@@ -99,7 +101,7 @@ export function fitRoof(g,m){
     return
   }
   const lift=spring[level]
-  if(!lift&&!cover)return
+  if(!lift&&!cover&&level!==0)return
   for(let i=0;i<p.count;i++){
     const z=p.getZ(i),x=p.getX(i),d=front-z
     const nx=n.getX(i)
@@ -120,6 +122,16 @@ export function fitRoof(g,m){
       const foot=Math.abs(c)===1
       const dh=foot?(mouth?0:-.025):(mouth?-.00128:.016)
       p.setXY(i,axis+c*r,p.getY(i)+Math.sqrt(1-c*c)*dr+dh)
+    }
+    // Stop the uphill tail on the outer wall plane. The old
+    // 137.5 mm of stock under the wall broke through the sill.
+    // Translate each whole station along its pitch, crown and feet
+    // together. Preserve every radial run on the splayed pan.
+    if(level===0&&Math.abs(z-11.73)<.00001){
+      const rise=11.8675-z
+      if(!cover)p.setX(i,x*11.8675/z)
+      p.setY(i,p.getY(i)-.519*rise)
+      p.setZ(i,11.8675)
     }
     if(!lift)continue
     const side=Math.abs(axis)/(.41421356*z)

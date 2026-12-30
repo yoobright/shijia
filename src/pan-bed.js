@@ -102,6 +102,10 @@ export function fitPanBed(g,material){
       for(let s=Math.ceil((ua+.006)*8);s/8<ub-.006;s++){
         if(!grid[s+start])continue
         const us=s/8
+        // At the toe of the plaster coping the last two hidden
+        // wing channels need only the existing quarter-pitch chords.
+        // Keep all exposed and supporting stations below them.
+        if(level===0&&j===0&&s%2!==0&&Math.abs(us*fit.pitch)>.88*octant*p.getZ(a))continue
         left[count]=a
         right[count]=b
         weight[count]=(us-ua)/(ub-ua)

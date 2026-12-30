@@ -27,13 +27,67 @@ function bearings(g,level){
   })
 }
 
+// Test the installed stock, including the overview which batches
+// the first two roofs. Pair every oriented edge geometrically because
+// vertices at the arrises belong to different UV charts.
+function checkLap(g,levels){
+  const {position:p,normal:n}=g.attributes
+  const idx=g.index.array,edges=new Set()
+  const extension=[.765,.26896,.652,.562,.584,.50327]
+  const count=new Set()
+  for(let l=0;l<courses.length;l++){
+    const {r,base}=courses[l],mid=r*(Math.SQRT2-1)
+    const xs=[[],[]],lap=[0,0]
+    for(let i=0;i<idx.length;i+=3){
+      const tri=idx.subarray(i,i+3)
+      if(!tri.every(k=>p.getY(k)<=base+.00001&&p.getY(k)>=base-.17001))continue
+      count.add(i)
+      const a=tri[0],b=tri[1],c=tri[2]
+      for(const j of tri){
+        const z=p.getZ(j)-r,y=p.getY(j)-base
+        assert(Math.abs(z)<=.18501&&close(Math.round(y/.085)*.085,y),'not a half lap')
+        if(close(Math.abs(z),.185))xs[+(z>0)].push(p.getX(j))
+      }
+      if(tri.every(j=>close(p.getY(j),base-.085))){
+        const dx=k=>p.getX(k)-p.getX(a),dz=k=>p.getZ(k)-p.getZ(a)
+        const d=dz(b)*dx(c)-dz(c)*dx(b)
+        const side=+(p.getX(a)>0)
+        assert.equal(Math.sign(d),Math.sign(n.getY(a)))
+        assert.equal(Math.sign(d),side?-1:1,'mismatched end lap')
+        lap[side]+=.5*Math.abs(d)
+      }
+      const key=j=>[p.getX(j),p.getY(j),p.getZ(j)].join(',')
+      for(let j=0;j<3;j++){
+        const u=key(tri[j]),v=key(tri[(j+1)%3])
+        assert(u!==v&&!edges.has(u+' '+v))
+        if(!edges.delete(v+' '+u))edges.add(u+' '+v)
+      }
+    }
+    if(!xs[0].length)continue
+    levels.push(l)
+    const expected=l===1?.162039:.193606
+    assert(lap.every(area=>Math.abs(area-expected)<.000008),'missing lap bed '+l+' '+lap)
+    for(const [face,x] of xs.entries()){
+      const bevel=l===5?(face?-.1258:.1258):l===4&&!face?-.032:0
+      assert(close(Math.min(...x),-Math.max(...x)),'non-symmetric stock')
+      assert(close(Math.max(...x)-mid,extension[l]+bevel),'wrong plate projection')
+    }
+    if(l!==1&&l!==5){
+      const width=extension[l]*Math.cos(Math.PI/8)*2+.37*Math.sin(Math.PI/8)
+      assert(Math.abs(width-[1.55,0,1.35,1.18,1.22][l])<.01,'diagonal span')
+    }
+  }
+  assert.equal(count.size,idx.length/3)
+  assert.equal(edges.size,0,'open cut')
+}
+
 function verify(name){
   const buffer=gunzipSync(readFileSync(new URL('../assets/'+name+'.glb.gz',import.meta.url)))
   const size=buffer.readUInt32LE(12),doc=JSON.parse(buffer.toString('utf8',20,20+size))
   function read(id){
     const a=doc.accessors[id],v=doc.bufferViews[a.bufferView]
     const offset=buffer.byteOffset+28+size+(v.byteOffset||0)+(a.byteOffset||0)
-    const Type={5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType]
+    const Type={5121:Uint8Array,5122:Int16Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType]
     const width={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type]
     const stride=v.byteStride?v.byteStride/Type.BYTES_PER_ELEMENT:width
     const data=new Type(buffer.buffer,offset,a.count*stride).slice()
@@ -44,45 +98,30 @@ function verify(name){
   for(const mesh of doc.meshes)for(const f of mesh.primitives){
     if(![22,23,29].includes(f.material))continue
     const g=new BufferGeometry()
-    for(const [k,v] of Object.entries({position:'POSITION',uv:'TEXCOORD_0',normal:'NORMAL',tangent:'TANGENT'})){
-      g.setAttribute(k,read(f.attributes[v]))
+    for(const [k,v] of Object.entries({position:'POSITION',color:'COLOR_0',uv:'TEXCOORD_0',normal:'NORMAL',tangent:'TANGENT'})){
+      if(f.attributes[v]!==undefined)g.setAttribute(k,read(f.attributes[v]))
     }
     g.setIndex(read(f.indices))
     const m=name==='overview'?doc.materials[f.material]:f.material
     fitUpperCorners(g,m)
-    const {position:p,normal:n,tangent:t,uv}=g.attributes
-    const original=p.clone(),idx=g.index.array.slice()
+    const original=g.attributes.position.clone(),before=g.index.array.slice()
     fitPostReturns(g,m)
-    assert.deepEqual(g.index.array,idx)
-    if(f.material===29)contacts.push(...bearings(g,0))
-    if(original.array.every((x,j)=>x===p.array[j]))continue
-    const {min,max}=g.boundingBox
+    const {position:p,normal:n,tangent:t,uv}=g.attributes,idx=g.index.array
     const plate=f.material===23
+    if(!plate)assert.deepEqual(idx,before)
+    if(f.material===29)contacts.push(...bearings(g,0))
+    if(original.array.length===p.array.length&&original.array.every((x,j)=>x===p.array[j]))continue
+    const {min,max}=g.boundingBox
     const level=courses.findIndex(row=>close(row.base-.17,plate?min.y:max.y))
     assert(level>=0)
-    const {r,base}=courses[level]
-    if(plate)plates.push(level)
+    const {base}=courses[level]
+    if(plate)checkLap(g,plates)
     else if(f.material===22){
       posts.push(level)
       contacts.push(...bearings(g,level))
     }else assert.equal(name,'overview')
-    if(plate){
-      const width=(max.x-r*(Math.SQRT2-1))*Math.cos(Math.PI/8)*2+.37*Math.sin(Math.PI/8)
-      assert(close(min.x,-max.x))
-      assert(Math.abs(width-[1.55,0,1.35,1.18,1.22][level])<.01,'diagonal span')
-      for(const hand of [-1,1]){
-        const root=[]
-        for(let j=0;j<p.count;j++){
-          if(!close(p.getY(j),base-.167)||hand*p.getX(j)<0)continue
-          const gap=(hand*p.getX(j)-r*(Math.SQRT2-1)+p.getZ(j)-r)*Math.SQRT1_2-.185
-          if(gap<.01)root.push(gap)
-        }
-        assert(close(Math.max(...root),0)&&close(Math.min(...root),-.002*Math.SQRT1_2),'45 degree joint')
-      }
-    }
     for(let j=0;j<p.count;j++){
-      if(plate)assert.equal(p.getY(j),original.getY(j))
-      else{
+      if(!plate){
         assert.equal(p.getX(j),original.getX(j))
         assert.equal(p.getZ(j),original.getZ(j))
         if(p.getY(j)!==original.getY(j)){
@@ -106,8 +145,9 @@ function verify(name){
         const point=j=>new Vector3().fromBufferAttribute(attr,j)
         return point(b).sub(point(a)).cross(point(c).sub(point(a)))
       }
-      assert(face(p).dot(face(original))>0,'inverted or collapsed face')
+      if(!plate)assert(face(p).dot(face(original))>0,'inverted or collapsed face')
       if(plate){
+        assert(face(p).dot(new Vector3().fromBufferAttribute(n,a))>0)
         const x=j=>uv.getX(j)-uv.getX(a),y=j=>uv.getY(j)-uv.getY(a)
         const density=Math.abs(x(b)*y(c)-y(b)*x(c))/face(p).length()
         assert(density>.15&&density<.45,'stretched plate UV')
@@ -117,11 +157,11 @@ function verify(name){
     fitPostReturns(g,doc.materials[f.material].name)
     assert.deepEqual(p.array,once)
   }
-  assert.deepEqual(plates,[0,2,3,4])
+  assert.deepEqual(plates,[0,1,2,3,4,5])
   assert.deepEqual(posts,[2,3,4,5])
   assert.equal(contacts.length,15)
   assert(contacts.every(area=>area>.01),'missing column contact '+contacts)
   console.log(name,'minimum flat post top in square metres',Math.min(...contacts))
-  console.log(name,'verified four pairs of plate ends and four post profiles per octant, unchanged index buffers')
+  console.log(name,'verified six closed lap joints and four upper post profiles per octant')
 }
 for(const name of ['overview','yingxian'])verify(name)

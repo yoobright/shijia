@@ -1,10 +1,10 @@
 // Exercise both projection types without a GL context. The browser benchmark
 // separately checks program links, draw counts and image parity.
 import assert from 'node:assert/strict'
-import {BoxGeometry,DoubleSide,FrontSide,Group,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,OrthographicCamera,
+import {BoxGeometry,DirectionalLight,DoubleSide,FrontSide,LessEqualCompare,LinearFilter,Group,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,OrthographicCamera,
   PerspectiveCamera,Plane,ShaderLib,Vector3} from 'three'
 import {shareVertexLayout} from '../src/shared-programs.js'
-import {sectionPass} from '../src/section.js'
+import {sectionPass,filterSun} from '../src/section.js'
 
 const mesh=new Mesh(),original=new MeshStandardMaterial(),plaster=new MeshStandardMaterial()
 const crop=new Plane(new Vector3(0,0,-1),0)
@@ -24,9 +24,35 @@ assert.equal(s.uniforms.grain.value,1)
 assert.equal(s.doubleSided,true)
 assert.equal(s.uniforms.towerPlane,clay.uniforms.towerPlane)
 assert.match(s.fragmentShader,/dot\(vViewPosition,towerPlane.xyz\)/)
-assert.match(s.fragmentShader,/vec2 taps\[17\]/)
+assert.match(s.fragmentShader,/vec3 taps\[8\]/)
 assert.match(s.fragmentShader,/directLight.visible=dot/)
-assert.equal(s.uniforms.towerTaps.value,17)
+assert.equal(s.uniforms.towerTaps.value,8)
+assert.match(s.fragmentShader,/highp sampler2DShadow towerSunMap/)
+const sun=new DirectionalLight()
+sun.shadow.mapSize.setScalar(1536)
+filterSun(sun.shadow)
+const map=sun.shadow.map
+assert.equal(map.width,1536)
+assert.equal(map.height,1536)
+assert.equal(s.uniforms.towerSunMap.value,map.depthTexture)
+assert.equal(clay.uniforms.towerSunMap.value,map.depthTexture)
+assert.equal(map.depthTexture.compareFunction,LessEqualCompare)
+assert.equal(map.depthTexture.minFilter,LinearFilter)
+assert.equal(map.depthTexture.magFilter,LinearFilter)
+// Compare with the original 17 locations, including both diagonals.
+// Keep the strength, spread and fourth moments in each direction.
+const centre=Number(s.fragmentShader.match(/shadow=([.\d]+)\*texture\(towerSunMap/)[1])
+const values=s.uniforms.taps.value
+const native=[[0,0,centre]],packed=[[0,0,1/17]]
+for(let k=0;k<values.length;k+=3)native.push(values.subarray(k,k+3))
+for(const d of [.5,1])for(const x of [-d,0,d])for(const y of [-d,0,d]){
+  if(x||y)packed.push([x,y,1/17])
+}
+for(let i=0;i<=4;i++)for(let j=0;j<=4-i;j++){
+  const moment=points=>points.reduce((a,[x,y,w])=>a+w*x**i*y**j,0)
+  assert(Math.abs(moment(native)-moment(packed))<1e-7,`changed shadow moment ${i},${j}`)
+}
+map.dispose()
 const depth={}
 for(const camera of [new PerspectiveCamera(),new OrthographicCamera()]){
   camera.position.set(61,11,-85)

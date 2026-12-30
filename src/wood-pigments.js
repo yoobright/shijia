@@ -70,7 +70,12 @@ const rail=`
     vec3 wash=vec3(1.63,.759,.601)*grain*(1.+.23*railField+.083*flank);
     vec3 dry=mix(vec3(1.53,1.075,.75),ashWood*1.25,.12+.40*third+.31*greyBoard);
     vec3 fibres=valueWood*dry*wornTone*(1.07+.18*line+.11*lower+.28*fleck);
-    stockColour=mix(wash,fibres,weather);
+    // Retained iron oxide and broad losses in adjoining runs.
+    // Pale broken edges remain local, even far below the deck.
+    float openRun=1.-upper;
+    float lossField=smoothstep(-.37,.46,whole-.11*lower);
+    vec3 worn=mix(wash,fibres,weather);
+    stockColour=worn*(1.+openRun*(.09+.48*lossField)*vec3(1.48,1.,.77));
     float scratch=closeRail*smoothstep(.30,.56,line+.27*pit+.14*whole);
     stockColour+=vec3(.146,.122,.088)*scratch*weather;
     // Keep pale tears next to a split without painting the entire
@@ -470,7 +475,11 @@ const posts=`
   }
   // Porch, e2 and beam. The plate under the feet has a worn upper
   // edge and scattered pale runs. Never drag them down the round posts.
-  if(capPlateWood && gap<.001 && gap>-.171 && vTimberNormal.z>.98){
+  // The splayed fifth-storey end is a continuation of the ledge.
+  // Its exposed grain catches the same chalky runs as the face.
+  bool cutPlate=memberHeight>46.31 && vTimberNormal.z>.51 && vTimberNormal.z<.62 &&
+    abs(vTimberNormal.x)>.78 && abs(vLocalPoint.x)>4.26;
+  if(capPlateWood && gap<.001 && gap>-.171 && (vTimberNormal.z>.98||cutPlate)){
     float drop=gap+.170;
     float detail=1.-smoothstep(.004,.025,fwidth(memberHeight));
     float along=vLocalPoint.x+.29*vTowerPoint.x+.37*vTowerPoint.z;
@@ -481,7 +490,7 @@ const posts=`
     // e5 and beam show a much darker cap under the plaster, flecked
     // from above. Follow the true 185 mm face, not the overhanging
     // blocks or the vertical column behind. Retain the lower red beam.
-    float fascia=1.-smoothstep(.002,.008,abs(vLocalPoint.z-wallRadius-.185));
+    float fascia=cutPlate?1.:1.-smoothstep(.002,.008,abs(vLocalPoint.z-wallRadius-.185));
     float lowPorch=1.-step(10.,memberHeight);
     // The east fifth gallery shows clusters below the bearings and
     // a quieter centre. On two a shorter splash survives at the hip.
@@ -491,6 +500,7 @@ const posts=`
     // between them. The grain breaks up their lower ends independently.
     float perch=smoothstep(-.093,.212,.76*bloom+agePatch+.28*flank);
     float trailArea=deckMark*beside*(.16+.84*perch);
+    if(cutPlate)trailArea=max(trailArea,deckMark*(.68+.32*perch));
     float atHip=abs(abs(vLocalPoint.x)-.41421356*wallRadius);
     cornerMark*=smoothstep(.088,.267,atHip)*(1.-smoothstep(1.5,2.03,atHip));
     float scale=mix(.095,1.,max(trailArea,cornerMark*(.19+.81*perch)));
@@ -511,6 +521,7 @@ const posts=`
                 *(1.-smoothstep(.026,.143,drop+.092*agePatch+.056*scuff));
     float wash=cornerMark*detail*perch*smoothstep(.084,.34,line+.29*scuff+.12*pit)
         *(1.-smoothstep(.065,.187,drop+.036*agePatch));
+    if(cutPlate)chalk+=.52*detail*trailArea*smoothstep(.07,.42,line+.5*pit+.26*flank)*trail;
     float deposit=fascia*min(1.,.58*chalk+.41*ashSpot*(lowPorch+trailArea)+streak+.61*wash);
     vec3 film=mix(vec3(.88,.9,.96),vec3(.55,.63,.83),max(lowPorch,deckMark));
     film=mix(film,vec3(.85,.90,.84),lowPorch);
@@ -533,11 +544,11 @@ const ground=`
   // shaft, while the protected neck and inner face retain more binder.
   // Do not apply a second orientation threshold to the pigment or gloss.
   float strip=smoothstep(-.32,.41,.29*flakes+.46*streak+.33*loss+.12*fine);
-  float stripped=clamp(.694*bare+.212*strip+.114*front+.206*base-.104*neck,0.,1.);
+  float stripped=clamp(.799*bare+.122*strip+.089*front+.210*base-.084*neck,0.,1.);
   float solid=(1.-stripped)*(1.-base);
   vec3 washPost=vec3(1.698,.775,.691);
   vec3 fibresPost=vec3(1.064,1.039,.979);
-  float postValue=mix(valueWood,.048+.450*valueWood,.68*solid);
+  float postValue=mix(valueWood,.054+.39*valueWood,.73*solid);
   stockColour=mix(stockColour,postValue*mix(washPost,fibresPost,stripped),.84);
   stockColour*=1.+.084*threads+.067*streak;
   // Grey splash mark above the stone foot, interrupted by vertical splits.

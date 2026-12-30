@@ -571,7 +571,7 @@ export function fitPairedSeats(g,m){
     // eave arms. Keep the separate load-carrying rail ABOVE the five dou.
     if(min.y<=22.537&&max.y>=22.779&&max.z>11.9)
       remove(g,(x,y,z)=>(near(y,22.536)||near(y,22.780))&&(near(z,11.754)||near(z,11.917)))
-    if(min.y<=21.832&&max.y>=22.84&&min.z<10.84&&max.z>10.94)
+    if(min.y<=21.833&&max.y>=22.84&&min.z<10.84&&max.z>10.94)
       openBacking(g,true,wallGap)
     done.add(g)
     return
