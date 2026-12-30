@@ -1,3 +1,4 @@
+import {fitPlaqueTies} from './plaque-ties.js'
 import {installCoping} from './porch-coping.js'
 import {fitCasing} from './casing.js'
 import {installWindowTie} from './window-tie.js'
@@ -56,6 +57,7 @@ export function* assembleTower(root,sectionable=true){
   const pins=meshes.find(node=>node.material.userData.surface==='windTongue')?.material.userData.pivots
   for(const node of meshes){
     if(node.geometry.userData.windowTie||node.geometry.userData.roofFrame||fitCompleteEave(node.geometry)){yield node;continue}
+    fitPlaqueTies(node.geometry,node.material)
     fitBell(node.geometry,node.material,pins)
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)
