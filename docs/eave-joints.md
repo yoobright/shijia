@@ -1,6 +1,6 @@
 # 外檐交木与替木
 
-[二层南面西端实景叠合](https://shijia-ten.vercel.app/#compare/b2/corner-ang) · [转角三维近看](https://shijia-ten.vercel.app/#ang-grain) · [五层西北实拍](../assets/plates/nw5-real.webp) · [同机位模型](../assets/plates/nw5-model.webp)
+[二层南面西端实景叠合](https://shijia.zhaoxiang.work/#compare/b2/corner-ang) · [转角三维近看](https://shijia.zhaoxiang.work/#ang-grain) · [五层西北实拍](../assets/plates/nw5-real.webp) · [同机位模型](../assets/plates/nw5-model.webp)
 
 旧图从檐下可以同时看到横栱、出昂和斗，剖开却有几件木料在同一高度占满了同一段空间。另一处五层角上的替木陷在撩檐枋里面。两种缺陷都能躲过只查轮廓或只查距离的检验。现在分别验两件木料间的共同体积、各块实际贴合面，以及从斗底到上枋的顺序。二明土墙脚另有[交接详图与取证](corner-dou.md)。
 
@@ -29,7 +29,7 @@
 
 ## 五层薄尖和短肩
 
-在[东面北端实景叠合](https://shijia-ten.vercel.app/#compare/wing5/tips)里，先看鸽子脚下的薄尖，再找它后方左右两只斗。两只斗上接同一根替木。它们之间还露出一段较浅的木肩，向间内削成斜底，底下透出三角暗口。沿角柱的另一面也能看到相应轮廓。
+在[东面北端实景叠合](https://shijia.zhaoxiang.work/#compare/wing5/tips)里，先看鸽子脚下的薄尖，再找它后方左右两只斗。两只斗上接同一根替木。它们之间还露出一段较浅的木肩，向间内削成斜底，底下透出三角暗口。沿角柱的另一面也能看到相应轮廓。
 
 - 梁思成所述的鸳鸯交手栱在角栱处相交，越出后伸向邻面。参照 Wang 等的研究模型 14305、14313、14337 核对交搭和两斗的位置。李泽辉等给出同层材厚与散斗样本尺度，不能以平柱跳头的出跳距离代替角部尺寸。
 - 对照 [ScareCriterion12 的东面照片](../assets/plates/wing5-real.webp)、[Patrick Wang 的另一机位](https://www.flickr.com/photos/200217583@N05/54197439320/)及 [Zhangzhugang 的 2013 年照片](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-48-58.jpg)。两斗和短肩在换机位后仍相邻，薄尖相对它们移动得更多。因此把尖向檐外挑，端口沿檐向收齐，避免从正侧面都见到一块厚斜头。翼端图与五层东面全景来自同一底片，取景不同只算一个来源。

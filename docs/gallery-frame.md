@@ -2,7 +2,7 @@
 
 后续追到角斗以下，见[普拍枋与斜戗](gallery-sills.md)。
 
-看[二平座的柱头](https://shijia-ten.vercel.app/#compare/ea1/hip-seat)时，从栏板向下找翼端的斗，再顺外跳向后找柱线上的斗。两者有前后距离。从[四平座西北面](https://shijia-ten.vercel.app/#compare/nw3/nw-rail)看，墙板在栌斗两旁收口。切至塔心看承板木，则应能追到两道南北长梁及四处抹角。
+看[二平座的柱头](https://shijia.zhaoxiang.work/#compare/ea1/hip-seat)时，从栏板向下找翼端的斗，再顺外跳向后找柱线上的斗。两者有前后距离。从[四平座西北面](https://shijia.zhaoxiang.work/#compare/nw3/nw-rail)看，墙板在栌斗两旁收口。切至塔心看承板木，则应能追到两道南北长梁及四处抹角。
 
 [前次检查](gallery-caps.md)止于外端交手栱和边枋。本轮继续检查后排、里跳、楼板和内额。[历次倒扣](authenticity-review.md)按版本保留，同一个错接在不同机位、不同层重复出现只记一笔。
 

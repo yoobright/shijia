@@ -5,8 +5,12 @@ import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = file => readFileSync(file, 'utf8')
-const base = 'https://shijia-ten.vercel.app/'
-const files = readdirSync('.').filter(file => file.endsWith('.html'))
+const base = 'https://shijia.zhaoxiang.work/'
+// Search Console checks this file directly. It is not a content page.
+const verification = 'google36ead8fa55cf17e9.html'
+assert.equal(read(verification).trim(), 'google-site-verification: ' + verification)
+assert.equal(read('public/' + verification), read(verification))
+const files = readdirSync('.').filter(file => file.endsWith('.html') && file !== verification)
 const urls = files.map(file => base + (file === 'index.html' ? '' : file))
 for (const file of ['sitemap.xml', 'robots.txt']) assert.equal(read(file), read('public/' + file))
 const locations = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
@@ -17,6 +21,7 @@ const titles = new Set(), descriptions = new Set()
 const pages = new Map()
 for (const [i, file] of files.entries()) {
   const html = read('public/' + file)
+  assert.doesNotMatch(html, /https?:\/\/[^/\s"]+\.vercel\.app\b/i, file)
   const url = urls[i]
   const get = pattern => {
     const matches = [...html.matchAll(pattern)]

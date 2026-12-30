@@ -16,7 +16,7 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 在「斗栱」选择[一层东檐](http://127.0.0.1:3000/#east-eave)，可环看一层双下昂与二层平座。[上下铺作叠合](http://127.0.0.1:3000/#compare/e1/bracket)沿用实拍的拟合机位。也可以分别看[四层平座转角](http://127.0.0.1:3000/#compare/e3/deck)和[当心补间](http://127.0.0.1:3000/#compare/e4/deck)。总出跳依据肖旻表 9 汇录的陈明达旧测，斜栱支点、昂嘴和隐蔽承托参考 Wang 等图 21 及近照推拟。
 
-从[二层转角正面](https://shijia-ten.vercel.app/#wing-joint)看翼形栱与四只散斗的承托，再转到[南檐西端](https://shijia-ten.vercel.app/#ang-grain)看红色土墙的短脚、下方托木与斜昂平口。材料判读和隐蔽做法的依据见[转角复原说明](docs/corner-dou.md)，外观与加载的复核见[材质记录](docs/finish-review.md)。
+从[二层转角正面](https://shijia.zhaoxiang.work/#wing-joint)看翼形栱与四只散斗的承托，再转到[南檐西端](https://shijia.zhaoxiang.work/#ang-grain)看红色土墙的短脚、下方托木与斜昂平口。材料判读和隐蔽做法的依据见[转角复原说明](docs/corner-dou.md)，外观与加载的复核见[材质记录](docs/finish-review.md)。
 
 [副阶柱列、瓦坡和枋间墙](docs/exterior-weather.md)列出实景对照、模型剖面和复核方法。
 
@@ -99,16 +99,16 @@ npm run check:stream
 
 ### 六道檐的褪色与残漆
 
-对照[二层东南面的飞椽](https://shijia-ten.vercel.app/#compare/petals)、[北面副阶](https://shijia-ten.vercel.app/#compare/no0)和各层东、西、北面实拍。下表按六道檐、每道四个部位列出 24 处调整。各面的光线不同，照片只能帮助辨认保留的朱漆、露木和灰白涂层，无法量取每根椽子的失漆比例。
+对照[二层东南面的飞椽](https://shijia.zhaoxiang.work/#compare/petals)、[北面副阶](https://shijia.zhaoxiang.work/#compare/no0)和各层东、西、北面实拍。下表按六道檐、每道四个部位列出 24 处调整。各面的光线不同，照片只能帮助辨认保留的朱漆、露木和灰白涂层，无法量取每根椽子的失漆比例。
 
 | 近景 | 宽连檐 | 下沿窄条 | 边棱和接缝 | 飞椽端面及侧边 |
 | --- | --- | --- | --- | --- |
-| [副阶](https://shijia-ten.vercel.app/#lip0) | 01 成段保留干红褐 | 02 北面右段露浅木 | 03 滴水下留间断水迹 | 04 灰木和残白交替 |
-| [一层](https://shijia-ten.vercel.app/#lip1) | 05 较完整的朱褐漆 | 06 细条保留红色 | 07 底棱断续露黄木 | 08 方头以暖木为主 |
-| [二层](https://shijia-ten.vercel.app/#lip2) | 09 砖红底色 | 10 北面中段顺纹剥落 | 11 接头附近退粉 | 12 灰白涂层较多，下棱露木 |
-| [三层](https://shijia-ten.vercel.app/#lip3) | 13 漆面退成烟褐 | 14 木丝偏银灰 | 15 上缘庇护处残红 | 16 旧灰随端面开裂断开 |
-| [四层](https://shijia-ten.vercel.app/#lip4) | 17 薄朱与黄褐相间 | 18 淡赭木纹 | 19 下缘磨口更清楚 | 20 残白较少，侧面转暖 |
-| [五层](https://shijia-ten.vercel.app/#lip5) | 21 灰褐旧木 | 22 浅色纤维随纹理分布 | 23 退台边缘暗漆与水迹 | 24 端面灰木和磨亮部位交错 |
+| [副阶](https://shijia.zhaoxiang.work/#lip0) | 01 成段保留干红褐 | 02 北面右段露浅木 | 03 滴水下留间断水迹 | 04 灰木和残白交替 |
+| [一层](https://shijia.zhaoxiang.work/#lip1) | 05 较完整的朱褐漆 | 06 细条保留红色 | 07 底棱断续露黄木 | 08 方头以暖木为主 |
+| [二层](https://shijia.zhaoxiang.work/#lip2) | 09 砖红底色 | 10 北面中段顺纹剥落 | 11 接头附近退粉 | 12 灰白涂层较多，下棱露木 |
+| [三层](https://shijia.zhaoxiang.work/#lip3) | 13 漆面退成烟褐 | 14 木丝偏银灰 | 15 上缘庇护处残红 | 16 旧灰随端面开裂断开 |
+| [四层](https://shijia.zhaoxiang.work/#lip4) | 17 薄朱与黄褐相间 | 18 淡赭木纹 | 19 下缘磨口更清楚 | 20 残白较少，侧面转暖 |
+| [五层](https://shijia.zhaoxiang.work/#lip5) | 21 灰褐旧木 | 22 浅色纤维随纹理分布 | 23 退台边缘暗漆与水迹 | 24 端面灰木和磨亮部位交错 |
 
 [分层参数](src/eave-wear.js)按六个檐口的标高选取。雨痕按实际瓦沟位置落到上下两块板上，褪色和剥蚀沿各自板缝分布。方椽与圆椽、角梁分别处理，保留原有端纹。涂层变化同时影响底色、粗糙度和边缘法线，移动光源时旧漆位置不变。
 
@@ -138,7 +138,7 @@ npm run check:stream
 
 ### 四层转角的测绘依据与实景复核
 
-在[正面近照](https://shijia-ten.vercel.app/#compare/wing4/bracket)里，先认出风铎下方的角轴，再沿左右两只斗耳往中间看。上下两道横栱的下缘各有两段浅弧相接。下层尖棱靠近角轴，上层展开得更宽。沿[西南侧](https://shijia-ten.vercel.app/#compare/c4/side-ang)可以看到棱边的厚度。
+在[正面近照](https://shijia.zhaoxiang.work/#compare/wing4/bracket)里，先认出风铎下方的角轴，再沿左右两只斗耳往中间看。上下两道横栱的下缘各有两段浅弧相接。下层尖棱靠近角轴，上层展开得更宽。沿[西南侧](https://shijia.zhaoxiang.work/#compare/c4/side-ang)可以看到棱边的厚度。
 
 #### 先定材高和斗身，再看露出多少
 
@@ -153,10 +153,10 @@ npm run check:stream
 
 |机位及原片时刻|实景左、右耳约 (x,y)|原相机上版 → 本版|局部平移 (x,y)|同样平移后上版 → 本版|
 |---|---|---|---|---|
-|[正看 12:54:43](https://shijia-ten.vercel.app/#compare/wing4/bracket)|(566,658) (1004,653)|+3.8 / +4.0 → −0.2 / +0.2|(0,0)|+3.8 / +4.0 → −0.2 / +0.2|
-|[斜看 12:46:36](https://shijia-ten.vercel.app/#compare/wing4b/bracket)|(310,291) (682,307)|−3.4 / −5.6 → −6.8 / −9.1|(0,+6)|+2.6 / +0.4 → −0.8 / −3.1|
-|[远看 12:48:58](https://shijia-ten.vercel.app/#compare/wing4f/bracket)|(234,239) (582,242)|+16.7 / +15.6 → +13.5 / +12.4|(+6,−11)|+5.7 / +4.6 → +2.5 / +1.4|
-|[南望 12:43:06](https://shijia-ten.vercel.app/#compare/wing4s/bracket)|(358,271) (553,294)|−9.6 / −11.3 → −11.7 / −14.0|(+16,+11)|+1.4 / −0.3 → −0.7 / −3.0|
+|[正看 12:54:43](https://shijia.zhaoxiang.work/#compare/wing4/bracket)|(566,658) (1004,653)|+3.8 / +4.0 → −0.2 / +0.2|(0,0)|+3.8 / +4.0 → −0.2 / +0.2|
+|[斜看 12:46:36](https://shijia.zhaoxiang.work/#compare/wing4b/bracket)|(310,291) (682,307)|−3.4 / −5.6 → −6.8 / −9.1|(0,+6)|+2.6 / +0.4 → −0.8 / −3.1|
+|[远看 12:48:58](https://shijia.zhaoxiang.work/#compare/wing4f/bracket)|(234,239) (582,242)|+16.7 / +15.6 → +13.5 / +12.4|(+6,−11)|+5.7 / +4.6 → +2.5 / +1.4|
+|[南望 12:43:06](https://shijia.zhaoxiang.work/#compare/wing4s/bracket)|(358,271) (553,294)|−9.6 / −11.3 → −11.7 / −14.0|(+16,+11)|+1.4 / −0.3 → −0.7 / −3.0|
 
 正面不动。斜看沿用整塔相机，另用正面和西南照交会东次间普拍枋上的两处斑点、两对上下缘。投回斜拍后六处纵差约为 −5.8、−5.5、−5.9、−5.6、−5.8、−7.1 像素，故在此局部模型裁片下移 6 像素。远看与南望以旧模型角轴中段的接缝为参照，分别从约 (399,229.5) 对到 (405,218.5)、从 (456,263.5) 对到 (472,274.5)。这两张照片只用于复核。原相机下斜看、南望的纵差增大，局部配准后这两个机位的右耳也仍偏高约 3 像素。照片瞄点、相机畸变与构件变形都有影响，不宜将小数位理解为测量精度。
 
@@ -164,7 +164,7 @@ npm run check:stream
 
 #### 从副阶到五层的翼角
 
-[四层套兽与梁头](https://shijia-ten.vercel.app/#compare/crest4/end-cut)可看第一枚风铎上方的子角梁。[切到正面飞椽](https://shijia-ten.vercel.app/#compare/wing4/soffit)后，沿楼层标签切换可连续看六道檐的方头与圆头。实景和模型沿用同一组相机，局部仅裁切，不单独拉伸。叠合图按机位加载。
+[四层套兽与梁头](https://shijia.zhaoxiang.work/#compare/crest4/end-cut)可看第一枚风铎上方的子角梁。[切到正面飞椽](https://shijia.zhaoxiang.work/#compare/wing4/soffit)后，沿楼层标签切换可连续看六道檐的方头与圆头。实景和模型沿用同一组相机，局部仅裁切，不单独拉伸。叠合图按机位加载。
 
 柱网、标高沿用 [Shi 等，表 1、2 和图 7–9](https://doi.org/10.3390/buildings14051472)。五层橑檐枋至柱头枋按[肖旻《应县木塔的尺度设计逻辑（下）》第 47 页表 17](https://doi.org/10.12329/20969368.2026.01006)，平距 663.3 毫米，高差 304.3 毫米。这两个数沿进深量。相邻两根椽的横向间距、各根扇出角和套兽下的露木宽度暂无逐根实测表可核。
 
@@ -172,35 +172,35 @@ npm run check:stream
 
 | 机位 | 每坡对数 | 单翼转动的方头数 | 飞椽 / 檐椽末档（毫米） | 飞椽 / 檐椽轴向 |
 | --- | ---: | ---: | ---: | ---: |
-| [副阶](https://shijia-ten.vercel.app/#compare/e0/end-cut) | 52 | 11 | 301 / 275 | 20.5° / 22.6° |
-| [一层](https://shijia-ten.vercel.app/#compare/e1/end-cut) | 47 | 11 | 297 / 266 | 20.8° / 22.6° |
-| [二层](https://shijia-ten.vercel.app/#compare/e2/end-cut) | 43 | 11 | 306 / 278 | 21.3° / 23.0° |
-| [三层](https://shijia-ten.vercel.app/#compare/e3/end-cut) | 41 | 12 | 285 / 253 | 20.4° / 22.8° |
-| [四层](https://shijia-ten.vercel.app/#compare/wing4/soffit) | 39 | 9 | 301 / 270 | 20.9° / 22.6° |
-| [五层](https://shijia-ten.vercel.app/#compare/crest5/end-cut) | 37 | 8 | 301 / 264 | 21.3° / 22.8° |
+| [副阶](https://shijia.zhaoxiang.work/#compare/e0/end-cut) | 52 | 11 | 301 / 275 | 20.5° / 22.6° |
+| [一层](https://shijia.zhaoxiang.work/#compare/e1/end-cut) | 47 | 11 | 297 / 266 | 20.8° / 22.6° |
+| [二层](https://shijia.zhaoxiang.work/#compare/e2/end-cut) | 43 | 11 | 306 / 278 | 21.3° / 23.0° |
+| [三层](https://shijia.zhaoxiang.work/#compare/e3/end-cut) | 41 | 12 | 285 / 253 | 20.4° / 22.8° |
+| [四层](https://shijia.zhaoxiang.work/#compare/wing4/soffit) | 39 | 9 | 301 / 270 | 20.9° / 22.6° |
+| [五层](https://shijia.zhaoxiang.work/#compare/crest5/end-cut) | 37 | 8 | 301 / 264 | 21.3° / 22.8° |
 
 - [Wang 等，2024](https://doi.org/10.3390/buildings14082464) 的[研究模型](https://drive.google.com/drive/folders/1OYKjZZPXLcOWRyCKTPBmz3EVBWbQQnDU?usp=sharing)南面六檐合计 262 对，分坡为 54、45、45、45、36、37。参考其各翼随排位递增的扇出规律，用原照片核定本模型的根数，椽尾另受八角屋面进深和相邻净距约束。研究附件未打包。四层沿用附件中方飞子 21642 的下口退降比约 26.42 / 75.51，最大横转取约 12.8°。
 - 二层东南面同一相机，依次读 13 个圆头横坐标（像素）为 33、86、137、189、248、298、353、409、465、515、566、611、663。用同一排第 30–42 根对比相邻 12 档，平均绝对误差由 2.81 降至 2.56 像素。正面与侧面仍有差别，四层正面左翼第三对方、圆头的横向错位估读约 61 像素，模型由约 9 增至 20 像素。保留左右对称，未将单张照片里的歪闪套到八角。
 - 四层套兽下方，2013 年 12-54-43 正面及相邻照片可见窄木，12-46-36 斜照可辨较宽的后肩。用 500 × 920 的原尺度裁图核对，前段实景宽约 64–66 像素。按近景网格最前方的可见木面，在第 613、619、625、631 行取样，由 94 降到 64 像素，不含后肩。研究模型构件 12145、12137 分别宽约 131、307 毫米，可辅助判断层次。本模型四层子角梁从梁口往后两道截面取约 170、185 毫米，向内逐渐复宽。其余檐按各自套兽和可见轮廓推定。老角梁、挂环、风铎、瓦口保持原位。
-- 横栱以[一层东檐](https://shijia-ten.vercel.app/#compare/e1/column)、[二层东端](https://shijia-ten.vercel.app/#compare/c2/side-ang)、[三层两翼](https://shijia-ten.vercel.app/#compare/b3)和[五层北端](https://shijia-ten.vercel.app/#compare/wing5/side-ang)核对。弧棱止于斗口，座面留平。一层第二跳分开定位斜斗脚和上槽，去掉穿入斜材的两角，保留对角的两只耳，校正总览中约 13 毫米的悬空。副阶保留斜削，四层保留上文测绘尺寸和斗口。
+- 横栱以[一层东檐](https://shijia.zhaoxiang.work/#compare/e1/column)、[二层东端](https://shijia.zhaoxiang.work/#compare/c2/side-ang)、[三层两翼](https://shijia.zhaoxiang.work/#compare/b3)和[五层北端](https://shijia.zhaoxiang.work/#compare/wing5/side-ang)核对。弧棱止于斗口，座面留平。一层第二跳分开定位斜斗脚和上槽，去掉穿入斜材的两角，保留对角的两只耳，校正总览中约 13 毫米的悬空。副阶保留斜削，四层保留上文测绘尺寸和斗口。
 - [椽列检查](scripts/check-boards.mjs)和[角梁检查](scripts/check-hip-sleeve.mjs)覆盖总览与近景。八面合计 2,072 对椽，沿用原索引、截面和材质。与 3be6564 相比，横栱与斗耳净增总览 960、近景 1,664 个三角面，未增加模型请求。
 
 ### 六檐承托复核
 
 |实景取样|柱头|补间|转角|
 |---|---|---|---|
-|[副阶](https://shijia-ten.vercel.app/#compare/e0/bracket)|耍头落至斗口|保留当心与次间高差，次间栱面托住斗底|首跳偷心，第二跳交手令栱共枕在角栱和两翼华栱上|
-|[一层](https://shijia-ten.vercel.app/#compare/e1/column)|保留双下昂，校正上部出头|保留短柱抬高与薄替木|两面各补两级扶壁横栱和端斗，接回上栱|
-|[二层](https://shijia-ten.vercel.app/#compare/c2/side-ang)|收短相穿栱头，与角翼共用一斗|保留五斗横栱及成对斜栱|两翼分别接邻柱的横栱，修正出头离缝|
-|[三层](https://shijia-ten.vercel.app/#compare/e3)|伸至墙前接缝|两栱头共托一只骑缝斗，上部出头归位|保留三道斜栱与两侧独立散斗，校正概览栱底|
-|[四层](https://shijia-ten.vercel.app/#compare/wing4/bracket)|校正柱头栱底|与柱头相接处改骑缝斗，匾后依据研究模型推拟|斜槽接横槽，恢复第一、二跳外耳|
-|[五层](https://shijia-ten.vercel.app/#compare/wing5/bracket)|保留栌斗上短栱与一长跳|保留两短跳，耍头降到斗口|依本层单支斜栱开口，保留较短的翼端|
+|[副阶](https://shijia.zhaoxiang.work/#compare/e0/bracket)|耍头落至斗口|保留当心与次间高差，次间栱面托住斗底|首跳偷心，第二跳交手令栱共枕在角栱和两翼华栱上|
+|[一层](https://shijia.zhaoxiang.work/#compare/e1/column)|保留双下昂，校正上部出头|保留短柱抬高与薄替木|两面各补两级扶壁横栱和端斗，接回上栱|
+|[二层](https://shijia.zhaoxiang.work/#compare/c2/side-ang)|收短相穿栱头，与角翼共用一斗|保留五斗横栱及成对斜栱|两翼分别接邻柱的横栱，修正出头离缝|
+|[三层](https://shijia.zhaoxiang.work/#compare/e3)|伸至墙前接缝|两栱头共托一只骑缝斗，上部出头归位|保留三道斜栱与两侧独立散斗，校正概览栱底|
+|[四层](https://shijia.zhaoxiang.work/#compare/wing4/bracket)|校正柱头栱底|与柱头相接处改骑缝斗，匾后依据研究模型推拟|斜槽接横槽，恢复第一、二跳外耳|
+|[五层](https://shijia.zhaoxiang.work/#compare/wing5/bracket)|保留栌斗上短栱与一长跳|保留两短跳，耍头降到斗口|依本层单支斜栱开口，保留较短的翼端|
 
 四层匾后参考 [Wang 等，2024](https://doi.org/10.3390/buildings14082464)研究模型的柱头与补间横栱（构件 16264、16240），以两端中点为共享支座。平座另按二至五层各自的地栿与栱层标高校正，三层正面与斜面补间仍使用不同实例。各层正身和转角沿用原八角柱网，照片可见处取样核对，遮挡和其他同型位置据此推定。未逐朵实测隐蔽节点。
 
 ### 副阶南面东端的角铺作
 
-[正面叠合](https://shijia-ten.vercel.app/#compare/e0/bracket)取「金光普照」匾旁一角，对照 [Gisling 正照](https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG)和 [Yumeto 东南面斜照](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(080826).jpg)左端。沿柱心往上看，首跳两侧留空，第二跳两道令栱相交。风铎下的弧形回头与两侧长臂同层。两翼尖削的耍头由相邻檐面的柱头枋伸出。
+[正面叠合](https://shijia.zhaoxiang.work/#compare/e0/bracket)取「金光普照」匾旁一角，对照 [Gisling 正照](https://commons.wikimedia.org/wiki/File:Fogong_temple_corner_dougong.JPG)和 [Yumeto 东南面斜照](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(080826).jpg)左端。沿柱心往上看，首跳两侧留空，第二跳两道令栱相交。风铎下的弧形回头与两侧长臂同层。两翼尖削的耍头由相邻檐面的柱头枋伸出。
 
 - [梁思成《山西应县佛宫寺辽释迦木塔》](https://www.aisixiang.com/data/98146.html)“副阶斗拱（乙）”记载正侧两面夹角 135°，角栱取其平分线，第一跳偷心，第二跳用鸳鸯交手栱。四层转角另有首跳横栱。
 - [肖旻《应县木塔的尺度设计逻辑（上）》](https://doi.org/10.12329/20969368.2025.04005)表 5–9 所汇陈明达旧测，副阶外两跳合计 850 毫米，角栌斗上、下宽 620 和 470 毫米。两层栱底间距按单材广 255 加栔高 110 毫米安排。外挑按檐面法向量，角轴对应距离约 920 毫米。
@@ -239,7 +239,7 @@ npm run check:stream
 
 网页总览和按需载入的近景共用同一组调整。保持柱头、平座和上层承托标高，重排扶壁枋、背衬和彩画收口。原始 GLB 仍保留原始网格。
 
-从[枋间灰壁](https://shijia-ten.vercel.app/#infill-wall)对照[副阶实景](https://shijia-ten.vercel.app/#compare/porch/infill)和[一层明檐](https://shijia-ten.vercel.app/#compare/e1/infill)，再看[二层斗间](https://shijia-ten.vercel.app/#backbeam)和[二层南面龙纹上方的实景](https://shijia-ten.vercel.app/#compare/b2/infill)。[Yumeto 的东面原片](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_%28081247%29.jpg)中，两小斗之间可见一段有暗边的残朱，向两侧延伸时被斗栱遮断。按这个前后关系，副阶、一层明檐和二层明檐的上枋底口收至原有承托处，各道木枋之间分别留出约 106、93 和 99 毫米，灰壁面退入枋面后约 65、69 和 73 毫米。灰面上缘有压影，零星朱色在靠近上枋处较浓，下沿彩画独立保留。尺寸、灰壁材质及残色范围均据照片推拟，未逐间实测。三排共 24 面复用栱眼壁图集素灰区，共用 48 个三角面。三至五层沿用原有木枋残朱。
+从[枋间灰壁](https://shijia.zhaoxiang.work/#infill-wall)对照[副阶实景](https://shijia.zhaoxiang.work/#compare/porch/infill)和[一层明檐](https://shijia.zhaoxiang.work/#compare/e1/infill)，再看[二层斗间](https://shijia.zhaoxiang.work/#backbeam)和[二层南面龙纹上方的实景](https://shijia.zhaoxiang.work/#compare/b2/infill)。[Yumeto 的东面原片](https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_%28081247%29.jpg)中，两小斗之间可见一段有暗边的残朱，向两侧延伸时被斗栱遮断。按这个前后关系，副阶、一层明檐和二层明檐的上枋底口收至原有承托处，各道木枋之间分别留出约 106、93 和 99 毫米，灰壁面退入枋面后约 65、69 和 73 毫米。灰面上缘有压影，零星朱色在靠近上枋处较浓，下沿彩画独立保留。尺寸、灰壁材质及残色范围均据照片推拟，未逐间实测。三排共 24 面复用栱眼壁图集素灰区，共用 48 个三角面。三至五层沿用原有木枋残朱。
 
 ## 门窗与板扉
 
@@ -287,18 +287,18 @@ npm run check:stream
 
 ## 瓦口厚薄、筒瓦露宽与坡顶灰砖
 
-从[二层东南面砖缝](https://shijia-ten.vercel.app/#compare/petals/apron)看瓦当上方的横向砖皮，再到[三层南面](https://shijia-ten.vercel.app/#compare/so3/apron)对照「釋迦塔」匾上方的瓦垄。点「三维近观」可查看[砖带和筒瓦交接](https://shijia-ten.vercel.app/#courses)。[斜看二层瓦口](https://shijia-ten.vercel.app/#rim)能看到槽底下探、薄肩藏入瓦当背后，以及两者之间露出的连檐。
+从[二层东南面砖缝](https://shijia.zhaoxiang.work/#compare/petals/apron)看瓦当上方的横向砖皮，再到[三层南面](https://shijia.zhaoxiang.work/#compare/so3/apron)对照「釋迦塔」匾上方的瓦垄。点「三维近观」可查看[砖带和筒瓦交接](https://shijia.zhaoxiang.work/#courses)。[斜看二层瓦口](https://shijia.zhaoxiang.work/#rim)能看到槽底下探、薄肩藏入瓦当背后，以及两者之间露出的连檐。
 
 下表每行对应一道檐，列出七项分层调整，共 42 个复核点。筒身宽度取直坡中段的外宽，改后等于本层普通圆瓦当直径。下探、折边和收肩是相对上版的模型调整量，正号表示增加。两列搭接取贴图视差用的标称高差。所有长度均以毫米计，由多张照片中的瓦当直径、相邻垄距和轮廓比例推拟。实景存在仰角、遮挡及亮部溢出，数值不代表现场测绘。
 
 | 檐口与实景 | 筒身宽度 | 滴水中心下探 | 中央折边厚度变化 | 两肩最大收薄 | 板瓦搭接 | 筒瓦搭接 | 风化复核 |
 |---|---:|---:|---:|---:|---:|---:|---|
-| [副阶](https://shijia-ten.vercel.app/#compare/we0) | 145 → 166 | 38 | +2 | 13 | 18 | 11 | 槽底水迹较深，圆当背圈积灰 |
-| [一层](https://shijia-ten.vercel.app/#compare/so1) | 143 → 164 | 29 | +3 | 11 | 16 | 10 | 外圈相对完整，折底留浅灰暗痕 |
-| [二层](https://shijia-ten.vercel.app/#compare/petals/flower) | 142 → 163 | 32 | +1 | 15 | 15 | 12 | 花瓣凸唇断续，边珠磨钝，瓦肩有水痕 |
-| [三层](https://shijia-ten.vercel.app/#compare/so3/apron) | 144 → 165 | 26 | −2 | 12 | 13 | 8 | 筒缝较浅，滴水下缘有小片剥蚀 |
-| [四层](https://shijia-ten.vercel.app/#compare/so4/apron) | 142 → 162 | 23 | −3 | 14 | 12 | 9 | 窄肩退入瓦当，折底积灰较轻 |
-| [五层](https://shijia-ten.vercel.app/#compare/roofseat/bay) | 150 → 172 | 31 | +2 | 10 | 17 | 7 | 筒顶露胎成断斑，边珠与口沿磨损较多 |
+| [副阶](https://shijia.zhaoxiang.work/#compare/we0) | 145 → 166 | 38 | +2 | 13 | 18 | 11 | 槽底水迹较深，圆当背圈积灰 |
+| [一层](https://shijia.zhaoxiang.work/#compare/so1) | 143 → 164 | 29 | +3 | 11 | 16 | 10 | 外圈相对完整，折底留浅灰暗痕 |
+| [二层](https://shijia.zhaoxiang.work/#compare/petals/flower) | 142 → 163 | 32 | +1 | 15 | 15 | 12 | 花瓣凸唇断续，边珠磨钝，瓦肩有水痕 |
+| [三层](https://shijia.zhaoxiang.work/#compare/so3/apron) | 144 → 165 | 26 | −2 | 12 | 13 | 8 | 筒缝较浅，滴水下缘有小片剥蚀 |
+| [四层](https://shijia.zhaoxiang.work/#compare/so4/apron) | 142 → 162 | 23 | −3 | 14 | 12 | 9 | 窄肩退入瓦当，折底积灰较轻 |
+| [五层](https://shijia.zhaoxiang.work/#compare/roofseat/bay) | 150 → 172 | 31 | +2 | 10 | 17 | 7 | 筒顶露胎成断斑，边珠与口沿磨损较多 |
 
 - [筒瓦和板瓦](src/roof-fit.js)保留各向瓦当轴线、外径和角瓦位置。筒身直至瓦口封边、袖套及背圈均按圆瓦当外径重设截面，角瓦独立。比只改外径的试作稿，屋面处筒拱提高 16 毫米，两侧落脚压低 25 毫米，向前收至瓦当背圈。把原有底板的后边移到筒脚，转角处随筒身一起起翘。三、四层原来的砖带遮住了较多瓦坡，筒瓦与板瓦在坡顶中段一起上提约 155、158 毫米，向翼角和檐口逐渐回到原支点。三层南面以匾上方为校准范围，未拉伸整张照片。
 - [滴水](src/drip.js)保留上槽、印花面和折底的原三角面预算。槽底下探量按片微调，靠角瓦的两片减至约一半。同步移动折线两侧的点，调高后部接缝，区分真正的圆当套筒和滴水背面。[截面参数](src/tile-sections.js)与[搭接着色](src/roof-patina.js)共用层号。概览和近景共用陶瓦色彩、法线与粗糙度贴图，沿坡用视差表现搭接。贴图中的横缝顺着凹槽弯曲，缝底积灰随风化变化，远处逐渐淡出。
@@ -313,33 +313,33 @@ npm run check:stream
 
 ## 斗间横枋、首层砖裙与砖刹座
 
-从「材质 → 瓦面」进入[副阶](https://shijia-ten.vercel.app/#kiln0)、[一层](https://shijia-ten.vercel.app/#kiln1)、[二层](https://shijia-ten.vercel.app/#kiln2)、[三层](https://shijia-ten.vercel.app/#kiln3)、[四层](https://shijia-ten.vercel.app/#kiln4)和[五层](https://shijia-ten.vercel.app/#kiln)近景。点「实景叠合」可查看对应楼层的照片。副阶取北面，一至五层取南面。
+从「材质 → 瓦面」进入[副阶](https://shijia.zhaoxiang.work/#kiln0)、[一层](https://shijia.zhaoxiang.work/#kiln1)、[二层](https://shijia.zhaoxiang.work/#kiln2)、[三层](https://shijia.zhaoxiang.work/#kiln3)、[四层](https://shijia.zhaoxiang.work/#kiln4)和[五层](https://shijia.zhaoxiang.work/#kiln)近景。点「实景叠合」可查看对应楼层的照片。副阶取北面，一至五层取南面。
 
 六道檐的筒瓦和板瓦共用已有陶瓦贴图。按[每层的坡长和檐口位置](src/roof-tiles.js)调整搭接，板瓦接缝藏在筒瓦下面，翼角和西面副阶按[瓦当排布](src/eave-rows.json)修正。筒瓦沿坡约每 47 厘米一节，板瓦在副阶至四层约每 30 厘米一节，五层长坡约每 35 厘米一节。这些露明长度由照片和模型比例估算，灰背与遮挡部分存在不确定性。颜色、法线和粗糙度同步表现瓦鼻、缝底与表面灰粒，远处随屏幕分辨率淡化细节。调整在网页材质中生效，原始 GLB 保持不变。
 
-从[五层板瓦实景](https://shijia-ten.vercel.app/#compare/roofseat/bay)点「三维近观」可到[刹座下的瓦沟](https://shijia-ten.vercel.app/#channel)。近景在原曲面上沿垄生成[下凹截面](src/pan-bed.js)。直坡两肩至槽底的设计高差从约 21 毫米调至 29 毫米，檐口处由约 11 毫米改为 13 毫米，与折边滴水相接。西面副阶和翼角根据各向筒瓦的位置调整两肩支承。上述数值为展示推拟。
+从[五层板瓦实景](https://shijia.zhaoxiang.work/#compare/roofseat/bay)点「三维近观」可到[刹座下的瓦沟](https://shijia.zhaoxiang.work/#channel)。近景在原曲面上沿垄生成[下凹截面](src/pan-bed.js)。直坡两肩至槽底的设计高差从约 21 毫米调至 29 毫米，檐口处由约 11 毫米改为 13 毫米，与折边滴水相接。西面副阶和翼角根据各向筒瓦的位置调整两肩支承。上述数值为展示推拟。
 
 运行 `npm run check:parts` 核验各层截面、封口、索引朝向、坡度控制线、槽底与两肩位置。六道檐保留 9、9、9、9、9、14 道原有坡度控制线，八个方向共享每层的网格，省去藏在筒瓦下的冗余采样。以 48 坡高清板瓦同时展开计，板瓦由上版 188,192 个三角面减至 176,608 个，净减 11,584 个。相对原始 GLB 中的 22,048 个板瓦三角面增加 154,560 个。概览网格面数不变。横向细分按构件在浏览器中执行，不改变 GLB、分块包或纹理下载。
 
-[翼角与脊脚](https://shijia-ten.vercel.app/#shoulder2)可从「材质 → 瓦面」逐层近看。副阶对应北面西端，一至五层对应南面东端。点「实景叠合」查看檐角，点「三维近观」回到脊脚。五层另有[南面脊脚局部](https://shijia-ten.vercel.app/#compare/roofseat/right-end)。
+[翼角与脊脚](https://shijia.zhaoxiang.work/#shoulder2)可从「材质 → 瓦面」逐层近看。副阶对应北面西端，一至五层对应南面东端。点「实景叠合」查看檐角，点「三维近观」回到脊脚。五层另有[南面脊脚局部](https://shijia.zhaoxiang.work/#compare/roofseat/right-end)。
 
 瓦坡按楼层、方位、瓦垄和沿坡片序分别取色。烧色、修补和风化程度按实景推拟，单片位置未经逐片测绘。搭接错位同时作用于底色、粗糙度和法线，斜脊则沿用模型已有的脊顶和脊脚分段。大片雨痕和盐霜在塔身坐标下连续过渡，窄侧面的砂粒沿脊线和高度采样。所有变化复用现有贴图和程序纹理。运行 `npm run check:parts` 可检查两套网格的脊瓦分段及收口位置。
 
-[顶瓦叠合](https://shijia-ten.vercel.app/#compare/roofseat)增加南面长焦机位。拖动分界线比较瓦片，或点「刹座」核对洞口与挑砌转角。原片来自 Zhangzhugang 在 2013 年拍摄的[南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg)与[西南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)。南面原图 5472 × 3648，从左上角 (1600, 0) 取 2500 × 1120，等比缩至 2000 × 896。以屋角、瓦口、座体转角等 10 个参照点估配透视，同组点重投影误差中位数约 11 像素。图像有倾斜和遮挡，不能据此量取单砖尺寸。
+[顶瓦叠合](https://shijia.zhaoxiang.work/#compare/roofseat)增加南面长焦机位。拖动分界线比较瓦片，或点「刹座」核对洞口与挑砌转角。原片来自 Zhangzhugang 在 2013 年拍摄的[南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg)与[西南面](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)。南面原图 5472 × 3648，从左上角 (1600, 0) 取 2500 × 1120，等比缩至 2000 × 896。以屋角、瓦口、座体转角等 10 个参照点估配透视，同组点重投影误差中位数约 11 像素。图像有倾斜和遮挡，不能据此量取单砖尺寸。
 
 下表列出本轮改动。编号按可核对的细节计算，同一个变化应用于多层或多个立面只计一次。
 
 | 核对位置 | 改动 |
 | --- | --- |
-| [檐下残朱](https://shijia-ten.vercel.app/#backbeam) | 01 按栱眼壁上口定位漆层。02 逐道对齐横枋步距。03 依各层残留程度调整朱色覆盖。04 顺纹破开漆带。05 磨损处透出赭色底层。 |
-| [二层铺作](https://shijia-ten.vercel.app/#compare/e2) | 06 退进的板缝压暗。07 板口窄棱磨白。08 小斗肩部保留浅色木底。09 深处木面与前伸栱臂分开着色。10 露木、漆皮和磨光面粗糙度分开。 |
-| [东北面砖裙](https://shijia-ten.vercel.app/#brick-skirt) | 11 砖面依墙朝向配准。12 青灰裙分七皮错缝，竖缝避开棱线。13 逐砖调整窑色。14 下缘潮湿处变暗。15 干湿交界有碎白泛碱。16 顶部沾染红灰水痕。17 压顶条石分段。 |
-| [北门砖裙](https://shijia-ten.vercel.app/#brick-gate) | 18 上四皮薄砖和下两皮大块分别排布。19 褐色修补缝收在下段。20 侧墙两端与跨中分开排孔。21 北门保留高低孔差异。22 方孔边缘有残缺的灰浆。23 斜看可辨内侧壁与底槛。24 贴地孔取消悬空下槛。 |
-| [副阶](https://shijia-ten.vercel.app/#compare/side) | 25 朱墙下缘抹灰局部剥落。26 雨痕沿墙垂落到压顶。27 柱脚灰白水印沿竖向木纹起伏。 |
-| [砖刹座](https://shijia-ten.vercel.app/#lotus) | 28 八角筒身改为浅赭色细砖白缝。29 洞口两侧收回到砖面。30 洞内露出退进木板与横档。31 下座以八角砖层逐皮挑出。32 上座转半个面宽错角起砌。33 两层外挑边做薄瓣盖片。34 挑砌青灰砖与上方铁托分离。35 砖棱、灰缝和局部积垢有不同起伏。 |
-| [五层瓦面](https://shijia-ten.vercel.app/#kiln) | 36 筒瓦与板瓦分别调节露明长度。37 相邻瓦垄错开搭接。38 瓦鼻上缘有浅色结壳。39 下缘压出暗缝。40 搭接处的法线随上下片翻转。41 逐片区分烟灰与土黄窑色。42 表面补细孔与灰粒。43 刹座根部灰背露出零星砖缝。44 拉远时衰减细缝和粗糙度变化。 |
+| [檐下残朱](https://shijia.zhaoxiang.work/#backbeam) | 01 按栱眼壁上口定位漆层。02 逐道对齐横枋步距。03 依各层残留程度调整朱色覆盖。04 顺纹破开漆带。05 磨损处透出赭色底层。 |
+| [二层铺作](https://shijia.zhaoxiang.work/#compare/e2) | 06 退进的板缝压暗。07 板口窄棱磨白。08 小斗肩部保留浅色木底。09 深处木面与前伸栱臂分开着色。10 露木、漆皮和磨光面粗糙度分开。 |
+| [东北面砖裙](https://shijia.zhaoxiang.work/#brick-skirt) | 11 砖面依墙朝向配准。12 青灰裙分七皮错缝，竖缝避开棱线。13 逐砖调整窑色。14 下缘潮湿处变暗。15 干湿交界有碎白泛碱。16 顶部沾染红灰水痕。17 压顶条石分段。 |
+| [北门砖裙](https://shijia.zhaoxiang.work/#brick-gate) | 18 上四皮薄砖和下两皮大块分别排布。19 褐色修补缝收在下段。20 侧墙两端与跨中分开排孔。21 北门保留高低孔差异。22 方孔边缘有残缺的灰浆。23 斜看可辨内侧壁与底槛。24 贴地孔取消悬空下槛。 |
+| [副阶](https://shijia.zhaoxiang.work/#compare/side) | 25 朱墙下缘抹灰局部剥落。26 雨痕沿墙垂落到压顶。27 柱脚灰白水印沿竖向木纹起伏。 |
+| [砖刹座](https://shijia.zhaoxiang.work/#lotus) | 28 八角筒身改为浅赭色细砖白缝。29 洞口两侧收回到砖面。30 洞内露出退进木板与横档。31 下座以八角砖层逐皮挑出。32 上座转半个面宽错角起砌。33 两层外挑边做薄瓣盖片。34 挑砌青灰砖与上方铁托分离。35 砖棱、灰缝和局部积垢有不同起伏。 |
+| [五层瓦面](https://shijia.zhaoxiang.work/#kiln) | 36 筒瓦与板瓦分别调节露明长度。37 相邻瓦垄错开搭接。38 瓦鼻上缘有浅色结壳。39 下缘压出暗缝。40 搭接处的法线随上下片翻转。41 逐片区分烟灰与土黄窑色。42 表面补细孔与灰粒。43 刹座根部灰背露出零星砖缝。44 拉远时衰减细缝和粗糙度变化。 |
 
-副阶至五层按现有模型的 3、4、3、4、3、2 道横枋定位，保留原有标高、木构出跳和瓦当数量。参考[东北侧](https://shijia-ten.vercel.app/#compare/side)、北门和东南侧照片，砖裙外侧共拟绘 29 处孔口。被檐柱、碑刻或阴影遮住的位置由邻间及对称面推定。孔深由材质视差表现，未凿穿内墙，孔的实际用途尚待考证。
+副阶至五层按现有模型的 3、4、3、4、3、2 道横枋定位，保留原有标高、木构出跳和瓦当数量。参考[东北侧](https://shijia.zhaoxiang.work/#compare/side)、北门和东南侧照片，砖裙外侧共拟绘 29 处孔口。被檐柱、碑刻或阴影遮住的位置由邻间及对称面推定。孔深由材质视差表现，未凿穿内墙，孔的实际用途尚待考证。
 
 [张伟伟《应县木塔的静力学分析》](https://tcct.amss.ac.cn/sc-journal/2023/202302/20230231.pdf)区分了砖刹座与铁刹。上下界沿用本模型的 54.340 和 56.250 米标高。八角筒身、下挑座、上挑座按照片分别推拟 18、11、6 皮，瓦件露明、挑出量、薄瓣轮廓和材质颜色均为照片估配。概览与近景共用 2384 个三角面的刹座，原两档分别为 5120 与 7152 面。网页省去旧 L6-foot 分块的 287137 字节下载。原始 GLB 保留作输入，材质与轮廓修正在网页运行时生效。
 
@@ -349,12 +349,12 @@ npm run check:stream
 
 | 层位 | 木构观察点 | 檐口与瓦面观察点 | 每面方飞椽数 |
 |---|---|---|---:|
-| [副阶](https://shijia-ten.vercel.app/#compare/e0) | 角柱上方的弯栱、斗底、转角枋 | 角梁切面、方头下肩和花滴两端 | 52 |
-| [一层](https://shijia-ten.vercel.app/#compare/e1) | 东面双下昂、上方平座的斜栱 | 从东南面追到东面，连檐返面在急翘处有无挤纹 | 47 |
-| [二层](https://shijia-ten.vercel.app/#compare/e2) | 侧昂、收窄的栌斗、柱头与阑额交界 | 角梁两侧的扇形布椽、筒瓦肩部 | 43 |
-| [三层](https://shijia-ten.vercel.app/#compare/e3) | 角柱与「釋迦塔」匾间的横栱、平座出头 | 浅连檐的接缝、翼角处板瓦和滴水 | 41 |
-| [四层](https://shijia-ten.vercel.app/#compare/e4) | 「天下奇觀」两侧的栱臂、斜栱与斗口 | 左翼角返面、飞椽下缘与八角灰背交线 | 39 |
-| [五层](https://shijia-ten.vercel.app/#compare/e5) | 「覺海」旁的柱头、檐枋与下方平座 | 仰拍查圆椽和方椽，另用[西面瓦口](https://shijia-ten.vercel.app/#compare/we5)和[俯看瓦坡](https://shijia-ten.vercel.app/#tile)查上表面 | 37 |
+| [副阶](https://shijia.zhaoxiang.work/#compare/e0) | 角柱上方的弯栱、斗底、转角枋 | 角梁切面、方头下肩和花滴两端 | 52 |
+| [一层](https://shijia.zhaoxiang.work/#compare/e1) | 东面双下昂、上方平座的斜栱 | 从东南面追到东面，连檐返面在急翘处有无挤纹 | 47 |
+| [二层](https://shijia.zhaoxiang.work/#compare/e2) | 侧昂、收窄的栌斗、柱头与阑额交界 | 角梁两侧的扇形布椽、筒瓦肩部 | 43 |
+| [三层](https://shijia.zhaoxiang.work/#compare/e3) | 角柱与「釋迦塔」匾间的横栱、平座出头 | 浅连檐的接缝、翼角处板瓦和滴水 | 41 |
+| [四层](https://shijia.zhaoxiang.work/#compare/e4) | 「天下奇觀」两侧的栱臂、斜栱与斗口 | 左翼角返面、飞椽下缘与八角灰背交线 | 39 |
+| [五层](https://shijia.zhaoxiang.work/#compare/e5) | 「覺海」旁的柱头、檐枋与下方平座 | 仰拍查圆椽和方椽，另用[西面瓦口](https://shijia.zhaoxiang.work/#compare/we5)和[俯看瓦坡](https://shijia.zhaoxiang.work/#tile)查上表面 | 37 |
 
 ### 本轮新增的 42 项处理
 
@@ -378,7 +378,7 @@ npm run check:stream
 - 检查 11 种相关木材的源图元，高精度共 130,718 个三角面，概览共 62,622 个。未发现图元内重面或零面积面。在局部共面且不破坏边界的高精度候选点中，仅两个点能同时保留邻接属性的近似线性变化，故保持索引、轮廓和面数。极近处的几何剪影仍保留原有折线。
 - 木面查找表按位置建立反向共边索引。浏览器将每顶点的 8 字节校正数据写入同一个交错缓冲区，保留接缝标记和投影权重，省去逐件绑定纹理和行尾填充。继续按原分块加载，未增加在线材质图片或模型请求。六层筒瓦半径和分皮来自现有网格及贴图坐标，磨损程度参考照片推拟。
 - `npm run check:parts` 检查矩形和梯形换对角线后的明暗、折面排除、源属性保护、步长和属性偏移。高精度参与插值的木面从 28,812 增至 33,306 个，概览版从 9,196 增至 10,670 个。连檐正面与返面同位置的重复顶点中，纵向坐标差超过 0.00001 的记录由高精度 1,872、概览 581 降至两版均为 0。这是接边抽查结果，不能推及全部贴图。
-- 近看可直接进入[二层木构](https://shijia-ten.vercel.app/#near)、[四层连檐](https://shijia-ten.vercel.app/#lip4)和[副阶花滴](https://shijia-ten.vercel.app/#drip)。原始 GLB 不含网页运行时的校正。
+- 近看可直接进入[二层木构](https://shijia.zhaoxiang.work/#near)、[四层连檐](https://shijia.zhaoxiang.work/#lip4)和[副阶花滴](https://shijia.zhaoxiang.work/#drip)。原始 GLB 不含网页运行时的校正。
 
 ## 外檐转折与贴图接缝
 
@@ -400,7 +400,7 @@ npm run check:stream
 - 渲染器按已有索引和位置配对方向相反的同一条边。上轮在四角独立、近似平行四边形的木面做明暗补偿。弧面、直角和凹角按相邻面的朝向分别处理。木纹和端纹保留各自原有的 UV。
 - 木构接缝校正数据随几何缓冲区一起加载和释放，几个朝向的实例共用。原 GLB、分块、已有顶点属性及原始贴图文件均未改动。原始模型不含网页材质程序。
 - `npm run check:parts` 同时检查两种对角线下的中心明暗、原始数据和校正属性布局。上轮高精度模型识别出 28,812 个符合条件的木面，概览版为 9,196 个。这里按源图元计数，不叠加重复实例。
-- 同一角度对照可看[二层转角](https://shijia-ten.vercel.app/#compare/e2)、[飞椽](https://shijia-ten.vercel.app/#lip0)、[瓦口](https://shijia-ten.vercel.app/#drip)和[台角](https://shijia-ten.vercel.app/#stone-turn)。改变日照可以检查棱边受光方向。
+- 同一角度对照可看[二层转角](https://shijia.zhaoxiang.work/#compare/e2)、[飞椽](https://shijia.zhaoxiang.work/#lip0)、[瓦口](https://shijia.zhaoxiang.work/#drip)和[台角](https://shijia.zhaoxiang.work/#stone-turn)。改变日照可以检查棱边受光方向。
 
 ## 外檐木色与瓦色
 
@@ -432,7 +432,7 @@ npm run check:stream
 
 ### 六道檐的斗栱
 
-在[副阶转角](https://shijia-ten.vercel.app/#compare/e0/bracket)拖动分界线，再点楼层，可连续查看一层上下铺作、二层侧昂、三层转角、四层角轴与五层短栱。二层同一张照片里的「补间」另有对应部位。切换时保留对照方式和滑杆位置。
+在[副阶转角](https://shijia.zhaoxiang.work/#compare/e0/bracket)拖动分界线，再点楼层，可连续查看一层上下铺作、二层侧昂、三层转角、四层角轴与五层短栱。二层同一张照片里的「补间」另有对应部位。切换时保留对照方式和滑杆位置。
 
 - 副阶参考 Gisling 的南面东端近照，区分栱腹的露木和凹处的残红。一层参考 Yumeto 的东檐照片。二层和五层参考 ScareCriterion12 的东面照片，区分斜削昂嘴和柱头的灰痕。三、四层参考 Zhangzhugang 的南面照片，四层同一右横栱另从三个角度复核。每张照片的作者、原图和许可见叠合页。
 - 原来的栱梢亮带包含重复提亮和遮挡取样偏差。木材的底色、切面和接触暗部各自保留，顺纹开裂、露木、积灰与斑点控制粗糙度及色差。斑点按近照的疏密推拟，与原有风化场合用一张 256 × 256 双通道纹理，增加 64 KiB 基础像素，无额外图片请求。用各层铺作高度、出挑与遮挡场估计檐下漫射光，太阳与月亮的直射和投影仍由实时光源计算。
@@ -440,15 +440,15 @@ npm run check:stream
 
 ### 副阶柱头的漆膜和露木
 
-[东面柱头叠合](https://shijia-ten.vercel.app/#compare/porch/column)与[南面转角](https://shijia-ten.vercel.app/#compare/e0/bracket)的残漆分布不同。东面横栱保留成片的深红褐色，卷杀下缘、斗耳和出头断续露木，栌斗底部的浅色面较完整。转角两翼按相邻墙面分别取出挑深度。磨损和灰层在木料坐标与塔身坐标中取样，观察者移动时纹理随构件保持固定。
+[东面柱头叠合](https://shijia.zhaoxiang.work/#compare/porch/column)与[南面转角](https://shijia.zhaoxiang.work/#compare/e0/bracket)的残漆分布不同。东面横栱保留成片的深红褐色，卷杀下缘、斗耳和出头断续露木，栌斗底部的浅色面较完整。转角两翼按相邻墙面分别取出挑深度。磨损和灰层在木料坐标与塔身坐标中取样，观察者移动时纹理随构件保持固定。
 
 - 裸木以漫反射为主。残漆按粗糙的非金属表面估算，保留漆膜的区域减弱木纹法线起伏、收窄反光。裂隙、裸露切面和灰层降低漆膜权重，积灰处提高粗糙度。檐下庭院补光主要贡献漫反射，直射光仍保留方向和投影。沿用已有纹理、着色器组合和网格。
-- 视频 00:08.32、00:08.80 的南门邻面只用来交叉检查副阶出头与后腔的明暗顺序。00:15、00:16 的平座与 [b3 画面上方](https://shijia-ten.vercel.app/#compare/b3)交叉检查突出栱头、阴影和横木下的暗红带。各镜头曝光不同，具体磨损范围依近照推拟。
+- 视频 00:08.32、00:08.80 的南门邻面只用来交叉检查副阶出头与后腔的明暗顺序。00:15、00:16 的平座与 [b3 画面上方](https://shijia.zhaoxiang.work/#compare/b3)交叉检查突出栱头、阴影和横木下的暗红带。各镜头曝光不同，具体磨损范围依近照推拟。
 - `python3 scripts/check-bracket-colours.py` 检查 37 处对应木面和漆带，取各通道 sRGB 中位数转 CIELAB（D65），同时报告 ΔE76、去掉 L* 后的色度距离和副阶局部亮度第 90 与第 10 百分位之差。测试阈值只适用于这些画幅和曝光。照片没有色卡，色差反映画面对照，无法从中推算颜料成分或实测光泽度。
 
 ### 副阶转角的本色与环境光
 
-[北偏东转角](https://shijia-ten.vercel.app/#compare/side/bracket)可对照角柱上方的栌斗、两翼横栱和相邻铺作。[北门正面](https://shijia-ten.vercel.app/#compare/north/bracket)能同时看到左右两个转角。南面东端另有[东南斜照](https://shijia-ten.vercel.app/#compare/se0)和[正对角梁的近照](https://shijia-ten.vercel.app/#compare/e0/bracket)。
+[北偏东转角](https://shijia.zhaoxiang.work/#compare/side/bracket)可对照角柱上方的栌斗、两翼横栱和相邻铺作。[北门正面](https://shijia.zhaoxiang.work/#compare/north/bracket)能同时看到左右两个转角。南面东端另有[东南斜照](https://shijia.zhaoxiang.work/#compare/se0)和[正对角梁的近照](https://shijia.zhaoxiang.work/#compare/e0/bracket)。
 
 - 厚漆处木纹较浅，露底处纤维较清晰，积尘集中在能承灰的平面和斗耳附近。磨损依据截面、卷杀、斗脚和木纹分布，不再按离明间的距离整朵提亮。庭院的散射光随环境方向变化，避免把单张照片里的暖光当作木胎底色。
 - 用视频 14 至 22 秒和 54 至 60 秒的连续画面辨认瓦面搭接、栏板磨蚀和活动的阴影。不同朝向的照片先比同框中相近受光的邻件，再在统一白光下复查材质。没有现场色卡或光谱数据，木色与漆膜留存范围均为视觉推定。
@@ -496,7 +496,7 @@ npm run check:stream
 - [东面副阶](http://127.0.0.1:3000/#compare/porch)与北面照片所见的残漆不同。以模型方位、柱脚高度和原有木纹方向估计退色，东面露木较多，北面保留较多旧朱。
 - [五层柱头](http://127.0.0.1:3000/#compare/beam)和[西南平座](http://127.0.0.1:3000/#compare/railphoto)可看柱枋交接、窗格和木枋端头。竖棂两端各计算一次到榫口的距离。窗后按横梁退入室内的深度衰减环境反光，窗洞保持透空。
 - [塔刹](http://127.0.0.1:3000/#finial)以[西南侧航拍](http://127.0.0.1:3000/#compare/air)为色调参考。砖刹座保留浅赭与青灰两种砖色。覆钵、相轮及链条用金属粗糙度与天空反射，氧化斑和雨痕为近景推拟。下方匾额挂件不套用塔刹风化分布。
-- [覆钵与五重相轮](https://shijia-ten.vercel.app/#ironwork)可切到[塔刹实景叠合](https://shijia-ten.vercel.app/#compare/ironwork)。塔刹分段标高参照 [Shi 等，2024，表 2](https://doi.org/10.3390/buildings14051472)。五道相轮之间的空隙、辐条和覆钵弧线参考 [Zhangzhugang 的仰拍](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)及[林高志的近照](https://commons.wikimedia.org/wiki/File:中國山西太原古蹟393.jpg)。叠合页使用前者局部，照片和裁图按 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 署名分享。花样分布、背面、连接件、旧铁色泽均为影像推拟。网页复用塔刹原有四组绘制，轮花、卷草和点孔共用一张本地生成的 512 像素方形纹理，素模和日照阴影使用相同的镂孔。
+- [覆钵与五重相轮](https://shijia.zhaoxiang.work/#ironwork)可切到[塔刹实景叠合](https://shijia.zhaoxiang.work/#compare/ironwork)。塔刹分段标高参照 [Shi 等，2024，表 2](https://doi.org/10.3390/buildings14051472)。五道相轮之间的空隙、辐条和覆钵弧线参考 [Zhangzhugang 的仰拍](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg)及[林高志的近照](https://commons.wikimedia.org/wiki/File:中國山西太原古蹟393.jpg)。叠合页使用前者局部，照片和裁图按 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 署名分享。花样分布、背面、连接件、旧铁色泽均为影像推拟。网页复用塔刹原有四组绘制，轮花、卷草和点孔共用一张本地生成的 512 像素方形纹理，素模和日照阴影使用相同的镂孔。
 
 这些效果共用网页已有的模型坐标、遮挡场和单通道纹理。两份 GLB 与近景分块的三角面、测绘标高和贴图分辨率均保持原样。首屏在支持 ImageBitmap 的浏览器直接解码内嵌 JPEG，编译着色器与解码可并行。首帧使用前会等全部内嵌图片就绪。禁用该接口时使用 Three.js 原有加载路径。
 
@@ -570,7 +570,7 @@ npm run check:stream
 
 ### 六道檐的风铎
 
-在[四层双铎叠合](https://shijia-ten.vercel.app/#compare/crest4/bell)拖动分界线，或从[三维近观](https://shijia-ten.vercel.app/#bell-four)切到仰视。外铎靠近梁端，内铎靠近塔身。沿肩部的棱线向下看，每面中央开拱，两面交界处垂足。四个足端齐平，低视点下能看见前后缘的投影高差。
+在[四层双铎叠合](https://shijia.zhaoxiang.work/#compare/crest4/bell)拖动分界线，或从[三维近观](https://shijia.zhaoxiang.work/#bell-four)切到仰视。外铎靠近梁端，内铎靠近塔身。沿肩部的棱线向下看，每面中央开拱，两面交界处垂足。四个足端齐平，低视点下能看见前后缘的投影高差。
 
 梁思成[《山西应县佛宫寺辽释迦木塔》](https://www.aisixiang.com/data/98146.html)在角梁段写道“梁下悬铁铎”。该段未列铎的尺寸或铸模。内外铎采用共通轮廓的依据是下列实拍。保留大小、挂点、朝向、孔纹及风叶差别，不推定实物出自同一模具。
 
@@ -584,10 +584,10 @@ npm run check:stream
 
 | 檐层与角位 | 仅保留短钩 | 实拍判读（Zhangzhugang，2013 年 8 月 30 日） | 同层另一个角 |
 | --- | --- | --- | --- |
-| 三层南面西端 | 内铎 | [13:01:44](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg)、[12:54:28](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-28.jpg) 内铎下方可见短钩，外铎仍悬叶 | [东面南端双叶](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-38.jpg) · [模型](https://shijia-ten.vercel.app/#bell-three-leaf) |
-| 四层南面东端 | 内铎、外铎 | [12:54:43](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg)、[13:01:44](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg) 可辨撞杆与短钩，未见下垂薄片 | [东面南端双叶](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-39.jpg) · [模型](https://shijia-ten.vercel.app/#bell-four-leaf) |
+| 三层南面西端 | 内铎 | [13:01:44](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg)、[12:54:28](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-28.jpg) 内铎下方可见短钩，外铎仍悬叶 | [东面南端双叶](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-38.jpg) · [模型](https://shijia.zhaoxiang.work/#bell-three-leaf) |
+| 四层南面东端 | 内铎、外铎 | [12:54:43](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-43.jpg)、[13:01:44](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-01-44.jpg) 可辨撞杆与短钩，未见下垂薄片 | [东面南端双叶](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-39.jpg) · [模型](https://shijia.zhaoxiang.work/#bell-four-leaf) |
 
-[二层南面西端的外铎](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg)与后方椽头重叠，无法确认吊坠存缺，[模型](https://shijia-ten.vercel.app/#bell-high)为内外两枚都配了风叶。[同层东面南端](https://commons.wikimedia.org/wiki/File:%E5%BA%94%E5%8E%BF%E6%9C%A8%E5%A1%942020_(6).jpg)的外铎可见风叶。
+[二层南面西端的外铎](https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-54-25.jpg)与后方椽头重叠，无法确认吊坠存缺，[模型](https://shijia.zhaoxiang.work/#bell-high)为内外两枚都配了风叶。[同层东面南端](https://commons.wikimedia.org/wiki/File:%E5%BA%94%E5%8E%BF%E6%9C%A8%E5%A1%942020_(6).jpg)的外铎可见风叶。
 
 复核央视《航拍中国》第三季山西篇的木塔片段（下列时间从所用 79.64 秒片段起算）。00:17.00–00:18.72，沿浅色兽头下方追踪同一枚铎，背景从暗木变为广场，能看清下悬的短梯形风叶。00:19–00:23 切至四层「天下奇觀」匾，右侧两铎下部较暗，不能靠这段视频判定缺叶。上表的短钩依据为多视角照片。
 

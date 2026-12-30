@@ -44,6 +44,6 @@
 
 二层向外的右手斗，上口中心坐标为（343.80，830.00）毫米，底部为（342.79，827.56）毫米。左手斗的横向数值取负。两点相距约 2.64 毫米，向外最近一边在进深 906.09 毫米处，余量约 76.09 毫米。总览和精细两套网格中，二层外檐与三层内槽两边、两跳、内外各向合计检查了 32 只斗的 64 处承面。所有上口中心的垂直投影都在斗底内。这个检验可以识别只在投影视图里相接、实际有缝，或两边落位不对称的情况。
 
-可直接对照[左右两只斗](https://shijia-ten.vercel.app/#dou-pair)、[右侧斗底](https://shijia-ten.vercel.app/#dou-seat)和[实拍叠合](https://shijia-ten.vercel.app/#compare/c2/bracket)。三者都从二层补间这个位置进入。
+可直接对照[左右两只斗](https://shijia.zhaoxiang.work/#dou-pair)、[右侧斗底](https://shijia.zhaoxiang.work/#dou-seat)和[实拍叠合](https://shijia.zhaoxiang.work/#compare/c2/bracket)。三者都从二层补间这个位置进入。
 
 几何检查仅说明模型各表面的位置关系。没有测量内榫、含水率或构件强度，也没有进行受力鉴定。

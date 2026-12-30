@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "shijia-ten.vercel.app" }],
+      "destination": "https://shijia.zhaoxiang.work/:path*",
+      "permanent": true
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 # 角斗脚下的两根普拍枋
 
-[四层平座实景叠合](https://shijia-ten.vercel.app/#compare/b3/sill) · [转到角柱外侧](https://shijia-ten.vercel.app/#sill-fourth) · [上次内架检查](gallery-frame.md)
+[四层平座实景叠合](https://shijia.zhaoxiang.work/#compare/b3/sill) · [转到角柱外侧](https://shijia.zhaoxiang.work/#sill-fourth) · [上次内架检查](gallery-frame.md)
 
 从角柱往上看，先看到柱间的阑额，再看到两根出头的普拍枋。栌斗落在两枋交会处。实景里最容易漏掉的是角柱外面两截暗色木头，正视像一根折成角的横木。另一处容易混淆的是层号。从三层南檐抬头，瓦坡上面看到的是四层平座。
 

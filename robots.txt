@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://shijia-ten.vercel.app/sitemap.xml
+Sitemap: https://shijia.zhaoxiang.work/sitemap.xml

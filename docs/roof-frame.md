@@ -1,6 +1,6 @@
 # 从五层内廊仰看塔顶
 
-[五层斗八藻井](https://shijia-ten.vercel.app/#coffer-fifth) · [剖面](https://shijia-ten.vercel.app/#section) · [覆钵实拍](../assets/plates/ironwork-real.webp) · [同机位模型](../assets/plates/ironwork-model.webp)
+[五层斗八藻井](https://shijia.zhaoxiang.work/#coffer-fifth) · [剖面](https://shijia.zhaoxiang.work/#section) · [覆钵实拍](../assets/plates/ironwork-real.webp) · [同机位模型](../assets/plates/ironwork-model.webp)
 
 原模型把一整片板盖到了内廊上方，还在八个方向重复放置内梁。站在内廊仰望时，看不到本应露明的屋架。沿南北向剖开，主梁的位置、平棋的边界和支承顺序也对不上。旧版这三种表现合记为同一处屋架错误，另扣 5 分。第一轮改稿在刹柱下脚仍有断段，独立复核提出另扣 3 分。这笔只涉及该次试装。最终两档均从井口复核至上下夹木。
 

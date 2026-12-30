@@ -1,6 +1,6 @@
 # 二层转角的土墙填口与翼形栱
 
-[正看东面南端](https://shijia-ten.vercel.app/#wing-joint) · [斜看南面西端](https://shijia-ten.vercel.app/#ang-grain) · [实景叠合](https://shijia-ten.vercel.app/#compare/corner/wing)
+[正看东面南端](https://shijia.zhaoxiang.work/#wing-joint) · [斜看南面西端](https://shijia.zhaoxiang.work/#ang-grain) · [实景叠合](https://shijia.zhaoxiang.work/#compare/corner/wing)
 
 正面最上方的红色部分按土墙建模。它有独立的侧壁、收肩、下唇和内侧退台。填土短脚落在托木上，托木向下嵌进上昂背的平口。再往檐外，能看到昂头的灰色斜切面。左右翼形栱在中央交搭，四个末端各承一只散斗。拿掉填土后，这四处木构接触关系保持不变。
 

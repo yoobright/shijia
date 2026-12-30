@@ -1,6 +1,6 @@
 # 平座转角的两条承托路径
 
-从[二层交手栱](https://shijia-ten.vercel.app/#compare/ea1/hip-seat)、[三层交手栱](https://shijia-ten.vercel.app/#compare/ea2/hip-seat)进入。向上看到栏板，向下看到下一层瓦坡。与[二明层外檐下的出昂](corner-dou.md)分开验收。
+从[二层交手栱](https://shijia.zhaoxiang.work/#compare/ea1/hip-seat)、[三层交手栱](https://shijia.zhaoxiang.work/#compare/ea2/hip-seat)进入。向上看到栏板，向下看到下一层瓦坡。与[二明层外檐下的出昂](corner-dou.md)分开验收。
 
 ## 发现问题的位置
 
@@ -46,4 +46,4 @@
 
 ## 西面另有一处透空
 
-[副阶瓦顶之上](https://shijia-ten.vercel.app/#compare/we0/west-grille)，[Yumeto 的照片](<https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081824).jpg>)与[林高志的另一方向](<https://commons.wikimedia.org/wiki/File:中國山西太原古蹟439.jpg>)可辨窄竖棂。只在西面对应墙间开口，四棂五空。模型净宽约 836 毫米。下槛受瓦坡遮挡，框深、标高和棂宽为推定。检查 `node scripts/check-west-opening.mjs` 从内外两侧探射，核对合批前后的其余七面仍为原墙。
+[副阶瓦顶之上](https://shijia.zhaoxiang.work/#compare/we0/west-grille)，[Yumeto 的照片](<https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081824).jpg>)与[林高志的另一方向](<https://commons.wikimedia.org/wiki/File:中國山西太原古蹟439.jpg>)可辨窄竖棂。只在西面对应墙间开口，四棂五空。模型净宽约 836 毫米。下槛受瓦坡遮挡，框深、标高和棂宽为推定。检查 `node scripts/check-west-opening.mjs` 从内外两侧探射，核对合批前后的其余七面仍为原墙。

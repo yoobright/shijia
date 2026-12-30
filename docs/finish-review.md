@@ -2,9 +2,9 @@
 
 ## 先认清接头
 
-在[南檐西端斜看](https://shijia-ten.vercel.app/#compare/b2/corner-ang)，沿灰色昂嘴向内看。红色土墙下面先有一截平脚，托木露头越过一小段，下面才是斜昂。旧试装在这里把三条边接成一条斜线。单看斜面有接触，实景里可辨的落脚却消失了。独立评审为此另扣 4 分。此问题同源，八个角合记一笔。
+在[南檐西端斜看](https://shijia.zhaoxiang.work/#compare/b2/corner-ang)，沿灰色昂嘴向内看。红色土墙下面先有一截平脚，托木露头越过一小段，下面才是斜昂。旧试装在这里把三条边接成一条斜线。单看斜面有接触，实景里可辨的落脚却消失了。独立评审为此另扣 4 分。此问题同源，八个角合记一笔。
 
-换到[东面南端正看](https://shijia-ten.vercel.app/#compare/corner/wing)，从两侧翼端的散斗向下追。每一只要能在下材找到座面，并在上枋找到对应的贴合面。[几何记录](corner-dou.md)列出四个取景方向、参考尺寸、平口和折肩解法、接触投影和隐藏部位的不确定性。按[独立评分表](authenticity-review.md)重新从整塔评起，保留[逐次原判](authenticity-records.json)。
+换到[东面南端正看](https://shijia.zhaoxiang.work/#compare/corner/wing)，从两侧翼端的散斗向下追。每一只要能在下材找到座面，并在上枋找到对应的贴合面。[几何记录](corner-dou.md)列出四个取景方向、参考尺寸、平口和折肩解法、接触投影和隐藏部位的不确定性。按[独立评分表](authenticity-review.md)重新从整塔评起，保留[逐次原判](authenticity-records.json)。
 
 ## 分离材料与受光
 
