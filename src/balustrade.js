@@ -1,4 +1,22 @@
+import {ShaderChunk} from 'three'
 import {railCourses} from './rail-bearings.js'
+
+// Resolve the local horizon at the panel, including under a low sun.
+// This piece is narrower than the building's directional-shadow bias
+// plus the PCF footprint. The building shadow can still occlude it.
+const directional='getDirectionalLightInfo( directionalLight, directLight );'
+const baffle=ShaderChunk.lights_fragment_begin.replace(directional,`
+  ${directional}
+  {
+    float facing=dot(railNormal,directLight.direction);
+    float up=dot(mat3(viewMatrix)[1],directLight.direction);
+    float height=up*lipDepth;
+    float dist=height-lipDrop*facing;
+    float blur=.0032+.67*fwidth(lipDrop)*abs(facing);
+    float cut=smoothstep(-blur,blur,dist)*smoothstep(.0,.065,facing)*smoothstep(.0,.075,up);
+    directLight.color*=1.-cut*outerPanel;
+  }
+`)
 
 const stations=railCourses.map(({deck,bay,r})=>
   `vec4(${(deck+.98).toFixed(3)},${bay},${(r*(Math.SQRT2-1)).toFixed(6)},${deck.toFixed(3)})`
@@ -10,7 +28,7 @@ const stations=railCourses.map(({deck,bay,r})=>
 const inputs='varying vec4 vRail;\nvarying vec2 vRailEnds;\n'
 export function railFinish(material){
   if(material.userData.surface!=='balustrade'||!material.map)return
-  material.customProgramCacheKey=()=> 'balustrade-joints'
+  material.customProgramCacheKey=()=> 'balustrade-lip'
   material.onBeforeCompile=shader=>{
     shader.vertexShader=inputs+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -158,9 +176,46 @@ export function railFinish(material){
       }
       vec3 paleWood=rubValue*vec3(1.32,1.11,.96)+vec3(.035,.031,.026);
       diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,wear);
+      // Under the 156.88 mm lip, the 22.22 mm plank is flush on
+      // the centre plane at its back. The outer edge is 56.22 mm out.
+      float outerPanel=planks&&vLocalPoint.z>vRailEnds.x*2.41421356+.018?1.:0.;
+      float lipDepth=.05622;
+      float lipDrop=max(0.,.422-vRail.z);
+      vec2 p=vLocalPoint.xz,q=vTowerPoint.xz;
+      vec2 dir=vec2(dot(q,vec2(p.y,-p.x)),dot(p,q))/max(.001,dot(p,p));
+      vec3 railNormal=mat3(viewMatrix)*vec3(dir.x,0.,dir.y);
+      // Behind a lip there is less sun bleaching and water striking
+      // the face at a slant. Use a broad, worn transition across fibres.
+      float weatherHeight=.031*railField+.017*agePatch+.011*flank+.006*fray;
+      // ea1 and ne1 show worn, pale boards around the lower gallery.
+      // On e5 a wider band of finish survives just below the lip.
+      // Use the installed azimuth, never the view or the sun direction.
+      float east=smoothstep(.104,.84,dir.x);
+      float upper=smoothstep(39.,43.,vLocalPoint.y);
+      float low=1.-smoothstep(20.,23.,vLocalPoint.y);
+      float exposed=east*(.87*low+.70*upper+.13);
+      float shelter=1.-smoothstep(.70,1.12,(lipDrop+weatherHeight)/(.060+exposed*(.120+upper*.138)));
+      if(outerPanel>.5){
+        float zone=(.06+.94*exposed)*shelter*(.72+.16*upper);
+        float field=1.62*exposed*(1.-shelter)*(.92+.24*stripped+.078*railField);
+        vec3 sunDried=vec3(.139,.122,.092)+rubValue*vec3(1.07,.94,.80);
+        diffuseColor.rgb=mix(diffuseColor.rgb,sunDried,min(.78,field*.415));
+        diffuseColor.rgb*=mix(1.+field*.46,1.-mix(.49,.35,upper)*zone,shelter);
+        roughnessFactor=mix(roughnessFactor,.626,zone*.73);
+      }else if(bars&&footY>-.13){
+        float dry=exposed*1.86*(.81+.232*stripped+.061*railField);
+        diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,.31*dry);
+        diffuseColor.rgb*=1.+.79*dry;
+      }else if(woodBand>=1232.&&woodBand<1584.){
+        float loss=(.59+.61*stripped)*exposed;
+        diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,.36*loss);
+        diffuseColor.rgb*=1.+.61*loss;
+      }
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       normal=normalize(mix(normal,nonPerturbedNormal,.64*railSeam+.15*rubEdge));
+    `).replace('#include <lights_fragment_begin>',`
+      ${baffle}
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
       float x=abs(vRail.x), below=vRail.y, above=vRail.z;
@@ -172,7 +227,7 @@ export function railFinish(material){
         float lateral=min(shortPost-.11809,corner-.2168);
         float vertical=min(below-.558,above-.002);
         contact*=mix(.51,1.,smoothstep(-.005,.048,lateral));
-        contact*=mix(.39,1.,smoothstep(-.003,.040,vertical));
+        contact*=mix(.39+.21*exposed,1.,smoothstep(-.003,.040,vertical));
       } else if(woodBand<928.) {
         float rest=1.-smoothstep(.071,.135,shortPost);
         contact*=1.-.42*rest*smoothstep(.057,.116,below);
@@ -194,7 +249,11 @@ export function railFinish(material){
       }
       // A projecting lip shades the panel from the sky. Keep this
       // in the incident light so a low sun can still enter below it.
-      if(woodBand<480.)contact*=mix(.47,1.,smoothstep(.558,.684,below));
+      if(woodBand<480.) {
+        float sky=lipDrop*inversesqrt(lipDrop*lipDrop+lipDepth*lipDepth);
+        contact*=mix(.36,1.,sky);
+        contact*=1.-.105*outerPanel*shelter*(.06+.94*exposed);
+      }
       reflectedLight.indirectDiffuse*=contact;
       reflectedLight.indirectSpecular*=contact;
     `)
