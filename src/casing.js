@@ -64,6 +64,13 @@ function shaft(form,y){
   return [mix(a[1],b[1],f),mix(a[2],b[2],f),mix(a[3],b[3],f)+.01]
 }
 
+// The exposed walk is 47 mm below the sill. Reuse its section
+// for the shadow at the feet, including the shared corner post.
+export const walkBeds=forms.map((form,i)=>{
+  const y=floorY[i]-47
+  return [y,...shaft(form,y)].map(x=>x/1000)
+})
+
 // Use the actual flat facets. A circular cut leaves a thin repeating
 // crescent of daylight, particularly at the corner seen from inside.
 function edge(x,z,r,sign,d){

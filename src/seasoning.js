@@ -3,6 +3,7 @@ import {sectionVertex,sectionAtlas,sectionStock} from './end-section.js'
 import {powderLight} from './wood-dust.js'
 import {galleryRender} from './gallery-render.js'
 import {turnedMember} from './wood-turns.js'
+import {walkBeds} from './casing.js'
 import {woodPigment} from './wood-pigments.js'
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {weatherField} from './weather.js'
@@ -269,6 +270,31 @@ function finish(surface,pigment,turns){
   `
 }
 
+// The underside and the exposed walk use different materials.
+// On an upward patch the occluded fraction of a cosine-weighted
+// hemisphere at a tall shaft is asin(radius / distance) / pi.
+// Taper at the next opening. Keep the sun's own cast shadow separate.
+const floorContact=`
+  if(walkSurface && vLocalPoint.y>18.){
+    vec3 lap=vLocalPoint;
+    vec4 bed=${walkBeds.map((row,i)=>
+      (i<3?'lap.y<'+[24,32,41][i]+'.?':'')+'vec4('+row.map(x=>x.toFixed(5)).join(',')+')').join(':')};
+    if(abs(lap.y-bed.x)<.0005){
+      float dx=min(abs(abs(lap.x)-bed.y),abs(abs(lap.x)-.41421356*bed.z));
+      float dz=lap.z-bed.z;
+      float dist=length(vec2(dx,dz));
+      float q=min(1.,bed.w/max(.01,dist));
+      float covered=.5-sqrt(max(0.,1.-q))*(.5-.069*q+.019*q*q);
+      float spread=1.-smoothstep(.053,.53,dist-bed.w);
+      float sill=1.-smoothstep(.112,.264,dz);
+      float seam=1.-smoothstep(.0,.046,dist-bed.w);
+      float shade=(1.-spread*covered)*(1.-.21*seam)*(1.-.21*sill);
+      reflectedLight.indirectDiffuse*=shade;
+      reflectedLight.indirectSpecular*=shade;
+    }
+  }
+`
+
 // Install last to keep the existing shadows, paint, rebate and end treatments.
 export function seasonWood(m){
   const {surface,nominalRepeatMetres}=m.userData
@@ -303,6 +329,11 @@ export function seasonWood(m){
       shader.uniforms.doorLeaf={value:m.name==='dark'}
       shader.uniforms.doorSill={value:m.name==='cedar'}
       shader.fragmentShader='uniform sampler2D ceilingPaint; uniform bool doorLeaf,doorSill;\n'+shader.fragmentShader
+    }
+    if(simple){
+      shader.uniforms.walkSurface={value:m.name==='cedar_red57'}
+      shader.fragmentShader='uniform bool walkSurface;\n'+shader.fragmentShader
+        .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+floorContact)
     }
     if(pigment.seated!==undefined){
       shader.uniforms.seatedWood={value:pigment.seated}

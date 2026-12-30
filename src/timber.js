@@ -1,5 +1,6 @@
 import {restoreShelter,W,H,D} from './shelter.js'
 import {turnedMember} from './wood-turns.js'
+import {strapJoints} from './window-tie.js'
 import {weatherField} from './weather.js'
 import {dripShadow,bindEaves} from './lip.js'
 import cells from './timber-bounds.json' with {type:'json'}
@@ -328,6 +329,22 @@ export function timberFinish(m){
         float well;
         float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,well);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y)*skyWood.z;':''}
+        ${turned?`
+        // Only the sheltered wood under an exposed lip loses this
+        // portion of the broad sky. Direct sunlight uses the shadow map.
+        if(paintedWood&&!capPlateWood && vLocalPoint.y>18.37 && vLocalPoint.y<20.59){
+          vec2 face=.70710678*vec2(vTowerPoint.x-vTowerPoint.z,vTowerPoint.x+vTowerPoint.z);
+          vec4 collar=vLocalPoint.y<19.5?${strapJoints.map(j=>'vec4('+j.map(x=>x.toFixed(5)).join(',')+')').join(':')};
+          float run=abs(face.x)-collar.y;
+          float depth=face.y-collar.z;
+          float edge=abs(vLocalPoint.y-collar.x)-collar.w;
+          if(abs(run)<.32&&abs(depth)<.34){
+            float shoulder=smoothstep(.103,.169,abs(depth));
+            float halfLight=1.-smoothstep(.0,.071,edge);
+            float contact=1.-smoothstep(.0,.023,edge);
+            openSky*=1.-shoulder*(.24*halfLight+.27*contact);
+          }
+        }`:''}
         openSky*=well;
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         ${turned?timberLighting:lighting}

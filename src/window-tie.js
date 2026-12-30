@@ -11,6 +11,9 @@ const face=h=>11.2188504-.1818504*(h-sill)/height
 const radius=h=>.302-(.302-.26378)*(h-sill)/(20.742-sill)
 const point=(x,h,d)=>[x,h,face(h)+d]
 const upper=20.379,lower=18.553
+// Use the same shoulders for the soft shadow on the two shafts as
+// for the exposed metal. The other seven faces do not have this tie.
+export const strapJoints=[lower,upper].map(h=>[h,axis(h),face(h),h===upper?.071:.063])
 const rim=h=>tip*radius(h)+.034
 const reach=end+.071
 const fall=(upper-lower)/(2*end)
@@ -32,11 +35,14 @@ function stock(){
   }
   // Connect ordered strips. For increasing x, edges 0/1 are the
   // back/front at the lower height, 2/3 the same pair above.
-  function strip(edges,shade=190){
+  function strip(edges,shade=190,ears=false){
     for(let i=1;i<edges.length;i++){
       const [a,b,c,d]=edges[i-1],[e,f,g,h]=edges[i]
-      face4(a,c,g,e,shade-25);face4(b,f,h,d,shade)
-      face4(c,d,h,g,shade+12);face4(a,e,f,b,shade-20)
+      // Exposed ears and recessed fastenings retain much less of
+      // the broad strap’s paint. Keep the steel and wood responses separate.
+      const k=ears&&(i===1||i===edges.length-1)?shade*.63:shade
+      face4(a,c,g,e,k-25);face4(b,f,h,d,k)
+      face4(c,d,h,g,k+12);face4(a,e,f,b,k-20)
     }
     const [a,b,c,d]=edges[0],[e,f,g,h]=edges.at(-1)
     face4(a,b,d,c,shade-14);face4(e,g,h,f,shade-14)
@@ -61,8 +67,7 @@ function stock(){
 // original post facets and bends out to a short mounting lug at each end.
 function fittings(){
   const iron=stock()
-  for(const h of [upper,lower])for(const s of [-1,1]){
-    const half=h===upper?.071:.063
+  for(const [h,,,half] of [strapJoints[1],strapJoints[0]])for(const s of [-1,1]){
     const edge=fn=>[...fn(h-half),...fn(h+half)]
     // Two opposed straps. The centre of each pin lies *outside* the
     // column, in line with the fixed timber, clear of the moving lights.
@@ -82,14 +87,14 @@ function fittings(){
       const flange=x=>edge(y=>pair(x,y,tip*radius(y),rim(y)))
       band.unshift(flange(s<0?-2.466:end))
       band.push(flange(s<0?-end:2.466))
-      iron.strip(band,side>0?(h===upper?200:144):119)
+      iron.strip(band,side>0?(h===upper?200:144):119,true)
     }
 
     // Flush shoulders. The narrow tie passes in front of the plank and
     // enters its own seat so that the two profiles never share volume.
     const wire=(h===upper)===(s>0)
     const socket=x=>edge(y=>[point(x,y,rim(y)),point(x,y,wire?.362:.306)])
-    iron.strip([socket(s*end),socket(s*reach)].sort((a,b)=>a[0][0]-b[0][0]),166)
+    iron.strip([socket(s*end),socket(s*reach)].sort((a,b)=>a[0][0]-b[0][0]),102)
     if(!wire){
       // The dark return under the timber is visible beside the upper
       // strap. Carry its slope into a short folded shoe. The concealed
@@ -100,7 +105,7 @@ function fittings(){
       const [a,b]=s>0?[end-.084,end]:[-end,-end+.084]
       for(let i=0;i<8;i++){
         const j=(i+1)%8
-        iron.face4(seat(a,i),seat(a,j),seat(b,j),seat(b,i),i===1?173:146)
+        iron.face4(seat(a,i),seat(a,j),seat(b,j),seat(b,i),i===1?126:97)
       }
       for(const ids of [[0,1,2,7],[7,2,3,6],[6,3,4,5]]){
         iron.face4(...ids.map(i=>seat(b,i)),143)
@@ -127,8 +132,8 @@ function fittings(){
       pin(x,.011,.011,y=>-tip*radius(y),()=>-.057,91)
       const inner=Math.abs(x)<2
       const face=inner?()=>wire?.362:.306:rim
-      pin(x,.023,.021,face,y=>face(y)+.021,118)
-      pin(x,.021,.023,y=>-rim(y)-.021,y=>-rim(y),99)
+      pin(x,.023,.021,face,y=>face(y)+.021,53)
+      pin(x,.021,.023,y=>-rim(y)-.021,y=>-rim(y),53)
     }
     if(!wire)pin(s*(end-.048),.022,.020,()=>.306,()=>.327,125)
   }
@@ -194,7 +199,9 @@ export function installWindowTie(root){
   const iron=metal.clone(),plank=wood.clone()
   iron.userData.windowTie=true
   plank.color.setRGB(1.,.986,.953)
-  iron.color.setRGB(.526,.227,.186)
+  // The two exposed straps have a cooler, faded red coating than
+  // the adjacent timber in se1. Retain grey worn edges on the steel.
+  iron.color.setRGB(.502,.205,.196)
   iron.metalness=.45
   for(const [g,m,name] of [[brace(),plank,'东南窗前斜材'],[fittings(),iron,'东南柱箍及细索']]){
     const o=new Mesh(g,m)

@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {DoubleSide,MeshStandardMaterial,ShaderLib,Texture} from 'three'
 import {overviewLayouts} from './overview-layouts.mjs'
+import {walkBeds} from '../src/casing.js'
 import {palette} from '../src/finishes.js'
 import {prepareSectionMaterial} from '../src/section.js'
 
@@ -15,7 +16,7 @@ const finish=palette(),texture=new Texture(),materials=new Map(),sources=new Map
 const groups=[
   ['timber','timber_wood55','timber_wood31','post','red','cedar_wood32','puzuoUnder'],
   ['dark','cedar','edge','under'],
-  ['board','photo_gate_timber','postlit','panel'],
+  ['board','photo_gate_timber','postlit','panel','cedar_red57'],
   ['post_red61','red_red62','postlit_red66'],
   ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
   ['wall','mud'],
@@ -45,6 +46,17 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   materials.set(name,{key,uniforms})
 }
 assert.equal(sources.size,groups.length)
+// The plank walk shares the plain-wood program. It alone receives
+// occlusion at these four post bases, including the common corner.
+assert.deepEqual(walkBeds.map(row=>row[0]),[18.375,27.128,35.869,43.69])
+for(const name of ['board','postlit','photo_gate_timber','panel','cedar_red57']){
+  const {key,uniforms}=materials.get(name)
+  assert.equal(key,materials.get('board').key)
+  assert.equal(uniforms.walkSurface.value,name==='cedar_red57')
+}
+const plain=sources.get(materials.get('board').key)[1]
+for(const row of walkBeds)assert(plain.includes('vec4('+row.map(x=>x.toFixed(5)).join(',')+')'))
+assert(plain.includes('reflectedLight.indirectDiffuse*=shade'))
 assert.equal(materials.get('mud').uniforms.drumRender.value,false)
 assert.equal(materials.get('wall').uniforms.drumRender.value,true)
 // The red infill is resident with the pale mud panels. It must still use
