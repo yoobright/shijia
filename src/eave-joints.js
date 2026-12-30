@@ -57,9 +57,10 @@ export function member(sid,row){
     // Crosscuts on one block share the same pith and ring projection.
     const uScale=Math.min(.00000355,.145/(vmax-vmin))
     const hScale=Math.min(.00000445,.208/(hmax-hmin))
-    // The plane of a tangential timber matters more than the distance
-    // its far end projects across the other face of a hip.
-    const wallArm=!board&&(k===1||k===7)&&Math.abs(centre)<2400&&vmax-vmin<23100
+    // A shifted shoulder still screens the cheek while the arm spans
+    // the wall plane. Check the section: the centre of each second
+    // arm at the fourth hip sits 42 mm off that plane after fitting.
+    const wallArm=!board&&(k===1||k===7)&&vmin<=0&&vmax>=0&&vmax-vmin<23100
     const screen=wallArm?Math.min(1,Math.max(0,(mid-29000)/44000)):0
     const toe=!board&&hmin<=0&&hmax<=39500
     const band=.344+.068*phase

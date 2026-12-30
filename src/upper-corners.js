@@ -9,7 +9,7 @@ const levels=[
   // Xiao, tables 5–7: 255 + 110 per jump, with 30 of straight neck.
   // Li, table 8: 102.5 includes that neck. The 210 mm seat above the
   // sill is an estimate for this hip, not a measured column-head height.
-  {r:10.2255,base:38.745,foot:.210,axis:[.5425,.9155],wing:[.450,.815],
+  {r:10.2255,base:38.745,foot:.210,axis:[.5425,.9155],wing:[.450,.815],secondOffset:.06,
     wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
     cut:1.365,edge:39.625,crown:.1025,block:[.2943,.258,.204,.190],flatNeck:.030},
   {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.671],
@@ -125,19 +125,20 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
   // Tapered dou with a straight neck, split ears and an actual bearing
   // surface. Both the axial and oblique blocks end at the next arm.
   function dou(p,dir,y,height,large=false,through=false,hand=0,
-    gap=large?.19:width,socket=.17,eccentricity=0,openDiagonal=0){
+    gap=large?.19:width,socket=.17,eccentricity=0,openDiagonal=0,footShift=0){
     const lateral=hand!==0
     // The diagonal seats have longer, shouldered sides in the
     // oblique photographs. Keep the small square purlin blocks separate.
+    const firstSeat=lateral&&!five&&y<39.3
     const [W,D,w,d]=large?[.620,.620,.470,.470]:
-      lateral?[block[1],five?.417:.452,block[3],five?.305:.34]:block
+      firstSeat?[.28,.368,.204,.276]:
+      lateral&&!five?[.2943,.358,.204,.2785]:
+      lateral?[block[1],.417,block[3],.305]:block
     const {polygon:face}=wood(p,dir,y,large||lateral?234:r>10.6?226:192,large||lateral)
-    // In wing4 the oblique and transverse timbers share the same seat.
-    // Cut the two slots at 45 degrees. A rectangular cross socket buried
-    // the outer pair of cheeks in the diagonal, exposing the inner pair.
-    // Shift the whole sloping bed, keeping both cheek faces parallel to
-    // the corresponding timber. Local +w runs backwards on the left.
-    const heel=!five&&y<39.3?.042:0
+    // Both sockets follow their own crossing. The neck stays on the
+    // upper arm and the foot returns towards the supporting arm. Mirror
+    // the 45 degree skew, including each of the four cheeks.
+    const heel=firstSeat?.042:five?0:-.036
     const polygon=lateral?(pts,...args)=>face(pts.map(([d,h,w])=>
       [d+hand*w-(h===0?heel:0),h,w]),...args):face
     function ring(a,b,h){
@@ -151,6 +152,7 @@ export function stock(g,{r,width,block,crown,flatNeck},five=false,far=false){
     }
     const collar=!large&&flatNeck?flatNeck:height*.32
     const low=ring(w,d,0),neck=ring(W,D,height-collar),top=ring(W,D,height)
+    if(footShift)for(const point of low)point[2]+=footShift
     // The octagonal array of large blocks retains its original bottom cap.
     if(!openDiagonal){
       if(!large)polygon(low,false,true)
@@ -229,7 +231,7 @@ function frame(g,level,arms){
     // t points inwards along one facade, d outwards perpendicular to it.
     // Mirror about the hip, not about either facade's own perpendicular.
     const at=(t,d)=>sign<0?[x-t,r+d]:[x+(t+d)*Math.SQRT1_2,r+(d-t)*Math.SQRT1_2]
-    const dz=sign*.0015,shift=five?0:.086
+    const dz=sign*.0015,seat=level.secondOffset??0
     // wing4: between the first hip and wing seats a cross arm carries
     // a dou under the existing short return. Keep both bearings in the
     // sockets of the first wing and the short return above, respectively.
@@ -243,23 +245,24 @@ function frame(g,level,arms){
     if(five&&!arms)timber(at(-.065,-.065),at(.343,.343),blockTop,.1726,.1346,.214,173)
     for(let k=0;k<axis.length;k++){
       const y=start+k*step,t=wing[k]
-      // The second oblique is offset 86 mm along the facade. This puts
-      // the forward arris of the first cheek at t=.47, d=.58 (wing4
-      // and the oblique return). The fifth has only one oblique.
+      // At four the first and uppermost arms meet the corner axis.
+      // The intervening arm is set in along the facade. Its offset also
+      // governs the two plain blocks on the return.
       if(arms){
-        const offset=k?shift:0
+        const offset=k?seat:0
         timber(at(offset-.065,-.065),at(t+offset+.119,t+.119),y,width,arm,.356,220)
       }else{
         timber(at(0,.018),at(wall[k]+.11,.018),y,face,arm-.003,.30,143)
-        dou(at(t+shift,t),at(t+1,t),y+arm,step-arm,false,true,sign,face,width*Math.SQRT2)
-        dou(at(wall[k],0),at(2,0),y+arm-.003,step-arm+.003,false,false,0,
-          k+1<axis.length?face:width,.17,k+1<axis.length?sign*.018:0)
+        dou(at(t+(k?0:seat),t),at(t+1,t),y+arm,step-arm,false,true,sign,face,width*Math.SQRT2)
+        const inset=seat*Math.SQRT1_2,centre=k?0:-inset
+        dou(at(wall[k],centre),at(2,centre),y+arm-.003,step-arm+.003,false,false,0,
+          k+1<axis.length?face:width,.17,0,0,(k?-sign:sign)*inset)
       }
     }
     if(arms){
       const t=wing.at(-1)
       const flat=(.253+level.block[1]/2)*Math.SQRT2+width/2
-      timber(at(t-.253+shift,t-.253),at(cut+shift/2,cut-shift/2),cap,width,top-.005,0,129,
+      timber(at(t-.253,t-.253),at(cut,cut),cap,width,top-.005,0,129,
         [edge-cap,.034,five?.555:.723,flat])
       // The transverse members belong ABOVE the diagonals. A short rear
       // wing, and the longer outer arm passing across the hip line.

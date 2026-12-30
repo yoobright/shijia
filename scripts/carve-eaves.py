@@ -2334,10 +2334,14 @@ def angle4(j):
         left = j.take(a(m))
         right = take(n)
 
+        # Move both halves to the same axis as the slot on the skew
+        # block. Project the facade offset onto the diagonal normal.
+        v = 0 if cap == 465 else (60 if k == 7 else -60) / np.sqrt(2)
+
         def straight(x):
             q = rz(x, -k)
             y = solid_limits(q)[:, 1].mean()
-            return rz(q.translate([0, -y, 0]), k)
+            return rz(q.translate([0, v - y, 0]), k)
 
         left = remap(left, left.bounding_box()[5], cap)
         return flat(straight(left) + straight(right))
@@ -2351,8 +2355,12 @@ def angle4(j):
     put(116, x, 7)
     put(356, y, 1)
     put(0, r, 4)
-    x = coax(144, 758, 7, 830)
-    y = coax(384, 362, 1, 830)
+    # Let the back tie stop against both diagonal shoulders. Its end
+    # is present in the uncut stock and stays in the original buffer.
+    rear = j.stock["466:232"][1]
+    assert np.allclose(solid_limits(rear)[1], [98.45, -164, 1065], atol=0.1)
+    x = coax(144, 758, 7, 830) - rear
+    y = coax(384, 362, 1, 830) - rear
     s = take(536)
     unit(
         58,
@@ -2375,6 +2383,10 @@ def angle4(j):
             top=top,
             cutters=cut,
         )
+        if blank == 58:
+            # The centre block receives the two shifted arms. Keep
+            # the width. W9769 supplies the depth of the shared bed.
+            t = t.scale([1, 307.2 / 258, 1])
         j.put(a(n), subtract(t, cut), 0)
 
     heart(24000, 465, 575, 58, [x, y, s])
@@ -2425,7 +2437,7 @@ def angle4(j):
         if i:
             w = w.translate([0, 0, -3])
         unit(218 + h, k, 830, 943.5, [w, v], until=[r, v])
-        unit(390 + h, 5 - i * 2, 830, 940, [t, v], True)
+        unit(390 + h, 5 - i * 2, 830, 940, [t, v], True, [v])
         unit(434 + h, 5 - i * 2, 830, 940, [*u])
         t, v = lap(t, v, 1068)
         w, v = lap(w, v, 1060)

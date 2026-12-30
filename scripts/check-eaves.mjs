@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {testAssembly,matrices,cuts} from './roof-fixtures.mjs'
+import {checkInstalledEars,installedFaces} from './check-wing-slots.mjs'
 import {untextured} from './untextured.mjs'
 import {fitCompleteEave,fitHipCrossing,hipStock} from '../src/eave-joints.js'
 import {roofStock} from '../src/roof-frame.js'
@@ -104,7 +105,7 @@ function toe(m,list){
   }
 }
 function run(high){
-  const toes=[]
+  const toes=[],wing=[]
   const all={},ids=new Set()
   let removed=0,added=0,hits=0
   for(const m of testAssembly(high)){
@@ -146,10 +147,13 @@ function run(high){
     const before=g.index.array
     assert.equal(fitHipCrossing(g,m.material,sid),undefined)
     assert.equal(before,g.index.array)
-    removed+=packed(g)*tx.length
+    const hidden=packed(g)
+    if(sid===460||sid===461)wing[sid-460]=installedFaces(g,g.index.count-3*hidden)
+    removed+=hidden*tx.length
     added+=tx.length*(count(g)-rule[0])
     hits+=tx.length
   }
+  checkInstalledEars(wing[0],wing[1],high)
   assert.equal(full.size,3)
   assert.equal(ids.size,2)
   assert.deepEqual(toes.sort(),[0,1,2,3,4,5,6,7])

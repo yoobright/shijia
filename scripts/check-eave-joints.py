@@ -218,6 +218,21 @@ def post_foot(p, sid, n):
         assert -area[horizontal & (abs(v[:, 0, 2]) < .01)].sum() > 148000
 
 
+def skew_ears(name, body, bed_z):
+    # Slice through the full 72.5 mm ears, clear of the 30 mm collar.
+    # A generous total seat area can conceal one pair of vanishing
+    # cheeks. Require all four and compare areas in the same section.
+    for z in (bed_z + 8, bed_z + 36, bed_z + 64):
+        pieces = body.slice(z).decompose()
+        assert len(pieces) == 4, (name, z, len(pieces))
+        areas = [part.area() for part in pieces]
+        assert min(areas) > 3100 and min(areas) > .99 * max(areas), (name, z, areas)
+        for part in pieces:
+            shell, = part.to_polygons()
+            width = Polygon(shell).minimum_rotated_rectangle.minimum_clearance
+            assert width > 37, (name, z, width)
+
+
 def outer_bays(level, p, seat):
     # All thresholds below are projected contact areas in mm². They
     # flag a missing seat or veneer-thin contact, not a load rating.
@@ -373,7 +388,28 @@ def outer_bays(level, p, seat):
             b = lambda n: f"461:{n+i*240}"
             side = "N" if i else ""
             seat(b(144), b(56), 41000)
+            # Check the two oblique seats in both handed frames, after
+            # the angled cuts. The upper blade meets a different pair
+            # of bearings from those of the lower arm.
+            seat(b(116), a(282), 47000)
+            seat(a(282), b(144), 68000)
+            seat(a(282), b(56), 9000)
+            seat(b(144), a(390), 46500)
+            seat(a(390), b(172), 31000)
+            seat(a(390), b(192), 55000)
+            for n, bed_z in [(282, 575), (390, 940)]:
+                skew_ears(a(n), p[a(n)][1], bed_z)
+            # The small patch on the diagonal is not the sole seat.
+            # Preserve the broad transverse contact and the small return.
             seat(b(56), a(218), 30500)
+            seat(b(144), a(218), 700)
+            seat(a(218), b(172), 9000)
+            # The two plain blocks run on the opposite side of the hip.
+            other = lambda n: f"461:{n+240*(1-i)}"
+            seat(other(116), a(326), 31000)
+            seat(a(326), other(144), 42000)
+            seat(other(144), a(434), 31000)
+            seat(a(434), other(172), 45000)
             seat(a(218), b(268), 35500)
             seat(b(268), b(172), 41000)
             seat(b(192), b(172), 41000)
