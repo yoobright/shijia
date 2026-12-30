@@ -1,3 +1,4 @@
+import {installWindowTie} from './window-tie.js'
 import {installRoofFrame} from './roof-frame.js'
 import {fitCompleteEave,fitHipCrossing} from './eave-joints.js'
 import {separateFourthBays} from './gallery-caps.js'
@@ -43,12 +44,13 @@ export function* assembleTower(root,sectionable=true){
   separateGalleryLights(root)
   openWest(root)
   installRoofFrame(root)
+  installWindowTie(root)
   if(sectionable)shareVertexLayout(root)
   const meshes=[]
   root.traverse(node=>{if(node.isMesh)meshes.push(node)})
   const pins=meshes.find(node=>node.material.userData.surface==='windTongue')?.material.userData.pivots
   for(const node of meshes){
-    if(node.geometry.userData.roofFrame||fitCompleteEave(node.geometry)){yield node;continue}
+    if(node.geometry.userData.windowTie||node.geometry.userData.roofFrame||fitCompleteEave(node.geometry)){yield node;continue}
     fitBell(node.geometry,node.material,pins)
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)

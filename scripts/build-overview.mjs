@@ -242,7 +242,16 @@ function reduce(name,prim,forced,refs){
     // Collapsing one arris on the block alone opens a crescent against
     // that cut. Keep the changes of slope at the wall on both meshes.
     const gallery=prim.material===31&&/^L[2-5]_平座·(外槽|[正斜]面补间)铺作$/.test(name)
-    const lock=bell||seats||eaveSeat||gallery?new Uint8Array(pos.length/3):null
+    // The front arcs of the two second-storey jamb posts meet the
+    // diagonal fittings on the SE bay. Keep the same generators at both
+    // levels of detail without locking their rear halves or the capitals.
+    const straps=prim.material===22&&name==='L2_明层·外柱'
+    const lock=bell||seats||eaveSeat||gallery||straps?new Uint8Array(pos.length/3):null
+    if(straps)for(let i=0;i<lock.length;i++){
+      const x=Math.abs(pos[3*i]),y=pos[3*i+1],z=pos[3*i+2]
+      if(x>1.79&&x<2.44&&(Math.abs(y-18.195)<.001||Math.abs(y-20.742)<.001)
+        &&z>11.21885-.06256*(y-18.195)+.095)lock[i]=1
+    }
     if(gallery){
       const [r,y,cheek]=[[11.249028,16.72,.1315],[10.762564,25.5,.14],
         [10.257993,34.21,.129],[9.712381,42.375,.13635]][+name[1]-2]

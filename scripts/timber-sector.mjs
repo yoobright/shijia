@@ -11,8 +11,8 @@ const faces=[]
 scene.traverseVisible(m=>{
   if(!m.isMesh)return
   const g=m.geometry
-  if(!g.index?.count)return
-  // Omit movable chimes and local inscriptions. The light volume is
+  if(!g.index?.count||g.userData.windowTie)return
+  // Omit movable chimes, local ties and inscriptions. The light volume is
   // shared by eight orientations. Direct shadows use the actual scene.
   if(/匾额|门框|檐铎/.test(m.name+m.parent?.name))return
   if(!g.boundingBox)g.computeBoundingBox()

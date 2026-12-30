@@ -23,8 +23,9 @@ export function spireFinish(m){
   m.customProgramCacheKey=()=>crown?'spire-cutwork':'spire-iron'
   m.onBeforeCompile=shader=>{
     weatherField(shader)
+    shader.uniforms.strapAge={value:!!m.userData.windowTie}
     shader.uniforms.oxide={value:cover?[.20,.184,.158]:[.127,.081,.056]}
-    shader.fragmentShader='uniform vec3 oxide;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform bool strapAge;\nuniform vec3 oxide;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 p=vTowerPoint;
       float relief=0.;
@@ -59,6 +60,19 @@ export function spireFinish(m){
         vec3 base=mix(iron,grey*vec3(1.07,1.,.98),.36);
         diffuseColor.rgb=mix(base,oxide,weathering*.48)*(1.+.25*run+.21*casting+.095*pits);
         `}
+      }else if(strapAge){
+        // Sheltered iron on the SE posts. Wear follows the lower rolled
+        // edge. The narrow tension line has much less oxide-coloured paint.
+        vec2 q=vec2(.70710678*(p.x-p.z)+.23*(p.x+p.z),p.y);
+        float bloom,pits,scale;
+        stains(q*vec2(11.,16.),q*91.,q*318.,bloom,pits,scale);
+        float rise=p.y-(p.y>19.5?20.379:18.553);
+        float edge=smoothstep(.046,.072,abs(rise)+.011*bloom+.003*pits);
+        float wear=smoothstep(.16,.68,.65*pits+.56*bloom+.31*scale+.32*edge);
+        float line=step(.958,vColor.r);
+        weathering=(1.-wear)*(.86-.46*line);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.416,.373,.331),.72*wear+.76*line*(1.-wear));
+        diffuseColor.rgb*=(1.+.42*bloom+.52*scale+.35*pits)*(1.-.25*edge*(1.-line));
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
