@@ -1,3 +1,4 @@
+import {stay,sag} from './stays.js'
 import {BufferGeometry,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMaterial} from 'three'
 
 // At whole-tower scale even a pair of 12.8 mm wires can cover less than
@@ -5,20 +6,17 @@ import {BufferGeometry,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMateri
 // links. Use their catenary with analytic coverage until individual links resolve.
 function silhouette(){
   const pos=[],sides=[],tangents=[],index=[]
-  // Same eyes and sag as scripts/ridges/chain.py. One curve for eight hips.
-  const r0=.49,r1=11.2,y0=62.415,y1=48.861,k=8.5
-  const center=(r0+r1)/2+k*Math.asinh((y0-y1)/(2*k*Math.sinh((r1-r0)/(2*k))))
-  const base=y0-k*Math.cosh((r0-center)/k)
-  const sx=Math.sin(Math.PI/8),sz=Math.cos(Math.PI/8)
-  for(let i=0;i<=40;i++){
-    const r=r0+(r1-r0)*i/40,u=(r-center)/k
+  const {r0,r1,y0,s,c,collar}=stay
+  for(let i=-1;i<=40;i++){
+    const r=i<0?collar:r0+(r1-r0)*i/40
+    const [y,t]=i<0?[y0,0]:sag(r)
     for(const side of [-1,1]){
-      pos.push(sx*r,base+k*Math.cosh(u),sz*r)
-      tangents.push(sx,Math.sinh(u),sz)
+      pos.push(s*r,y,c*r)
+      tangents.push(s,t,c)
       sides.push(side)
     }
-    const j=2*i
-    if(i)index.push(j-2,j-1,j,j-1,j+1,j)
+    const j=2*(i+1)
+    if(j)index.push(j-2,j-1,j,j-1,j+1,j)
   }
   const g=new BufferGeometry()
   g.setAttribute('position',new Float32BufferAttribute(pos,3))
@@ -80,7 +78,7 @@ export function distantChains(root){
       const m=view.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).elements
       const lateral=Math.hypot(m[2],m[10])
       const depth=camera.isPerspectiveCamera?Math.max(.01,-m[14]-Math.max(
-        62.415*m[6]+.49*lateral,48.861*m[6]+11.2*lateral)):1
+        stay.y0*m[6]+stay.r0*lateral,stay.y1*m[6]+stay.r1*lateral)):1
       const width=.026*.5*pixels*camera.projectionMatrix.elements[5]/depth
       far=width<(far?1.05:.86)
       if(!far)return

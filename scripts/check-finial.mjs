@@ -1,8 +1,138 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {BufferAttribute,BufferGeometry,InterleavedBuffer,InterleavedBufferAttribute,Vector3} from 'three'
+import {Box3,Ray,Triangle,BufferAttribute,BufferGeometry,InterleavedBuffer,InterleavedBufferAttribute,Vector3} from 'three'
 import {fitIronwork} from '../src/ironwork.js'
+
+import {fitStay,sag,stay} from '../src/stays.js'
+
+function vertices(g){
+  const p=g.attributes.position
+  return Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i))
+}
+
+// Use complete mesh sections for these checks. On the high stem, radii
+// are measured normal to the inclined axis, not in the global XZ plane.
+function crown(g,label){
+  const points=vertices(g)
+  const radius=p=>Math.hypot(p.x,p.z)
+  const planes=new Set(),tips=new Set(),rays=new Set()
+  const axis=new Vector3(.064,1,.022).normalize()
+  const first=new Vector3(0,62.495,0)
+  const profile=[]
+  for(const p of points){
+    const a=Math.atan2(p.x,p.z)*180/Math.PI
+    if(p.y>61.31&&p.y<61.65&&radius(p)>.676)planes.add(Math.round((a-51+360)/90)%4)
+    if(p.y<62.497)continue
+    const d=p.clone().sub(first),h=d.dot(axis)
+    const r=d.addScaledVector(axis,-h).length()
+    const station=h*axis.y+62.495
+    const b=Math.atan2(d.x,d.z)*180/Math.PI
+    if(r>.415&&station>62.68&&station<62.84)tips.add(Math.round((b+12+360)/90)%4)
+    if(r>.061&&r<.078&&Math.abs(station-63.907)<.015)rays.add(Math.round((b-12+360)/60)%6)
+    profile.push([station,r])
+  }
+  assert.deepEqual([...planes].sort(),[0,1,2],label+' halo sectors')
+  assert.equal(tips.size,4,label+' moon points')
+  assert.equal(rays.size,6,label+' small parasol spokes')
+  for(const [h,r] of [[62.772,.22],[63.435,.184],[63.907,.31],[64.40,.154],[64.952,.093],[65.49,.116]]){
+    const max=Math.max(...profile.filter(([y,r])=>Math.abs(y-h)<.025&&(h>63||r<.31)).map(([,x])=>x))
+    assert(Math.abs(max-r)<.012,label+' profile '+h+' m, got '+max)
+  }
+  assert(Math.abs(g.boundingBox.max.y-65.77)<.002,label+' tip')
+}
+
+// Count crossings of each oriented mouth by the centreline of the next
+// piece. Neighbouring bounds alone cannot distinguish hooked links from
+// two loose wires beside one another.
+function crossings(loop,wire){
+  const n=loop[1].clone().sub(loop[0]).cross(loop[2].clone().sub(loop[0])).normalize()
+  const height=p=>n.dot(p.clone().sub(loop[0]))
+  let count=0
+  for(let k=1;k<wire.length;k++){
+    const a=wire[k-1],b=wire[k],u=height(a),v=height(b)
+    if(u*v>=0)continue
+    const p=a.clone().lerp(b,u/(u-v))
+    if(loop.every((c,j)=>n.dot(c.clone().sub(p).cross(loop[(j+1)%loop.length].clone().sub(p)))>0))count++
+  }
+  return count
+}
+
+// A wire can run through the correct hole and still cut into its rim.
+// Check the facets after Float32 quantisation. Work in millimetres near
+// the contact so the segment and face tests resolve the sub-mm clearance.
+function checkWireClearance(g,p,label){
+  const index=g.index.array
+  const groups=[]
+  function stock(start,count){
+    const faces=[]
+    for(let i=3*start;i<3*(start+count);i+=3){
+      const corners=[0,1,2].map(j=>p[index[i+j]].clone().sub(p[0]).multiplyScalar(1000))
+      const triangle=new Triangle(...corners)
+      faces.push({triangle,corners,bounds:new Box3().setFromPoints(corners).expandByScalar(.18)})
+    }
+    groups.push(faces)
+  }
+  stock(0,40)
+  for(let i=0;i<96;i++)stock(40+48*i,48)
+  stock(40+48*96,44)
+  assert.equal(index.length,3*(40+48*96+44))
+  const ray=new Ray(),hit=new Vector3(),foot=new Vector3()
+  function edges(a,b,best){
+    const t=b.triangle
+    for(let j=0;j<3;j++){
+      const u=a.corners[j],v=a.corners[(j+1)%3]
+      t.closestPointToPoint(u,hit)
+      best=Math.min(best,u.distanceToSquared(hit))
+      ray.origin.copy(u)
+      ray.direction.subVectors(v,u).normalize()
+      const length2=u.distanceToSquared(v)
+      if(ray.intersectTriangle(t.a,t.b,t.c,false,hit)&&u.distanceToSquared(hit)<=length2)return 0
+      for(let k=0;k<3;k++){
+        const d=ray.distanceSqToSegment(b.corners[k],b.corners[(k+1)%3],foot)
+        if(u.distanceToSquared(foot)<=length2)best=Math.min(best,d)
+      }
+    }
+    return best
+  }
+  const gaps=[]
+  for(let k=1;k<groups.length;k++){
+    let best=Infinity
+    for(const a of groups[k-1])for(const b of groups[k]){
+      if(!a.bounds.intersectsBox(b.bounds))continue
+      best=edges(a,b,best)
+      best=edges(b,a,best)
+    }
+    const gap=Math.sqrt(Math.max(0,best))
+    assert(gap>.02&&gap<.35,label+' stay clearance '+k+' = '+gap+' mm')
+    gaps.push(gap)
+  }
+  console.log(label,'wire clearances (mm)',gaps.length,Math.min(...gaps).toFixed(3),Math.max(...gaps).toFixed(3))
+}
+
+function chainSeat(g,mat,label,lite){
+  assert(fitStay(g,mat),label+' missing chain')
+  const cache=g.index
+  assert(fitStay(g,mat)&&g.index===cache,label+' chain fitted twice')
+  const p=vertices(g)
+  assert(Math.abs(g.boundingBox.min.y-48.802)<.001,label+' lower staple')
+  assert(Math.abs(sag(stay.r0)[0]-stay.y0)<1e-6&&Math.abs(sag(stay.r1)[0]-stay.y1)<1e-6)
+  assert(g.index.count/3<=(lite?360:4700),label+' chain budget')
+  const mean=(i,count)=>p.slice(i,i+count).reduce((v,q)=>v.add(q),new Vector3()).divideScalar(count)
+  const pin=[mean(0,6),mean(6,6)]
+  assert(Math.abs(Math.hypot(pin[0].x,pin[0].z)-stay.r0)<.005,label+' pin end')
+  if(lite)return
+  assert.equal(p.length,28+96*24+24,label+' link sections')
+  checkWireClearance(g,p,label)
+  let prev=pin
+  for(let i=0;i<96;i++){
+    const link=Array.from({length:8},(_,j)=>mean(28+i*24+j*3,3))
+    assert.equal(crossings(link,prev),1,label+' link '+i+' is loose')
+    prev=[...link,link[0]]
+  }
+  const foot=Array.from({length:6},(_,j)=>mean(p.length-24+j*4,4))
+  assert.equal(crossings(prev.slice(0,-1),foot),1,label+' staple misses last link')
+}
 
 const load=file=>gunzipSync(readFileSync(new URL('../'+file,import.meta.url)))
 const glb=load('assets/overview.glb.gz'),size=glb.readUInt32LE(12)
@@ -28,7 +158,8 @@ function check(g,mat,label,chain){
   if(!chain)tally.original+=g.index.count/3
   const role=fitIronwork(g,mat)
   if(chain){
-    assert.deepEqual(snapshot(),original,label+' chain changed')
+    assert.deepEqual(snapshot(),original,label+' crown fitting affected the chain')
+    chainSeat(g,mat,label,level==='overview')
     return
   }
   assert.equal(typeof role,'string',label)
@@ -47,7 +178,7 @@ function check(g,mat,label,chain){
     const y0=Math.min(a.y,b.y,c.y),y1=Math.max(a.y,b.y,c.y)
     low=Math.min(low,y0)
     high=Math.max(high,y1)
-    if(mat===53||mat===68)assert(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()>1e-18,label+' degenerate triangle')
+    if(mat===53||mat===68||y0>60.70)assert(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()>1e-18,label+' degenerate triangle')
     if(mat!==53)continue
     if(y1<58.70){shoulder=Math.max(shoulder,y1);continue}
     const row=Math.floor((y0-58.802+.002)/.304),start=58.802+.304*row
@@ -98,6 +229,7 @@ function check(g,mat,label,chain){
     assert.equal(ribs.size,16)
     assert.equal(sides.size,32)
   }
+  if(mat===52)crown(g,label)
   const once=snapshot()
   fitIronwork(g,mat)
   assert.deepEqual(snapshot(),once,label+' changed on second fit')
@@ -141,6 +273,7 @@ for(const chunk of ['L6-spire','L6-chains']){
   assert.equal(pos,blob.length)
 }
 for(const [level,tally] of Object.entries(counts)){
+  assert(tally.fitted<=(level==='overview'?10600:19900),level+' finial budget')
   console.log(level,'ironwork triangles',tally.original,'→',tally.fitted,'vertices',tally.vertices)
 }
-console.log('Verified the vessel, five separated wheels, retained tip and untouched chains at both resolutions')
+console.log('Verified the vessel, five separated wheels, three halo sectors, four upturned leaves, four beads, six parasol spokes, and chain seats at both resolutions')

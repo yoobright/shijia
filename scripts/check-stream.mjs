@@ -651,10 +651,21 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   const restore=frame(cam,800,false)
   const proxy=mesh.geometry
   assert.notEqual(proxy,base)
-  assert.equal(proxy.index.count,40*6)
+  // One short radial hanger, then 40 intervals to the original staple.
+  assert.equal(proxy.index.count,41*6)
   const points=proxy.attributes.position
-  assert(Math.abs(points.getY(0)-62.415)<.001)
-  assert(Math.abs(points.getY(points.count-1)-48.861)<.001)
+  const radius=i=>Math.hypot(points.getX(i),points.getZ(i))
+  assert.equal(points.count,84)
+  assert(Math.abs(radius(0)-.104)<.0001)
+  assert(Math.abs(radius(2)-.136)<.0001)
+  assert(Math.abs(points.getY(0)-62.43)<.0001)
+  assert.equal(points.getY(0),points.getY(2))
+  for(let i=4;i<points.count;i+=2){
+    assert(radius(i)>radius(i-2))
+    assert(points.getY(i)<points.getY(i-2))
+  }
+  assert(Math.abs(radius(82)-11.19182)<.0001)
+  assert(Math.abs(points.getY(82)-48.86431)<.0001)
   assert.equal(mesh.castShadow,false)
   restore()
   assert.equal(mesh.material,metal)

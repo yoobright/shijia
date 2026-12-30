@@ -1,8 +1,9 @@
+import {fitCrown} from './spire-crown.js'
 import {BufferAttribute,Vector3} from 'three'
 
 // L6 has two layouts. In the resident mesh the crown and the bowl share
 // batches. In the source model the cap, bowl and upper jewels are separate.
-// Keep the measured seat and shaft endpoints, and both original upper LODs.
+// Both layouts meet the same collar on the roof of the canopy.
 const ids={iron:52,bronze:54,patina:53,black:68}
 const fitted=new WeakMap()
 // Liang records sixteen meridians in the bowl and eighteen petals in
@@ -181,12 +182,17 @@ export function fitIronwork(g,m){
   if(fitted.has(g))return fitted.get(g)
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
-  if(min.y<56.55||min.y>60.36||max.y<58.5||max.x<.98)return
+  if(min.y>60.36){
+    if(!fitCrown(g,id,false))return
+    fitted.set(g,'crown')
+    return 'crown'
+  }
+  if(min.y<56.55||max.y<58.5||max.x<.98)return
   let role
   if(id===53){panels(g);role='pierced'}
   else if(id===68){frame(g);role='stays'}
   else{
-    // Keep the cap and all of the original crown above it. The drum, rods
+    // Keep the cap under the three pierced half wheels. The drum, rods
     // and old solid wheels are replaced by the other two existing batches.
     const p=g.attributes.position,idx=g.index.array,keep=[]
     for(let k=0;k<idx.length;k+=3){
@@ -203,6 +209,7 @@ export function fitIronwork(g,m){
       }
     }
     g.setIndex(keep)
+    if(max.y>65.)fitCrown(g,id,true)
     role='canopy'
   }
   g.computeBoundingBox()

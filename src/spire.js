@@ -1,3 +1,4 @@
+import {fitStay} from './stays.js'
 import {fitIronwork} from './ironwork.js'
 import {ironFinish} from './piercing.js'
 import {fitLotus,mastSocket} from './lotus-geometry.js'
@@ -122,6 +123,7 @@ const roofNames=new Set(Object.values(tiles))
 const baseNames=new Set(['stone_rock6','black','ridge'])
 
 export function seatSlope(g,m){
+  if(fitStay(g,m))return
   if(fitLotus(g,m))return true
   if(fitIronwork(g,m))return
   const name=typeof m==='number'?tiles[m]:m?.name
