@@ -11,7 +11,7 @@ const levels=[
   // sill is an estimate for this hip, not a measured column-head height.
   {r:10.2255,base:38.745,foot:.210,axis:[.5425,.9155],wing:[.450,.815],secondOffset:.06,
     wall:[.572,1.102],width:.178,face:.166,arm:.255,step:.365,
-    cut:1.365,edge:39.625,crown:.1025,block:[.2943,.258,.204,.190],flatNeck:.030},
+    cut:1.365,edge:39.655,crown:.1025,block:[.2943,.258,.204,.190],flatNeck:.030},
   {r:9.638,base:46.483,foot:.223,axis:[.7654],wing:[.671],
     // The wall bearing follows the lateral seat. Extending it past that
     // seat pinches the upper part of the painted field (east bay, 2020).
@@ -263,7 +263,9 @@ function frame(g,level,arms){
       const t=wing.at(-1)
       const flat=(.253+level.block[1]/2)*Math.SQRT2+width/2
       timber(at(t-.253,t-.253),at(cut,cut),cap,width,top-.005,0,129,
-        [edge-cap,.034,five?.555:.723,flat])
+        // Four photographs show a shallower, thinner nose below
+        // the fourth return. The cheeks are pared after the bearing.
+        [edge-cap,five?.034:.020,five?.555:.790,flat])
       // The transverse members belong ABOVE the diagonals. A short rear
       // wing, and the longer outer arm passing across the hip line.
       const d=wing.at(-1)

@@ -451,7 +451,7 @@ const bearing=`
   }
   // wing4 / wing5: a thin pale edge along the pared upper cut, a dark
   // lower plane. Use the two mirrored diagonal members in upper-corners,
-  // including the 34 mm nose. The stronger broken deposit in wing5 is
+  // including the 20 / 34 mm noses. The stronger broken deposit in wing5 is
   // confined to the photographed end of the east facade.
   if(!balcony && memberHeight>39. && vLocalPoint.x>2.64){
     bool five=memberHeight>46.;
@@ -459,10 +459,14 @@ const bearing=`
     float axis=dx<0.?.5*(radial-dx):.70710678*dx;
     float crossArm=dx<0.?.70710678*abs(radial+dx):abs(radial);
     float run=(five?1.10:1.365)-axis;
-    float lipY=(five?47.093:39.625)+(dx<0.?-.0015:.0015);
-    float plane=memberHeight-lipY-.034-run*(five?.853:.554);
+    // Run is along the facade. The fourth-storey blade tapers
+    // 44 mm per cheek over 450 mm along the diagonal, with
+    // 260 mm rise over 790 mm. Allow 2 mm at the exposed edge.
+    float lipY=five?47.093+(dx<0.?-.0015:.0015):39.655;
+    float plane=memberHeight-lipY-(five?.034:.020)-run*(five?.853:.46544);
+    float halfBlade=five?.089:min(.089,.045+.13828*max(run,0.));
     float blade=step(-.002,run)*(1.-smoothstep(.06,.34,run))
-      *step(crossArm,.091)*(1.-smoothstep(.018,.052,abs(plane+.009*fines)));
+      *step(crossArm,halfBlade+.002)*(1.-smoothstep(.018,.052,abs(plane+.009*fines)));
     float eastTip=five && vTowerPoint.x>10. && vTowerPoint.z<0.?1.:0.;
     float fleck=blade*detail*(.22+.49*eastTip)*(.34+.66*loose);
     powder=max(powder,fleck);

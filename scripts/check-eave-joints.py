@@ -396,6 +396,21 @@ def outer_bays(level, p, seat):
             seat(a(282), b(56), 9000)
             seat(b(144), a(390), 46500)
             seat(a(390), b(172), 31000)
+            # The blade remains full width on the 178 mm bearing.
+            # Check both cheek cuts in the installed octant, including the
+            # flat part, the start of the taper and both terminal arrises.
+            blade = rot(p[b(172)][0].reshape(-1, 3), -(1 if i else 7) * np.pi / 8)
+            end = 1365 * np.sqrt(2)
+            for length, z, width in (
+                (1424.015, 940, 178),
+                (end - 450, 936.66, 178),
+                (end, 910, 90),
+                (end, 930, 90),
+            ):
+                x, y, h = blade.T
+                edge = y[(abs(x - length) < .04) & (abs(h - z) < .04)]
+                assert len(edge) and max(abs(edge.min() + width/2), abs(edge.max() - width/2)) < .04
+
             seat(a(390), b(192), 55000)
             for n, bed_z in [(282, 575), (390, 940)]:
                 skew_ears(a(n), p[a(n)][1], bed_z)

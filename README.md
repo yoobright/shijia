@@ -170,6 +170,12 @@ npm run check:stream
 
 照片由 Zhangzhugang 于 2013 年 8 月 30 日摄，裁片沿用 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)。[原片链接和裁切范围](THIRD_PARTY_NOTICES.txt)列出四个机位。[四机位检查](scripts/check-wing-slots.mjs)在概览和近景中分别对网格投射视线，取离相机最近的面，计算露耳中心。另从斗底和斗口两侧向上下探查承面，检查斜栱底和横栱的交接。
 
+#### 四层斜昂出头
+
+[正看](https://shijia.zhaoxiang.work/#compare/wing4/bracket)可见外挑末端逐渐收窄。另用南望、斜望和西侧照片核对。保留承口内的全宽，过肩后最后 450 毫米才对称收削。两侧各收 44 毫米，末端宽由 178 减至 90 毫米。出挑长度不变。唇厚从 34 减至 20 毫米，斜面沿出挑方向的水平长由 723 改为 790 毫米。斜面上的积灰随新轮廓收住。五层的昂嘴仍用五层的形状。
+
+这些尺寸出自轮廓拟合。文献提供材分和柱网约束，照片无法确定昂尾和内部榫接。斜望照片中仍有上下错位，详见[实景复核](docs/exterior-weather.md#四层昂嘴的五处轮廓)。
+
 #### 从副阶到五层的翼角
 
 [四层套兽与梁头](https://shijia.zhaoxiang.work/#compare/crest4/end-cut)可看第一枚风铎上方的子角梁。[切到正面飞椽](https://shijia.zhaoxiang.work/#compare/wing4/soffit)后，沿楼层标签切换可连续看六道檐的方头与圆头。实景和模型沿用同一组相机，局部仅裁切，不单独拉伸。叠合图按机位加载。

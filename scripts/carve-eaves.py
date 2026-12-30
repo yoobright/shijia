@@ -2413,6 +2413,11 @@ def angle4(j):
         w = rz(take(n), -k)
         p, y, h = solid_limits(w).mean(axis=0)
         w = w.translate([0, -y, 0])
+        # Keep full width through the seat. Pare the projecting cheeks
+        # equally over the final 450 mm, beyond the last shoulder.
+        tip = w.bounding_box()[3]
+        for side in (-1, 1):
+            w = w.trim_by_plane((-44, side * 450, 0), (-44 * tip - 45 * 450) / np.hypot(44, 450))
         return stretch_end(rz(w, k), k, w.bounding_box()[0], -1263)
 
     u = [extend(172, 7), extend(412, 1)]

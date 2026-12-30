@@ -129,7 +129,7 @@ export function checkUpperCorners(doc,attribute,name){
     }
     counts[3]++
     // Midpoints of the two thin lower edges in a local octant.
-    const [r,cut,y]=four?[10.2255,1.365,39.625]:[9.638,1.1,47.093]
+    const [r,cut,y]=four?[10.2255,1.365,39.655]:[9.638,1.1,47.093]
     const x=r*Math.tan(Math.PI/8)
     // Both cuts follow the axis of the upper diagonal.
     for(const [X,Z] of [[x-cut,r+cut],[x+Math.SQRT2*cut,r]]){
