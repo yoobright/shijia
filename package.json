@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "check:seo": "node scripts/check-seo.mjs",
     "check:stream": "node scripts/check-travel.mjs && node scripts/check-section.mjs && node scripts/check-programs.mjs && node scripts/check-unpack.mjs && node scripts/check-overview-pack.mjs && node scripts/check-stream.mjs && node scripts/check-embedded.mjs && node scripts/check-device-stats.mjs",
     "check:solar": "node scripts/check-solar.mjs",
     "check:lunar": "node scripts/check-lunar.mjs",

@@ -1,0 +1,70 @@
+// Run after npm run build. Check the static response, before any viewer JS.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+process.chdir(fileURLToPath(new URL('..', import.meta.url)))
+const read = file => readFileSync(file, 'utf8')
+const base = 'https://shijia-ten.vercel.app/'
+const files = readdirSync('.').filter(file => file.endsWith('.html'))
+const urls = files.map(file => base + (file === 'index.html' ? '' : file))
+for (const file of ['sitemap.xml', 'robots.txt']) assert.equal(read(file), read('public/' + file))
+const locations = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
+assert.deepEqual(locations.sort(), [...urls].sort(), 'List each public page once, without hashes or query strings')
+assert.ok(read('robots.txt').includes('Sitemap: ' + base + 'sitemap.xml'))
+
+const titles = new Set(), descriptions = new Set()
+const pages = new Map()
+for (const [i, file] of files.entries()) {
+  const html = read('public/' + file)
+  const url = urls[i]
+  const get = pattern => {
+    const matches = [...html.matchAll(pattern)]
+    assert.equal(matches.length, 1, file + ' expected one ' + pattern)
+    return matches[0][1]
+  }
+  const title = get(/<title>([^<]+)<\/title>/g)
+  const description = get(/<meta name="description" content="([^"]+)"/g)
+  assert.ok(title.includes('应县木塔') && !titles.has(title), file)
+  assert.ok(!descriptions.has(description), file)
+  titles.add(title)
+  descriptions.add(description)
+  assert.equal(get(/<link rel="canonical" href="([^"]+)"/g), url)
+  assert.equal(get(/<meta property="og:url" content="([^"]+)"/g), url)
+  assert.equal(get(/<meta property="og:title" content="([^"]+)"/g), title)
+  assert.equal(get(/<meta property="og:description" content="([^"]+)"/g), description)
+  assert.doesNotMatch(html, /<meta name="robots"[^>]*(noindex|nofollow)/i)
+  const image = get(/<meta property="og:image" content="([^"]+)"/g)
+  assert.ok(image.startsWith(base) && existsSync('public/' + image.slice(base.length)), file)
+  const schema = JSON.parse(get(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g))
+  const page = schema['@graph'].find(item => item.url === url && /Page$/.test(item['@type']))
+  assert.equal(page?.name, title, file)
+  assert.equal(page.description, description)
+  const body = html.replace(/<(template|script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+  assert.equal((body.match(/<h1\b/g) || []).length, 1, file)
+  const links = [...body.matchAll(/<a\b[^>]*?href="([^"]+)"/g)].map(m => new URL(m[1], url))
+  pages.set(url, links.map(a => a.origin + a.pathname))
+}
+for (const url of urls) {
+  if (url === base) continue
+  assert.ok(pages.get(base).includes(url), 'Missing static link to ' + url)
+  assert.ok(pages.get(url).includes(base), 'Missing home link on ' + url)
+}
+
+// Compare every externalized photo to the original bytes in the portable HTML.
+let checked = 0
+for (const file of ['corners.html', 'plaques.html']) {
+  const html = read('public/' + file)
+  const source = [...read(file).matchAll(/data:image\/(?:webp|jpeg);base64,([A-Za-z0-9+/=]+)/g)]
+  const images = [...html.matchAll(/assets\/folio\/[a-f0-9]+\.(?:webp|jpeg)/g)]
+  assert.ok(source.length > 0 && !html.includes('data:image/'), file)
+  assert.equal(images.length, source.length, file)
+  for (const [i, [path]] of images.entries()) {
+    assert.ok(readFileSync('public/' + path).equals(Buffer.from(source[i][1], 'base64')), path)
+    checked++
+  }
+  const data = JSON.parse(html.match(/<script [^>]*type="application\/json"[^>]*>(.*?)<\/script>/s)[1])
+  const targets = [...html.matchAll(/<a href="#([^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(targets, data.map(row => row.key || row.k + '/1'), file + ' directory order')
+}
+console.log('Verified %d canonical pages, structured data, links and %d lossless gallery images', files.length, checked)

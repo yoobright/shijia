@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" color="#a03825" viewBox="-7 0 56 56" role="img" aria-label="佛宫">
+      <path fill="currentColor" d="M2 2Q4 .5 12 1L36 .8Q41 1 41 6L40.6 46.5Q42 55 37 54.6L6 55.3Q1 55 1 51L1.4 6Z"/>
+      <g stroke="#fff8dd" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 5.6 36.2 5.1 36.7 50.4 5.1 50.8Z" stroke-width="1.1"/>
+        <path d="M14 9Q13 14 8 17M11.5 15V27M16 11H32V15H17L16 19H33V23Q33 25 29.5 25M21 8.5V19Q21 25 16 27M27 8.5V27M19 30H23M9 36V32.5H33V36M14 35.5H28V39H14ZM21 39L19 42M12 42H30V47H12Z" stroke-width="1.64"/>
+      </g>
+    </svg>

@@ -39,8 +39,8 @@ writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', v
 
 // Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
 const pages = [
-  'corners.html', 'interior.html', 'murals.html',
-  'photoglyphs.html', 'plaques.html', 'windows.html'
+  'guide.html', 'interior.html', 'murals.html', 'photoglyphs.html', 'windows.html',
+  'robots.txt', 'sitemap.xml'
 ]
 mkdirSync('public', { recursive: true })
 for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt',
@@ -62,6 +62,21 @@ cpSync('assets', 'public/assets', {
       !readFileSync(source).equals(readFileSync(target))
   }
 })
+
+// Keep the source galleries portable. On the web, request only the photos
+// for the current view and let crawlers read the entire HTML before any image.
+const galleryDir = 'assets/folio'
+mkdirSync(join('public', galleryDir), { recursive: true })
+for (const file of ['corners.html', 'plaques.html']) {
+  const html = read(file).replace(/data:image\/(jpeg|webp);base64,([A-Za-z0-9+/]+=*)/g, (_, type, data) => {
+    const bytes = Buffer.from(data, 'base64')
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 20)
+    const path = `${galleryDir}/${hash}.${type}`
+    writeFileSync(join('public', path), bytes)
+    return path
+  })
+  writeFileSync(join('public', file), html)
+}
 
 // The tracked GitHub Pages entry keeps using the source GLB. The deployment
 // build also has a losslessly filtered variant with a content-addressed URL.
