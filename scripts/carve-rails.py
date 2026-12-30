@@ -1039,6 +1039,19 @@ def plate(c):
     bored = validate(board - holes)
     assert abs(board.volume() - bored.volume() - (2 * post.volume() + hip.volume())) < 1
     assert abs((holes ^ bored).volume()) < 0.1
+    # The three projecting timbers extend inwards through the 134 mm
+    # course. The axial member reaches the inner line. On the two sides
+    # the fitted column holes already occupy that course. Stop the stock
+    # in front of the bores, clear even of the offset upper section.
+    volume = bored.volume()
+    slots = 0
+    for x in (-pitch, 0, pitch):
+        z = 350 if x else -depths[c.i]
+        housing = block(x - 95.5, x + 95.5, z, front, floor - 134, floor)
+        assert (housing ^ holes).volume() < 0.1
+        bored = validate(bored - housing)
+        slots += housing.volume()
+    assert abs(volume - bored.volume() - slots) < 1
     return [finish(bored), finish(place(post, -pitch)), finish(place(hip, -c.X))]
 
 

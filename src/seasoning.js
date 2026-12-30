@@ -106,7 +106,7 @@ function woodVertex(surface,name){
     #ifdef USE_INSTANCING
       axis=instanceMatrix[2].xz;
     #endif
-    ${screen||surface==='turned'?"axis=(mat3(modelMatrix)*vec3(axis.x,0.,axis.y)).xz;":""}
+    ${screen||surface==='turned'||surface==='balustrade'?"axis=(mat3(modelMatrix)*vec3(axis.x,0.,axis.y)).xz;":""}
     vec2 shift=fract(mat2(4.37,1.84,-.33,2.71)*(axis-vec2(0.,1.)));
     float sideGrain=${band};
     vec2 offsetWood=${offset};

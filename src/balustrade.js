@@ -15,9 +15,25 @@ const baffle=ShaderChunk.lights_fragment_begin.replace(directional,`
     float blur=.0032+.67*fwidth(lipDrop)*abs(facing);
     float cut=smoothstep(-blur,blur,dist)*smoothstep(.0,.065,facing)*smoothstep(.0,.075,up);
     directLight.color*=1.-cut*outerPanel;
+
+    // Trace from the fascia towards the sun, as far as the top
+    // of a projecting end or its face, whichever comes first.
+    float pad=.004+.66*fwidth(vRail.x);
+    if(fascia&&facing>.0&&up>.0){
+      vec3 tangent=mat3(viewMatrix)*vec3(dir.y,0.,-dir.x);
+      float run=min(head.z/facing,(-.12-vRail.z)/up);
+      float halfSpan=.5*dot(tangent,directLight.direction)*run;
+      float mid=abs(vRail.x+halfSpan);
+      float edge=head.y+abs(halfSpan)-min(mid,abs(mid-vRail.w));
+      float shadow=smoothstep(-pad,pad,edge)*smoothstep(.0,.09,facing)*smoothstep(.0,.06,up);
+      directLight.color*=1.-shadow;
+    }
   }
 `)
 
+const heads=railCourses.map(({edge,head,projection})=>
+  `vec3(${(edge-.012).toFixed(3)},${(head*.5).toFixed(4)},${projection})`
+)
 const stations=railCourses.map(({deck,bay,r})=>
   `vec4(${(deck+.98).toFixed(3)},${bay},${(r*(Math.SQRT2-1)).toFixed(6)},${deck.toFixed(3)})`
 )
@@ -184,6 +200,11 @@ export function railFinish(material){
       vec2 p=vLocalPoint.xz,q=vTowerPoint.xz;
       vec2 dir=vec2(dot(q,vec2(p.y,-p.x)),dot(p,q))/max(.001,dot(p,p));
       vec3 railNormal=mat3(viewMatrix)*vec3(dir.x,0.,dir.y);
+      vec3 head=vLocalPoint.y<23. ? ${heads[0]}
+        : vLocalPoint.y<32. ? ${heads[1]}
+        : vLocalPoint.y<40. ? ${heads[2]}
+        : ${heads[3]};
+      bool fascia=woodBand>=1584.&&abs(vLocalPoint.z-head.x)<.0005&&vRail.z<-.12;
       // Behind a lip there is less sun bleaching and water striking
       // the face at a slant. Use a broad, worn transition across fibres.
       float weatherHeight=.031*railField+.017*agePatch+.011*flank+.006*fray;

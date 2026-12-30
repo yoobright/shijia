@@ -334,7 +334,8 @@ function crossing(i,parts,groups){
   // The old inner octagon overlapped the principal beams. Check
   // all faces, including those near the tower axis and both skins.
   const slab=groups[first-2]
-  assert.equal(slab.length,272,'unexpected plate sections')
+  // Three additional channels terminate at the timber shoulders.
+  assert.equal(slab.length,[320,324,320,320][i],'unexpected plate sections')
   for(const f of slab)for(const [x,y,z] of f)
     assert(y>=h+.164-.00001&&y<=h+.298+.00001,'old octagon below floor')
   const trim=groups[first+1].filter(f=>f.every(a=>a[1]>=h+lip+.20999&&a[1]<=h+lip+.24701))

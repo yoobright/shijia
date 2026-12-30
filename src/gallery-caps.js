@@ -493,6 +493,13 @@ function lowerCaps(layer){
 const sole=[16.72,25.5,34.21,42.375]
 const endPlane=[1.475,1.473,1.489,1.175]
 const innerDepth=[4.838084,4.562863,4.128305,3.91344]
+
+// Match the 134 mm course and its edge in carve-rails.py, plate().
+export function joistSeat(i){
+  const {r,y,front}=courses[i]
+  return {below:y+.164,above:y+.298,inner:r-innerDepth[i],side:r+.350,
+          front:r+(i===3?1.3055:front)}
+}
 const hip=Math.PI/8,along=Math.PI/2
 
 // All courses use the same upward datum, including the small rise
@@ -858,26 +865,27 @@ const ids={
   214:[0,8],319:[1,8],443:[2,8],563:[3,8]
 }
 function fitEdges(g,layer,part){
-  const {i,r,y,front,edge,lip,pitch,patch}=layer
+  const {i,y,edge,lip,pitch,patch}=layer
   const p=g.attributes.position
   if(part===8){
     if(closedWedge(g,y+.231,edge-.240))bore(g,layer,sole[i],rails[i].floor)
     return
   }
   // The return blocks and their covers have already been fitted.
-  // Trim only the abutting plank and the old diagonal end below it.
+  // Remove the three short heads before installing the rim. The
+  // adjacent rim end faces would otherwise match their shoulders.
+  // rail-infill fits the through members in the same openings.
   remove(g,(x,h,z)=>{
     const d=h-y
+    if((nudge(d,lip+.002)||nudge(d,lip+.293))&&
+        nudge(Math.abs(x-pitch*Math.round(x/pitch)),.0955)&&Math.abs(x)<3)return true
     if(nudge(Math.abs(x),t*z)&&
       (nudge(z,edge-.46)||nudge(z,edge+.01))&&(nudge(d,lip)||nudge(d,lip+.26)))return true
     return x>3&&nudge(Math.abs(C*x-S*z),.122)&&(nudge(d,lip+.002)||nudge(d,lip+.260))
   })
   for(let j=0;j<p.count;j++){
     const x=p.getX(j),z=p.getZ(j),h=p.getY(j)-y
-    if((nudge(h,lip+.002)||nudge(h,lip+.293))&&
-        nudge(Math.abs(x-pitch*Math.round(x/pitch)),.0955)&&Math.abs(x)<3){
-      p.setXYZ(j,x,nudge(h,lip+.002)?y+lip:y+lip+.260,Math.max(z,r+front))
-    }else if(nudge(z,edge-.210)&&nudge(Math.abs(x),t*z)&&
+    if(nudge(z,edge-.210)&&nudge(Math.abs(x),t*z)&&
         (nudge(h,lip+.260)||nudge(h,lip+.368))){
       // The 19 mm projecting trim covers the front of the floor.
       // The joists meet its base, never the inside of the floor.

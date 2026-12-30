@@ -4,12 +4,12 @@ import {BufferAttribute} from 'three'
 // batches. The new sill, rail and material shader share one station.
 // Read the setback and projecting ends against up, c3, e3 and e4.
 export const railCourses=[
-  [18.375,12.420,12.872,18.082,2.135, .152,.570],
-  [27.128,12.035,12.502,26.860,1.9475,.182,.560],
-  [35.869,11.495,11.922,35.586,1.8975,.152,.545],
-  [43.690,10.890,11.312,43.437,1.851, .152,.520]
-].map(([deck,old,edge,seat,bay,setback,extension])=>({
-  deck,old,edge,seat,bay,extension,r:edge-setback
+  [18.375,12.420,12.872,18.082,2.135, .152,.570,.160,.228],
+  [27.128,12.035,12.502,26.860,1.9475,.182,.560,.151,.257],
+  [35.869,11.495,11.922,35.586,1.8975,.152,.545,.138,.262],
+  [43.690,10.890,11.312,43.437,1.851, .152,.520,.143,.291]
+].map(([deck,old,edge,seat,bay,setback,extension,head,projection])=>({
+  deck,old,edge,seat,bay,extension,head,projection,r:edge-setback
 }))
 const materials={edge_red58:58,end_red59:59}
 const fitted=new WeakSet()

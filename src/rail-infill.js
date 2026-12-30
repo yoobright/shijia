@@ -1,5 +1,6 @@
 import {BufferAttribute,BufferGeometry,ShapeUtils,Vector2} from 'three'
 import {remove,replaceStock} from './paired-seats.js'
+import {joistSeat} from './gallery-caps.js'
 import {railCourses} from './rail-bearings.js'
 
 // 梁思成《山西应县佛宫寺辽释迦木塔》勾栏. Each octant owns the
@@ -215,6 +216,49 @@ function pole(surface,{start,r,X}){
   }
 }
 
+// The exposed width is smaller than the width in the fascia. Keep
+// the 191 mm shoulders at the existing openings. Behind them the
+// projecting member continues through a matching slot in the floor.
+function projectingEnds(surface,course){
+  const {deck,bay,edge,head,projection}=course
+  const {below,above,inner,side,front}=joistSeat(railCourses.indexOf(course))
+  const halfRoot=.0955,plane=edge-.012,y0=deck-.380,y1=deck-.120
+  const nose=plane+projection,w=head/2
+  for(let j=-1;j<=1;j++){
+    const x=j*bay
+    const outline=[
+      [x-halfRoot,front],[x+halfRoot,front],[x+halfRoot,plane],[x+w,plane],
+      [x+w,nose],[x-w,nose],[x-w,plane],[x-halfRoot,plane]
+    ]
+    const cut=.355-.0982*j+.0982*(deck>41.?2:deck>23.&&deck<32.?-1:0)
+    const along=z=>.48+.388*j+(z-plane)*.61
+    const cap=(u,y,z)=>[along(z),(1768.+(u-x)*1024.)/2304.]
+    const cheek=(u,y,z)=>[along(z),(1636.+(y1-y)*1014.)/2304.]
+    const end=(u,y,z)=>[cut+(u-x)*.301,(1989.+(y1-y)*1068.)/2304.]
+    const light=(u,y,z)=>z<plane-.05?(y>y0+.015?82:141):z>plane+.012?226:182
+    const bottom=outline.map(([u,z])=>[u,y0,z])
+    const top=outline.map(([u,z])=>[u,y1,z])
+    const tris=ShapeUtils.triangulateShape(outline.map(p=>new Vector2(...p)),[])
+    surface(bottom,cap,light,tris)
+    surface(top,cap,light,tris.map(([a,b,c])=>[a,c,b]))
+    for(let k=2;k<7;k++)
+      surface([bottom[k],top[k],top[k+1],bottom[k+1]],k%2?cheek:end,light)
+
+    const back=j?side:inner
+    const path=[
+      [y0,front],[below,front],[below,back],[above,back],
+      [above,front],[y1,front],[y1,plane],[y0,plane]
+    ]
+    const face=which=>path.map(([y,z])=>[x+which*halfRoot,y,z])
+    const left=face(-1),right=face(1)
+    const sideTris=ShapeUtils.triangulateShape(path.map(p=>new Vector2(...p)),[])
+    surface(right,cheek,light,sideTris)
+    surface(left,cheek,light,sideTris.map(([a,b,c])=>[a,c,b]))
+    for(let k=0;k<5;k++)
+      surface([left[k],left[k+1],right[k+1],right[k]],k%2?cap:end,light)
+  }
+}
+
 export function fitBalustrade(g,m){
   const mat=typeof m==='number'?m:types[m?.name]
   if(!mat||mat<57||mat>60||fitted.has(g))return
@@ -244,6 +288,7 @@ export function fitBalustrade(g,m){
   const {surface,close}=stock()
   if(mat===58){
     remove(g,(x,y,z)=>y>h-.015||y>h-.1201&&(near(z,edge)||near(z,edge+.019)))
+    projectingEnds(surface,course)
     sill(surface,frame)
     boards(surface,frame)
   }else if(mat===59){
