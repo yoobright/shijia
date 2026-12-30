@@ -332,7 +332,7 @@ export function timberFinish(m){
         ${turned?`
         // Only the sheltered wood under an exposed lip loses this
         // portion of the broad sky. Direct sunlight uses the shadow map.
-        if(paintedWood&&!capPlateWood && vLocalPoint.y>18.37 && vLocalPoint.y<20.59){
+        if(paintedWood&&!capPlateWood && vLocalPoint.y>18.37 && vLocalPoint.y<20.78){
           vec2 face=.70710678*vec2(vTowerPoint.x-vTowerPoint.z,vTowerPoint.x+vTowerPoint.z);
           vec4 collar=vLocalPoint.y<19.5?${strapJoints.map(j=>'vec4('+j.map(x=>x.toFixed(5)).join(',')+')').join(':')};
           float run=abs(face.x)-collar.y;

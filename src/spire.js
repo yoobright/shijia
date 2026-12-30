@@ -1,6 +1,7 @@
 import {fitIronwork} from './ironwork.js'
 import {ironFinish} from './piercing.js'
 import {fitLotus,mastSocket} from './lotus-geometry.js'
+import {strapJoints} from './window-tie.js'
 import {weatherField} from './weather.js'
 
 // The export assigns a tile roughness atlas even to unpainted iron. These
@@ -66,7 +67,7 @@ export function spireFinish(m){
         vec2 q=vec2(.70710678*(p.x-p.z)+.23*(p.x+p.z),p.y);
         float bloom,pits,scale;
         stains(q*vec2(11.,16.),q*91.,q*318.,bloom,pits,scale);
-        float rise=p.y-(p.y>19.5?20.379:18.553);
+        float rise=p.y-(p.y>19.5?${strapJoints[1][0]}:${strapJoints[0][0]});
         float edge=smoothstep(.046,.072,abs(rise)+.011*bloom+.003*pits);
         float wear=smoothstep(.16,.68,.65*pits+.56*bloom+.31*scale+.32*edge);
         float line=step(.958,vColor.r);
@@ -90,8 +91,10 @@ export function spireFinish(m){
           vec3 view=normalize(vViewPosition);
           float rim=pow(1.-clamp(dot(view,normal),0.,1.),3.);
           float sky=smoothstep(-.21,.81,dot(reflect(-view,normal),hemisphereLights[0].direction));
+          float mouth=smoothstep(.025,.67,vColor.r);
           reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*
             (.005+.018*sky+.037*rim)*(1.-.79*weathering);
+          reflectedLight.indirectSpecular*=.11+.89*mouth;
         }else if(p.y>48.){
           // Broad, view-dependent sky reflection on the worn convex castings.
           vec3 eye=normalize(vViewPosition);

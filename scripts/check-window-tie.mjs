@@ -12,7 +12,7 @@ import {checkWindowCuts} from './check-window-cuts.mjs'
 const rot=Math.PI/4,axis=new Vector3(0,1,0)
 const eye=new Vector3(),ray=new Raycaster()
 const direction=new Vector3(0,0,-1).applyAxisAngle(axis,rot)
-const box=new Box3(new Vector3(-2.53,18.41,10.85),new Vector3(2.53,20.52,11.62))
+const box=new Box3(new Vector3(-2.53,18.41,10.85),new Vector3(2.53,20.79,11.62))
 const hits=(objects,x,h)=>{
   ray.set(eye.set(x,h,11.80).applyAxisAngle(axis,rot),direction)
   return ray.intersectObjects(objects,false).filter(f=>f.distance<1.2).map(f=>11.80-f.distance)
@@ -56,7 +56,7 @@ for(const mode of ['overview','detail','master']){
   assert(iron.length&&plank.length)
   for(const o of [...ties,...posts,...screens])o.material.side=DoubleSide
   let gap=0,samples=0,pins=0,seats=0
-  for(const center of [20.379,18.553])for(const sign of [-1,1]){
+  for(const center of [20.526,18.553])for(const sign of [-1,1]){
     for(const delta of [-.058,-.032,0,.024,.058]){
       const h=center+delta
       for(let i=-10;i<=10;i++){
@@ -74,7 +74,28 @@ for(const mode of ['overview','detail','master']){
     }
   }
   assert(gap<.00001,'collar separates from post or cuts into a shaft')
-  const h=(18.553+20.379)/2
+  // Look up through the open lips, clear of the strap behind them.
+  // Each slot has two solid ribs. Its ends narrow towards the fastening.
+  let openings=0
+  for(const sign of [-1,1]){
+    for(const [near,far] of [[1.855,1.814],[2.322,2.389]]){
+      let last=Infinity
+      for(let i=0;i<=4;i++){
+        const x=sign*(near+(far-near)*i/4)
+        ray.set(eye.set(x,20.40,11.284).applyAxisAngle(axis,rot),axis)
+        const cuts=ray.intersectObjects(iron,false)
+          .map(r=>r.distance).filter(y=>y<.22)
+          .filter((y,j,a)=>j===0||y-a[j-1]>.00001)
+        assert.equal(cuts.length,4,'a folded rib is absent or blocks the slot')
+        const gap=cuts[2]-cuts[1]
+        for(const j of [0,2])assert(Math.abs(cuts[j+1]-cuts[j]-.020)<.0006)
+        assert(gap>.0399&&gap<.0601&&gap<last,'expected tapered lug slots')
+        last=gap
+        openings++
+      }
+    }
+  }
+  const h=(18.553+20.526)/2, fall=(20.526-18.553)/(2*1.735)
   const board=hits(plank,0,h),line=hits(iron,0,h),mullion=hits(screens,0,h)
   assert(board.length>=2&&line.length>=2&&mullion.length>0)
   const clear=Math.min(...line)-board[0]
@@ -85,7 +106,7 @@ for(const mode of ['overview','detail','master']){
   for(let i=-15;i<=15;i++){
     const x=i*.11
     for(const [side,kit] of [[-1,plank],[1,iron]]){
-      const y=h+side*x*.913/1.735
+      const y=h+side*x*fall
       const r=hits(kit,x,y)
       assert(r.length>=2)
       assert(Math.min(...r)>Math.max(...hits(screens,x,y))+.04)
@@ -93,9 +114,9 @@ for(const mode of ['overview','detail','master']){
   }
   // The stubs stop against fixed jambs on both sides. A ray down
   // the pin axis must not run through either the post or the lattice.
-  for(const center of [18.553,20.379])for(const sign of [-1,1]){
+  for(const center of [18.553,20.526])for(const sign of [-1,1]){
     for(const x of [sign*1.773,sign*2.430]){
-      const y=center+.002
+      const y=center+.002-(center>20?(Math.abs(x)>2?.053:.047):0.)
       const rail=hits(screens,x,y),clamp=hits(iron,x,y)
       assert(rail.length>=2&&clamp.length>=4)
       assert.equal(hits(posts,x,y).length,0)
@@ -110,7 +131,7 @@ for(const mode of ['overview','detail','master']){
   // Check the bottom and the 16 mm return below it separately. End
   // area on a vertical cut alone cannot establish bearing from beneath.
   for(const sign of [-1,1])for(let i=0;i<9;i++){
-    const x=sign*(1.735-.004-.0095*i),bottom=h-x*.913/1.735-.106
+    const x=sign*(1.735-.004-.0095*i),bottom=h-x*fall-.106
     const face=11.21885-.1818504*(bottom-18.195)/2.907
     for(const depth of [.219,.24,.26,.28]){
       ray.set(eye.set(x,17.96,face+depth).applyAxisAngle(axis,rot),axis)
@@ -127,5 +148,5 @@ for(const mode of ['overview','detail','master']){
   // One local assembly including opposed straps, the pin ends and both shoes.
   assert(faces<=1710)
   console.log(mode,faces,'triangles, strap checks',samples,'max gap mm',+(gap*1000).toFixed(5),
-    'jamb faces',pins,'bearing checks',seats,'clear between wire and timber mm',+(clear*1000).toFixed(2))
+    'lug slots',openings,'jamb faces',pins,'bearing checks',seats,'clear between wire and timber mm',+(clear*1000).toFixed(2))
 }

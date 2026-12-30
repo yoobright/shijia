@@ -10,7 +10,7 @@ const axis=h=>2.116-.035*(h-sill)/height
 const face=h=>11.2188504-.1818504*(h-sill)/height
 const radius=h=>.302-(.302-.26378)*(h-sill)/(20.742-sill)
 const point=(x,h,d)=>[x,h,face(h)+d]
-const upper=20.379,lower=18.553
+const upper=20.526,lower=18.553
 // Use the same shoulders for the soft shadow on the two shafts as
 // for the exposed metal. The other seven faces do not have this tie.
 export const strapJoints=[lower,upper].map(h=>[h,axis(h),face(h),h===upper?.071:.063])
@@ -35,17 +35,19 @@ function stock(){
   }
   // Connect ordered strips. For increasing x, edges 0/1 are the
   // back/front at the lower height, 2/3 the same pair above.
-  function strip(edges,shade=190,ears=false){
+  function strip(edges,shade=190,ears=1,shadeEnds=shade-14){
     for(let i=1;i<edges.length;i++){
       const [a,b,c,d]=edges[i-1],[e,f,g,h]=edges[i]
       // Exposed ears and recessed fastenings retain much less of
       // the broad strap’s paint. Keep the steel and wood responses separate.
-      const k=ears&&(i===1||i===edges.length-1)?shade*.63:shade
-      face4(a,c,g,e,k-25);face4(b,f,h,d,k)
-      face4(c,d,h,g,k+12);face4(a,e,f,b,k-20)
+      const k=(i===1||i===edges.length-1)?shade*ears:shade
+      // Keep reflected light under the return. Subtracting a fixed
+      // value from an already shaded strip clipped the underside.
+      face4(a,c,g,e,k*.72);face4(b,f,h,d,k)
+      face4(c,d,h,g,k+12);face4(a,e,f,b,k*.84)
     }
     const [a,b,c,d]=edges[0],[e,f,g,h]=edges.at(-1)
-    face4(a,b,d,c,shade-14);face4(e,g,h,f,shade-14)
+    face4(a,b,d,c,shadeEnds);face4(e,g,h,f,shadeEnds)
   }
   function finish(mat){
     const g=new BufferGeometry()
@@ -84,17 +86,50 @@ function fittings(){
           return q
         }))
       }
-      const flange=x=>edge(y=>pair(x,y,tip*radius(y),rim(y)))
+      // The rear bar remains straight. The near flange falls towards
+      // the low pin. Its upper edge stays behind both projecting ribs.
+      const flange=x=>{
+        const section=y=>pair(x,y,tip*radius(y),rim(y))
+        const top=h===upper&&side>0?(Math.abs(x)>2?-.003:.029):half
+        return [...section(h-half),...section(h+top)]
+      }
       band.unshift(flange(s<0?-2.466:end))
       band.push(flange(s<0?-end:2.466))
-      iron.strip(band,side>0?(h===upper?200:144):119,true)
+      // The open angular fraction at the back of a slot decreases
+      // with the projection of the ribs relative to the mouth.
+      iron.strip(band,side>0?(h===upper?198:144):119,h===upper&&side>0?.073:.43,62)
     }
 
     // Flush shoulders. The narrow tie passes in front of the plank and
     // enters its own seat so that the two profiles never share volume.
     const wire=(h===upper)===(s>0)
-    const socket=x=>edge(y=>[point(x,y,rim(y)),point(x,y,wire?.362:.306)])
-    iron.strip([socket(s*end),socket(s*reach)].sort((a,b)=>a[0][0]-b[0][0]),102)
+    // E2 and se1 put both heads below the strap centreline. The
+    // open V between the two short ribs closes on a sloping jaw.
+    const upperJaw=h===upper,boss=.281
+    const jaw=(x,z,top)=>{
+      const pt=y=>[point(s*x,y,rim(y)),point(s*x,y,z)]
+      return [...pt(h-half),...pt(h+(upperJaw?top:half))]
+    }
+    const byX=(a,b)=>a[0][0]-b[0][0]
+    const innerZ=wire?.362:.306
+    iron.strip([jaw(end,innerZ,.028),jaw(reach,innerZ,.049)].sort(byX),upperJaw?57:102,1,44)
+    if(upperJaw){
+      iron.strip([jaw(2.398,boss,.028),jaw(2.465,boss,-.007)].sort(byX),56,1,43)
+      for(const u of [-1,1]){
+        const rib=(inner,atLug)=>{
+          const side=inner?-1:1,tail=inner?reach:2.398
+          const at=y=>{
+            const x=atLug?tail:axis(y)+side*Math.sin(5*Math.PI/16)*radius(y)
+            const z=rim(y)
+            return [point(s*x,y,z),point(s*x,y,atLug?(inner?innerZ:boss):z+.045)]
+          }
+          const cy=h+(atLug?u*.030-.018:u*.040-.003)
+          return [...at(cy-.01),...at(cy+.01)]
+        }
+        for(const inside of [false,true])
+          iron.strip([rib(inside,false),rib(inside,true)].sort(byX),81,1,52)
+      }
+    }
     if(!wire){
       // The dark return under the timber is visible beside the upper
       // strap. Carry its slope into a short folded shoe. The concealed
@@ -115,25 +150,26 @@ function fittings(){
     // Draw only the exposed lengths, stopping on the two jamb faces.
     // Neither bolt crosses solid wood. The part inside the jamb is
     // deliberately unmodelled, as is any interior thread or tenon.
-    function pin(x,r1,r2,start,finish,shade){
-      const ring=(r,depth)=>Array.from({length:6},(_,i)=>{
-        const a=i*Math.PI/3,y=(Math.abs(x)<end?endHeight(x):h)+r*Math.sin(a)
+    function pin(x,r1,r2,start,finish,shade,n=6){
+      const ring=(r,depth)=>Array.from({length:n},(_,i)=>{
+        const a=i*Math.PI*2/n,y=(Math.abs(x)<end?endHeight(x):h-(upperJaw?(Math.abs(x)>2?.053:.047):0.))+r*Math.sin(a)
         return point(x+r*Math.cos(a),y,depth(y))
       })
       const a=ring(r1,start),b=ring(r2,finish)
-      for(let j=0;j<6;j++)iron.face4(a[j],a[(j+1)%6],b[(j+1)%6],b[j],shade)
-      for(const j of [1,3]){
+      for(let j=0;j<n;j++)iron.face4(a[j],a[(j+1)%n],b[(j+1)%n],b[j],shade)
+      for(let j=1;j<n-1;j+=2){
         iron.face4(a[0],a[j+2],a[j+1],a[j],shade-12)
         iron.face4(b[0],b[j],b[j+1],b[j+2],shade+14)
       }
     }
     for(const x of [s*2.430,s*1.773]){
-      pin(x,.011,.011,()=>.098,y=>tip*radius(y),102)
-      pin(x,.011,.011,y=>-tip*radius(y),()=>-.057,91)
+      // Four-sided concealed shanks. Keep the exposed heads hexagonal.
+      pin(x,.011,.011,()=>.098,y=>tip*radius(y),102,4)
+      pin(x,.011,.011,y=>-tip*radius(y),()=>-.057,91,4)
       const inner=Math.abs(x)<2
-      const face=inner?()=>wire?.362:.306:rim
-      pin(x,.023,.021,face,y=>face(y)+.021,53)
-      pin(x,.021,.023,y=>-rim(y)-.021,y=>-rim(y),53)
+      const face=inner?()=>wire?.362:.306:h===upper?()=>boss:rim
+      pin(x,.012,.009,face,y=>face(y)+.011,21)
+      pin(x,.014,.015,y=>-rim(y)-.016,y=>-rim(y),53)
     }
     if(!wire)pin(s*(end-.048),.022,.020,()=>.306,()=>.327,125)
   }
@@ -201,7 +237,7 @@ export function installWindowTie(root){
   plank.color.setRGB(1.,.986,.953)
   // The two exposed straps have a cooler, faded red coating than
   // the adjacent timber in se1. Retain grey worn edges on the steel.
-  iron.color.setRGB(.502,.205,.196)
+  iron.color.setRGB(.464,.205,.213)
   iron.metalness=.45
   for(const [g,m,name] of [[brace(),plank,'东南窗前斜材'],[fittings(),iron,'东南柱箍及细索']]){
     const o=new Mesh(g,m)
