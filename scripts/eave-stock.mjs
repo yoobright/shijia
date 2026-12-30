@@ -10,7 +10,7 @@ import {fitEaveBoards} from '../src/eave-boards.js'
 import {fitPanBed} from '../src/pan-bed.js'
 import {fitPorch} from '../src/porch.js'
 import {fitInfill} from '../src/infill-geometry.js'
-import {fitPorchFoot} from '../src/dado.js'
+import {fitVestibule} from '../src/vestibule.js'
 import {fitEntryDoors} from '../src/entry-doors.js'
 import {fitHipCrossing,hipTails} from '../src/eave-joints.js'
 const out={}
@@ -31,7 +31,7 @@ for(const [l,first] of all.entries()){
    fitPanBed(g,mat)
    fitPorch(g,mat)
    fitInfill(g,mat)
-   fitPorchFoot(g,mat)
+   fitVestibule(g,mat)
    fitEntryDoors(g,mat)
    prepareCorner(g,mat)
    const before=g.index.array.length/3

@@ -41,9 +41,15 @@ export function chamberLight(scene){
   function register(m){
     if(surfaces.has(m))return
     const sculpture=/^(坐像|双耳|莲座)/.test(m.name)
-    if(!sculpture&&!/^photo_(inside_|inner_|gate_)/.test(m.name))return
+    const northBoard=m.name==='photo_ni'
+    if(!northBoard&&!sculpture&&!/^photo_(inside_|inner_|gate_)/.test(m.name))return
     const entrance=/^photo_(gate_|inside_passage|inner_return)/.test(m.name)
-    surfaces.set(m,{original:m.color.clone(),gain:entrance ? .23 : sculpture ? .053 : .09})
+    // The painted returns near the south doorway see the open court.
+    // The linings farther in belong to the second ring, behind the wall.
+    const deep=m.name==='photo_gate_timber'||m.name==='photo_gate_sill'
+    const base=m.name==='photo_inner_dado'
+    const gain=northBoard ? .37 : deep ? .022 : base ? .074 : entrance ? .23 : sculpture ? .018 : .026
+    surfaces.set(m,{original:m.color.clone(),gain})
     last=-1
   }
   function expose(camera,open,seatVisible,partial=false){

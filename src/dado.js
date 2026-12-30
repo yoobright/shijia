@@ -1,3 +1,4 @@
+import {courtExposure} from './chamber.js'
 import {ShaderChunk} from 'three'
 import {weatherField} from './weather.js'
 
@@ -136,23 +137,6 @@ const brickwork=`
   }
 `
 
-// The two feet previously stopped at the octagon, 560 mm short of
-// the inner end of the red porch wall. Continue them to the mural trim.
-// All copies of a corner must move together, including the end caps.
-export function fitPorchFoot(g,m){
-  if(m!==6&&m?.name!=='stone_rock6')return
-  const p=g.attributes.position
-  if(p.count!==48)return
-  if(!g.boundingBox)g.computeBoundingBox()
-  const {min,max}=g.boundingBox
-  if(Math.abs(min.z-12.720)>.001||Math.abs(max.z-15.154)>.001||
-     Math.abs(max.y-4.215)>.001||Math.abs(min.y-3.635)>.001)return
-  for(let i=0;i<p.count;i++)if(p.getZ(i)<13)p.setZ(i,12.160)
-  p.needsUpdate=true
-  g.computeBoundingBox()
-  g.computeBoundingSphere()
-}
-
 // At the south entrance the GLB uses the same stone for the two low
 // rectangular feet as for the steles. Unfold only those two blocks at
 // their outside arrises. The gate photo suggests six shallow courses
@@ -204,10 +188,17 @@ export function dadoFinish(m){
     m.customProgramCacheKey=()=> 'dado-coping'
     m.onBeforeCompile=shader=>{
       weatherField(shader)
+      shader.uniforms.courtExposure=courtExposure
       shader.vertexShader=porchVarying+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n'+porchLayout)
-      shader.fragmentShader=porchVarying+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.fragmentShader='uniform float courtExposure;\n'+porchVarying+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
+        // Only the inner ring of the wall has these 80 mm sill stones.
+        // A common exposure with the two sides of the dado. The outer
+        // course, porch feet, finial, interior and sections keep their light.
+        float inner=float(abs(vLocalPoint.y-4.415)<.042&&vLocalPoint.z<8.);
+        float deep=courtExposure*inner;
+        diffuseColor.rgb*=1.-.982*deep;
         float lipDepth=abs(vLocalPoint.z-12.7593);
         float bandHeight=vLocalPoint.y-4.415;
         float salt=stain(vTowerPoint.xz*22.+bandHeight*vec2(39.,-16.));
@@ -224,6 +215,10 @@ export function dadoFinish(m){
       `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,clamp(roughnessFactor+.09*salt-.064+.10*join,.56,1.),edge);
+      `).replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        reflectedLight.indirectSpecular*=1.-.982*deep;
+        reflectedLight.directSpecular*=1.-.982*deep;
       `).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+porchBrick)
     }
     return

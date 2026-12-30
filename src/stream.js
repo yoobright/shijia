@@ -17,7 +17,7 @@ import {fitRailBearings} from './rail-bearings.js'
 import {fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
 import {fitPostReturns} from './post-returns.js'
 import {fitPanBed} from './pan-bed.js'
-import {fitPorchFoot} from './dado.js'
+import {fitVestibule} from './vestibule.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitRoof} from './roof-fit.js'
@@ -49,7 +49,7 @@ export function fitStreamPart(geom,base,sid){
   fitPanBed(geom,mat)
   fitPorch(geom,mat)
   fitInfill(geom,mat)
-  fitPorchFoot(geom,mat)
+  fitVestibule(geom,mat)
   fitEntryDoors(geom,mat)
   fitUpperCorners(geom,mat)
   fitFanSeat(geom,mat)

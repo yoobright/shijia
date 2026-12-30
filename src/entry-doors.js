@@ -19,11 +19,12 @@ export function fitEntryDoors(g,m){
   if(g.attributes.position.count!==count)return
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
-  const south=max.z>14,r=south?15.07:12.55
-  if(Math.abs(min.y-base)>.0002||Math.abs(max.z-r-depth)>.0002)return
+  const south=max.z>14,stock=south?15.07:12.55
+  if(Math.abs(min.y-base)>.0002||Math.abs(max.z-stock-depth)>.0002)return
   fitted.add(g)
-  const half=south?1.34:1.18,head=south?6.965:7.005,sill=south?3.815:3.785
-  const front=r+.196,outer=south?1.62:1.46,top=south?7.345:7.306
+  const r=south?15.07:11.835
+  const half=south?1.34:1.243,head=south?6.965:7.17,sill=south?3.815:3.798
+  const front=south?r+.196:r+.018,outer=south?1.62:1.621,top=south?7.345:7.434
   const vertices=[],colors=[],uv=[],indices=[]
   const repeat=id<2?2.58:2.26
   const identity=(x,y,z)=>[x,y,z]
@@ -36,21 +37,40 @@ export function fitEntryDoors(g,m){
       const [x,y,z]=map(...p)
       vertices.push(x,y,z)
       uv.push(stock*.359+p[axis]/repeat,stock*.187+p[across]*2/repeat)
-      colors.push(value,value*(id===4?.706:.993),value*(id===4?.653:.976),255)
+      // Projected under the broad porch. Use the same depth response
+      // on coincident points on the two sides of a mitre. In particular,
+      // avoid a step in the vertical casings beneath the header.
+      const exposed=south||id===5?1:id===4?.59:
+        Math.max(.366,.380+.180*Math.min(1,(7.60-y)/3.8))
+      const tone=value*exposed
+      colors.push(tone,tone*(id===4?.706:.993),tone*(id===4?.653:.976),255)
     }
     indices.push(first,first+1,first+2)
     if(points.length===4)indices.push(first,first+2,first+3)
   }
-  function block(x,X,y,Y,z,Z,vertical,stock,value,map=identity,reverse=false){
+  // Mirror the diagonal at the two non-planar post returns. A common
+  // winding on both four-sided facets put one corner through the post.
+  const returnToPost=(x,y,z)=>{
+    const f=(y-7.675)/4.326
+    const stop=(1-f)*(1.859+.533*(z-11.58))+f*(1.836+.261*(z-11.58))
+    return [Math.sign(x)*stop,y,z]
+  }
+  function block(x,X,y,Y,z,Z,vertical,stock,value,map=identity,reverse=false,seated=''){
     const a=[x,y,z],b=[X,y,z],c=[X,Y,z],d=[x,Y,z]
     const e=[x,y,Z],f=[X,y,Z],h=[X,Y,Z],k=[x,Y,Z]
-    const add=(points,i,j,gain)=>face(points,i,j,stock,gain*value,map,reverse)
+    const add=(points,i,j,gain)=>{
+      if(map===returnToPost&&points[0][0]>0&&points.every(p=>p[0]===points[0][0]))
+        points.push(points.shift())
+      face(points,i,j,stock,gain*value,map,reverse)
+    }
     add([e,f,h,k],+vertical,+!vertical,1)
     add([b,a,d,c],+vertical,+!vertical,.72)
-    add([a,e,k,d],1,2,.71)
-    add([f,b,c,h],1,2,.76)
-    add([k,h,c,d],0,2,.94)
-    add([a,b,f,e],0,2,.61)
+    if(!seated.includes('L'))add([a,e,k,d],1,2,.71)
+    if(!seated.includes('R'))add([f,b,c,h],1,2,.76)
+    if(!seated){
+      add([k,h,c,d],0,2,.94)
+      add([a,b,f,e],0,2,.61)
+    }
   }
   // Extrude one continuous stepped rebate around the top and sides.
   // A single strip changes direction at each mitre without coplanar caps.
@@ -65,21 +85,47 @@ export function fitEntryDoors(g,m){
       }
     }
   }
-  if(id===0){
+  if(!south&&id===0){
+    // The open leaf and the dark edge of its seat lie inside the first
+    // visible moulding. The upper pivots must still touch the lintel.
+    block(-1.417,1.417,head,top,r-.186,front,false,7,183)
+    for(const j of [-1,1]){
+      // Suppress only caps buried in the lintel and sill and the
+      // straight edges entirely seated against the wider adjacent jamb.
+      const layer=(x,X,z,Z,v,stop)=>block(...(j===1?[x,X]:[-X,-x]),sill,
+        X<1.42?head:top,z,Z,true,9+j,v,identity,false,stop)
+      layer(1.357,1.417,r-.104,front,151,'ends')
+      layer(1.417,1.580,r-.084,front-.020,175,'LR')
+      layer(1.580,1.621,r-.096,front-.012,138,j>0?'R':'L')
+    }
+    surround(1.357,head,front,[[0,0],[.014,.011,173],[.042,.013,164],[.060,0,116]],12)
+  }else if(!south&&id===1){
+    // The rear arrises follow the post shoulders and leave the full
+    // width on the outside. A 68 mm plank screen closes the opening
+    // under the tie. The pin tips and the inscription have their own seats.
+    const splay=(x,y,z)=>[x*Math.min(1,(1.846+Math.max(0,z-11.530)*.437)/1.91),y,z]
+    block(-1.91,1.91,top,7.675,11.518,11.865,false,18,143,splay)
+    for(const j of [-1,1]){
+      const pair=(a,b)=>j<0?[-b,-a]:[a,b]
+      block(...pair(1.621,1.743),sill,top,r-.104,front,true,14+j,156,identity,false,j>0?'R':'L')
+      block(...pair(1.743,1.91),sill,top,11.680,11.904,true,16+j,141,identity,false,j>0?'R':'L')
+    }
+    block(-1.88,1.88,7.675,12.001,11.58,11.648,true,22,113,returnToPost)
+  }else if(id===0){
     block(-outer,outer,head,top,r-.186,front,false,7,219)
     surround(half,head,front,[[0,0],[.006,.006,163],[.017,.011,209],
       [.027,.010,202],[.033,.007,168],[.039,.012,192],[.051,.013,214],[.062,0,164]],12)
   }else if(id===1){
-    // Two nested casings. The north set is inset behind the porch columns.
     const at=r+.237
-    block(-1.91,1.91,top,south?7.557:7.327,r+.034,at,false,18,175)
-    if(south)surround(outer,top,at,[[0,0],[.018,.029,112],[.039,.034,213],
+    block(-1.91,1.91,top,7.557,r+.034,at,false,18,175)
+    surround(outer,top,at,[[0,0],[.018,.029,112],[.039,.034,213],
       [.067,.013,145],[.078,.016,157],[.091,.039,200],[.129,.041,221],[.168,0,168]],21)
   }else if(id===5){
     // A worn crown, with a shallow dip across the path. Preserve the
     // full sill height at both pivots. U runs across all four spans.
-    const section=(x,d)=>[[x,3.635,r+.259],[x,sill-d-.018,r+.259],
-      [x,sill-d-.005,r+.253],[x,sill-d,r+.239],[x,sill-d,r-.173],
+    const nose=south?r+.259:11.942
+    const section=(x,d)=>[[x,3.635,nose],[x,sill-d-.018,nose],
+      [x,sill-d-.005,nose-.006],[x,sill-d,nose-.020],[x,sill-d,r-.173],
       [x,sill-d-.012,r-.186],[x,3.635,r-.186]]
     let a=section(-1.91,0)
     for(const [x,d] of [[-1.14,0],[.12,.008],[1.13,0],[1.91,0]]){
@@ -95,17 +141,19 @@ export function fitEntryDoors(g,m){
   }
   for(const j of [-1,1]){
     const pair=(a,b)=>j<0?[-b,-a]:[a,b]
-    if(id===0)block(...pair(half,outer),sill,head,r-.104,front,true,6+j,203)
-    if(id===1)block(...pair(outer,1.91),sill,top,south?r+.02:r-.12,r+.237,true,16+j,183)
+    if(south&&id===0){
+      block(...pair(half,outer),sill,head,r-.104,front,true,6+j,203)
+      // Jamb return between the carved frame and the masonry cheek.
+      // Both ends and both sides are seated.
+      block(...pair(outer,1.745),sill,top,r-.186,r+.02,true,8+j,163,identity,false,'LR')
+    }
+    if(south&&id===1)block(...pair(outer,1.91),sill,top,r+.02,r+.237,true,16+j,183)
     if(id===4){
       const cx=j*(south?.99:1.003)
-      // Keep the neck under the board until it has passed the face of
-      // the north inscription (z=12.856). Its outer cheeks cover the
-      // photographed tips still visible at the foot of the original image.
       const sections=south?
         [[front,7.191,.142,.096],[r+.377,7.191,.137,.094],[r+.393,7.191,.126,.082]]:
-        [[front,7.215,.073,.073],[r+.320,7.215,.073,.073],
-         [r+.362,7.304,.114,.114],[r+.379,7.304,.101,.101]]
+        [[front,7.330,.066,.066],[12.216,7.330,.066,.066],
+         [12.259,7.417,.115,.115],[12.278,7.417,.101,.101]]
       const rings=sections.map(([z,y,w,h])=>[[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v])=>
         south?[cx+u,y+v,z]:[cx+(u-v)*Math.SQRT1_2,y+(u+v)*Math.SQRT1_2,z]))
       for(let i=1;i<rings.length;i++)for(let k=0;k<4;k++){
@@ -251,12 +299,12 @@ export function entryDoorFinish(m){
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float gateLight=1.;
-      if(${frame?'gateFrame && ':''}vLocalPoint.y<7.35 && vLocalPoint.z>11.2 && abs(vLocalPoint.x)<1.92){
+      if(${frame?'gateFrame && ':''}vLocalPoint.y<7.44 && vLocalPoint.z>10.45 && abs(vLocalPoint.x)<1.92){
         bool south=vLocalPoint.z>13.;
-        float ax=abs(vLocalPoint.x),halfWidth=south?1.34:1.18;
-        float height=south?3.15:3.22;
-        float h=vLocalPoint.y-(south?3.815:3.785);
-        float depth=(south?15.07:12.55)-vLocalPoint.z;
+        float ax=abs(vLocalPoint.x),halfWidth=south?1.34:1.243;
+        float height=south?3.15:3.372;
+        float h=vLocalPoint.y-(south?3.815:3.798);
+        float depth=(south?15.07:11.835)-vLocalPoint.z;
         ${frame?`
         if(h>=-.001 && depth>=-.21 && depth<=.187 && ax<halfWidth+.281){${jambWear}}
         `:`

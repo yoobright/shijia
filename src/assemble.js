@@ -20,13 +20,14 @@ import {fitRailBearings} from './rail-bearings.js'
 import {recessSouth,fitGalleryBeds,fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
 import {fitPostReturns} from './post-returns.js'
 import {fitPanBed} from './pan-bed.js'
-import {fitPorchFoot} from './dado.js'
+import {fitVestibule} from './vestibule.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitBaseDou} from './third-dou.js'
 import {fitUpperCorners} from './upper-corners.js'
 import {fitRoof} from './roof-fit.js'
 import {fitDrips} from './drip.js'
 import {fitEaveBoards} from './eave-boards.js'
+import {openNorth} from './north-opening.js'
 import {openWest} from './west-opening.js'
 import {separateScreens} from './screens.js'
 import {fitGallery} from './gallery.js'
@@ -45,6 +46,7 @@ export function* assembleTower(root,sectionable=true){
   separateFourthBays(root)
   separateGalleryLights(root)
   openWest(root)
+  openNorth(root)
   installRoofFrame(root)
   installCoping(root)
   installWindowTie(root)
@@ -62,7 +64,7 @@ export function* assembleTower(root,sectionable=true){
     fitPanBed(node.geometry,node.material)
     fitPorch(node.geometry,node.material)
     fitInfill(node.geometry,node.material)
-    fitPorchFoot(node.geometry,node.material)
+    fitVestibule(node.geometry,node.material)
     fitEntryDoors(node.geometry,node.material)
     fitBaseDou(node.geometry,node.material)
     fitGalleryBeds(node.geometry,node.material)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute,Vector3,Mesh,MeshBasicMaterial,Raycaster,DoubleSide} from 'three'
-import {fitPorchFoot} from '../src/dado.js'
+import {fitVestibule} from '../src/vestibule.js'
 import {fitEntryDoors} from '../src/entry-doors.js'
 
 // Probe the real overview and streamed primitives, including the panels
@@ -15,11 +15,14 @@ export function checkEntryDoors(doc,attribute,name){
       const g=new BufferGeometry()
       const p=new BufferAttribute(attribute(f.attributes.POSITION).slice(),3)
       g.setAttribute('position',p)
-      fitPorchFoot(g,overview?doc.materials[id]:id)
-      if(p.version){
-        assert.equal([...p.array].filter((v,i)=>i%3===2&&Math.abs(v-12.16)<.0001).length,24)
-        fitPorchFoot(g,overview?doc.materials[id]:id)
-        assert.equal(p.version,1)
+      fitVestibule(g,overview?doc.materials[id]:id)
+      if(g.attributes.position!==p){
+        const at=g.attributes.position
+        g.computeBoundingBox()
+        assert(Math.abs(g.boundingBox.min.z-12.16)<.0001)
+        assert(Math.abs(g.boundingBox.max.z-15.154)<.0001)
+        fitVestibule(g,overview?doc.materials[id]:id)
+        assert.equal(g.attributes.position,at)
         feet++
       }
     }
@@ -57,11 +60,11 @@ export function checkEntryDoors(doc,attribute,name){
     if(side){
       const pins=rows.get(27).attributes.position
       assert(pins.array.some((v,i)=>i%3===1&&v>7.333),'missing raised diamond')
-      for(let i=0;i<pins.count;i++)if(pins.getZ(i)<=12.856)
-        assert(pins.getY(i)<7.333,'pin crosses north inscription')
+      for(let i=0;i<pins.count;i++)if(pins.getZ(i)<=12.208)
+        assert(pins.getY(i)<7.444,'pin crosses north inscription')
     }
     const backs=rows.get(26).attributes.position
-    const r=side?12.55:15.07,half=side?1.18:1.34
+    const r=side?11.835:15.07,half=side?1.243:1.34
     const heels=new Set()
     for(let i=0;i<backs.count;i++){
       const x=backs.getX(i),y=backs.getY(i),z=backs.getZ(i)
@@ -89,7 +92,7 @@ export function checkEntryDoors(doc,attribute,name){
           assert(Math.abs(hit[1].distance-hit[0].distance-.110)<.0001,'leaf thickness')
         }
       }
-      for(const y of [sill+.006,side?7:6.96]){
+      for(const y of [sill+.006,side?7.165:6.96]){
         const at=sign*(half+.046)
         assert(ray([0,y,r-.149],[sign,0,0],[doors[3]]).some(h=>Math.abs(h.point.x-at)<.03),'missing pivot')
       }
