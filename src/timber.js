@@ -348,6 +348,72 @@ export function timberFinish(m){
         #include <map_fragment>
         if(paintedWood){${paintJoint}}
       `)
+    }else{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        #ifdef USE_MAP
+        if(eavePieces.x>.5){
+          vec3 p=vLocalPoint;
+          float slope=1.13*vMapUv.y;
+          float fp=max(.0002,fwidth(slope));
+          vec2 roof=p.y<12.?vec2(9.035,17.785):p.y<18.?vec2(13.824,15.475):
+                    p.y<26.?vec2(22.57,14.59):p.y<35.?vec2(31.321,13.775):
+                    p.y<44.?vec2(39.603,12.995):vec2(47.205,12.34);
+          float inside=roof.y-p.z;
+          if(inside>-.33&&inside<2.38&&p.y>roof.x-.016&&p.y<roof.x+1.54&&vTimberNormal.y<-.53&&fp<.14){
+            // Take the transverse plank spacing on the unrolled slope.
+            // Several openings share the same stock. The line fades
+            // with distance and where adjacent edges are tightly closed.
+            // The near-straight lengths span several rafters. Allow
+            // for the half bay at the centre of the low porch roof.
+            float halfCount=roof.y>17.?25.5:roof.y>15.?23.:roof.y>14.?21.:
+                            roof.y>13.?20.:roof.y>12.5?19.:18.;
+            float span=(.41421356*roof.y-.305)/halfCount;
+            float bay=p.x/span+(halfCount>25.?.5:0.);
+            float shift=clamp((abs(bay)-halfCount+10.)*.1,0.,1.);
+            bay+=shift*sign(bay)*inside*1.374;
+            float origin=floor((bay+2.)*.20);
+            float seed=origin+roof.x*4.01;
+            float a=slope*5.86+fract(seed*.724);
+            float index=floor(a+.5);
+            vec2 cell=vec2(seed+index*5.7,2.02*index-seed);
+            float move=textureLod(firingField,(cell*12.1+.5)/256.,0.).r-.5;
+            float gap=textureLod(firingField,(cell*8.26+vec2(p.x*4.58,0.)+.5)/256.,0.).r-.5;
+            float weather=textureLod(firingField,(vec2(p.x*2.11,42.7*slope)+seed+.5)/256.,0.).r-.5;
+            float h=(a-index+.148*move)*.17065+.0037*weather;
+            float width=.0076*(1.+.84*gap);
+            float r=.5*fp+.003;
+            float seam=clamp((min(h+r,width)-max(h-r,-width))/(2.*r),0.,1.);
+            float occlusion=1.-smoothstep(.001,.034+.56*fp,abs(h));
+            float rim=1.-smoothstep(.001,.022+.4*fp,abs(h-width-.021));
+            // Wear and contact vary along a board. The same join
+            // continues behind the rafter even where it has closed.
+            float variation=textureLod(firingField,(vec2(12.15*index,p.x*3.68)+seed+.5)/256.,0.).r-.5;
+            float lip=smoothstep(-.16,.21,variation+.32*gap);
+            float opening=smoothstep(-.047,.175,gap-.21*move);
+            float shade=(1.-.87*seam)*(1.-.904*occlusion)+1.81*lip*rim;
+            float shoulder=1.-smoothstep(.031,.069,abs(h));
+            shade*=1.+.68*variation*shoulder+.56*weather;
+            float weight=(1.-smoothstep(.023,.09,fp))*(1.-smoothstep(1.76,2.37,inside));
+            weight*=mix(.068,1.27,opening);
+            weight*=1.-.54*smoothstep(1.02,1.77,inside);
+            // Low sun reflecting from the gallery and outer lip
+            // grazes the board arrises. A wide diffuse sky softens the
+            // same relief. The seam itself stays on the same plank.
+            float lightGain=.54;
+            #if NUM_DIR_LIGHTS>0
+            vec3 sun=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+            vec2 outFace=vec2(dot(vTowerPoint.xz,vec2(p.z,-p.x)),dot(vTowerPoint.xz,p.xz))/dot(p.xz,p.xz);
+            float f=dot(sun.xz,outFace);
+            float direct=smoothstep(.18,1.67,directionalLights[0].color.g);
+            lightGain=mix(lightGain,mix(.008,1.11,smoothstep(-.72,-.06,f))*(1.-.18*smoothstep(.58,.85,f)),direct);
+            #endif
+            weight=min(1.,weight*lightGain);
+            diffuseColor.rgb*=mix(1.,max(.041,shade*1.31),weight);
+          }
+        }
+        #endif
+      `)
     }
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
