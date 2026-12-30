@@ -1,4 +1,4 @@
-import {stay,sag} from './stays.js'
+import {stay,linkAt,links} from './stays.js'
 import {BufferGeometry,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMaterial} from 'three'
 
 // At whole-tower scale even a pair of 12.8 mm wires can cover less than
@@ -6,10 +6,9 @@ import {BufferGeometry,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMateri
 // links. Use their catenary with analytic coverage until individual links resolve.
 function silhouette(){
   const pos=[],sides=[],tangents=[],index=[]
-  const {r0,r1,y0,s,c,collar}=stay
-  for(let i=-1;i<=40;i++){
-    const r=i<0?collar:r0+(r1-r0)*i/40
-    const [y,t]=i<0?[y0,0]:sag(r)
+  const {y0,s,c,collar}=stay
+  for(let i=-1;i<=links;i++){
+    const [r,y,t]=i<0?[collar,y0,0]:linkAt(i)
     for(const side of [-1,1]){
       pos.push(s*r,y,c*r)
       tangents.push(s,t,c)
@@ -35,7 +34,7 @@ export function distantChains(root){
   ink.forceSinglePass=true
   ink.onBeforeCompile=shader=>{
     shader.uniforms.pixelHeight=height
-    const varying='varying vec2 vWire;\n'
+    const varying='varying vec2 vWire; varying vec3 vLink;\n'
     shader.vertexShader=varying+'attribute vec3 slope; attribute float edge; uniform float pixelHeight;\n'+
       shader.vertexShader.replace('#include <project_vertex>',`
         #include <project_vertex>
@@ -49,21 +48,77 @@ export function distantChains(root){
         if(isPerspectiveMatrix(projectionMatrix))projected+=mvPosition.xy*(tangent3.z/w);
         vec2 across=vec2(-projected.y,projected.x)/max(length(projected),.00001);
         float coverage=.026*.5*pixelHeight*projectionMatrix[1][1]/w;
-        float radius=1.+.5*min(coverage,2.);
+        // Alternate the major planes of the links. Project the two
+        // in-plane axes onto the width of this ribbon in the image.
+        vec3 side=normalize(vec3(-slope.z,0.,slope.x));
+        vec3 arm=normalize(cross(slope,side));
+        #ifdef USE_INSTANCING
+          side=mat3(instanceMatrix)*side;
+          arm=mat3(instanceMatrix)*arm;
+        #endif
+        vec3 axis=vec3(across,0.);
+        if(isPerspectiveMatrix(projectionMatrix))axis.z=dot(across,mvPosition.xy)/w;
+        axis=axis*mat3(modelViewMatrix);
+        vLink=vec3(.5*float(gl_VertexID & ~1)-1.,dot(axis,arm),dot(axis,side));
+        float radius=1.+min(coverage,2.5);
         vec2 ratio=vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
         gl_Position.xy+=across*ratio*(edge*2.*radius*w/pixelHeight);
         vWire=vec2(edge*radius,coverage);
       `)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
-      float band=min(vWire.y,2.);
-      float a=max(0.,.5*band-.26);
-      diffuseColor.a*=clamp(vWire.y,.125,.83)*(1.-smoothstep(a,1.+a,abs(vWire.x)));
+      // Blend from the mean area of a pair of wires to their
+      // separate projections. The small triangular wire subtends
+      // about 10.5 mm. A pair seen edge-on covers only one wire.
+      float band=min(vWire.y,2.5);
+      float pair=clamp(band*.82,.125,.80)*(1.-smoothstep(.0,1.05,abs(vWire.x)));
+      float odd=step(1.,mod(vLink.x,2.));
+      float span=abs(mix(vLink.y,vLink.z,odd));
+      float phase=abs(fract(vLink.x)-.5);
+      float bend=1.-smoothstep(.418,.52,phase);
+      // Gap from the centre to the wire = 18.5 / 26 mm.
+      // Mean projected wire width = 10.55 / 26 mm.
+      float gap=.7115*band*span*bend;
+      float wire=.406*band;
+      vec2 d=abs(vWire.x+vec2(-gap,gap));
+      vec2 a=clamp(.5+.5*wire-d,0.,min(1.,wire));
+      float lobes=max(a.x,a.y)+min(a.x,a.y)*smoothstep(0.,wire,2.*gap);
+      float blend=smoothstep(.21,1.29,band)*(1.-smoothstep(.2,.5,fwidth(vLink.x)));
+      diffuseColor.a*=mix(pair,min(1.,lobes),blend);
     `)
   }
   // Keep the original geometry for visibility queries, cuts and the streamed
   // link mesh. The substitute uses the existing instance list and draw call.
-  const view=new Matrix4()
-  let original,geometry,shadows,far=true
+  const view=new Matrix4(),sector=new Matrix4(),clip=new Matrix4()
+  // Bound only the sectors crossing the viewport. The nearest anchor can
+  // be well below the bottom edge when looking up at the top of the spire.
+  const bounds=strip.attributes.position
+  function resolved(camera,pixels){
+    // Pixel width of the 26 mm reference at unit camera depth.
+    // Switch on the same projected size on approach and retreat.
+    const focal=.013*pixels*camera.projectionMatrix.elements[5]
+    if(camera.isOrthographicCamera)return focal>1.85
+    view.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld)
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,sector)
+      sector.premultiply(view)
+      const q=clip.multiplyMatrices(camera.projectionMatrix,sector).elements
+      let mask=63,last=Infinity
+      for(let j=2;j<bounds.count;j+=12){
+        const x=bounds.getX(j),y=bounds.getY(j),z=bounds.getZ(j)
+        const w=q[3]*x+q[7]*y+q[11]*z+q[15]
+        const u=q[0]*x+q[4]*y+q[8]*z+q[12],v=q[1]*x+q[5]*y+q[9]*z+q[13]
+        const pad=1.015*w
+        const next=(u>pad)|((u<-pad)<<1)|((v>pad)<<2)|((v<-pad)<<3)|((w<camera.near)<<4)|((w>camera.far)<<5)
+        // Each chord is six links. Reject it only when both ends
+        // miss the same side of the frustum.
+        if(!(mask&next)&&focal>1.85*Math.min(last,w))return true
+        last=w
+        mask=next
+      }
+    }
+    return false
+  }
+  let original,geometry,shadows
   function restore(){
     mesh.material=original
     mesh.geometry=geometry
@@ -71,18 +126,7 @@ export function distantChains(root){
   }
   return (camera,pixels,study)=>{
     if(study||!mesh.visible||!mesh.count)return
-    if(mesh.geometry!==base){
-      // The roof preset can stream full geometry while the iron is still
-      // narrower than one pixel. Test the nearest point of both end rings
-      // in view space, including the lift when separating the storeys.
-      const m=view.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).elements
-      const lateral=Math.hypot(m[2],m[10])
-      const depth=camera.isPerspectiveCamera?Math.max(.01,-m[14]-Math.max(
-        stay.y0*m[6]+stay.r0*lateral,stay.y1*m[6]+stay.r1*lateral)):1
-      const width=.026*.5*pixels*camera.projectionMatrix.elements[5]/depth
-      far=width<(far?1.05:.86)
-      if(!far)return
-    }else far=true
+    if(mesh.geometry!==base&&resolved(camera,pixels))return
     height.value=pixels
     original=mesh.material
     geometry=mesh.geometry

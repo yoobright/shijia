@@ -16,6 +16,14 @@ export function sag(r){
   const u=(r-center)/k
   return [base+k*Math.cosh(u),Math.sinh(u)]
 }
+// The centres advance in equal lengths along the chain, not in
+// equal distances from the post. The far pass samples the same bends.
+export const links=96
+const pitch=k*(last-first)/links
+export function linkAt(i){
+  const slope=first+i*pitch/k
+  return [center+k*Math.asinh(slope),base+k*Math.hypot(1,slope),slope]
+}
 const done=new WeakSet()
 
 // Re-form the shared geometry only. The finial and the chain still
@@ -78,10 +86,10 @@ export function fitStay(g,m){
   }else{
     // The source chain has 96 interleaved links. Space the rings by
     // arc length after moving the eye, preserving wire and bend radii.
-    const pitch=k*(last-first)/96,bend=.0185,half=.5*pitch+.005617-bend
-    for(let j=0;j<96;j++){
-      const slope=first+(j+.5)*pitch/k,x=1/Math.hypot(1,slope),y=slope*x
-      const radial=center+k*Math.asinh(slope),height=base+k/x
+    const bend=.0185,half=.5*pitch+.005617-bend
+    for(let j=0;j<links;j++){
+      const [radial,height,slope]=linkAt(j+.5)
+      const x=1/Math.hypot(1,slope),y=slope*x
       const start=P.length/3,odd=j%2
       for(let i=0;i<8;i++){
         const angle=i*Math.PI/4,u=Math.cos(angle),v=Math.sin(angle)

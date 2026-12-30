@@ -651,11 +651,11 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   const restore=frame(cam,800,false)
   const proxy=mesh.geometry
   assert.notEqual(proxy,base)
-  // One short radial hanger, then 40 intervals to the original staple.
-  assert.equal(proxy.index.count,41*6)
+  // One short radial hanger, then 96 link intervals to the original staple.
+  assert.equal(proxy.index.count,97*6)
   const points=proxy.attributes.position
   const radius=i=>Math.hypot(points.getX(i),points.getZ(i))
-  assert.equal(points.count,84)
+  assert.equal(points.count,196)
   assert(Math.abs(radius(0)-.104)<.0001)
   assert(Math.abs(radius(2)-.136)<.0001)
   assert(Math.abs(points.getY(0)-62.43)<.0001)
@@ -664,8 +664,8 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
     assert(radius(i)>radius(i-2))
     assert(points.getY(i)<points.getY(i-2))
   }
-  assert(Math.abs(radius(82)-11.19182)<.0001)
-  assert(Math.abs(points.getY(82)-48.86431)<.0001)
+  assert(Math.abs(radius(194)-11.19182)<.0001)
+  assert(Math.abs(points.getY(194)-48.86431)<.0001)
   assert.equal(mesh.castShadow,false)
   restore()
   assert.equal(mesh.material,metal)
@@ -677,10 +677,24 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   assert.equal(mesh.geometry,proxy)
   finish()
   assert.equal(mesh.geometry,detail)
-  cam.position.z=15
-  cam.updateMatrixWorld()
-  assert.equal(frame(cam,800,false),undefined)
-  assert.equal(mesh.geometry,detail)
+  // Keep the camera on one bearing and arrive at the same distance
+  // from both directions. The staple is nearer than the visible links
+  // when looking at the collar. It must not trigger detail off screen.
+  const sample=(x,y,z,pixels,useLinks)=>{
+    cam.position.set(x,y,z)
+    cam.updateMatrixWorld()
+    const end=frame(cam,pixels,false)
+    assert(mesh.geometry===(useLinks?detail:proxy),'chain representation at '+[x,y,z,pixels])
+    if(end)end()
+    assert.equal(mesh.geometry,detail)
+    assert.equal(mesh.material,metal)
+    assert.equal(mesh.castShadow,true)
+  }
+  for(const z of [36,24,8,24,36])sample(0,62.43,z,800,z===8)
+  sample(4.28,48.864,24,800,true)
+  sample(4.28,48.864,24,390,false)
+  sample(4.28,48.864,24,800,true)
+  sample(4.28,48.864,24,390,false)
   console.log('Verified chain anchors, screen coverage, clip and detail restoration')
 }
 
