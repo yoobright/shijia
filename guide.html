@@ -27,12 +27,18 @@ body{background:#f9f7ef;color:var(--ink);font:16px/1.95 system-ui,"PingFang SC",
 a{color:var(--rust);text-underline-offset:4px;text-decoration-color:#cba99a}
 a:hover,a:focus-visible{text-decoration-color:currentColor}
 nav,footer{display:flex;justify-content:space-between;gap:1em;align-items:center;color:var(--muted);font-size:14px;padding:20px 0}
-nav{border-bottom:1px solid var(--line)}
+nav{border-bottom:1px solid var(--line);justify-content:flex-start}
 nav a,nav span{font:600 16px/1.5 var(--song);letter-spacing:.06em}
 nav a{text-decoration:none}
 h1,h2{font:600 clamp(23px,2.6vw,29px)/1.45 var(--song);letter-spacing:.055em;margin:0 0 14px}
 h1{font-size:clamp(33px,5vw,54px)}
 header{display:grid;grid-template-columns:1.23fr 1fr;align-items:center;gap:4%;padding:40px 0}
+.english{color:var(--rust);font:italic 19px/1.6 Georgia,serif}
+.plates{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+figure{margin:0;min-width:0}
+figure img{display:block;width:100%;height:auto}
+figcaption{font-size:13px;color:var(--muted);line-height:1.7;margin-top:8px}
+@media(max-width:580px){.plates{grid-template-columns:1fr}}
 header img{display:block;height:auto;width:100%}
 small{color:var(--rust);letter-spacing:.15em;display:block;margin-bottom:12px}
 p{margin:10px 0}
@@ -49,12 +55,13 @@ footer{align-items:baseline;flex-wrap:wrap}
 </style>
 </head>
 <body>
-<nav aria-label="当前位置"><a href="./">← 佛宫寺释迦塔三维图录</a><span>建筑导览</span></nav>
+<nav aria-label="面包屑"><a href="./">应县木塔三维图录</a><i aria-hidden="true">›</i><span aria-current="page">建筑导览</span></nav>
 <main>
 <header>
   <div>
     <small>山西 · 朔州 · 应县</small>
     <h1>应县木塔</h1>
+    <div class="english" lang="en">Yingxian Wooden Pagoda</div>
     <p>应县木塔全名佛宫寺释迦塔，始建于辽清宁二年（1056）。从南面看，八角塔身逐层收分。数一数屋檐，再对照剖面看楼层，两者的数量为什么不同？</p>
     <a class="start" href="./#front">查看木塔南立面 →</a>
   </div>
@@ -69,6 +76,23 @@ footer{align-items:baseline;flex-wrap:wrap}
   <h2>檐下的斗拱怎样排列？</h2>
   <p>在<a href="./#soffit">檐下仰视</a>，先找到一根柱子。柱顶的一组斗拱（斗栱）叫柱头铺作，两根柱子之间的叫补间铺作。移到塔身转角，还能看到沿角线向外挑出的构件。</p>
   <p>对照<a href="./#compare/porch/shoulder">副阶柱头实景</a>，看柱顶怎样承接横枋。再到<a href="./#beam">五层外檐</a>，比较柱头和补间两处向檐外伸出的距离。</p>
+</section>
+<section>
+  <h2>从塔顶看八角攒尖</h2>
+  <p>从航拍照片里选一道斜脊，沿着它从檐角看到塔顶。八条斜脊向中央汇聚，尽头是托住塔刹的砖座。换到南面近景，可以看到瓦垄在砖座下方收口。点开照片，拖动分界线，对照同角度的三维模型。</p>
+  <div class="plates">
+    <figure>
+      <a href="./#compare/air"><img src="assets/plates/air-real.webp?v=murals19" width="1440" height="1980" loading="lazy" alt="应县木塔西南侧航拍，八条斜脊从檐角汇向塔刹"></a>
+      <figcaption>西南侧航拍 · <a href="https://commons.wikimedia.org/wiki/File:Pagoda_of_Fogong_Temple_at_Dust.jpg">Charlie fong 摄影</a>，裁切，<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></figcaption>
+    </figure>
+    <div>
+      <figure>
+        <a href="./#compare/roofseat"><img src="assets/plates/roofseat-real.webp?v=murals19" width="2000" height="896" loading="lazy" alt="应县木塔五层南面瓦垄、斜脊与砖刹座"></a>
+        <figcaption>第五层南面 · <a href="https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-43-06.jpg">Zhangzhugang 摄影</a>，裁切，<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></figcaption>
+      </figure>
+      <p>砖座上方是覆钵和五重相轮。打开<a href="./#compare/ironwork">塔刹特写</a>，从下往上数，五道相轮的直径逐渐缩小。</p>
+    </div>
+  </div>
 </section>
 <section>
   <h2>从檐角到塔内</h2>

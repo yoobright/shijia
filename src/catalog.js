@@ -935,7 +935,7 @@ function layout(){
   const side=short?48:narrow?13:w<=880?56:Math.max(76,w*.07)
   document.body.style.setProperty('--pt',top+'px');document.body.style.setProperty('--pb',bot+'px')
   const frame={top,bot,w:Math.max(w*.5,w-2*side),h:Math.max(h*.35,h-bot-top)}
-  // The poster is a capture of this camera, including the shadow. The
+  // The drawing and color fallback use the same camera. The
   // opaque tower starts 12px below the transparent top at 1388px height.
   const ratio=Math.min(frame.w/1050,frame.h/1388)
   Object.assign($('poster').style,{left:(w*.5-832*ratio)+'px',top:(top+(frame.h-1388*ratio)/2-12*ratio)+'px',width:1664*ratio+'px',height:1480*ratio+'px'})
@@ -1639,6 +1639,7 @@ function fail(message){
   retry.onclick=()=>location.reload()
   notice.hidden=false
   notice.replaceChildren(message+' 当前为静态图。',retry)
+  $('poster').src=$('poster').dataset.fallback
   $('poster').hidden=false;$('points').hidden=true;ui.ruler.hidden=ui.elevations.hidden=true
   panel()
   const overlay=overlayRoute()

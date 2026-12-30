@@ -1,3 +1,4 @@
+import {annotate} from './structured-data.mjs'
 import {returnTemplates} from './pack-returns.mjs'
 import {packOverview} from './pack-overview.mjs'
 import {gunzipSync} from 'node:zlib'
@@ -56,7 +57,8 @@ writeFileSync('assets/cover-worker.js', worker)
 writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', version)
   .replace('@@model@@', modelURL)
   .replace('@@field@@', fieldURL)
-  .replace('@@poster@@', assetURL('assets/poster.webp'))
+  .replaceAll('@@ink@@', assetURL('assets/tower-ink.webp'))
+  .replaceAll('@@poster@@', assetURL('assets/poster.webp'))
   .replace("'@@overview@@'",()=>JSON.stringify(overview).replaceAll('<','\\u003c')))
 
 // Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
@@ -67,7 +69,8 @@ const pages = [
 mkdirSync('public', { recursive: true })
 for (const file of [...pages, 'catalog.css', 'catalog.js', 'THIRD_PARTY_NOTICES.txt',
   'f2852fc6a9fad2215488b094cb5b4084.txt', 'google36ead8fa55cf17e9.html']) {
-  cpSync(file, `public/${file}`)
+  if (file.endsWith('.html')) writeFileSync('public/' + file, annotate(file, read(file)))
+  else cpSync(file, 'public/' + file)
 }
 // For repeat builds leave byte-identical model chunks and atlas files in
 // place. Do not rely on timestamps or file size alone for regenerated plates.
@@ -97,7 +100,7 @@ for (const file of ['corners.html', 'plaques.html']) {
     writeFileSync(join('public', path), bytes)
     return path
   })
-  writeFileSync(join('public', file), html)
+  writeFileSync(join('public', file), annotate(file, html))
 }
 
 // The tracked GitHub Pages entry keeps using the source GLB. The deployment

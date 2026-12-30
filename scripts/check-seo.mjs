@@ -19,6 +19,12 @@ assert.ok(read('robots.txt').includes('Sitemap: ' + base + 'sitemap.xml'))
 
 const titles = new Set(), descriptions = new Set()
 const pages = new Map()
+let photoCount = 0
+const checkAsset = url => {
+  assert.equal(new URL(url).origin, new URL(base).origin)
+  const path = new URL(url).pathname
+  assert.ok(path.startsWith('/assets/') && existsSync('public' + path), url)
+}
 for (const [i, file] of files.entries()) {
   const html = read('public/' + file)
   assert.doesNotMatch(html, /https?:\/\/[^/\s"]+\.vercel\.app\b/i, file)
@@ -45,6 +51,38 @@ for (const [i, file] of files.entries()) {
   const page = schema['@graph'].find(item => item.url === url && /Page$/.test(item['@type']))
   assert.equal(page?.name, title, file)
   assert.equal(page.description, description)
+  const byType = type => schema['@graph'].find(item => item['@type'] === type)
+  if (file === 'index.html') {
+    const tower = byType('LandmarksOrHistoricalBuildings')
+    assert.ok(tower.alternateName.includes('Yingxian Wooden Pagoda'))
+    const model = byType('3DModel')
+    assert.equal(page.mainEntity['@id'], model['@id'])
+    assert.equal(model.about['@id'], tower['@id'])
+    checkAsset(model.encoding.contentUrl)
+    for (const ref of page.image) {
+      const asset = schema['@graph'].find(item => item['@id'] === ref['@id'])
+      assert.equal(asset['@type'], 'ImageObject')
+      checkAsset(asset.contentUrl)
+    }
+    assert.match(html, /id="poster"[^>]*src="assets\/tower-ink\.webp\?v=/)
+  } else {
+    const trail = byType('BreadcrumbList')
+    assert.equal(page.breadcrumb['@id'], trail['@id'])
+    assert.deepEqual(trail.itemListElement.map(({position,item}) => [position,item]), [[1,base],[2,url]])
+    assert.ok(html.includes('aria-label="面包屑"') && html.includes('aria-current="page"'), file)
+    if (file === 'guide.html') assert.equal(page.mainEntity['@id'], byType('Article')['@id'])
+    if (file !== 'photoglyphs.html') {
+      const photos = (byType('Article') || page).image
+      assert.ok(Array.isArray(photos) && photos.length, file)
+      for (const photo of photos) {
+        assert.equal(photo['@type'], 'ImageObject')
+        checkAsset(photo.contentUrl)
+        assert.ok(photo.caption && photo.creator.name && photo.creditText && photo.isBasedOn, file)
+        assert.match(photo.license, /^https:\/\/creativecommons\.org\/licenses\//)
+        photoCount++
+      }
+    }
+  }
   const body = html.replace(/<(template|script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
   assert.equal((body.match(/<h1\b/g) || []).length, 1, file)
   const links = [...body.matchAll(/<a\b[^>]*?href="([^"]+)"/g)].map(m => new URL(m[1], url))
@@ -61,15 +99,17 @@ let checked = 0
 for (const file of ['corners.html', 'plaques.html']) {
   const html = read('public/' + file)
   const source = [...read(file).matchAll(/data:image\/(?:webp|jpeg);base64,([A-Za-z0-9+/=]+)/g)]
-  const images = [...html.matchAll(/assets\/folio\/[a-f0-9]+\.(?:webp|jpeg)/g)]
+  // JSON-LD also refers to gallery images. Count only the original gallery payload.
+  const payload = html.match(/<script [^>]*type="application\/json"[^>]*>(.*?)<\/script>/s)[1]
+  const images = [...payload.matchAll(/assets\/folio\/[a-f0-9]+\.(?:webp|jpeg)/g)]
   assert.ok(source.length > 0 && !html.includes('data:image/'), file)
   assert.equal(images.length, source.length, file)
   for (const [i, [path]] of images.entries()) {
     assert.ok(readFileSync('public/' + path).equals(Buffer.from(source[i][1], 'base64')), path)
     checked++
   }
-  const data = JSON.parse(html.match(/<script [^>]*type="application\/json"[^>]*>(.*?)<\/script>/s)[1])
+  const data = JSON.parse(payload)
   const targets = [...html.matchAll(/<a href="#([^"]+)"/g)].map(m => m[1])
   assert.deepEqual(targets, data.map(row => row.key || row.k + '/1'), file + ' directory order')
 }
-console.log('Verified %d canonical pages, structured data, links and %d lossless gallery images', files.length, checked)
+console.log('Verified %d canonical pages, %d photo credits, links and %d lossless gallery images', files.length, photoCount, checked)
