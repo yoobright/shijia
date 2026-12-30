@@ -268,7 +268,7 @@ export function fitCasing(g,material){
     const at=(v,n)=>Math.abs(v*1000-n)<.08
     if(id===22)return at(max.y,f[7][0])&&min.x<-3.5&&count>=36
     if(id===61)return at(min.y,f[0][0])&&count===24
-    if(id===62)return (at(min.y,floorY[i])||at(min.y,floorY[i]-5))&&[36,72].includes(count)
+    if(id===62)return (at(min.y,floorY[i])||at(min.y,floorY[i]-5))&&[36,48,72].includes(count)
     if(id===57)return count===22&&at(max.y,floorY[i]-47)
     return min.y*1e3<f[0][0]&&max.y*1e3>f[0][0]&&max.x>4.3
   })
@@ -299,7 +299,7 @@ export function fitCasing(g,material){
   }else if(id===62){
     // Follow the fixed stile on the window side. Keep the genuine
     // variations in doorway width, including the west opening.
-    for(let i=0;i<(count===36?2:4);i++){
+    for(let i=0;i<(count===72?4:2);i++){
       const row=Array.from({length:36},(_,j)=>sample(i*36+j))
       const x=row.reduce((a,p)=>a+p[0],0)/36
       const col=(Math.abs(x)>3000?2:1)*Math.sign(x)

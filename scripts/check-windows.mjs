@@ -54,7 +54,12 @@ function fitted(g,m,attribute,part,removed){
       if(removed.includes(i/36))continue
       for(let j=i;j<i+36;j++)assert.equal(g.index.array[next++],indices[j],'window index order changed')
     }
-    if(part.material===62)next+=indices.length/2 // One recessed header per opening.
+    if(part.material===62){
+      const x=attribute(part.attributes.POSITION).filter((_,i)=>i%3===0)
+      const skew=indices.length===72&&Math.min(...x.filter(u=>u>0))>1.2
+      // One strip per opening. The diagonal lights have a centre stile.
+      next+=skew?72:indices.length/2
+    }
     assert.equal(next,g.index.count,'window triangle count changed')
   }
   const onceIndex=g.index.array.slice()
@@ -512,6 +517,6 @@ export function checkWindows(doc,attribute,name){
   }
   assert.equal(cells,9626)
   assert.equal(pairs,96)
-  assert.equal(delta,12*(96-17)+256*(frameTriangles-100-24),'window triangle budget')
+  assert.equal(delta,12*(96+16-17)+256*(frameTriangles-100-24),'window triangle budget')
   console.log(name,'verified 256 leaves across 32 faces,',cells,'clear lattice cells, net triangles',delta)
 }

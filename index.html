@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-model="assets/overview.glb.gz?v=seats111">
+<html lang="zh-CN" data-model="assets/overview.glb.gz?v=480f5bba5a29">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -25,7 +25,7 @@
 <noscript><style>
   #loading,#about,#dock,#stack,#float,#orientation{display:none}
 </style></noscript>
-<link rel="preload" href="catalog.js?v=c7ad77aec058" as="script" media="(scripting: enabled)">
+<link rel="preload" href="catalog.js?v=c49fa9a97174" as="script" media="(scripting: enabled)">
 <script>
   // A photo, drawing or info link can be used without opening the 3D viewer.
   if (!/^#(about|tea|gallery|photos|draw|compare|alignment)(\/|$)/.test(location.hash)) {
@@ -35,7 +35,7 @@
     model.crossOrigin = 'anonymous'
     model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
-    light.href = 'assets/timber-light.bin.gz?v=shelter111'
+    light.href = 'assets/timber-light.bin.gz?v=856e416f381b'
     document.head.append(light)
     // Keep model reception and decompression moving while WebGL starts.
     // On a blocked worker the viewer falls back to its regular loader.
@@ -67,7 +67,7 @@
   }
 </script>
 <link rel="license" href="THIRD_PARTY_NOTICES.txt">
-<link rel="stylesheet" href="catalog.css?v=c7ad77aec058">
+<link rel="stylesheet" href="catalog.css?v=c49fa9a97174">
 </head>
 <body>
 <div id="wash" aria-hidden="true"></div>
@@ -76,7 +76,7 @@
 <canvas id="grain" aria-hidden="true"></canvas>
 <main id="frame">
   <canvas id="view" aria-label="佛宫寺释迦塔三维模型，拖动旋转，滚轮缩放，右键平移"></canvas>
-  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=surface111">
+  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=74ff2e915e3b">
   <div id="ruler" hidden></div><div id="elevations" hidden></div>
   <div id="points" hidden></div>
 </main>
@@ -304,6 +304,6 @@
     }
   })
 </script>
-<script defer src="catalog.js?v=c7ad77aec058"></script>
+<script defer src="catalog.js?v=c49fa9a97174"></script>
 </body>
 </html>

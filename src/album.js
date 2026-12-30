@@ -4,9 +4,10 @@ import tileRows from './eave-rows.json'
 import {angles} from './angles.js'
 import {bracketPhotos, eaves, eaveViews, windowHeads, terminals, terminalKey} from './eaves.js'
 import {frames} from './frames.js'
+const surfaceVersion=typeof RENDER_REVISION==='undefined'?'':'?v='+RENDER_REVISION
 const galleryRenders=new Set(['hero.webp','aerial.webp','eave.webp','finial.webp'])
 const plateURL = file => 'assets/plates/' + file + (
-  file.endsWith('-model.webp')||galleryRenders.has(file) ? '?v=surface111' : '?v=murals19')
+  file.endsWith('-model.webp')||galleryRenders.has(file) ? surfaceVersion : '?v=murals19')
 const shi = '<a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener noreferrer">Lu Shi 等，2024，Buildings 14(5)，图 7</a>'
 const li = '<a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener noreferrer">李泽辉等，2021</a>'
 const collection = {

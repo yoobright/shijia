@@ -159,7 +159,11 @@ export function fitScreens(g,material){
       else if(!outer&&w<m-.34)w=opening
       place(p,i,Math.sign(x)*w,y,z)
     }
-    const headers=outer?[-centre,centre]:[0]
+    // On a diagonal face the central mullion reaches the head. Stop
+    // either backing strip against it. Cardinal doorways remain clear.
+    const half=outer?span/2:skew?(pair-.000012)/2:opening
+    const edge=rib+half+.000012
+    const headers=outer?[-centre,centre]:skew?[-edge,edge]:[0]
     const {x0,x1,y0,y1,last:n}=pieces[0]
     const map=new Map()
     for(let i=0;i<n;i++)map.set(verts[i],i)
@@ -170,11 +174,11 @@ export function fitScreens(g,material){
       const attr=new BufferAttribute(all,size,a.normalized)
       for(const [j,cx] of headers.entries())for(let k=0;k<n;k++){
         const i=verts[k],x=flatX[i],y=p.getY(i),z=flatZ[i]
-        const row=p.count+j*n+k,X=mix(-1,1,(x-x0)/(x1-x0))*(outer?span/2:opening)
+        const row=p.count+j*n+k,X=mix(-1,1,(x-x0)/(x1-x0))*half
         const Y=mix(top,head,(y-y0)/(y1-y0))
         if(key==='position'){place(attr,row,cx+X,Y,z>0?-.014:-.056);continue}
         const data=
-          key==='color'?[75,70,67,255]:key==='uv'?[(X+.28*z)/2.58,(Y+z*.44)/1.29]:
+          key==='color'?[75,70,67,255]:key==='uv'?[(X+(skew?cx:0)+.28*z)/2.58,(Y+z*.44)/1.29]:
           a.array.subarray(i*size,(i+1)*size)
         all.set(data,row*size)
       }

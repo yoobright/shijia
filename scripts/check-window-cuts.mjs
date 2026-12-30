@@ -47,7 +47,7 @@ export function checkWindowCuts(scene,mode,output){
     }
     if(!g.boundingBox)g.computeBoundingBox()
     const {min,max}=g.boundingBox,mat=m.material.name,ix=g.index.array
-    if(max.x<1.4||max.z<9.3||max.y<18.18||min.y>46.32)return
+    if((max.x<1.4&&mat!=='post_red61')||max.z<9.3||max.y<18.18||min.y>46.32)return
     for(const [l,[foot,sill,head,top]] of levels.entries()){
       if(min.y*1000>top+.01||max.y*1000<foot-.01)continue
       const assembled=[]
@@ -80,6 +80,7 @@ export function checkWindowCuts(scene,mode,output){
         tri=>tri.every(([x,z,y])=>y>=foot-.01&&y<=sill-167+.01&&z>9200))
       if(mat==='cedar_red57'&&close(max.y*1e3,sill-47))take('deck',12)
       if(mat==='post_red61'&&close(min.y*1e3,foot))take('sills')
+      if(mat==='post_red61'&&max.x<.13&&close(min.y*1e3,sill))take('middle')
       if(mat==='red_red62'&&min.y*1e3>sill-10&&max.y*1e3<head+10)
         take(max.x>3?'outer':'inner')
       if(!assembled.length)continue
@@ -100,8 +101,23 @@ export function checkWindowCuts(scene,mode,output){
   for(const [l,[foot,sill,head,top,base,tip]] of levels.entries()){
     for(const [n,row] of rows[l].entries()){
       const id=[mode,l+2,n].join('/')
-      assert.equal(Object.keys(row).length,7,id+' '+Object.keys(row))
+      assert.equal(Object.keys(row).length,n%2?8:7,id+' '+Object.keys(row))
       const f=key=>pieces[row[key]]
+      assert.equal(row.middle!==undefined,n%2===1,id)
+      const y=head-14.81
+      const d=base+(tip-base)*(y-foot)/(top-foot)-33
+      const strips=cut(f('inner'),y,d)
+      if(n%2){
+        const post=cut(f('middle'),y,d)
+        assert.equal(post.length,2)
+        assert(!strips.some(x=>Math.abs(x)<90))
+        for(const x of post){
+          const delta=Math.min(...strips.map(u=>Math.abs(u-x)))
+          assert(delta<.02,id+' centre stile has no rebate')
+          worst=Math.max(worst,delta)
+          count++
+        }
+      }else assert.equal(strips.filter(x=>Math.abs(x)<800).length,0,id)
       const adjacent=f('shaft').filter(t=>t[0][0]>3000).map(t=>t.map(([x,z,y])=>
         [(x-z)*Math.SQRT1_2,(x+z)*Math.SQRT1_2,y]))
       for(const [key,y] of [['sills',foot+9],['sills',sill-41.98],['sills',head+12.14],

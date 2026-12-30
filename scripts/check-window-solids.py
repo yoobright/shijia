@@ -50,8 +50,11 @@ def inspect(path):
                     cache[num] = list(split(name, mesh))
                 items.extend(cache[num])
             names = Counter(row[0] for row in items)
-            assert names == dict(shaft=3, adjacent=1, lintel=3, sills=6,
-                                 deck=1, underlay=1, outer=6, inner=3), names
+            expected = dict(shaft=3, adjacent=1, lintel=3, sills=6,
+                            deck=1, underlay=1, outer=6, inner=3)
+            if side % 2:
+                expected.update(middle=1, inner=4)
+            assert names == expected, names
             for first, second in itertools.combinations(items, 2):
                 k, i, v, a, b = first
                 q, j, w, c, d = second

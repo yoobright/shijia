@@ -4,20 +4,39 @@ import {gunzipSync} from 'node:zlib'
 import {overviewLayouts} from './overview-layouts.mjs'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = path => readFileSync(path, 'utf8')
-const glb=gunzipSync(readFileSync('assets/overview.glb.gz'))
+// Keep the poster, the shadow field and the registered renders on the
+// same revision as the installed geometry. Share the exact URL with
+// preload. A change to one plate never invalidates the model or font.
+const digest = data => createHash('sha256').update(data).digest('hex').slice(0, 12)
+const assetURL = path => path + '?v=' + digest(readFileSync(path))
+const source = 'assets/overview.glb.gz'
+const rawModel = readFileSync(source)
+const modelURL = source + '?v=' + digest(rawModel)
+const fieldURL = assetURL('assets/timber-light.bin.gz')
+const plates = createHash('sha256')
+for (const name of readdirSync('assets/plates').sort()) {
+  if (/^(hero|aerial|eave|finial|.+-model)\.webp$/.test(name)) {
+    plates.update(name).update(readFileSync('assets/plates/' + name))
+  }
+}
+const glb=gunzipSync(rawModel)
 const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)))
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL('../src/', import.meta.url)),
   entryPoints: ['catalog.js'],
   plugins: [returnTemplates],
   bundle: true,
-  define: { OVERVIEW_LAYOUTS: JSON.stringify(overviewLayouts(manifest)) },
+  define: {
+    OVERVIEW_LAYOUTS: JSON.stringify(overviewLayouts(manifest)),
+    SHELTER_URL: JSON.stringify(fieldURL),
+    RENDER_REVISION: JSON.stringify(plates.digest('hex').slice(0, 12))
+  },
   minify: true,
   write: false,
   target: 'es2022',
@@ -35,6 +54,9 @@ writeFileSync('catalog.js', js)
 writeFileSync('catalog.css', css)
 writeFileSync('assets/cover-worker.js', worker)
 writeFileSync('index.html', read('src/catalog.html').replaceAll('@@version@@', version)
+  .replace('@@model@@', modelURL)
+  .replace('@@field@@', fieldURL)
+  .replace('@@poster@@', assetURL('assets/poster.webp'))
   .replace("'@@overview@@'",()=>JSON.stringify(overview).replaceAll('<','\\u003c')))
 
 // Keep the root usable by GitHub Pages. Publish only runtime files on Vercel.
@@ -81,8 +103,8 @@ for (const file of ['corners.html', 'plaques.html']) {
 // The tracked GitHub Pages entry keeps using the source GLB. The deployment
 // build also has a losslessly filtered variant with a content-addressed URL.
 const packed=packOverview(glb,manifest)
-const revision=createHash('sha256').update(packed).digest('hex').slice(0,12)
+const revision=digest(packed)
 writeFileSync('public/assets/overview.pack.gz',packed)
 writeFileSync('public/index.html',read('index.html').replace(
-  'assets/overview.glb.gz?v=seats111','assets/overview.pack.gz?v='+revision
+  modelURL,'assets/overview.pack.gz?v='+revision
 ))

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-model="assets/overview.glb.gz?v=seats111">
+<html lang="zh-CN" data-model="@@model@@">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -35,7 +35,7 @@
     model.crossOrigin = 'anonymous'
     model.href = document.documentElement.dataset.model
     const light = model.cloneNode()
-    light.href = 'assets/timber-light.bin.gz?v=shelter111'
+    light.href = '@@field@@'
     document.head.append(light)
     // Keep model reception and decompression moving while WebGL starts.
     // On a blocked worker the viewer falls back to its regular loader.
@@ -76,7 +76,7 @@
 <canvas id="grain" aria-hidden="true"></canvas>
 <main id="frame">
   <canvas id="view" aria-label="佛宫寺释迦塔三维模型，拖动旋转，滚轮缩放，右键平移"></canvas>
-  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="assets/poster.webp?v=surface111">
+  <img fetchpriority="high" id="poster" alt="应县木塔全景渲染图" src="@@poster@@">
   <div id="ruler" hidden></div><div id="elevations" hidden></div>
   <div id="points" hidden></div>
 </main>

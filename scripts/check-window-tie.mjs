@@ -2,6 +2,7 @@
 // Coordinates in the SE facade plane are metres. No photos or scores are
 // used by this test. It checks the fit, not a load-bearing hypothesis.
 import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
 import {Box3,DoubleSide,Matrix4,Raycaster,Vector3} from 'three'
 import {untextured} from './untextured.mjs'
 import {assembleTower} from '../src/assemble.js'
@@ -16,6 +17,7 @@ const hits=(objects,x,h)=>{
   ray.set(eye.set(x,h,11.80).applyAxisAngle(axis,rot),direction)
   return ray.intersectObjects(objects,false).filter(f=>f.distance<1.2).map(f=>11.80-f.distance)
 }
+if(process.argv[2])mkdirSync(process.argv[2],{recursive:true})
 for(const mode of ['overview','detail','master']){
   const scene=await untextured(mode==='master'?'yingxian':'overview')
   for(const o of assembleTower(scene))o.updateMatrix()
