@@ -61,8 +61,13 @@ export function member(sid,row){
     // the wall plane. Check the section: the centre of each second
     // arm at the fourth hip sits 42 mm off that plane after fitting.
     const wallArm=!board&&(k===1||k===7)&&vmin<=0&&vmax>=0&&vmax-vmin<23100
-    const screen=wallArm?Math.min(1,Math.max(0,(mid-29000)/44000)):0
+    // Three pairs at 338, 703 and 1035 mm. The first arm lies
+    // below a wider shoulder. The upper one reaches past it again.
+    const hipSeat=wallArm&&level===4
+    const screen=hipSeat?(mid<50000?1.369:mid<81000?.614:.439):
+      wallArm?Math.min(1,Math.max(0,(mid-29000)/44000)):0
     const toe=!board&&hmin<=0&&hmax<=39500
+    const rollGain=hipSeat&&mid<81000?.135:.40
     const band=.344+.068*phase
     for(let j=0;j<faces.length;j+=3){
       const i=3*faces[j],l=3*faces[j+1],m=3*faces[j+2]
@@ -81,7 +86,11 @@ export function member(sid,row){
         :end?1:flat?2:0
       // The recessed face sees less sky than the lip and roll exposed
       // beyond it. Leave the per-vertex opening from the ray bake intact.
-      const sky=1-screen*side/mag*(level ? .35 : .66)
+      const down=hipSeat?Math.max(0,-ny/mag):0
+      const plane=Math.max(0,Math.min(1,(down-.928)/.054))
+      const shadow=screen*side/mag*(level ? .35 : .66)
+      const cheek=hipSeat&&mid>=81000?1-shadow+down*.175:
+        1-Math.max(shadow,down*(mid<50000?.42:.254))
       const endLoss=!board&&!level&&end?Math.min(.32,Math.max(0,(mid-31000)*.000010)):0
       const faceId=(normalId*8+projection)*4096
       for(let n=0;n<3;n++){
@@ -119,7 +128,14 @@ export function member(sid,row){
           const openness=light?((light.charCodeAt(index>>1)>>(4*(index&1)))&15)/15:.68
           const roll=wallArm?Math.max(0,-ny/mag)*Math.max(0,Math.min(1,(Math.max(c*d-s*t,c*d+s*t)-30000)/59000)):0
           const foot=toe?Math.max(0,-ny/mag)*(openness-.40):0
-          const shade=(.39+.72*openness)*sky*(1+.40*roll+.63*foot-endLoss)
+          let sky=cheek
+          if(plane&&mid<81000){
+            // The outside edge sees more court than the same
+            // horizontal face behind it. Mirror the two wings.
+            const rim=.5+Math.sign(a)*w/(vmax-vmin)
+            sky+=plane*(rim-.608)*(mid<50000?.448:.17)
+          }
+          const shade=(.39+.72*openness)*sky*(1+rollGain*roll+.63*foot-endLoss)
           const tone=frame?(mat===68?222:flat?161:172):(mat===30?140:board?149:mat===31?175:161)*(end?1.02:flat?.89:1)
           const shade8=Math.min(247,Math.round(tone*shade*surface*(.95+phase*.08)))
           if(mat===21){

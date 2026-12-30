@@ -50,7 +50,7 @@ const sample=`
   uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
   uniform float diffuseSky,enclosedStorey;
   uniform vec3 eavePieces;
-  float timberLight(vec3 p,vec3 n,float tone,vec3 eye,out float well) {
+  float timberLight(vec3 p,vec3 n,float tone,vec3 eye,vec2 sunLocal,out float well) {
     // Four upper chambers seen through the lattice. Their joists continue
     // well behind the sampled eave volumes, where the sky is occluded.
     well=1.;
@@ -157,6 +157,31 @@ const sample=`
     // The roof boards see the courtyard through the spaces between
     // rafters. At the same depth the vertical faces of adjacent shafts
     // screen one another. Both still receive the direct sun separately.
+    // Fourth hip. The two 178 mm arms cross the wall planes at
+    // r=10.2255. Local heights above the plate at 38.745 m are
+    // 210 mm (free underside) and 910–1190 mm (upper arm).
+    // Confine the returned sky to the length of the upper arm.
+    if(band==7 && p.y<40. && p.y>38.9){
+      float nearR=p.z-10.2255;
+      float farR=.70710678*(abs(p.x)+p.z)-10.2255;
+      float dr=max(nearR,farR);
+      float slot=abs(nearR)<abs(farR)?nearR:farR;
+      float down=smoothstep(.78,.994,-n.y);
+      float hip=abs(.92387953*abs(p.x)-.38268343*p.z);
+      float bed=(1.-smoothstep(.089,.119,abs(slot)))*(1.-smoothstep(1.87,2.06,hip));
+      float low=1.-smoothstep(.013,.044,abs(p.y-38.955));
+      float high=1.-smoothstep(.132,.188,abs(p.y-39.782));
+      float sealed=1.-smoothstep(-.007,.046,slot);
+      float crossing=smoothstep(.02,.14,dr)*(1.-smoothstep(.61,1.23,dr));
+      // The inner wall, grille and beams return light to the soffit.
+      // Approximate their shared orientation, never light the underside
+      // with a direct ray or rotate the stain with the camera.
+      float wing=step(nearR,farR);
+      vec2 arm=mix(vec2(0.,1.),vec2(.70710678),wing);
+      float facing=dot(arm,sunLocal);
+      float returnLight=.128+.77*smoothstep(.205,.543,facing);
+      well*=1.+bed*(high*mix(.954*crossing,returnLight,down)-down*low*sealed*.518);
+    }
     float eave=blend*(1.-balcony)*smoothstep(.29,.53,bay.x);
     float bottom=smoothstep(.06,.61,-n.y);
     float lip=smoothstep(.59,.92,bay.y);
@@ -327,7 +352,18 @@ export function timberFinish(m){
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
         float well;
-        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,well);
+        // Express the solar direction in the local axes of each of
+        // the eight rotated instances. The sky itself is shared.
+        vec2 sunLocal=vec2(0.);
+        #if NUM_DIR_LIGHTS>0
+        if(vLocalPoint.y>39.58&&vLocalPoint.y<40.){
+          vec3 dir=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+          vec2 rotated=vTowerPoint.xz/max(.01,dot(vLocalPoint.xz,vLocalPoint.xz));
+          vec2 bay=vec2(dot(rotated,vLocalPoint.xz),dot(rotated,vec2(vLocalPoint.z,-vLocalPoint.x)));
+          sunLocal=vec2(dot(bay,vec2(dir.x,-dir.z)),dot(bay,dir.zx))*smoothstep(.12,1.41,directionalLights[0].color.g);
+        }
+        #endif
+        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,sunLocal,well);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y)*skyWood.z;':''}
         ${turned?`
         // Only the sheltered wood under an exposed lip loses this
