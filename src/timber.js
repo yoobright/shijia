@@ -49,11 +49,11 @@ const sample=`
   uniform highp sampler3D shelter;
   uniform vec4 timberBoxes[${cells.length}], timberFrames[${cells.length}];
   uniform float diffuseSky,enclosedStorey;
-  uniform vec3 eavePieces;
-  float timberLight(vec3 p,vec3 n,float tone,vec3 eye,vec2 sunLocal,out float well) {
+  uniform vec4 eavePieces;
+  float timberLight(vec3 p,vec3 n,float tone,vec3 eye,vec2 sunLocal,out float well,out float upperSky) {
     // Four upper chambers seen through the lattice. Their joists continue
     // well behind the sampled eave volumes, where the sky is occluded.
-    well=1.;
+    well=1.;upperSky=0.;
     float room=1.;
     // First-storey clerestory. A ray entering the west grille reaches
     // the far timber 4.44 m behind the facade, below the first gallery.
@@ -178,9 +178,24 @@ const sample=`
       // with a direct ray or rotate the stain with the camera.
       float wing=step(nearR,farR);
       vec2 arm=mix(vec2(0.,1.),vec2(.70710678),wing);
+      arm.x*=sign(p.x);
       float facing=dot(arm,sunLocal);
       float returnLight=.128+.77*smoothstep(.205,.543,facing);
       well*=1.+bed*(high*mix(.954*crossing,returnLight,down)-down*low*sealed*.518);
+      // Standing cheeks see more of the *adjacent* side of the court.
+      // Weigh the two pitches equally where the diagonal timber crosses.
+      float other=dot(vec2(.70710678*sign(p.x),1.70710678)-arm,sunLocal);
+      float balance=clamp(3.1*(facing-other),-1.,1.);
+      float flare=smoothstep(.73,1.16,hip);
+      // Mid-level shoulder and short return above the corner seat.
+      float middle=1.-smoothstep(.131,.196,abs(p.y-39.448));
+      float outer=mix(.15,1.,flare)*middle;
+      float upright=1.-smoothstep(.32,.87,abs(n.y));
+      float transfer=.143*(middle+high);
+      float tip=smoothstep(.38,1.23,hip);
+      float total=middle*(.1243+.07*tip)+high*mix(.136,.067,down);
+      float trim=outer*.206;
+      well*=1.+bed*upright*(total+balance*transfer-trim);
     }
     float eave=blend*(1.-balcony)*smoothstep(.29,.53,bay.x);
     float bottom=smoothstep(.06,.61,-n.y);
@@ -191,6 +206,124 @@ const sample=`
     float rafters=eavePieces.y*eave*(.62+.38*smoothstep(.12,.58,bay.y));
     float reveal=eavePieces.z*eave*smoothstep(.39,.85,bay.y);
     ambient*=1.-rafters*(.54-.22*bottom)-.39*reveal;
+
+    // Third and fourth eaves share similar flying rafter beds.
+    // Keep the deep inter-joist slot screened from the zenith. A
+    // projected bracket looks down on a larger patch of the court.
+    if(band==5||band==7){
+      float cornerWell=well;
+      // Blend the sky directions of adjacent faces across the hip.
+      float ridge=.92387953*abs(p.x)-.38268343*p.z;
+      float acrossHip=smoothstep(-1.52,1.52,ridge);
+      float nearSun=mix(sunLocal.y,.70710678*(sunLocal.y+sign(p.x)*sunLocal.x),acrossHip);
+      float sunward=smoothstep(.28,.76,nearSun);
+      float across=length(sunLocal);
+      float fourth=float(band==7);
+      float lee=(1.-smoothstep(.055,.55,nearSun))*smoothstep(.23,.78,across);
+      float zenith=1.-smoothstep(.08,.24,access);
+      float lip=smoothstep(.50,.741,bay.y);
+      float reveal=smoothstep(.236,.412,bay.y)*(1.-smoothstep(.51,.66,bay.y));
+      float fall=smoothstep(.37,.51,bay.x)*(1.-smoothstep(.65,.765,bay.x));
+      // bay.x is height between the two eave datums, bay.y depth
+      // towards the eave. Use the same zones for all eight faces.
+      float upper=smoothstep(.56,.685,bay.x);
+      float spill=.45+.55*smoothstep(.04,.49,access);
+      float skyBand=1.-smoothstep(.15,.70,abs(nearSun));
+      float stepLight=lip*.734*mix(.27+.58*fourth,1.,sunward);
+      stepLight+=lip*skyBand*(.938+.188*fourth);
+      stepLight*=mix(.42,1.,smoothstep(.144,.64,across));
+      stepLight*=1.+1.31*zenith;
+      // The downward boarding edge still sees the outer court.
+      stepLight+=eavePieces.w*lip*(.5108+.7232*lee+.3164*fourth);
+
+      float bottomLit=smoothstep(.0,.77,-n.y);
+      float trim=(1.-.719*zenith)*(.911+.089*bottomLit);
+      float bracket=reveal*fall;
+      float bars=3.61*spill*(1.-.94*upper)*(1.+.904*fourth);
+      bars*=1.+.52*skyBand*(1.-upper);
+      bars+=.78*(1.-upper)*(1.+.41*fourth);
+      float curved=2.254*(.12+.88*upper)*(1.+.13*fourth)*(1.-.518*skyBand);
+      float returnTile=trim*bracket*(mix(.046,1.,lee)*bars+lee*curved);
+      returnTile*=mix(.74,1.224,fourth)*(1.-.123*skyBand);
+      upperSky=min(1.,blend*(.89*lip+bracket))*(.6+.4*lee)*smoothstep(.13,.76,across);
+      // The leading edge sees the slope below, while each pocket
+      // behind the purlin sees little more than the adjacent timber.
+      float uphill=smoothstep(.446,.63,bay.y)*smoothstep(.435,.58,bay.x);
+      float roofSlot=smoothstep(.44,.591,bay.y);
+      float sideGap=1.-smoothstep(.0,1.60,abs(ridge));
+      float deepGap=1.-smoothstep(.02,.25,access);
+      returnTile*=(1.-uphill)*(1.-sideGap*.61)*(1.+.19*skyBand+.156*deepGap);
+      // Across an inter-rafter pocket the soffit sees two
+      // dark cheeks on either side. Its open solid angle is far
+      // smaller than at the lower edge of either cheek.
+      float pocketFace=roofSlot*smoothstep(.32,.54,bay.x);
+      float boarding=eavePieces.x*pocketFace;
+      float endGrain=step(.5,eavePieces.z+eavePieces.w);
+      float ceiling=sunward*.173*reveal*upper;
+      stepLight*=mix(1.,.94,pocketFace*(1.-endGrain));
+      // Trapped between adjacent bracket sets, a vertical
+      // cheek sees only part of the sky above the edge.
+      float rim=.78+.22*sunward;
+      float grazing=1.-smoothstep(-.51,.0,nearSun);
+      stepLight+=lip*(.14+.49*skyBand)*(1.-grazing);
+      stepLight*=1.-.19*uphill*(1.-boarding);
+      float purlin=upper*bracket*(1.-roofSlot)*(1.-.67*bottomLit);
+      returnTile+=mix(2.68,1.84,fourth)*lee*purlin*(.70+.59*zenith);
+      returnTile*=1.-.83*rim*max(0.,nearSun)*(1.-sunward)*(1.-upper);
+      returnTile*=1.-.93*boarding;
+      well*=1.-.159*blend*boarding;
+      well*=max(.24,1.+blend*(stepLight-ceiling));
+      // Limit overlapping returns where the timber sees both courts.
+      float ceilingGain=(2.43+.95*fourth)*trim;
+      well+=blend*min(well*returnTile,ceilingGain);
+      upperSky*=1.-.33*bracket*bottomLit;
+      // The crossed arms, overhanging the joins of two roofs, already
+      // have their own fill term. Keep the broad return off these arms.
+      float straight=smoothstep(1.27,2.23,abs(ridge));
+      // When the sun lies beyond the adjacent return, rafters see the
+      // sky but the pockets below see the shaded roof and the gallery.
+      float crossLight=max(0.,across*across-nearSun*nearSun);
+      float oblique=smoothstep(.27,.602,-nearSun)*smoothstep(.104,.291,crossLight);
+      float cut=oblique*bracket;
+      float shade=mix(.96+.32*fourth,.451+.081*fourth,upper);
+      well=mix(well,cornerWell*shade,cut*.984);
+
+      // The open return on the opposite pitch reaches the lower
+      // brackets. It disappears in front of a vertical roof cheek.
+      // When the cross component dominates, the return washes
+      // over the flank of the hip, missing the middle of the bay.
+      float axial=nearSun*nearSun-crossLight;
+      float lightCourt=smoothstep(.19,.57,nearSun)*smoothstep(.034,.194,crossLight)
+                       *smoothstep(-.193,.173,axial);
+      well*=1.+mix(.76,.94,fourth)*lightCourt*bracket*(1.-.84*upper);
+      // Under back light the opening between the eave and gallery
+      // admits diffuse light at the foot of the arm. A flat upright
+      // cheek sees less of that opening than its underside.
+      float deepFace=smoothstep(.48,.76,-nearSun)*(1.-oblique)*bracket;
+      float shoulder=1.-smoothstep(.14,.544,abs(n.y));
+      float plane=1.-.21*shoulder;
+      float foot=mix(1.24,1.64,fourth);
+      float courtFace=mix(foot,mix(.94,.703,fourth),upper);
+      well*=mix(1.,courtFace*plane,deepFace);
+      // Both the deep pocket and the gallery cut out a portion of
+      // the blue sky. Preserve the low warm reflection on the edge.
+      float exchange=smoothstep(.25,.68,-nearSun);
+      float opening=mix(.53,.28,exchange);
+      upperSky*=mix(.56,.89,upper*opening+lip*.5);
+      upperSky*=(1.-.51*cut)*(1.-exchange*cut*.61);
+      upperSky*=1.-mix(.12,.385,fourth)*exchange*bracket;
+      well=mix(cornerWell,well,straight);
+      // Side illumination enters the upper part of the opening
+      // even when the sun is just tangent to the facade.
+      float grazingSky=skyBand*fourth*smoothstep(.28,.70,across);
+      float skyWindow=max(exchange,.80*grazingSky)*bracket*(1.-.76*cut);
+      upperSky=clamp(upperSky+mix(.36,.68,fourth)*skyWindow*(upper-.31),0.,.927)*straight;
+      // A vertical face close to the sky sees the opening. Farther back
+      // the slats cut off the same arc of sky on both sides.
+      float shield=eavePieces.x*(1.-.58*bottomLit);
+      float openEdge=smoothstep(.48,.71,bay.y)*(1.-shield*1.4);
+      well*=1.+mix(.022,.073,fourth)*straight*exchange*blend*(openEdge+.44*skyWindow*upper);
+    }
     return min(room,mix(1.,ambient,blend));
   }
 `
@@ -318,7 +451,7 @@ export function timberFinish(m){
     shader.uniforms.timberFrames=frames
     shader.uniforms.diffuseSky=diffuseSky
     shader.uniforms.enclosedStorey=enclosedStorey
-    shader.uniforms.eavePieces={value:['under','cedar','end'].map(k=>Number(m.name===k))}
+    shader.uniforms.eavePieces={value:['under','cedar','end','dark'].map(k=>Number(m.name===k))}
     // The weather field already carries the exact local vertex position.
     weatherField(shader)
     shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -417,19 +550,19 @@ export function timberFinish(m){
     }
     shader.fragmentShader=vary+sample+shader.fragmentShader
       .replace('#include <lights_fragment_begin>',`
-        float well;
+        float well,upperSky;
         // Express the solar direction in the local axes of each of
         // the eight rotated instances. The sky itself is shared.
         vec2 sunLocal=vec2(0.);
         #if NUM_DIR_LIGHTS>0
-        if(vLocalPoint.y>39.58&&vLocalPoint.y<40.){
+        if(vLocalPoint.y>29.1&&vLocalPoint.y<41.55){
           vec3 dir=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
           vec2 rotated=vTowerPoint.xz/max(.01,dot(vLocalPoint.xz,vLocalPoint.xz));
           vec2 bay=vec2(dot(rotated,vLocalPoint.xz),dot(rotated,vec2(vLocalPoint.z,-vLocalPoint.x)));
           sunLocal=vec2(dot(bay,vec2(dir.x,-dir.z)),dot(bay,dir.zx))*smoothstep(.12,1.41,directionalLights[0].color.g);
         }
         #endif
-        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,sunLocal,well);
+        float openSky=timberLight(vLocalPoint,normalize(vTimberNormal),vColor.g,vViewPosition,sunLocal,well,upperSky);
         ${turned?'if(paintedWood)openSky=mix(1.,openSky,.58);else if(bracketWood)openSky=mix(openSky,skyWood.x,skyWood.y)*skyWood.z;':''}
         ${turned?`
         // Only the sheltered wood under an exposed lip loses this
@@ -449,6 +582,12 @@ export function timberFinish(m){
         }`:''}
         openSky*=well;
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
+        #if NUM_HEMI_LIGHTS>0
+        vec3 zenith=hemisphereLights[0].skyColor;
+        vec3 court=hemisphereLights[0].groundColor;
+        vec3 tint=clamp((zenith-court)/max(vec3(.07),court),vec3(-.54),vec3(.74));
+        bounced*=vec3(1.)+(1.09+.133*upperSky)*upperSky*tint;
+        #endif
         ${turned?timberLighting:lighting}
       `)
       .replace('#include <lights_fragment_end>',`
