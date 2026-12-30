@@ -226,7 +226,7 @@ def cover():
             n = np.cross(t[1] - t[0], t[2] - t[0])
             if (
                 n[2] < 0.05 * np.linalg.norm(n)
-                or t[:, 2].min() > 1960
+                or t[:, 2].min() > 2050
                 or t[:, 1].min() > 2630
                 or t[:, 1].max() < 1510
             ):
@@ -263,16 +263,18 @@ def collar(roof):
         z = [top, bottom + 14, bottom, bottom, bottom + 14, top]
         return np.column_stack((C * t - S * x, U0 + S * t + C * x, z))
 
-    # top in rolling contact with hip. End arris turns back below
-    # the last curved rafter. The shoulder remains over its seat.
+    # Level 2, both ends. The pitch rises above the centre purlin.
+    # Keep the foot, lap and exposed end arris. Leave enough stock
+    # under the last two curved rafters to scribe separate seats,
+    # including where the nearer one crosses the half-lap.
     rows = [
         edge,
-        band(-307, 93, h, 1897),
-        band(218, 93, h, 1871),
-        band(436, 93, h, 1794),
-        band(560, 93, h, 1792),
-        band(658, 93, h + 12, 1786),
-        band(731, 93, h + 36, 1785),
+        band(-307, 93, h, 1947),
+        band(218, 93, h, 1933),
+        band(436, 93, h, 1877),
+        band(560, 93, h, 1850),
+        band(658, 93, h + 12, 1814),
+        band(731, 93, h + 36, 1797),
         band(767, 93, h + 79, 1783),
         band(778, 93, h + 116, 1782),
     ]

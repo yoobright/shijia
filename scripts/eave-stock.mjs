@@ -12,8 +12,9 @@ import {fitPorch} from '../src/porch.js'
 import {fitInfill} from '../src/infill-geometry.js'
 import {fitPorchFoot} from '../src/dado.js'
 import {fitEntryDoors} from '../src/entry-doors.js'
+import {fitHipCrossing,hipTails} from '../src/eave-joints.js'
 const out={}
-const after=process.argv.includes('--after')?(await import('../src/eave-joints.js')).fitHipCrossing:null
+const after=process.argv.includes('--after')
 let inputs=new Set()
 const all=[119,156,233,338,458,582]
 for(const [l,first] of all.entries()){
@@ -40,9 +41,12 @@ for(const [l,first] of all.entries()){
    continueDouCut(g,mat)
    fitRailBearings(g,mat)
    fitGallery(g,mat,sid)
-   if(after)after(g,mat,sid)
+   if(after)fitHipCrossing(g,mat,sid)
+   // As in the viewer, dress the top tails before splaying. The
+   // uncut hip at the beginning of this buffer is separate stock.
+   else if(sid===598)hipTails(g,g.index.array.subarray(3*(high?184:62)))
    // The final splay also moves the sheltered ends of these rafters.
-   if([133,169,249,354,475].includes(sid))fitEaveBoards(g,mat)
+   if([133,169,249,354,475,598].includes(sid))fitEaveBoards(g,mat)
    const n=read(node.extensions.EXT_mesh_gpu_instancing.attributes.ROTATION)
    const rotations=Array.from({length:n.count},(_,k)=>Math.round(Math.atan2(n.getY(k),n.getW(k))*8/Math.PI))
    const a=g.attributes.position

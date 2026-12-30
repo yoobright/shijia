@@ -136,7 +136,11 @@ def offset(j, hi, lo):
             q1 = hip(t, l)
             if np.min(q1[:, :, 2]) > 3150 or np.max(q1[:, :, 2]) < 1900:
                 continue
-            if i[0] == 0:
+            # Level two moves the hip to the end of the overview
+            # buffer. Identify that diagonal by its full span, not
+            # by offset zero (now the nearest rafter on the next face).
+            is_hip = np.ptp(t[:, :, 0]) > 1620 if l == 2 else i[0] == 0
+            if is_hip:
                 # One open rear cap. No inspection triangle serves as a seat.
                 ob = mm(q1)[0]
                 if ob is None:
@@ -148,9 +152,9 @@ def offset(j, hi, lo):
                 ob = mm(q1)[0]
                 if ob is None:
                     continue
-                row.append((int(i[0]), ob))
+                row.append((1 + int(i[0]), ob))
                 if np.min(t[:, :, 0]) < -r * T + 400:
-                    row.append((-int(i[0]), adjacent(ob, l, -1)))
+                    row.append((-1 - int(i[0]), adjacent(ob, l, -1)))
         roofs.append(row)
 
     def mortises(post):

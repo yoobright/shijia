@@ -2,6 +2,7 @@
 
 from eave_stock import (
     HIP_RAFTERS,
+    COURSE_RAFTERS,
     R,
     C,
     bounds,
@@ -63,7 +64,7 @@ def read_layer(loaded, hi, layer):
         original = a[0] - sum(a[2::2])
         if original:
             for k, ix, t in pieces(sid, {**g, "ix": g["ix"][: original * 3]}):
-                add((k + "-inner" if "rail" in spec and not hi else k) + "*", t, True)
+                add(k + "*", t, True)
         t = mesh(g)
         pos = original
         for key, p in sorted(spec["stock"].items(), key=lambda x: int(x[0])):
@@ -71,10 +72,6 @@ def read_layer(loaded, hi, layer):
             n = f"{sid}:{key}"
             add(n, t[pos:end])
             pos = end
-        if (sid == 586 or "rail" in spec) and not hi:
-            add(f"{sid}:0*", t[pos:], True)
-            assert len(t) - pos == 384
-            pos = len(t)
         assert len(t) == pos, sid
     if 1 <= l <= 4:
         from sill_frame import levels, soffits
@@ -412,7 +409,16 @@ def outer_bays(level, p, seat):
         assert not any(k in p for k in ("459:220", "459:248"))
 
 
-def in_wall(p, hi):
+def second_hip(p):
+    # The uncut diagonal switches ends of the index buffer on simplification.
+    # Identify it by the full span across the course in the face frame.
+    diagonal = [k for k, (t, _) in p.items() if k.startswith("249:") and k.endswith("*")
+                and np.ptp(rot(t, -np.pi / 8)[:, :, 0]) > 1620]
+    assert len(diagonal) == 1, diagonal
+    return diagonal[0]
+
+
+def in_wall(p):
     from shapely.affinity import rotate
     from shapely.geometry import box
     from eave_stock import T
@@ -424,7 +430,7 @@ def in_wall(p, hi):
     top = []
     for n in ("216:12", "315:0", "315:0P", "315:76", "315:152"):
         bed(p["240:0"][0], p[n][0], bottom)
-        bed(p[n][0], p["249:0*" if hi else "249:1480*"][0], top)
+        bed(p[n][0], p[second_hip(p)][0], top)
     seat = unary_union(bottom).intersection(window).area
     bearing = unary_union(top).intersection(window).area
     assert seat >= 1819000 and bearing >= 29300, (seat, bearing)
@@ -662,25 +668,66 @@ def support_graph(level, solids, upper):
     print("Checked neighbours of", count, "members at level", level, flush=True)
 
 
-def verify_rafters(level, solids):
-    # The original circular rafters share a stream with the replaced hip.
-    # Test every retained piece, including the simplified overview.
-    sid, num = HIP_RAFTERS[level]
-    rail = solids[f"{first[level]+4}:0"][0]
-    low, high = rail.min(1), rail.max(1)
-    clusters = []
-    for name, (q, _) in solids.items():
-        if not name.startswith(f"{sid}:") or "*" not in name:
+def bearing_depth(body, portion):
+    # Vertical line through the centroid of an actual convex contact
+    # polygon, not through the air between disconnected patches. The
+    # highest two crossings bound the timber immediately under the seat.
+    x, y = portion.centroid.coords[0]
+    xy = np.array([x, y])
+    keep = ((body[:, :, :2].min(1) < xy) & (xy < body[:, :, :2].max(1))).all(1)
+    hits = []
+    for a, b, c in body[keep]:
+        if not Polygon([a[:2], b[:2], c[:2]]).covers(portion.centroid):
+            continue
+        n = np.cross(b - a, c - a)
+        if abs(n[2]) > 1e-9:
+            hits.append(a[2] + ((a[:2]-xy) @ n[:2]) / n[2])
+    hits = sorted(set(round(z, 5) for z in hits))
+    assert len(hits) >= 2, (x, y, hits)
+    return hits[-1] - hits[-2]
+
+
+def verify_rafters(level, solids, p, detail):
+    # The level-2 diagonal and the two end pieces of the rising purlin
+    # are retained originals. Include those joints even when both sides
+    # of a contact lie outside the patch table.
+    sid, num = COURSE_RAFTERS[level]
+    main = f"{first[level]+4}:0"
+    bearings = [main]
+    diagonal = None
+    if level == 2:
+        diagonal = second_hip(p)
+        end = "235:248*" if detail else "235:232*"
+        bearings.extend((end, end + "P"))
+    clusters, sections = [], []
+    ends = dict.fromkeys(bearings[1:], 0)
+    for name, (q, shaft) in solids.items():
+        if not name.startswith(f"{sid}:") or "*" not in name or name == diagonal:
             continue
         lo, hi = bounds(q)
-        touching = (np.minimum(high, hi) + 0.05 > np.maximum(low, lo)).all(1)
         contact = []
-        bed(rail[touching], q, contact)
+        for key in bearings:
+            rail, solid = p[key]
+            touching = (np.minimum(rail.max(1), hi) + 0.05 > np.maximum(rail.min(1), lo)).all(1)
+            if not touching.any():
+                continue
+            patch = []
+            bed(rail[touching], q, patch)
+            if patch:
+                if key != main:
+                    ends[key] += 1
+                contact.extend(patch)
+                sections.append((bearing_depth(rail, max(patch, key=lambda g: g.area)), name, key))
+            if key != main:
+                bite = solid ^ shaft
+                assert bite.volume() <= 500 and core(bite) < 0.001, (name, key, bite.volume())
         total = unary_union(contact).area
-        assert total > 5000, (name, total)
+        assert total > 5000, (level, name, total)
         clusters.append(total)
     assert len(clusters) == num, (level, len(clusters))
-    print("Rafters on purlin", level, num, "min contact", round(min(clusters), 1))
+    assert all(n == 3 for n in ends.values()), ends
+    print("Rafters on purlin", level, num, "min contact", round(min(clusters), 1),
+          "least sampled section", min(sections), "end supports", ends)
 
 
 def validate(level, solids, hi, upper):
@@ -698,7 +745,9 @@ def validate(level, solids, hi, upper):
         nonlocal count
         # Narrow triangles around the new scribed rails are verified
         # vertex by vertex on the actual contact polygons.
-        exact = b.rstrip("NP") in {"123:0", "160:0", "342:25000", "463:0", "462:0", "317:0", "354:0"}
+        exact = b.rstrip("NP") in {
+            "123:0", "160:0", "237:0", "342:25000", "463:0", "462:0", "586:0", "317:0", "354:0"
+        }
         x, y = bed(p[a][0], p[b][0], [] if exact else None)
         assert x >= level and y >= rake, (a, b, x, y, level, rake)
         count += 1
@@ -720,7 +769,7 @@ def validate(level, solids, hi, upper):
             seat(a(712), a(928), 46600)
             for j in (778, 820, 862):
                 seat(b(76), a(j), 32600)
-                seat(a(j), "237:0*", 0, 48000)
+                seat(a(j), "237:0", 0, 48000)
             h = lambda k: f"235:{k+508*shift}"
             v = lambda k: f"236:{k+122*shift}"
             seat(h(296), h(362), 49200)
@@ -733,14 +782,6 @@ def validate(level, solids, hi, upper):
         # The short vertical return steps back onto the lower shelf.
         # Its two contact patches have overlapping horizontal projections.
         # Record the area of the union, not their sum, as the footprint.
-        # The two halves of the rising purlin meet the shifted round
-        # rafters on either side of the hip. Both are inherited geometry
-        # here, so the loop over new material above would exclude them.
-        rafter = "249:3404*" if hi else "249:1360*"
-        collar = "235:248*" if hi else "235:232*"
-        for suffix in ("", "N"):
-            collision = (p[collar][1] ^ p[rafter + suffix][1]).volume()
-            assert collision < 500, (collar, rafter + suffix, collision)
         board = "235:148*" if hi else "235:132*"
         earth = "212:12*"
         footprints = []
@@ -755,16 +796,16 @@ def validate(level, solids, hi, upper):
         seat("236:132", "236:254", 49400)
         seat("235:596", "235:1104", 54800)
         seat("240:0", "216:12", 1638000)
-        seat("216:12", "249:0*" if hi else "249:1480*", 0, 8000)
-        in_wall(p, hi)
+        seat("216:12", second_hip(p), 0, 8000)
+        in_wall(p)
     elif level == 5:
         for shift in (0, 1):
             for j in (440, 482, 524):
                 n = f"582:{j+606*shift}"
                 seat(f"583:{52*shift}", n, 31900)
-                seat(n, "586:0*", 0, 47200)
+                seat(n, "586:0", 0, 47200)
             cap = f"584:{382+236*shift}"
-            rail = "586:0*" + ("N" if shift else "")
+            rail = "586:0" + ("N" if shift else "")
             seat(f"584:{310+236*shift}", cap, 45450)
             seat(f"584:{346+236*shift}", cap, 32750)
             seat("584:102", cap, 4690)
@@ -808,7 +849,7 @@ def validate(level, solids, hi, upper):
         seat("582:1684", "583:168", 26800)
         seat("583:168", "582:1832", 35700, 7850)
         seat("582:1832", "583:220", 47900)
-        seat("583:220", "586:0*", 0, 191500)
+        seat("583:220", "586:0", 0, 191500)
     if level in (0, 1, 3, 4):
         if level == 0:
             for i in range(2):
@@ -820,9 +861,9 @@ def validate(level, solids, hi, upper):
                 pieces = solids[block][1].slice(600).decompose()
                 assert len(pieces) == 4 and all(2995 < v.area() < 3015 for v in pieces)
         outer_bays(level, p, seat)
-        verify_rafters(level, solids)
         if "--graph" in sys.argv:
             support_graph(level, solids, upper)
+    verify_rafters(level, solids, p, hi)
     print("Verified interfaces", level, "near" if hi else "overview", count, flush=True)
 
 

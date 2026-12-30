@@ -13,6 +13,7 @@ from eave_stock import (
     hip,
     first,
     HIP_RAFTERS,
+    COURSE_RAFTERS,
     mesh,
     pieces,
     mm,
@@ -2682,9 +2683,38 @@ def wing_blocks(j, sid, support, x, d, bottom, top):
     j.put(f"{sid}:25002", reflect(blank) - adjacent(support, j.level, -1), 7)
 
 
+def scribe_crown(j, hi, purlin):
+    # Work at the actual splay. In each stream the first piece is
+    # the diagonal hip. Only the round shafts enter these seat cuts.
+    l = j.level
+    sid, count = COURSE_RAFTERS[l]
+    if l == 2:
+        # The two sets of corner blocks are paired. On this twisted
+        # hexagonal section the stock's one-way triangle diagonal
+        # follows only one of their beds. Keep the stations fixed and
+        # reflect the facet split about the centre of the bay.
+        stock = next(pieces(237, hi[237]))[2]
+        half = stock[stock[:, :, 0].mean(1) > 0]
+        mirrored = np.concatenate([half, half[:, ::-1] * [-1, 1, 1]])
+        assert len(mirrored) == len(stock)
+        assert np.array_equal(np.unique(mirrored.reshape(-1, 3), axis=0),
+                              np.unique(stock.reshape(-1, 3), axis=0))
+        purlin, status = mm(hip(mirrored, l))
+        assert status == "cap6,6", status
+    rods = []
+    for n, ix, q in pieces(sid, hi[sid]):
+        if n == f"{sid}:0":
+            continue
+        r, status = mm(hip(q, l))
+        assert status == "cap12" and r is not None, (n, status)
+        rods.append(r)
+    assert len(rods) == count, (sid, len(rods), count)
+    j.put(f"{first[l]+4}:0", purlin - join(*rods), 1)
+
+
 def outer_seats(j, hi):
     l = j.level
-    sid, count = HIP_RAFTERS[l]
+    sid, _ = HIP_RAFTERS[l]
     key = f"{first[l]+4}:0"
     blade = f"{sid}:0"
     purlin, beam = j.take(key), j.take(blade)
@@ -2711,15 +2741,7 @@ def outer_seats(j, hi):
     purlin = flat(purlin - above(beam, h) - above(adjacent(beam, l, 1), h))
     # Scribe the crowns, not the rafter profiles. The matching generators
     # are kept in the low mesh as well (see build-overview.mjs).
-    rods = []
-    for n, ix, q in pieces(sid, hi[sid]):
-        if n == blade:
-            continue
-        r, status = mm(hip(q, l))
-        assert status == "cap12" and r is not None, (n, status)
-        rods.append(r)
-    assert len(rods) == count, (sid, len(rods), count)
-    j.put(key, purlin - join(*rods), 1)
+    scribe_crown(j, hi, purlin)
     top = beam - below(purlin, h) - below(adjacent(purlin, l, -1), h)
     if l == 3:
         top = third_cheek(top)
@@ -2769,6 +2791,9 @@ def templates(l, hi, lo):
         j.skip(*keys(566, 0, 8), *keys(589, *range(60, 420, 12)), *keys(565, 36, 48, 60, 72, 84))
     if l in (2, 5):
         underlay(j, hi)
+        # The second and top roofs already have their own corner laps.
+        # Scribe the span without changing the soffit or the hip cheek.
+        scribe_crown(j, hi, j.take(f"{first[l]+4}:0"))
     if l == 0:
         sill_frame.pair(j, face_box)
     elif l < 5:
@@ -2816,8 +2841,6 @@ def templates(l, hi, lo):
     for i, n in zip(backs[::2], backs[1::2]):
         high[dark].extend(range(i, i + n))
         low[dark].extend(range(i, i + n))
-    if l == 5:
-        low[586].extend(range(50))
     # The porch and the first lit floor share a single stream of undersides.
     for mat_id, groups in {
         0: (711, [(0, 108), (110, 134)]),
@@ -2904,11 +2927,12 @@ def templates(l, hi, lo):
 
 
 def production():
-    import subprocess
 
     hi, lo = data(), data(False)
     layers = [templates(l, hi, lo) for l in (2, 5, 0, 1, 3, 4)]
-    rail = json.loads(subprocess.check_output(["node", "scripts/corner-purlin.mjs", "fifth"], cwd=ROOT))
+    # Preserve the table order. The fifth rail now shares the full cut
+    # with the other five courses instead of a separate coarse profile.
+    rail = []
     # Both are L1 in the GLB. The stream groups their backings
     # together with the coffer, while the full assembly has a separate
     # occurrence for each eave. Keep the third, coffer part untouched.

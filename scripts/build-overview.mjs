@@ -235,9 +235,10 @@ function reduce(name,prim,forced,refs){
     // masonry vertex rotates a whole course when the near mesh arrives.
     const flags=bell||mat==='course'?['ErrorAbsolute','LockBorder']:['Permissive','ErrorAbsolute','LockBorder']
     const seats=name==='L5_五层·椽列与飞子'&&mat==='timber'
-    // The third of four rings runs through the purlin. Lock its lower
-    // generator and both neighbouring ends, retaining the splayed tips.
-    const eaveSeat=mat==='timber'&&/^(L1_副阶|L1_一层|L3_三层|L4_四层)·椽列与飞子$/.test(name)
+    // Retain both lower generators on either side of the eave
+    // purlin. At the fifth roof the first seat also falls between
+    // this and the next course inboard.
+    const eaveSeat=mat==='timber'&&/^(L1_副阶|L1_一层|L2_二层|L3_三层|L4_四层|L5_五层)·椽列与飞子$/.test(name)
     // The lime fields on the gallery are scribed to the inclined feet.
     // Collapsing one arris on the block alone opens a crescent against
     // that cut. Keep the changes of slope at the wall on both meshes.
@@ -274,9 +275,16 @@ function reduce(name,prim,forced,refs){
       }
     }
     if(eaveSeat){
-      const back=name.includes('副阶')?13.8:name[1]==='1'?12.25:name[1]==='3'?11.05:10.35
-      for(let i=0;i<lock.length;i++)
-        if(pos[3*i+2]>back&&norm[3*i+1]<(name[1]==='4' ? .31 : -.14))lock[i]=1
+      const porch=name.includes('副阶'),level=porch?0:Number(name[1])
+      const back=[13.8,12.25,12,11.05,10.35,9.49][level]
+      const normal=[-.14,-.14,.21,-.14,.31,.21][level]
+      for(let i=0;i<lock.length;i++){
+        const z=pos[3*i+2]
+        if(z>back&&norm[3*i+1]<normal)lock[i]=1
+        // Return at the second-storey corner. A long simplified
+        // chord at the end would pass inside the gallery post.
+        if(level===2&&z<=back&&Math.abs(pos[3*i])>4.08)lock[i]=1
+      }
     }
     // Preserve the lowest chord where a rafter crosses a purlin. Keeping
     // the whole ring here nearly doubles the cost of the attic rafters.

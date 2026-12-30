@@ -16,6 +16,7 @@ first = np.array([119, 156, 233, 338, 458, 582])
 # Each stream starts with the hip beam, followed by retained circular
 # rafters. The second and fifth eaves have separate seat builders.
 HIP_RAFTERS = {0: (133, 52), 1: (169, 47), 3: (354, 41), 4: (475, 39)}
+COURSE_RAFTERS = {**HIP_RAFTERS, 2: (249, 43), 5: (598, 37)}
 ROOT = Path(__file__).resolve().parents[1]
 
 

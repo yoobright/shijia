@@ -6,14 +6,12 @@ import visibility from './eave-access.json' with {type:'json'}
 import {decodeReturns} from './return-codec.js'
 import {replaceStock} from './paired-seats.js'
 import {registerContacts,editContacts} from './return-seats.js'
-import {railProfile} from './corner-dou.js'
 import {courses} from './infill-geometry.js'
 
-const [rings,...floors]=decodeReturns(stock)
+const [,...floors]=decodeReturns(stock)
 const cuts=Object.assign({},...floors),rows=Object.entries(cuts)
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
 const used=new WeakSet(),cache=new Map()
-let fifthRail
 const types={mud:21,cedar:28,dark:25,under:30,timber:26,timber_wood31:31,cedar_wood32:32,puzuoUnder:133}
 
 export function member(sid,row){
@@ -215,10 +213,10 @@ function land(p,n,t,uv,i,x,z){
     break
   }
 }
-function hipTails(g){
+export function hipTails(g,indices=g.index.array){
   const {position:p,normal:n,tangent:t,uv}=g.attributes
   const seen=new Uint8Array(p.count)
-  for(const i of g.index.array){
+  for(const i of indices){
     if(seen[i])continue
     seen[i]=1
     const x=Math.abs(p.getX(i)),z=p.getZ(i)
@@ -312,13 +310,6 @@ export function fitHipCrossing(g,m,sid=g.userData.sid){
   used.add(g)
   const patches=[]
   if(Object.keys(row.stock).length)patches.push(member(sid,row))
-  // Brackets and corner stock are separate downloads. The first six
-  // intervals at either end of this purlin must retain the same soffit
-  // even when only one of those two downloads has completed.
-  if(sid==='586'&&rule===row.far){
-    fifthRail??=railProfile(rings)
-    patches.push(fifthRail)
-  }
   editContacts(g,rule,patches.map(p=>p.userData.contacts||{faces:p.index.count/3}))
   if(sid==='598'&&g.index.count)hipTails(g)
   if(patches.length)replaceStock(g,...patches)

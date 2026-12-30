@@ -300,9 +300,9 @@ for(const far of [false,true]){
   }
   // #237 carries six extra hexagonal stations to support the post caps.
   const postSoffit=6*6*2*8
-  // The two purlin ends follow the installed fan of rafters. Each
-  // gets one extra intersection vertex and two faces at each corner.
-  const splayedSoffit=2*2*8
+  // The six terminal rafter housings straddle the paired corner
+  // pieces. Account for both the cheek and the crossing at each hip.
+  const splayedSoffit=(4+262)*8
   assert.equal(delta,(far?11232+postSoffit:7008)+splayedSoffit+(302-158),stage+' instanced triangle budget')
   figures.push(scores)
   console.log(stage,scores.length,'seats per corner, max unmatched projection',peak.toFixed(2),
