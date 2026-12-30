@@ -6,7 +6,7 @@ tolerances flag missing effects and obvious discontinuities, not a rating.
 """
 
 import argparse
-from math import dist
+from math import cos, dist, pi, sin
 from pathlib import Path
 from statistics import median
 
@@ -78,6 +78,65 @@ def samples(root, source):
     return out
 
 
+def section_contrast(image, box, step):
+    """Find the pitches in this view and follow the crest phase down each row."""
+    x, y, w, h = box
+    values = [lab(rgb)[0] for rgb in pixels(image, x, y, w, h)]
+    rows = [values[i:i+w] for i in range(0, w*h, w)]
+    weight = [.5 - .5*cos(2*pi*i/(w-1)) for i in range(w)]
+    signals = []
+    for row in rows:
+        avg = sum(row)/w
+        signals.append([gain*(v-avg) for v, gain in zip(row, weight)])
+
+    def at_pitch(pitch):
+        axis = [complex(cos(2*pi*i/pitch), -sin(2*pi*i/pitch)) for i in range(w)]
+        harmonic = [sum(x*q for x, q in zip(row, axis)) for row in signals]
+        return sum(map(abs, harmonic)), harmonic, axis
+
+    # The broad windows span the shift of pitch with elevation and view.
+    _, harmonics, axis = max((at_pitch(i*.05) for i in range(*step)), key=lambda fit: fit[0])
+    high, low = [], []
+    for row, z in zip(rows, harmonics):
+        for v, a in zip(row, axis):
+            dot = (z*a.conjugate()).real
+            if dot > .72 * abs(z):
+                high.append(v)
+            elif dot < -.72 * abs(z):
+                low.append(v)
+    return median(high) - median(low) if high and low else 0.
+
+
+def check_channels(root, failures):
+    # Distinguish a darker apron from the actual relief across it. Test
+    # the open and protected lengths independently in the same photograph.
+    pairs = [
+        ("air", (572, 1580, 180, 32), (604, 1642, 156, 27), (120, 237)),
+        ("side", (573, 1368, 114, 16), (573, 1384, 114, 16), (220, 441)),
+        ("side", (748, 1384, 106, 16), (748, 1400, 106, 16), (220, 441)),
+    ]
+    errors = []
+    for key, high, low, step in pairs:
+        def contrast(img):
+            return tuple(section_contrast(img, box, step) for box in (high, low))
+
+        a, b = contrast(plate(PLATES, key, "real"))
+        c, d = contrast(plate(root, key, "model"))
+        print(f"{key} x={high[0]} crest to channel ΔL* under cover, open",
+              f"photo {a:.2f} {b:.2f} model {c:.2f} {d:.2f}")
+        # The old response inverted all three gradients. Check each
+        # direction separately, then the error over the six windows.
+        # Flag individual misses even if the mean is good.
+        errors.extend((abs(a-c), abs(b-d)))
+        if d <= c or b <= a:
+            failures.append(f"{key} channel gradient at {high[0]}")
+        if abs(a-c) > 7 or abs(b-d) > 8 or (key == "side" and d-c < (b-a)*.5):
+            print(f"  recheck {key} x={high[0]} under cover and on the exposed apron")
+    print(f"channel contrast mean absolute error {sum(errors)/len(errors):.2f} L*")
+    if sum(errors)/len(errors) > 5:
+        failures.append("channel contrast")
+
+
 def column_ring(root):
     """White diffuse pass. Eight orthographic faces, 14 x 4.8 m at 81 px/m."""
     result = {-1.0: [], 0.0: [], 1.48: []}
@@ -139,6 +198,7 @@ def main():
     real, model = samples(PLATES, "real"), samples(args.models, "model")
     failures = []
     check_grille(args.models, failures)
+    check_channels(args.models, failures)
     print(f"{'pair':16} {'metric':6}  photo   model")
     for key, reference in real.items():
         value = model[key]
