@@ -2962,7 +2962,9 @@ def production():
         assert n not in lower["stock"]
         lower["stock"][n] = [k, p, (np.array(q).reshape(-1, 3) + shift).flatten().tolist(), f]
     lower["near"] = lower["far"] = [220, 0, 84]
-    lower["extra"] = [[48, 0, 48], 13085]
+    # Lowest arris of the four unbatched first-storey purlins.
+    # The 13.086 m source vertex rounds up in float32.
+    lower["extra"] = [[48, 0, 48], 13086]
     return [rail, *layers]
 
 

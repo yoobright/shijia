@@ -164,10 +164,18 @@ run(false)
 run(true)
 
 const scene=await untextured()
+const retired=new Set()
 const toes=[],found=new Set(),ids=new Set(),seen=new Set()
 for(const m of assembleTower(scene)){
   const g=m.geometry
   if(m.material.name==='mud'&&m.name.startsWith('L2_')&&g.boundingBox.max.y>22)toe(m,toes)
+  // Verify the four *previous* solids have gone, even when the
+  // carved replacements are present. The fallback keeps them in
+  // their own node. The stream has both roofs in 118.
+  if(m.name.startsWith('L1_明层·枋檩与乳栿')&&m.material.name==='under'){
+    assert.equal(count(g),0,'first-storey blank over a finished lap')
+    retired.add(g)
+  }
   if(seen.has(g))continue
   seen.add(g)
   checkWell(m)
@@ -182,6 +190,7 @@ for(const m of assembleTower(scene)){
     found.add(sid)
   }
 }
+assert.equal(retired.size,1)
 assert.equal(ids.size,2)
 assert.deepEqual(toes.sort(),[0,1,2,3,4,5,6,7])
 assert.deepEqual(found,new Set(Object.keys(patches)))

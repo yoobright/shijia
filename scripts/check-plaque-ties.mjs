@@ -3,7 +3,7 @@ import {Box3,DoubleSide,Mesh,MeshBasicMaterial,Raycaster,Vector3} from 'three'
 import {detail,doc} from './bearing-fixtures.mjs'
 import {fitStreamPart} from '../src/stream.js'
 
-// The first triple locates the fixed ring on the assembled
+// The first triple locates the starting ring on the assembled
 // sign. The other end must meet the named support in all three views.
 // Coordinates in millimetres, relative to one face of the octagon.
 const members=[
@@ -15,7 +15,13 @@ for(const hand of [-1,1]){
     [291,969,21833.43,11953.99],[307,972.4,21867.72,11956.56]]){
     members.push([sid,[hand*x,y,z],[hand*1200,22627,11867],'timber_wood31'])
   }
-  members.push([638,[hand*2067.525,47030.823,10862.717],[hand*1334.889,47510.867,10392.785],'timber_wood31'])
+  members.push([543,[hand*900,40050.083,11035.500],
+    hand<0?[-1806.975,39498.668,11274.692]:[1855.578,39496.687,11275.551],'board_wood76'])
+  members.push([543,[hand*1700,38657,10396.5],
+    hand<0?[-1804.979,38708.815,10534.322]:[1840.790,38712.794,10544.904],'board_wood76'])
+  const upper=[hand*2008.561,47069.458,10824.896]
+  members.push([638,[hand*1334.889,47510.867,10392.785],upper,'board_wood76'])
+  members.push([638,upper,[hand*1334.889,47510.867,10392.785],'timber_wood31'])
   members.push([638,[hand*1700,46395,9809],[hand*1849.596,46458.628,9913.077],'board_wood76'])
 }
 
@@ -29,13 +35,15 @@ function section(g,centre,radius,sides=8){
   assert.equal(points.length,sides,'incomplete section at '+centre.toArray())
   const mid=new Box3().setFromPoints(points).getCenter(new Vector3())
   assert(mid.distanceTo(centre)<.000025,'displaced ring')
-  assert(points.every(q=>Math.abs(q.distanceTo(mid)-radius)<.000025),'distorted section')
+  assert(points.every(q=>Math.abs(q.distanceTo(mid)-radius)<.000025),
+    'distorted section at '+centre.toArray())
   return [mid,...points]
 }
 
 function mount(mesh,a,b,sid){
   const g=mesh.geometry
-  const radius=sid!==638?.013:a.y>47?.005:.0055
+  const upper=sid===543?a.y>39:a.y>47
+  const radius=sid<543 ? .013 : upper ? .005 : .0055
   const fixed=section(g,a,radius),moving=section(g,b,radius)
   if(sid===638&&a.y>47){
     // The upper main tie and its neighbour are separate members.
@@ -135,7 +143,7 @@ export function checkPlaqueTies(root,source){
         rays++
       }
     }
-    console.log(streamed?'streamed':source,members.length,'plaque ties,',rays,
+    console.log(streamed?'streamed':source,members.length,'plaque rod ends,',rays,
       'seat checks, depth range in mm',+(1000*smallest).toFixed(1),+(1000*largest).toFixed(1))
   }
 }
