@@ -179,7 +179,7 @@ export function checkBells(doc,attribute,name,full){
     const keys=points.map(v=>v.toArray().join(','))
     const faces=[[],[]],bounds=[new Box3(),new Box3()]
     const a=new Vector3(),b=new Vector3(),n=new Vector3()
-    const wire=[[],[]],sail=[[],[]],leafDepth=[0,0]
+    const wire=[[],[]],sail=[[],[]],leafDepth=[0,0],joint=new Map()
     const offset=(tier*3%8)/8
     for(let i=0;i<g.index.count;i+=3){
       const x=g.index.array[i],y=g.index.array[i+1],z=g.index.array[i+2],s=side[x]
@@ -193,19 +193,24 @@ export function checkBells(doc,attribute,name,full){
       faces[s].push(tri)
       if(tongue){
         const uv=g.attributes.uv
-        const leaf=uv.getX(x)-offset>.62
+        // Match the actual vertex shader, including the authored leaves.
+        // A UV seam may split a vertex, never a moving piece of metal.
+        const size=bellScales[2*tier+s]
+        const cut=pins[s].y-.93*(tier===4?.367:.293)*size
+        const leaf=uv.getX(x)-offset>.62&&points[x].y<cut
         for(const v of [x,y,z]){
           const u=uv.getX(v)-offset,t=uv.getY(v)
-          if(u>.62){
-            const depth=.096+(pins[s].y-points[v].y)/bellScales[2*tier+s]
-            leafDepth[s]=Math.max(leafDepth[s],depth)
-          }
+          const moving=u>.62&&points[v].y<cut
+          assert.equal(moving,leaf,'wind leaf split by UV remap '+mesh.name)
+          if(joint.has(keys[v]))assert.equal(moving,joint.get(keys[v]),'sail tears at a seam '+mesh.name)
+          else joint.set(keys[v],moving)
+          if(moving)leafDepth[s]=Math.max(leafDepth[s],.096+(pins[s].y-points[v].y)/size)
           if(i<indices.length)continue
           assert(v>=before.length/3,'replacement uses original tongue vertex')
           assert(u>.20&&t>=.10&&t<=.65,'replacement UV range')
-          assert.equal(u>.62,leaf,'moving wind leaf joined to fixed wire')
         }
-        if(i>=indices.length)(leaf?sail:wire)[s].push(tri)
+        if(leaf)sail[s].push(tri)
+        else if(i>=indices.length)wire[s].push(tri)
       }
       for(const v of [x,y,z])bounds[s].expandByPoint(points[v])
     }
@@ -218,11 +223,9 @@ export function checkBells(doc,attribute,name,full){
       if(tongue){
         assert(leafDepth[s]>=.5,'missing wind leaf '+key)
         assert.equal(wire[s].length,affected[s]?(near?64:36):0,'replacement wire '+key)
-        assert.equal(sail[s].length,affected[s]?(near?48:40):0,'replacement vane '+key)
-        if(affected[s]){
-          assert.deepEqual(topology(wire[s],key),[0],'open link '+key)
-          assert.deepEqual(topology(sail[s],key),[0],'missing pierced neck '+key)
-        }
+        assert.equal(sail[s].length,affected[s]?(near?48:40):76,'moving wind vane '+key)
+        assert.deepEqual(topology(sail[s],key),[0],'moving plate needs a pierced neck '+key)
+        if(affected[s])assert.deepEqual(topology(wire[s],key),[0],'open link '+key)
       }
       const closed=topology(faces[s],key)
       const box=bounds[s]

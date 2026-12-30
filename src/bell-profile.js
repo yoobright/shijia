@@ -220,8 +220,9 @@ export function fitBell(g,material,source){
     if(t)g.computeTangents()
   }else if(rigid)relight(g,rigid)
   if(id===ids.windTongue){
-    // The overview decoder stores more split vertices per triangle.
-    const low=p.count>g.index.count/2
+    // Only the overview quantizes normals. A repaired UV seam can
+    // split vertices without changing the level of detail.
+    const low=Boolean(n?.normalized)
     addVanes(g,level,bellPivots(pins)[level],bellScales,low)
   }
   fitBellMask(g,level,mid)

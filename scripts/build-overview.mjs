@@ -320,7 +320,9 @@ function reduce(name,prim,forced,refs){
   const counts=audits[label]??={source:0,placed:0,error:0}
   counts.source+=raw.length/3*refs;counts.placed+=result.length/3*refs
   counts.error=Math.max(counts.error,err)
-  if(result.length!==raw.length&&mat!=='course'){
+  // U on a clapper separates the loose vane from the hanging link.
+  // Keep that authored split through every simplified triangle.
+  if(result.length!==raw.length&&mat!=='course'&&surface!=='windTongue'){
     const fixes=restoreCharts(at,result,raw,surface==='alloy'?[.78,.78]:nominalRepeatMetres,surface==='puzuo')
     counts.charts=(counts.charts||0)+fixes
   }
