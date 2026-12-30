@@ -15,10 +15,14 @@ const stock=process.argv.includes('--stock')
 // oblique crease. Other cedar stock shares this buffer in the overview.
 function checkFrames(g,sid){
   const {normal:n,tangent:t,position:p,eavePart:mark}=g.attributes
+  const rail=roots.some(r=>sid===r+2)
+  assert(mark?.normalized&&mark.count===p.count,sid+' missing joinery tags')
   const q=g.index.array,a=new Vector3(),b=new Vector3(),c=new Vector3()
   let count=0
   for(let j=0;j<q.length;j+=3){
-    if(mark&&(mark.getY(q[j])<.59||mark.getZ(q[j])>0))continue
+    if(rail){
+      for(let k=j;k<j+3;k++)assert.equal(Math.round(mark.getZ(q[k])*255),64,sid+' rail')
+    }else if(mark.getY(q[j])<.59||mark.getZ(q[j])>0)continue
     a.fromBufferAttribute(p,q[j])
     b.fromBufferAttribute(p,q[j+1])
     c.fromBufferAttribute(p,q[j+2])

@@ -457,9 +457,21 @@ export function eaveBoardFinish(m){
         (stock?'else if(vEavePart.x>.0){'+cheeks+'}':'')
     if(stock)bindEaves(shader)
     // The other two materials already receive eaveGrid via dripShadow.
-    shader.fragmentShader=vary+(stock?eaveGrid:'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    const fragment=stock?'#define EAVE_STOCK\n'+eaveGrid:''
+    shader.fragmentShader=vary+fragment+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       float wornBevel=0.;
+      ${stock?`
+      // Stock tags are 0 for flying rafter surfaces, 64 for the
+      // transverse rail, and 255 for the fascia. All are constant per face.
+      bool crossRail=vEavePart.z>.15&&vEavePart.z<.4;
+      float rootFace=0.;
+      if(crossRail){
+        // The rail is made from the same aged stock as the rafters.
+        // Keep residual earth red on the open face and a cooler underside.
+        rootFace=smoothstep(.35,.87,normalize(vTimberNormal).z);
+        diffuseColor.rgb*=mix(vec3(2.47,2.22,1.96),vec3(2.72,2.21,1.82),rootFace);
+      }`:''}
       {
         ${stock?'if(doorSill){'+detail+'}':detail}
       }

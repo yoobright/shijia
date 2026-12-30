@@ -348,6 +348,18 @@ const sample=`
       float shield=eavePieces.x*(1.-.58*bottomLit);
       float openEdge=smoothstep(.48,.71,bay.y)*(1.-shield*1.4);
       well*=1.+mix(.022,.073,fourth)*straight*exchange*blend*(openEdge+.44*skyWindow*upper);
+      // At the fourth eave the lower cross arms are screened by the
+      // tier above. Only the front roll projects toward the bright slope.
+      if(band==7){
+        float cheek=smoothstep(.61,.96,abs(n.x))*(1.-smoothstep(.25,.70,abs(n.y)));
+        float lowerArm=smoothstep(.315,.390,bay.x)*(1.-smoothstep(.47,.533,bay.x));
+        float under=smoothstep(.176,.30,bay.y)*(1.-smoothstep(.447,.566,bay.y));
+        float deepArm=lowerArm*under*straight*blend*mix(.94,1.,cheek);
+        float relief=mix(.46,.695,bottomLit);
+        float reflectance=mix(relief,.479,cheek)+.176*smoothstep(.21,.62,access);
+        well=mix(well,cornerWell*reflectance,deepArm);
+        upperSky*=1.-deepArm;
+      }
     }
     return min(room,mix(1.,ambient,blend));
   }
@@ -530,6 +542,15 @@ export function timberFinish(m){
             float bay=p.x/span+(halfCount>25.?.5:0.);
             float shift=clamp((abs(bay)-halfCount+10.)*.1,0.,1.);
             bay+=shift*sign(bay)*inside*1.374;
+            // Across the soffit, occlusion peaks along the rafter cheeks.
+            // Keep the open strip between two successive centres.
+            if(roof.x>30.&&roof.x<41.){
+              float pocket=1.-smoothstep(.215,.437,abs(fract(bay+.5)-.5));
+              float lower=smoothstep(1.12,1.86,inside);
+              float strength=roof.x>37.?.535:.241;
+              float spread=mix(.106,1.,pocket);
+              diffuseColor.rgb*=1.-strength*spread*(1.-lower);
+            }
             float origin=floor((bay+2.)*.20);
             float seed=origin+roof.x*4.01;
             float a=slope*5.86+fract(seed*.724);
@@ -613,6 +634,21 @@ export function timberFinish(m){
         vec3 court=hemisphereLights[0].groundColor;
         vec3 tint=clamp((zenith-court)/max(vec3(.07),court),vec3(-.54),vec3(.74));
         bounced*=vec3(1.)+(1.09+.133*upperSky)*upperSky*tint;
+        #endif
+        #ifdef EAVE_STOCK
+        if(crossRail){
+          float hood=.38268343*vLocalPoint.z-.92387953*abs(vLocalPoint.x);
+          float span=smoothstep(.32,1.50,hood);
+          // A strip of roof and court is visible below the exposed face.
+          // The hip screens it at either end. At the middle eaves where
+          // sunLocal already feeds the lee / sunward return above, taper
+          // this contribution on a sunward pitch. Direct sun is unchanged.
+          float side=1.-smoothstep(.10,.595,sunLocal.y);
+          float fromSlope=mix(3.19,4.82,rootFace);
+          float lip=mix(1.21,fromSlope,side*(.21+.79*span));
+          float returned=max(1.,lip*(1.-.23*smoothstep(.96,1.83,openSky)));
+          bounced*=returned;
+        }
         #endif
         ${turned?timberLighting:lighting}
       `)

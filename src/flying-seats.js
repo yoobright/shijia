@@ -63,7 +63,7 @@ function planes(level,courses,coarse){
   })
 }
 
-function faces(){
+function faces(rail=false){
   const p=[],t=[],n=[],uv=[],a=[],m=[],ix=[]
   const normal=new Vector3(),tangent=new Vector3(),edge=new Vector3()
   // Retain a hard normal on each return and keep the first texture axis
@@ -81,7 +81,7 @@ function faces(){
       n.push(normal.x,normal.y,normal.z)
       uv.push(q.dot(fibre)*.51,q.dot(edge)*.92)
       t.push(tangent.x,tangent.y,tangent.z,-1)
-      m.push(marks[i]??0,code,0)
+      m.push(marks[i]??0,code,rail?64:0)
       a.push(b,b*1.04,b*1.115,255)
     }
     for(let j=2;j<pts.length;j++)
@@ -126,7 +126,7 @@ function dressedSeat(face,unit){
 }
 
 function rail(list){
-  const {face,finish}=faces()
+  const {face,finish}=faces(true)
   let last
   function span(pair){
     if(last){
@@ -251,5 +251,8 @@ export function seatHeads(g,material,courses){
   const patch=dark?(rails[id]??=rail(list)):flight(g,list,level,coarse)
   if(dark)g.setIndex([])
   replaceStock(g,patch)
+  // The source rail originally had no station tags. It has no
+  // surviving vertices, so the whole tag buffer can be shared.
+  if(dark)g.setAttribute('eavePart',patch.attributes.eavePart)
   done.add(g)
 }

@@ -147,6 +147,35 @@ function plaster(m){
       float worn=shoulder*smoothstep(.05,.46,rain+.52*flake+.23*grain+.19*powder);
       vec3 ground=vec3(.39,.289,.214)*(1.+.32*grain+.18*lime);
       diffuseColor.rgb=mix(diffuseColor.rgb,ground,max(.59*worn,.24*exposed*salt));
+      // Wear wraps around the arris at the north passage. Measure the
+      // setback of the sloped wall before continuing onto the reveal.
+      if(drumRender&&northEdge>0.&&p.y<7.3){
+        float edge=abs(p.x)-1.91;
+        float inset=12.6963-.10870*(p.y-4.455)-p.z;
+        float across=edge-max(0.,inset);
+        float openSide=1.-step(0.,vTowerPoint.x);
+        float fall=abs(p.y-mix(5.84,5.51,openSide));
+        float exposure=1.-smoothstep(.37,1.31,fall+.22*lime+.17*flake);
+        float revealDepth=smoothstep(-.126,.011,across);
+        float reach=mix(.103,.148,openSide);
+        // Old red wash still clings between the runs. Break the edge
+        // across two scales, and keep stray grains above the main loss.
+        float rimWidth=reach*(.49+.51*exposure)+.077*rain+.086*vein+.074*flake;
+        float sweep=1.-smoothstep(rimWidth-.073,rimWidth+.016,across);
+        float track=vein+.31*grain+.31*rain;
+        float wind=mix(.131,.539,openSide)*exposure+.22*sweep;
+        float grit=stain(vec2(147.*across+.79*flake,38.*p.y+.26*grain));
+        float thin=wind+3.13*(.59*track+.32*flake+.52*grit+.21*grain);
+        float skin=mix(.028,1.,revealDepth);
+        float scuff=smoothstep(.11,.985,thin);
+        float edgeFade=1.-smoothstep(.177,.249,edge);
+        float broken=smoothstep(.45,.92,thin+.37*grit)*.48;
+        float feather=mix(broken,1.,sweep);
+        float loss=feather*skin*mix(.31*exposure*openSide,1.,scuff);
+        loss*=edgeFade*(1.-smoothstep(6.70,7.16,p.y));
+        vec3 limeBase=vec3(.511,.466,.466*.79)*(1.+.29*grain+.13*flake+.14*lime);
+        diffuseColor.rgb=mix(diffuseColor.rgb,limeBase,loss);
+      }
       float skirt=exposed*max(portal,smoothstep(12.55,12.68,p.z));
       float footing=toDado+.019*flake+.013*grain+.026*lime;
       float rim=skirt*(1.-smoothstep(.002,.031,footing));
