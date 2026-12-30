@@ -4,6 +4,12 @@
   "outputDirectory": "public",
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "shijia-ten.vercel.app" }],
+      "destination": "https://shijia.zhaoxiang.work/",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "shijia-ten.vercel.app" }],
       "destination": "https://shijia.zhaoxiang.work/:path*",
