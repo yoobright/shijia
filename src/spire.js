@@ -9,7 +9,7 @@ import {weatherField} from './weather.js'
 export function spireFinish(m){
   if(m.userData.surface!=='alloy')return
   m.metalnessMap=m.roughnessMap=null
-  m.roughness=.71
+  m.roughness=m.userData.windowTie?.58:.71
   m.metalness*=.8
   const crown=m.userData.ironwork
   if(crown)ironFinish(m)
@@ -71,8 +71,8 @@ export function spireFinish(m){
         float wear=smoothstep(.16,.68,.65*pits+.56*bloom+.31*scale+.32*edge);
         float line=step(.958,vColor.r);
         weathering=(1.-wear)*(.86-.46*line);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.416,.373,.331),.72*wear+.76*line*(1.-wear));
-        diffuseColor.rgb*=(1.+.42*bloom+.52*scale+.35*pits)*(1.-.25*edge*(1.-line));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.332,.303,.292),.50*wear+.76*line*(1.-wear));
+        diffuseColor.rgb*=(1.+.23*bloom+.17*scale+.16*pits)*(1.-.25*edge*(1.-line));
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>

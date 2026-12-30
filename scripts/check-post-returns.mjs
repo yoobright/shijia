@@ -87,7 +87,13 @@ function verify(name){
         assert.equal(p.getZ(j),original.getZ(j))
         if(p.getY(j)!==original.getY(j)){
           const h=base-.17-original.getY(j)
-          if(name==='overview'&&close(h,.006))assert(close(p.getY(j),base-.17))
+          if(f.material===22){
+            // The contact ring below the upper landing survives in both
+            // models. Collapsing it into the seat now crosses the lintel.
+            const scale=[0,0,1.24,1.16,1.17,1.25][level]
+            assert(h>0&&h<.1501)
+            assert(close(p.getY(j),base-.17-h*scale),'incorrect roll under the post top')
+          }else if(name==='overview'&&close(h,.006))assert(close(p.getY(j),base-.17))
           else assert(h>0&&h<.1501&&p.getY(j)<original.getY(j))
         }
       }

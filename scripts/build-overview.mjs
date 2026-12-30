@@ -242,15 +242,28 @@ function reduce(name,prim,forced,refs){
     // Collapsing one arris on the block alone opens a crescent against
     // that cut. Keep the changes of slope at the wall on both meshes.
     const gallery=prim.material===31&&/^L[2-5]_平座·(外槽|[正斜]面补间)铺作$/.test(name)
-    // The front arcs of the two second-storey jamb posts meet the
-    // diagonal fittings on the SE bay. Keep the same generators at both
-    // levels of detail without locking their rear halves or the capitals.
-    const straps=prim.material===22&&name==='L2_明层·外柱'
-    const lock=bell||seats||eaveSeat||gallery||straps?new Uint8Array(pos.length/3):null
-    if(straps)for(let i=0;i<lock.length;i++){
-      const x=Math.abs(pos[3*i]),y=pos[3*i+1],z=pos[3*i+2]
-      if(x>1.79&&x<2.44&&(Math.abs(y-18.195)<.001||Math.abs(y-20.742)<.001)
-        &&z>11.21885-.06256*(y-18.195)+.095)lock[i]=1
+    // Sills, headers and deck returns meet the column facets. A
+    // collapsed edge here would either admit daylight or push a post
+    // through its fitted outline while a different detail level loads.
+    const windows=prim.material===22&&/^L[2-5]_明层·外柱$/.test(name)
+    const lock=bell||seats||eaveSeat||gallery||windows?new Uint8Array(pos.length/3):null
+    if(windows){
+      const [foot,rise,head,front,back]=[[18.195,20.742,21.102,11.21885,11.037],
+        [26.973,29.504,29.864,10.76015,10.6585],
+        [35.699,38.215,38.575,10.27127,10.2255],
+        [43.55,45.953,46.313,9.74256,9.638]][+name[1]-2]
+      for(let i=0;i<lock.length;i++){
+        const y=pos[3*i+1],z=pos[3*i+2]
+        const r=front+(back-front)*(y-foot)/(head-foot),d=z-r,x=pos[3*i]
+        // One corner also supports the next rotated facade. Lock the
+        // other cut and the complete top land, so the last 6 mm ring
+        // retains its own radius and elevation at viewing distance.
+        const corner=x>3.5&&(z+x)*Math.SQRT1_2-r
+        const band=Math.abs(y-foot)<.001||Math.abs(y-rise)<.001
+        if(Math.abs(y-head)<.001||Math.abs(d)<(band?.177:.151)||
+          (x>3.5&&Math.abs(corner)<(band?.177:.151))||
+          (band&&(d>0||corner>0||(+name[1]===2&&x<3.5))))lock[i]=1
+      }
     }
     if(gallery){
       const [r,y,cheek]=[[11.249028,16.72,.1315],[10.762564,25.5,.14],

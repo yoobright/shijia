@@ -128,8 +128,12 @@ function run(high){
     if(eye&&sid===445)rule=[{w:192,nw:232,se:232,n:276}[eye],12,36]
     const keep=rule.reduce((n,v,i)=>i>0&&i%2===0?n-v:n)
     const patch=patches[sid],extra=sid===586&&!high?384:0
-    assert.equal(count(g),keep+(patch?count(patch):0)+extra,'missing cut '+sid)
-    if(patch)assert(compare(g,patch,extra),'replaced a different face '+sid)
+    // These four batches also contain the 12-triangle underlay.
+    // Its replacement follows the untouched eave patch in the index.
+    const deck=({216:204,321:180,445:180,565:180})[sid]||0
+    const delta=deck?deck-12:0
+    assert.equal(count(g),keep+(patch?count(patch):0)+extra+delta,'missing cut '+sid)
+    if(patch)assert(compare(g,patch,extra+deck),'replaced a different face '+sid)
     if(g.userData.fullEave){
       assert([121,460,584].includes(sid))
       assert(fitCompleteEave(g,sid))

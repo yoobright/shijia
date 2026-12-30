@@ -1,6 +1,7 @@
 // Second-storey SE bay, seen in se1 and from the south in compare.
-// Only the projecting portions of the straps are documented. Stop the
-// returns at the window cheeks, without inventing iron inside the wall.
+// Photographs show the front strap, a broad oblique member, an opposing
+// thin line and short ears. The inside half, pins and seats below are a
+// fit to that evidence. We have no survey of their concealed fastening.
 import {BufferAttribute,BufferGeometry,Mesh} from 'three'
 
 const fitted=new WeakSet()
@@ -12,6 +13,9 @@ const point=(x,h,d)=>[x,h,face(h)+d]
 const upper=20.379,lower=18.553
 const rim=h=>tip*radius(h)+.034
 const reach=end+.071
+const fall=(upper-lower)/(2*end)
+const stockHalf=.106,front=.293,back=.208
+const endHeight=x=>(upper+lower)/2-x*fall
 
 // Small closed profiles. All coordinates are in the *local* facade
 // frame, so a single 45-degree transform also carries the grain and AO.
@@ -60,50 +64,88 @@ function fittings(){
   for(const h of [upper,lower])for(const s of [-1,1]){
     const half=h===upper?.071:.063
     const edge=fn=>[...fn(h-half),...fn(h+half)]
-    const band=[]
-    for(let i=-5;i<=5;i++){
-      const a=i*Math.PI/16
-      band.push(edge(y=>{
-        const r=radius(y),x=s*axis(y)+r*Math.sin(a),z=Math.cos(a)*r
-        const t=Math.abs(i)===5?0:.018
-        return [point(x,y,z),point(x+t*Math.sin(a),y,t?z+t*Math.cos(a):rim(y))]
-      }))
+    // Two opposed straps. The centre of each pin lies *outside* the
+    // column, in line with the fixed timber, clear of the moving lights.
+    for(const side of [1,-1]){
+      const pair=(x,y,a,b)=>side>0?[point(x,y,a),point(x,y,b)]:[point(x,y,-b),point(x,y,-a)]
+      const band=[]
+      for(let i=-5;i<=5;i++){
+        const a=i*Math.PI/16
+        band.push(edge(y=>{
+          const r=radius(y),x=s*axis(y)+r*Math.sin(a),z=Math.cos(a)*r
+          const t=Math.abs(i)===5?0:.018
+          const q=pair(x,y,z,t?z+t*Math.cos(a):rim(y))
+          q[side>0?1:0][0]+=t*Math.sin(a)
+          return q
+        }))
+      }
+      const flange=x=>edge(y=>pair(x,y,tip*radius(y),rim(y)))
+      band.unshift(flange(s<0?-2.466:end))
+      band.push(flange(s<0?-end:2.466))
+      iron.strip(band,side>0?(h===upper?200:178):137)
     }
-    const flange=x=>edge(y=>[point(x,y,tip*radius(y)),point(x,y,rim(y))])
-    band.unshift(flange(s<0?-2.466:end))
-    band.push(flange(s<0?-end:2.466))
-    iron.strip(band,h===upper?205:182)
 
     // Flush shoulders. The narrow tie passes in front of the plank and
     // enters its own seat so that the two profiles never share volume.
     const wire=(h===upper)===(s>0)
     const socket=x=>edge(y=>[point(x,y,rim(y)),point(x,y,wire?.362:.306)])
     iron.strip([socket(s*end),socket(s*reach)].sort((a,b)=>a[0][0]-b[0][0]),166)
-    for(const [x,z] of [[s*2.416,rim],[s*(end+.035),()=>wire?.362:.306]]){
-      // Worn fastener heads. Retain the small return face that catches
-      // grazing light without running a separate material on each lug.
-      const ring=(r,depth)=>Array.from({length:6},(_,i)=>{
-        const a=i*Math.PI/3, y=h+r*Math.sin(a)
-        return point(x+r*Math.cos(a),y,z(y)+depth)
-      })
-      const p=ring(.024,0),q=ring(.022,.021)
-      for(let j=0;j<6;j++)iron.face4(p[j],p[(j+1)%6],q[(j+1)%6],q[j],123)
-      for(const j of [1,3]){
-        iron.face4(p[0],p[j+2],p[j+1],p[j],92)
-        iron.face4(q[0],q[j],q[j+1],q[j+2],149)
+    if(!wire){
+      // The dark return under the timber is visible beside the upper
+      // strap. Carry its slope into a short folded shoe. The concealed
+      // lower connection is an inference, not a surveyed fastener.
+      const section=[[.076,front],[.076,.306],[-.122,.306],[-.122,.200],
+        [.076,.200],[.076,back],[-stockHalf,back],[-stockHalf,front]]
+      const seat=(x,i)=>point(x,endHeight(x)+section[i][0],section[i][1])
+      const [a,b]=s>0?[end-.084,end]:[-end,-end+.084]
+      for(let i=0;i<8;i++){
+        const j=(i+1)%8
+        iron.face4(seat(a,i),seat(a,j),seat(b,j),seat(b,i),i===1?173:146)
+      }
+      for(const ids of [[0,1,2,7],[7,2,3,6],[6,3,4,5]]){
+        iron.face4(...ids.map(i=>seat(b,i)),143)
+        iron.face4(...ids.reverse().map(i=>seat(a,i)),143)
       }
     }
+    // Draw only the exposed lengths, stopping on the two jamb faces.
+    // Neither bolt crosses solid wood. The part inside the jamb is
+    // deliberately unmodelled, as is any interior thread or tenon.
+    function pin(x,r1,r2,start,finish,shade){
+      const ring=(r,depth)=>Array.from({length:6},(_,i)=>{
+        const a=i*Math.PI/3,y=(Math.abs(x)<end?endHeight(x):h)+r*Math.sin(a)
+        return point(x+r*Math.cos(a),y,depth(y))
+      })
+      const a=ring(r1,start),b=ring(r2,finish)
+      for(let j=0;j<6;j++)iron.face4(a[j],a[(j+1)%6],b[(j+1)%6],b[j],shade)
+      for(const j of [1,3]){
+        iron.face4(a[0],a[j+2],a[j+1],a[j],shade-12)
+        iron.face4(b[0],b[j],b[j+1],b[j+2],shade+14)
+      }
+    }
+    for(const x of [s*2.430,s*1.773]){
+      pin(x,.011,.011,()=>.098,y=>tip*radius(y),102)
+      pin(x,.011,.011,y=>-tip*radius(y),()=>-.057,91)
+      const inner=Math.abs(x)<2
+      const face=inner?()=>wire?.362:.306:rim
+      pin(x,.023,.021,face,y=>face(y)+.021,118)
+      pin(x,.021,.023,y=>-rim(y)-.021,y=>-rim(y),99)
+    }
+    if(!wire)pin(s*(end-.048),.022,.020,()=>.306,()=>.327,125)
   }
   // A single slender round tie, with vertical cuts against both lugs.
-  const k=(upper-lower)/(2*end),n=8
-  const loop=(x,y)=>Array.from({length:n},(_,i)=>{
+  // Thicken just the terminations. The wire and both ferrules use the
+  // same rings at their junction, with no duplicate end discs.
+  const n=8
+  const loop=(x,r)=>Array.from({length:n},(_,i)=>{
     const a=2*Math.PI*i/n
-    return point(x,y+.0095*Math.hypot(1,k)*Math.cos(a),.337+.0095*Math.sin(a))
+    return point(x,(upper+lower)/2+x*fall+r*Math.hypot(1,fall)*Math.cos(a),.337+r*Math.sin(a))
   })
-  const a=loop(-end,lower),b=loop(end,upper)
-  for(let i=0;i<n;i++){
-    const j=(i+1)%n
-    iron.face4(a[i],a[j],b[j],b[i],251)
+  const a=loop(-end,.0215),b=loop(end,.0215)
+  const collars=[a,loop(.060-end,.018),loop(.083-end,.0095),
+    loop(end-.083,.0095),loop(end-.060,.018),b]
+  for(let k=1;k<collars.length;k++)for(let i=0;i<n;i++){
+    const j=(i+1)%n,x=collars[k-1],y=collars[k]
+    iron.face4(x[i],x[j],y[j],y[i],k===3?251:146)
   }
   for(let i=1;i<n-1;i+=2){
     iron.face4(a[0],a[i+2],a[i+1],a[i])
@@ -116,7 +158,7 @@ function brace(){
   // Straight stock with broken arrises and plumb ends. Map the long
   // fibres along the incline rather than down the screen behind it.
   const wood=stock()
-  const bevel=.006, w=.106, front=.293, back=.208
+  const bevel=.006, w=stockHalf
   const outline=[[w,front-bevel],[w-bevel,front],[-w+bevel,front],[-w,front-bevel],
     [-w,back+bevel],[-w+bevel,back],[w-bevel,back],[w,back+bevel]]
   const p=(i,j)=>point(i?end:-end,(i?lower:upper)+outline[j][0],outline[j][1])
@@ -152,8 +194,8 @@ export function installWindowTie(root){
   const iron=metal.clone(),plank=wood.clone()
   iron.userData.windowTie=true
   plank.color.setRGB(1.,.986,.953)
-  iron.color.setRGB(.353,.179,.163)
-  iron.metalness=.30
+  iron.color.setRGB(.295,.149,.151)
+  iron.metalness=.45
   for(const [g,m,name] of [[brace(),plank,'东南窗前斜材'],[fittings(),iron,'东南柱箍及细索']]){
     const o=new Mesh(g,m)
     o.name=name

@@ -1,3 +1,4 @@
+import {fitCasing} from './casing.js'
 import {installWindowTie} from './window-tie.js'
 import {installRoofFrame} from './roof-frame.js'
 import {fitCompleteEave,fitHipCrossing} from './eave-joints.js'
@@ -81,6 +82,7 @@ export function* assembleTower(root,sectionable=true){
     fitHipCrossing(node.geometry,node.material)
     fitEaveBoards(node.geometry,node.material)
     fitDrips(node.geometry,node.material)
+    fitCasing(node.geometry,node.material)
     yield node
   }
 }

@@ -1,3 +1,4 @@
+import {fitCasing} from './casing.js'
 import {fitCompleteEave,fitHipCrossing} from './eave-joints.js'
 import {hasPlanes,horizontal,sortHorizontals} from './horizontal.js'
 import {fitBell} from './bell-profile.js'
@@ -68,6 +69,7 @@ export function fitStreamPart(geom,base,sid){
   fitHipCrossing(geom,mat,sid)
   fitEaveBoards(geom,mat)
   fitDrips(geom,mat)
+  fitCasing(geom,mat)
   if(!geom.boundingBox)geom.computeBoundingBox()
   if(!geom.boundingSphere)geom.computeBoundingSphere()
 }
