@@ -1,3 +1,4 @@
+import {seatHeads} from './flying-seats.js'
 import {BufferAttribute} from 'three'
 import {eaveGrid,bindEaves} from './lip.js'
 import {endWear,paintWear} from './eave-wear.js'
@@ -6,7 +7,7 @@ import {fitTips} from './rafter-tips.js'
 // Control stations on one side of the octagon in the GLB. Each row gives
 // eave elevation, apothem, cover depth (m) and the rise at each station (mm).
 const stations=[0,.2,.4,.5,.6,.68,.75,.8,.85,.89,.93,.957,.98,1]
-const courses=[
+export const courses=[
   [9.035,17.785,0.294,[0.0,1.99,7.0,14.38,29.0,55.26,93.0,134.71,195.0,265.67,353.0,416.02,473.41,523.0]],
   [13.824,15.475,0.216,[0.0,0.92,3.0,4.86,8.0,12.44,19.0,27.71,44.0,81.02,144.0,207.34,276.29,335.0]],
   [22.57,14.59,0.196,[0.0,14.02,39.0,50.94,64.0,73.25,85.0,109.87,151.0,198.62,257.0,297.16,332.98,364.0]],
@@ -38,6 +39,11 @@ const roundFits=new WeakSet()
 // the flying rafters and the hip beam, whose grain runs inwards instead.
 // Both LODs retain the station positions, even when their faces are merged.
 export function fitEaveBoards(g,material){
+  fitBoardStock(g,material)
+  seatHeads(g,material,courses)
+}
+
+export function fitBoardStock(g,material){
   const name=typeof material==='number'?names[material]:material?.name
   if(material===26||name==='timber'){
     if(roundFits.has(g))return

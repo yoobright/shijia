@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import {BufferAttribute,BufferGeometry,Vector3} from 'three'
-import {fitEaveBoards} from '../src/eave-boards.js'
+import {fitBoardStock,fitEaveBoards} from '../src/eave-boards.js'
 
-// Exercise the renderer's actual vertex fit on both levels of detail.
+// Check the source-order fit first. The root cut below changes the index order.
 // A simplified edge must not leave a gap, rotate the long grain or move
 // a bearing that shares the cedar material with the flying rafters.
 export function checkBoards(doc,attribute,name,joints){
-  let returns=0
+  let returns=0,cutRows=0
   const roundStock=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
   const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map(),stations:new Map(),returns:new Map()}))
@@ -34,10 +34,10 @@ export function checkBoards(doc,attribute,name,joints){
     g.setAttribute('tangent',new BufferAttribute(attribute(TANGENT).slice(),4,!!doc.accessors[TANGENT].normalized))
     g.setIndex(new BufferAttribute(attribute(part.indices),1))
     g.userData=part.extras||{}
-    fitEaveBoards(g,mat)
+    fitBoardStock(g,mat)
     // The stream and direct paths identify the same material differently.
     const copy=g.attributes.position.array.slice()
-    fitEaveBoards(g,doc.materials[mat])
+    fitBoardStock(g,doc.materials[mat])
     assert.deepEqual(g.attributes.position.array,copy,name+' refitted a shared mesh')
     const {position:p,normal:n,uv,tangent,eavePart:mark}=g.attributes
     const indices=g.index.array
@@ -142,7 +142,33 @@ export function checkBoards(doc,attribute,name,joints){
       const point={z:p.getZ(i),y:p.getY(i)}
       if(!edge.has(station)||edge.get(station).z<point.z)edge.set(station,point)
     }
+    // Now fit the actual installed flights. Compare the entire rim to
+    // the raw fit, including bevel identity, and repeat by material name.
+    if(mat===28&&mark){
+      function rims(){
+        const {position:xyz,eavePart:tag}=g.attributes
+        const borders=new Set()
+        for(const j of g.index.array){
+          if(tag.getX(j)<.95||tag.getZ(j)!==0)continue
+          borders.add([xyz.getX(j),xyz.getY(j),xyz.getZ(j),tag.getX(j),tag.getY(j)].join())
+        }
+        return borders
+      }
+      const rough=rims()
+      const before=g.index
+      fitEaveBoards(g,mat)
+      if(before!==g.index){
+        assert(rough.size>0)
+        assert.deepEqual(rims(),rough,name+' altered a cut on the eave line')
+        cutRows++
+      }
+      const fitted=g.index,coords=g.attributes.position
+      fitEaveBoards(g,doc.materials[mat])
+      assert.equal(g.index,fitted,name+' cut the same flight twice')
+      assert.equal(g.attributes.position,coords,name+' moved the installed root')
+    }
   }
+  assert.equal(cutRows,6,name+' expected one installed row on each eave')
   const counts=[52,47,43,41,39,37],wings=[11,11,11,12,9,8]
   // Sample both polylines at every break, even if only one retains it.
   function sample(edge,u){
