@@ -6174,7 +6174,9 @@ uniform int towerTaps;uniform vec3 taps[8];
   // deck shows honey-coloured boards even in shade (E and SE views).
   float radius2=max(1.,dot(vLocalPoint.xz,vLocalPoint.xz));
   float cosine=dot(vLocalPoint.xz,vTowerPoint.xz)/radius2;
-  float south=smoothstep(.81,.99,cosine);
+  // Fade the south wash across the two hips. Keep the individual
+  // run's orientation below for the knots and checks on specific bays.
+  float south=smoothstep(.81,.99,normalize(vTowerPoint.xz).y);
   float turn=dot(vTowerPoint.xz,vec2(vLocalPoint.z,-vLocalPoint.x))/radius2;
   bool southwest=turn<-.5 && cosine>.5;
   float upper=step(41.,memberHeight);
@@ -8766,14 +8768,14 @@ varying vec2 vRailEnds;
       vRailEnds=vec2(course.z,uv.y*2304.);
     `),e.fragmentShader=GA+e.fragmentShader.replace("#include <map_fragment>",`
       float woodBand=vRailEnds.y;
-      // Four bays share one long mesh. Restart the scan behind each
-      // upright. The fibre, normal and roughness charts remain locked.
-      vec2 railChart=vMapUv;
-      float bay=sign(vRail.x)*(1.+step(vRail.w,abs(vRail.x)));
-      float cut=fract(.381966*bay+.153*(vLocalPoint.y-vRail.z));
-      float railField=0.;
       bool planks=woodBand<480.;
       bool bars=woodBand>=928.&&woodBand<1232.;
+      // Only the four infill boards end at the uprights. The lip and
+      // sill each run through all three posts on a single piece of wood.
+      vec2 railChart=vMapUv;
+      float bay=planks?sign(vRail.x)*(1.+step(vRail.w,abs(vRail.x))):0.;
+      float cut=fract(.381966*bay+.153*(vLocalPoint.y-vRail.z));
+      float railField=0.;
       if(planks||bars){
         railChart.x+=cut;
         // The planks and narrow frames on five show exposed honey

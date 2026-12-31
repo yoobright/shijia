@@ -12,7 +12,9 @@ const rail=`
   // deck shows honey-coloured boards even in shade (E and SE views).
   float radius2=max(1.,dot(vLocalPoint.xz,vLocalPoint.xz));
   float cosine=dot(vLocalPoint.xz,vTowerPoint.xz)/radius2;
-  float south=smoothstep(.81,.99,cosine);
+  // Fade the south wash across the two hips. Keep the individual
+  // run's orientation below for the knots and checks on specific bays.
+  float south=smoothstep(.81,.99,normalize(vTowerPoint.xz).y);
   float turn=dot(vTowerPoint.xz,vec2(vLocalPoint.z,-vLocalPoint.x))/radius2;
   bool southwest=turn<-.5 && cosine>.5;
   float upper=step(41.,memberHeight);
