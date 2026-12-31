@@ -238,8 +238,14 @@ export function stoneFinish(m) {
         // grains are smaller than a pixel. Follow the atlas mortar
         // and the wear field, never a repeated outline around a block.
         float rockFace=1.-smoothstep(.043,.122,stonePixel);
-        float edgeLoss=lip*rockFace*(.20+.89*fray);
-        float bed=seam*max(closeUp,rockFace);
+        // A bed is much narrower than the block. In the transition from
+        // the resident atlas to the full chart, the red channel can gain
+        // a sharp peak before the joint occupies even one screen pixel.
+        // Keep the broad stone wear, resolving only the lip and recess
+        // with the projected width of the mortar.
+        float mortar=1.-smoothstep(.012,.061,stonePixel);
+        float edgeLoss=lip*mortar*(.20+.89*fray);
+        float bed=seam*max(closeUp,mortar);
         float recess=(1.-filled)*bed;
         vec3 aged=diffuseColor.rgb;
         float grey=dot(aged,vec3(.28,.6,.12));

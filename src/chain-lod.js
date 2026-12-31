@@ -1,5 +1,5 @@
 import {stay,linkAt,links} from './stays.js'
-import {BufferGeometry,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMaterial} from 'three'
+import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Matrix4,MeshBasicMaterial} from 'three'
 
 // At whole-tower scale even a pair of 12.8 mm wires can cover less than
 // a quarter pixel. Independent collapses in the overview leave gaps between
@@ -25,12 +25,13 @@ function silhouette(){
   return g
 }
 
-export function distantChains(root){
+export function distantChains(root,sky,sun,fill){
   let mesh
   root.traverse(node=>{if(node.geometry?.userData.chunk==='L6-chains')mesh=node})
   if(!mesh)return ()=>{}
   const base=mesh.geometry,strip=silhouette(),height={value:1}
-  const ink=new MeshBasicMaterial({color:0x423633,transparent:true,depthWrite:false,side:DoubleSide})
+  const ink=new MeshBasicMaterial({transparent:true,depthWrite:false,side:DoubleSide})
+  const iron=new Color(.026,.0235,.021),beam=new Color()
   ink.forceSinglePass=true
   ink.onBeforeCompile=shader=>{
     shader.uniforms.pixelHeight=height
@@ -47,7 +48,9 @@ export function distantChains(root){
         float w=max(.001,gl_Position.w);
         if(isPerspectiveMatrix(projectionMatrix))projected+=mvPosition.xy*(tangent3.z/w);
         vec2 across=vec2(-projected.y,projected.x)/max(length(projected),.00001);
-        float coverage=.026*.5*pixelHeight*projectionMatrix[1][1]/w;
+        // A fast zoom can arrive before the link mesh. Size the fallback
+        // for that view too, limiting only projections at the camera plane.
+        float coverage=min(pixelHeight,.026*.5*pixelHeight*projectionMatrix[1][1]/w);
         // Alternate the major planes of the links. Project the two
         // in-plane axes onto the width of this ribbon in the image.
         vec3 side=normalize(vec3(-slope.z,0.,slope.x));
@@ -60,7 +63,7 @@ export function distantChains(root){
         if(isPerspectiveMatrix(projectionMatrix))axis.z=dot(across,mvPosition.xy)/w;
         axis=axis*mat3(modelViewMatrix);
         vLink=vec3(.5*float(gl_VertexID & ~1)-1.,dot(axis,arm),dot(axis,side));
-        float radius=1.+min(coverage,2.5);
+        float radius=1.+coverage;
         vec2 ratio=vec2(projectionMatrix[0][0]/projectionMatrix[1][1],1.);
         gl_Position.xy+=across*ratio*(edge*2.*radius*w/pixelHeight);
         vWire=vec2(edge*radius,coverage);
@@ -69,7 +72,7 @@ export function distantChains(root){
       // Blend from the mean area of a pair of wires to their
       // separate projections. The small triangular wire subtends
       // about 10.5 mm. A pair seen edge-on covers only one wire.
-      float band=min(vWire.y,2.5);
+      float band=vWire.y;
       float pair=clamp(band*.82,.125,.80)*(1.-smoothstep(.0,1.05,abs(vWire.x)));
       float odd=step(1.,mod(vLink.x,2.));
       float span=abs(mix(vLink.y,vLink.z,odd));
@@ -127,6 +130,13 @@ export function distantChains(root){
   return (camera,pixels,study)=>{
     if(study||!mesh.visible||!mesh.count)return
     if(mesh.geometry!==base&&resolved(camera,pixels))return
+    // The wire is subpixel here. Average the response of the alternating
+    // link planes in linear light, using the same sky, moon/sun and court
+    // return as the ironwork. Coverage remains a separate geometric term.
+    ink.color.copy(sky.color).lerp(sky.groundColor,.35).multiplyScalar(sky.intensity)
+      .add(beam.copy(sun.color).multiplyScalar(.20*sun.intensity))
+      .add(beam.copy(fill.color).multiplyScalar(.36*fill.intensity))
+      .multiply(iron)
     height.value=pixels
     original=mesh.material
     geometry=mesh.geometry

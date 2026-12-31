@@ -16,6 +16,7 @@ import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {deviceStats} from './device-stats.js'
 import {sectionPass,filterSun} from './section.js'
+import {sunFrame} from './sun-frame.js'
 import {createStream} from './stream.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
@@ -65,7 +66,7 @@ const roofData=[
   [3,'三层',31.321,13.775],[4,'四层',39.603,12.995],[5,'五层',47.205,12.34]
 ]
 let rotating=false,spread=0,flight=null,prevTime=0,ready=false
-let sun,sky,fill
+let sun,sky,fill,fitSun
 const finish=palette()
 const chamber=chamberLight(world)
 const rad=T.MathUtils.degToRad
@@ -105,10 +106,9 @@ function setup(){
   sun.target.position.set(0,31,0)
   sun.castShadow=true
   sun.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,coarse?1536:innerWidth<1440?2048:3072))
-  Object.assign(sun.shadow.camera,{left:-40,right:40,bottom:-48,top:53,near:20,far:200})
-  sun.shadow.camera.updateProjectionMatrix()
+  Object.assign(sun.shadow.camera,{near:20,far:200})
+  fitSun=sunFrame(sun,renderer.shadowMap)
   filterSun(sun.shadow)
-  sun.shadow.normalBias=.042;sun.shadow.bias=-.000094
   world.matrixAutoUpdate=false
   world.add(sky,fill,sun,sun.target)
   ui.canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();fail('显卡资源已释放，刷新可重试。')})
@@ -1103,38 +1103,14 @@ function focusCamera(animate=false,retargetAt){
 }
 // Reuse one depth map. A whole-building shadow bias would detach the
 // ends of rafters and brackets from their supporting timbers by centimetres.
-const localSunCenter=new T.Vector3()
-let shadowRadius=0
 function detailShadows(){
   const timber=preset==='rail'||frameView(preset)||Object.hasOwn(groups.near,nearKey(preset))||preset==='wood'||roofView(preset)
   const masonry=stoneView(preset)
   const facade=preset==='gate'||preset==='balcony'||Object.hasOwn(windowViews,preset)
-  const span=!flight&&cam===persp
+  const span=cam===persp
     ?controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect):Infinity
-  const r=timber&&span<5.2?9.5:masonry&&span<4.2?6.65:bellView(preset)&&span<1.72?3.85:facade&&span<8.5?14:0
-  if(!r&&!shadowRadius)return
-  if(r===shadowRadius&&!renderer.shadowMap.needsUpdate&&localSunCenter.distanceToSquared(controls.target)<.16)return
-  const lens=sun.shadow.camera
-  if(r){
-    localSunCenter.copy(controls.target)
-    // Express the point of interest in light-camera space. Keep the sun's
-    // direction/target unchanged, including in the exploded view.
-    const axis=sun.position.clone().sub(sun.target.position).normalize()
-    const right=new T.Vector3().crossVectors(lens.up,axis).normalize()
-    const up=new T.Vector3().crossVectors(axis,right)
-    const delta=localSunCenter.clone().sub(sun.position)
-    const x=delta.dot(right),y=delta.dot(up)
-    Object.assign(lens,{left:x-r,right:x+r,bottom:y-r,top:y+r})
-    sun.shadow.normalBias=facade ? .009 : timber ? .005 : .0026
-    sun.shadow.bias=facade ? -.000024 : timber ? -.000015 : -.000009
-  }else{
-    Object.assign(lens,{left:-40,right:40,bottom:-48,top:53})
-    sun.shadow.normalBias=.042
-    sun.shadow.bias=-.000094
-  }
-  shadowRadius=r
-  lens.updateProjectionMatrix()
-  renderer.shadowMap.needsUpdate=true
+  const kind=timber?'timber':masonry?'stone':bellView(preset)?'bell':facade?'facade':null
+  return fitSun(kind,span,controls.target)
 }
 function requestDraw(shadow=false,refine=false){
   if(!renderer)return
@@ -1193,7 +1169,7 @@ function draw(time){
   baseShadow.visible=castPlane.visible=entries[0].shown&&!section&&cam.position.y>ground+.01&&cam!==ortho
   const nearest=cam===persp?clipDepth(cam):1
   if(!flight&&stream.quiet()&&!buddha&&(!autoView||buddhaScene))syncBuddha()
-  detailShadows()
+  const localShadows=detailShadows()
   if(!clay&&(preset==='coffer-fifth'||section||spread>0||
       cam.position.y>39&&Math.hypot(cam.position.x,cam.position.z)<9))
     loadCeilingPaint(requestDraw)
@@ -1212,7 +1188,7 @@ function draw(time){
   // sculpture. Don't announce full detail (or start idle animation) yet.
   const waiting=section&&!buddha&&needsBuddha()&&buddhaTask
   const status=waiting&&detail==='full'?'refining':detail
-  if(renderer.shadowMap.needsUpdate)stream.shadowCasters(shadowRadius?sun:null,section?crop.constant:Infinity)
+  if(renderer.shadowMap.needsUpdate)stream.shadowCasters(localShadows?sun:null,section?crop.constant:Infinity)
   const sounding=wind.frame(status)
   const restore=chains(cam,renderer.domElement.height,clay||section)
   stream.hideEmpty(!section&&!spread&&entries.every(e=>e.shown))
@@ -1767,7 +1743,7 @@ async function start(){
   world.add(root)
   dissolve=createDissolve(ui.canvas,renderer.getContext())
   stream=createStream(root,renderer,unpack,()=>requestDraw(false,true))
-  chains=distantChains(root)
+  chains=distantChains(root,sky,sun,fill)
   chainStudy=looks.find(({mesh})=>mesh.geometry.userData.chunk==='L6-chains')?.mesh
   wind=windChimes(looks,requestDraw,()=>cam,()=>
     !pending&&!flight&&!rotating&&!cutPending&&!transition&&stream.quiet()&&stream.available())

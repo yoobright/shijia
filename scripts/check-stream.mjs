@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {BufferGeometry,BufferAttribute,Quaternion} from 'three'
 import {setTimeout as wait} from 'node:timers/promises'
-import {BoxGeometry,DirectionalLight,Group,InstancedMesh,Matrix4,MeshStandardMaterial,OrthographicCamera,PerspectiveCamera,Texture} from 'three'
+import {BoxGeometry,DirectionalLight,Group,HemisphereLight,InstancedMesh,Matrix4,MeshStandardMaterial,OrthographicCamera,PerspectiveCamera,Texture} from 'three'
 import {createStream} from '../src/stream.js'
 import {distantChains} from '../src/chain-lod.js'
 import {eastPaint,eastURL} from '../src/infill.js'
@@ -644,7 +644,9 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   base.userData.chunk='L6-chains'
   const mesh=new InstancedMesh(base,metal,8)
   mesh.castShadow=true
-  const frame=distantChains(mesh),cam=new PerspectiveCamera(30,1,.01,600)
+  const sky=new HemisphereLight(0xd6e8ff,0xffecdb,1.81)
+  const sun=new DirectionalLight(0xffefda,3.4),fill=new DirectionalLight(0xfff4e3,.48)
+  const frame=distantChains(mesh,sky,sun,fill),cam=new PerspectiveCamera(30,1,.01,600)
   cam.position.set(0,53,150)
   cam.updateMatrixWorld()
   assert.equal(frame(cam,800,true),undefined)
@@ -667,7 +669,18 @@ console.log('Verified terminal fallback, no idle retries, reconnect and return v
   assert(Math.abs(radius(194)-11.19182)<.0001)
   assert(Math.abs(points.getY(194)-48.86431)<.0001)
   assert.equal(mesh.castShadow,false)
+  const day=mesh.material.color.clone()
   restore()
+  sky.color.setHex(0xa1c1ed);sky.groundColor.setHex(0x8994b0)
+  sky.intensity=.43;sun.intensity=fill.intensity=0
+  const dark=frame(cam,800,false)
+  const night=mesh.material.color.clone()
+  assert(night.b>night.r&&night.g<day.g*.2)
+  dark()
+  sun.color.setHex(0xc4dbff);sun.intensity=1
+  const moon=frame(cam,800,false)
+  assert(mesh.material.color.b>night.b&&mesh.material.color.b<day.b)
+  moon()
   assert.equal(mesh.material,metal)
   assert.equal(mesh.castShadow,true)
   assert.equal(mesh.geometry,base)
