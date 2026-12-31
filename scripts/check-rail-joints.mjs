@@ -1,8 +1,9 @@
 // Cut the assembled overview and the independently loaded stream.
 // Distances in local metres. No access to the builder's internal outlines.
 import assert from 'node:assert/strict'
-import {Ray,Vector3} from 'three'
+import {Matrix4,Ray,Raycaster,Vector3} from 'three'
 import {assembleTower} from '../src/assemble.js'
+import {packReturnFaces} from '../src/return-seats.js'
 import {fitStreamPart} from '../src/stream.js'
 import {untextured} from './untextured.mjs'
 import {detail} from './bearing-fixtures.mjs'
@@ -135,6 +136,39 @@ function cut(rows,[h,r,pitch,extension],section){
   match(sill(2,.38,h+.47,0),[r-half,r+half],'lip')
 }
 
+// Section cuts include hidden contact triangles. Probe the actual visible
+// range separately, from straight on and from both adjoining corners.
+function visibleRail(obj,g,[h,r,pitch]){
+  const count=packReturnFaces(g)
+  assert(count>0&&count<g.index.count,'expected contacts below the sill')
+  g.setDrawRange(0,count)
+  const mesh=obj.clone(false)
+  mesh.geometry=g
+  mesh.boundingSphere=null
+  const halfSpan=r*Math.tan(Math.PI/8)
+  for(let side=0;side<8;side++){
+    const pose=new Matrix4().makeRotationY(side*Math.PI/4)
+    for(const tilt of [-1,0,1]){
+      const dir=new Vector3(tilt*Math.tan(Math.PI/8),.3*tilt,-1).transformDirection(pose)
+      function probe(x,y,depth){
+        const target=new Vector3(x,h+y,r+depth).applyMatrix4(pose)
+        const ray=new Raycaster(target.addScaledVector(dir,-2),dir,0,2.1)
+        const [hit]=ray.intersectObject(mesh,false)
+        assert(hit&&near(hit.distance,2),'missing rail face '+[h,side,tilt,x,y])
+        return hit.uv.x
+      }
+      for(const sign of [-1,1]){
+        for(const x of [pitch/2,(pitch+halfSpan)/2])probe(sign*x,.21,.02222)
+      }
+      // The 3.5 m repeat continues across the centre of every upright.
+      for(const x of [-pitch,0,pitch])for(const y of [-.059,.483]){
+        const span=probe(x+.003,y,.07844)-probe(x-.003,y,.07844)
+        assert(near(span,.006/3.5),'discontinuous rail grain '+[h,side,tilt,x,y])
+      }
+    }
+  }
+}
+
 const root=await untextured('overview'),tiers=levels.map(()=>[new Map(),new Map()])
 for(const obj of assembleTower(root)){
   const g=obj.geometry,{mat,sid,chunk}=g.userData
@@ -149,6 +183,10 @@ for(const obj of assembleTower(root)){
   const installed=chunk?detail({extras:g.userData}):g
   if(chunk)fitStreamPart(installed,g,sid)
   nearby.set(mat,installed)
+  if(mat===58){
+    visibleRail(obj,g,levels[k])
+    visibleRail(obj,installed,levels[k])
+  }
 }
 for(const [k,pair] of tiers.entries()){
   for(const rows of pair){
