@@ -215,10 +215,11 @@ export function railFinish(material){
       float east=smoothstep(0.,1.,normalize(q).x);
       float upper=smoothstep(39.,43.,vLocalPoint.y);
       float low=1.-smoothstep(20.,23.,vLocalPoint.y);
-      // The fifth gallery already uses bare wood across the octagon.
-      // Keep its wider sheltered band without bleaching that stock twice.
-      float fade=east*(.87*low+.13);
-      float exposed=fade+.70*upper*east;
+      // Keep the wide sheltered strip on two and five independent of
+      // pigment loss. The eastern boards on two already have exposed
+      // fibres in the scan, and five uses bare wood across the octagon.
+      float fade=east*(.25*low+.13);
+      float exposed=east*(.87*low+.13+.70*upper);
       float shelter=1.-smoothstep(.70,1.12,(lipDrop+weatherHeight)/(.060+exposed*(.120+upper*.138)));
       if(outerPanel>.5){
         float zone=(.06+.94*exposed)*shelter*(.72+.16*upper);
