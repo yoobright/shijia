@@ -173,7 +173,7 @@ export function checkPanBed(doc,attribute,name){
     assert(Math.abs(highest-spring[at])<.00002,'Pan spring')
     assert.equal(mat,34)
     fitPanBed(g,mat)
-    const {position:p,panBed:bed}=g.attributes
+    const {position:p,normal:n,panBed:bed}=g.attributes
     const level=eaves.findIndex(fit=>p.getY(0)<fit.below)
     levels|=1<<level
     for(const attr of Object.values(g.attributes)){
@@ -183,11 +183,9 @@ export function checkPanBed(doc,attribute,name){
     const index=g.index
     fitPanBed(g,{userData:{surface:'pan'}})
     assert.equal(g.index,index)
-    if(!detail){
-      assert.equal(index,old)
-      assert(bed.array.every(v=>v===0))
-      continue
-    }
+    // Both paths must retain the source grid and form real channels.
+    assert.notEqual(index,old,name+' missing pan profile at level '+level)
+    assert(bed.getX(0)>0,name+' missing reference slope')
     const added=8*(index.count-old.count)/3
     assert(added<[37000,25000,25000,24000,23000,22100][level],'Excess pan triangles')
     extra+=added
@@ -206,6 +204,7 @@ export function checkPanBed(doc,attribute,name){
     const phase=new Set()
     for(let j=0;j<p.count;j++){
       const x=p.getX(j),z=p.getZ(j),rise=p.getY(j)-bed.getX(j)
+      assert(Math.abs(Math.hypot(n.getX(j),n.getY(j),n.getZ(j))-1)<.001,'Invalid pan normal')
       assert(rise>=-.01601&&rise<=.01301)
       if(Math.abs(x/z-Math.tan(Math.PI/8))<.0001)assert(Math.abs(rise)<.00001)
       if(Math.abs(x)>pitch*1.6)continue

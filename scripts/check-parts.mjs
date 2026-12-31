@@ -3,6 +3,7 @@ import {checkFanSeat} from './check-fan-seat.mjs'
 import {checkHipSleeve} from './check-hip-sleeve.mjs'
 import {checkBalconySeats} from './check-balcony-seats.mjs'
 import {checkPanBed} from './check-pan-bed.mjs'
+import {detail,overview} from './bearing-fixtures.mjs'
 import {checkTurns} from './check-wood-turns.mjs'
 import {checkTopBearing} from './check-top-bearing.mjs'
 import {checkUpperCorners} from './check-upper-corners.mjs'
@@ -177,6 +178,31 @@ function checkLotus(doc,attribute,name){
   console.log(name,'brick seat',original,'to',triangles,'triangles')
 }
 
+// Compare against the actual independently streamed rows. Barrel vertices
+// may be reordered and quantized, but must keep every section. Pan normals
+// must stay dense for interpolation. Keep plaster charts and the baked
+// shadows on projecting brackets anchored to the same vertices.
+function checkZoomSurfaces(doc){
+  const seen=new Set()
+  for(const mesh of doc.meshes)for(const part of mesh.primitives){
+    const {surface}=doc.materials[part.material].extras
+    const {chunk}=part.extras
+    const bracket=part.material===31&&/-balcony-(brackets|corners)$/.test(chunk)
+    if(!chunk||!bracket&&!['pan','roll','lime','render','course'].includes(surface))continue
+    const base=overview(part),near=detail(part)
+    const name=surface+' '+part.extras.sid
+    seen.add(surface)
+    assert.equal(base.index.count,near.index.count,name+' lost triangles')
+    assert.equal(base.attributes.position.count,near.attributes.position.count,name+' lost stations')
+    if(surface==='roll')continue
+    assert.deepEqual(base.index.array,near.index.array,name+' changed topology')
+    for(const [key,a] of Object.entries(near.attributes)){
+      assert.deepEqual(base.attributes[key].array,a.array,name+' changed '+key)
+    }
+  }
+  assert.deepEqual(seen,new Set(['pan','roll','lime','render','course','puzuo']))
+}
+
 // A valid triangle can still interpolate from side grain into an end cut
 // after simplification. Check the actual coordinates after packing, for
 // both the streamed overview and the full-resolution download.
@@ -198,6 +224,7 @@ function checkGeometry(glb, name, fullBells, drips, rafterJoints) {
   }
   checkHips(doc, attribute, name)
   checkHipSleeve(doc, attribute, name)
+  if(name==='overview.glb')checkZoomSurfaces(doc)
   checkPanBed(doc,attribute,name)
   checkLotus(doc,attribute,name)
   checkTurns(doc, attribute, name)

@@ -354,7 +354,14 @@ function reduce(name,prim,forced,refs){
   // Keep the original stream boundary so a restored box never
   // renumbers another row, or moves its neighbours to a new chunk.
   const changed=housed||result.length!==raw.length||surface==='windTongue'
-  if(changed&&surface==='puzuo'&&mat==='timber'){
+  // Keep the slope grid used by fitPanBed and all barrel chords. Collapsing
+  // either changes the sunlit area at every zoom transition. Long plaster
+  // faces, ridge courses and gallery brackets also lose their UV seams or
+  // baked contact shadows if their intermediate stations are removed.
+  const galleryArm=prim.material===31&&/^L[2-5]_平座·(外槽|转角|[正斜]面补间)铺作$/.test(name)
+  const preserve=stream&&(galleryArm||['pan','lime','course','render'].includes(surface))
+  if(preserve||stream&&surface==='roll')result=raw
+  else if(changed&&surface==='puzuo'&&mat==='timber'){
     result=solidBlocks(pos,raw,result)
   }
   const label=name.split('·').at(-1)
@@ -368,7 +375,7 @@ function reduce(name,prim,forced,refs){
     counts.charts=(counts.charts||0)+fixes
   }
   if(stream&&result.length===raw.length)result=raw
-  return {at,ix:result,source:prim.indices,changed}
+  return {at,ix:result,source:prim.indices,changed,preserve}
 }
 // Limit rounding to subtexel precision. Leave tiny charts unmodified
 // whenever it would alter the orientation or materially change the area.
@@ -418,7 +425,9 @@ function merge({rows,material,chunk,underside,variant}){
     for(let i=0;i<row.ix.length;i++)idx[ofs++]=row.ix[i]+n
     n+=row.at.POSITION.length/3
   }
-  const exact=stream&&!chunk
+  // fitPanBed interpolates the source rings as dense, unpadded attributes.
+  // The many repeated barrel rows still use the compact, reordered format.
+  const exact=stream&&(!chunk||rows.some(row=>row.preserve))
   const [remap,total]=exact?[null,n]:encoder.reorderMesh(idx,true,false)
   const indices=total<=65535?Uint16Array.from(idx):idx
   const primitive={material,attributes:{},indices:accessor(indices,'SCALAR',count,{}, {target:34963})}

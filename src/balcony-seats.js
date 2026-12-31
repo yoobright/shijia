@@ -352,50 +352,23 @@ const outsideBearer=`
   }
 `
 
-// Gallery brackets are separate from the six eaves. In the overview the
-// simplifier sometimes removed the flat bed and left the first raised cut
-// spanning the socket. Return only the surviving vertices of that cut to
-// the original bed. Keep the other rolls, including the 3 mm transverse
-// join offset, and the two different third-gallery centre sets.
-const runs={
-  221:0,222:0,223:0,224:0,
-  326:1,327:1,328:1,374:1,376:1,385:1,387:1,
-  450:2,451:2,452:2,453:2,
-  570:3,571:3,572:3,573:3
-}
+// Only the radial gallery arms still have simplified beds. Preserve the
+// original seats on the full-profile cross arms in both geometry paths.
+const runs={222:0,224:0,327:1,376:1,387:1,451:2,453:2,571:3,573:3}
 export function fitGalleryBeds(g,m){
   const {sid}=g.userData,level=runs[sid]
-  if(level==null)return
+  if(level==null||m!==32&&m?.name!=='cedar_wood32')return
   const {base,top,count}=bays[level]
-  const hip=[223,224,328,452,453,572,573].includes(sid)
-  const radial=m===32||m?.name==='cedar_wood32'
   const cuts=[]
-  function course(foot,wallRows,crossRows){
-    const bottom=base+foot,step=(top-bottom)/count,h=.718*step
-    if(radial){
-      // On a simplified radial arm the opposite corners of the bed
-      // can come from the 6.6% and 22.1% cuts, respectively.
-      cuts.push([bottom+.066*h,bottom],[bottom+.221*h,bottom])
-    }else if(hip){
-      const y=top-step+.002
-      // Opposing cross arms differ by 4 mm. Both must have a flat
-      // underside even when the simplified profile kept opposite cuts.
-      for(const bottom of [y,y-.004])cuts.push([bottom+.052*(h-.003),bottom])
-    }else{
-      for(let k=0;k<wallRows;k++){
-        const y=bottom+k*step
-        cuts.push([y+.098*h,y])
-      }
-      for(let k=1;k<=crossRows;k++){
-        const y=bottom+k*step+.003
-        cuts.push([y+.192*(h-.005),y])
-      }
-    }
+  function course(foot){
+    const bottom=base+foot,h=.718*((top-bottom)/count)
+    // Opposite corners of the bed can come from different cuts.
+    cuts.push([bottom+.066*h,bottom],[bottom+.221*h,bottom])
   }
-  if(hip)course(.223)
+  if([224,453,573].includes(sid))course(.223)
   else{
-    if(sid<374||sid>387)course(.225,count,count-1)
-    if(sid!==326&&sid!==327)course(.212,sid===374?1:count,level<2?count-1:0)
+    if(sid!==376&&sid!==387)course(.225)
+    if(sid!==327)course(.212)
   }
   const p=g.attributes.position
   for(let i=0;i<p.count;i++){

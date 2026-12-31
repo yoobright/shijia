@@ -49,6 +49,17 @@ for(const {sid,chunk,g,full,copies,mat} of stock()){
   fitBaseDou(g,31)
   const expected=[338,340,460,584].includes(sid)?0:
     chunk.endsWith('corners')||sid===374||sid===385?1:sid===119?5:sid===326?2:3
+  if(chunk.includes('balcony')){
+    // A second lowering of an intact shoulder flattens its bevel. Check
+    // the installed vertices and triangle indices against the real stream.
+    assert.equal(changed.size,0,'modified full bed '+sid)
+    assert.deepEqual(g.index.array,full.index.array,'modified full shoulder '+sid)
+    for(const [key,a] of Object.entries(full.attributes)){
+      assert.deepEqual(g.attributes[key].array,a.array,'modified '+key+' '+sid)
+    }
+    total+=expected*copies
+    continue
+  }
   assert.equal(g.index.count-indices,expected*24,'profile count '+sid)
   const count=g.attributes.position.count
   assert.equal(count,n+expected*16)
@@ -83,5 +94,5 @@ for(const {sid,chunk,g,full,copies,mat} of stock()){
 assert.equal(total,288)
 console.log('Matched '+total+' hip, column and intermediate base profiles to streamed meshes')
 
-assert.equal(gallery.size,18)
+assert.deepEqual(gallery,new Set([222,224,327,376,387,451,453,571,573]))
 console.log('Verified arm beds against the detail heights on four galleries')

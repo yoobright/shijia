@@ -84,7 +84,10 @@ const rail=`
     // joint white. The lower edge of the plank has scattered losses.
     float tear=seam*scoured*smoothstep(.02,.33,whole+.62*line+.32*pit)*closeRail;
     stockColour+=vec3(.074,.065,.053)*tear;
-    vec3 unpainted=(.123+.58*valueWood)*vec3(1.69,1.077,.688);
+    // Keep the honey tint on five without lifting the entire gallery
+    // above the worn red boards below. Let the scanned grain carry
+    // the highlights on the boards, cross rails and posts alike.
+    vec3 unpainted=(.064+.46*valueWood)*vec3(1.69,1.025,.688);
     stockColour=mix(stockColour,unpainted*(1.+.19*line+.22*fleck),upper);
     stockColour*=1.-.59*split;
     grainRough+=.107*weather+.075*split-.05*coat;
@@ -169,7 +172,7 @@ const rail=`
     float weathered=closeRail*smoothstep(.13,.37,wound+.31*scuff+.14*flank);
     float arris=1.-smoothstep(.003,.058,abs(vRail.y-.354+.032*scuff+.015*pit));
     stockColour+=redLip*arris*weathered*vec3(.138,.133,.12);
-    stockColour=mix(stockColour,(.106+.67*valueWood)*vec3(1.68,1.03,.632),upper);
+    stockColour=mix(stockColour,(.043+.44*valueWood)*vec3(1.68,1.0,.664),upper);
     grainRough+=.095*rub+.07*fleck;
     grainAge.b*=.28+.51*rub;
     filmCoverage=.69*(1.-rub);
@@ -190,7 +193,7 @@ const rail=`
     stockColour=mix(stockColour,vec3(1.26,1.09,.898)*(.077+.86*valueWood),foot*(.67+.25*upright));
     grainRough+=.07*wash+.09*foot;
     filmCoverage=.50*(1.-wash)*(1.-foot);
-    stockColour=mix(stockColour,(.110+.69*valueWood)*vec3(1.63,1.13,.78),.95*upper);
+    stockColour=mix(stockColour,(.059+.48*valueWood)*vec3(1.63,1.063,.78),.95*upper);
   }else if(woodBand<1940.){
     stockColour=mix(stockColour,valueWood*mix(onGrain,straw*1.16,.60+.30*raw),.68);
     // The fascia under the panel has local losses at its lower edge.
@@ -199,7 +202,7 @@ const rail=`
     float chips=rim*smoothstep(.02,.39,bloom+.76*flank+.38*agePatch);
     float pores=closeRail*chips*smoothstep(.13,.46,scuff+.76*pit+.28*threads);
     stockColour*=mix(vec3(.975,.974,1.025),vec3(.98,.88,.74),upper)+.115*flank;
-    stockColour=mix(stockColour,valueWood*vec3(1.78,1.42,1.09),.93*bleached);
+    stockColour=mix(stockColour,valueWood*vec3(1.78,1.42,1.09),.60*bleached);
     float bareTone=dot(stockColour,vec3(.30,.56,.14));
     stockColour*=mix(1.,clamp(.57+.117/max(.044,bareTone),.73,1.21),.60);
     stockColour*=1.-.15*chips-.44*pores;

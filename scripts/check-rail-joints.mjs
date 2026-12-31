@@ -148,6 +148,15 @@ function visibleRail(obj,g,[h,r,pitch]){
   const halfSpan=r*Math.tan(Math.PI/8)
   for(let side=0;side<8;side++){
     const pose=new Matrix4().makeRotationY(side*Math.PI/4)
+    // The sill stops short of the fascia. Its exposed top must remain
+    // visible from above after the contact faces have been packed away.
+    for(const sign of [-1,1]){
+      for(const x of [pitch/2,(pitch+halfSpan)/2]){
+        const start=new Vector3(sign*x,h+.5,r+.107).applyMatrix4(pose)
+        const [hit]=new Raycaster(start,new Vector3(0,-1,0),0,1).intersectObject(mesh,false)
+        assert(hit&&near(hit.distance,.62),'missing fascia top '+[h,side,sign*x])
+      }
+    }
     for(const tilt of [-1,0,1]){
       const dir=new Vector3(tilt*Math.tan(Math.PI/8),.3*tilt,-1).transformDirection(pose)
       function probe(x,y,depth){
