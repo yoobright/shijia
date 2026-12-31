@@ -210,25 +210,29 @@ export function railFinish(material){
       float weatherHeight=.031*railField+.017*agePatch+.011*flank+.006*fray;
       // ea1 and ne1 show worn, pale boards around the lower gallery.
       // On e5 a wider band of finish survives just below the lip.
-      // Use the installed azimuth, never the view or the sun direction.
-      float east=smoothstep(.104,.84,dir.x);
+      // A corner belongs to both runs. Weather the wood by its position
+      // around the tower, keeping the face normal for real shadows only.
+      float east=smoothstep(0.,1.,normalize(q).x);
       float upper=smoothstep(39.,43.,vLocalPoint.y);
       float low=1.-smoothstep(20.,23.,vLocalPoint.y);
-      float exposed=east*(.87*low+.70*upper+.13);
+      // The fifth gallery already uses bare wood across the octagon.
+      // Keep its wider sheltered band without bleaching that stock twice.
+      float fade=east*(.87*low+.13);
+      float exposed=fade+.70*upper*east;
       float shelter=1.-smoothstep(.70,1.12,(lipDrop+weatherHeight)/(.060+exposed*(.120+upper*.138)));
       if(outerPanel>.5){
         float zone=(.06+.94*exposed)*shelter*(.72+.16*upper);
-        float field=1.62*exposed*(1.-shelter)*(.92+.24*stripped+.078*railField);
+        float field=1.62*fade*(1.-shelter)*(.92+.24*stripped+.078*railField);
         vec3 sunDried=vec3(.139,.122,.092)+rubValue*vec3(1.07,.94,.80);
         diffuseColor.rgb=mix(diffuseColor.rgb,sunDried,min(.78,field*.415));
         diffuseColor.rgb*=mix(1.+field*.46,1.-mix(.49,.35,upper)*zone,shelter);
         roughnessFactor=mix(roughnessFactor,.626,zone*.73);
       }else if(bars&&footY>-.13){
-        float dry=exposed*1.86*(.81+.232*stripped+.061*railField);
+        float dry=fade*1.86*(.81+.232*stripped+.061*railField);
         diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,.31*dry);
         diffuseColor.rgb*=1.+.79*dry;
       }else if(woodBand>=1232.&&woodBand<1584.){
-        float loss=(.59+.61*stripped)*exposed;
+        float loss=(.59+.61*stripped)*fade;
         diffuseColor.rgb=mix(diffuseColor.rgb,paleWood,.36*loss);
         diffuseColor.rgb*=1.+.61*loss;
       }
