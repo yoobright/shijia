@@ -1,5 +1,6 @@
 import {BufferAttribute,BufferGeometry,ShapeUtils,Vector2} from 'three'
 import {remove,replaceStock} from './paired-seats.js'
+import {editContacts} from './return-seats.js'
 import {joistSeat} from './gallery-caps.js'
 import {railCourses} from './rail-bearings.js'
 
@@ -299,5 +300,10 @@ export function fitBalustrade(g,m){
     posts(surface,frame)
     spindles(surface,frame)
   }
-  replaceStock(g,close())
+  const patch=close()
+  // The rim is still the last part after removing the old railing.
+  // Contact masks count back from the end, so include the unmasked
+  // joists, sill and boards that will follow it in this same draw.
+  if(mat===58)editContacts(g,[],[{faces:patch.index.count/3}])
+  replaceStock(g,patch)
 }

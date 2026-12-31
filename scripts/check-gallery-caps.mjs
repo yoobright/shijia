@@ -84,7 +84,7 @@ function fourth(){
 }
 function fixture(i,hi){
   const [id,hip,under]=blocks[i],[first,tails]=beams[i]
-  let change=0,saved=0
+  let change=0,saved=0,hiddenRim
   const groups={}
   for(const sid of [id,id+1,hip,hip+1,under,first-9,first-8,first-6,first-1,tails+1,tails+2,first-2,first,first+1,first+2,first+3,tails,...(i===1?[374,375,376,385,386,387]:[])]){
     const f=files.get(sid),g=hi&&f.extras.chunk?detail(f):overview(f).clone()
@@ -119,6 +119,7 @@ function fixture(i,hi){
       const after=[]
       for(let j=0;j<ix.length;j+=3)after.push([vertices[ix[j]],vertices[ix[j+1]],vertices[ix[j+2]]])
       assert.deepEqual(faces.map(faceKey).sort(),after.map(faceKey).sort())
+      if(f.material===58)hiddenRim=after.slice(count/3).map(faceKey)
       if(!adjoining)saved+=(ix.length-count)/3*copies
     }
   }
@@ -127,7 +128,7 @@ function fixture(i,hi){
     change+=g.index.count/3*4
     if(hasReturnFaces(g))saved+=(g.index.count-packReturnFaces(g))/3*4
   }
-  return {groups,change,saved}
+  return {groups,change,saved,hiddenRim}
 }
 
 function rotate([x,y,z]){return [(x+z)*Math.SQRT1_2,y,(z-x)*Math.SQRT1_2]}
@@ -461,11 +462,22 @@ function compareFork(groups,hi){
 }
 
 function verify(i,hi){
-  const {groups,change,saved}=fixture(i,hi)
+  const {groups,change,saved,hiddenRim}=fixture(i,hi)
   if(i===1)compareFork(groups,hi)
   slots(i,groups)
   const stock=flat(visible(i,groups))
   const parts=gallerySamples(i),installed=new Set(Object.values(groups).flat().map(faceKey))
+  // The rim shares a draw with the railing. Only the rim's own contact
+  // triangles may disappear from the intact tower, in either stream.
+  const {index,attributes:{position:p}}=parts.rim
+  const {mask}=parts.rim.userData.contacts
+  const vertex=k=>[p.getX(k),p.getY(k),p.getZ(k)]
+  const contactsOnRim=[]
+  for(let j=0;j<index.count/3;j++){
+    if(!(mask.charCodeAt(j>>3)&(1<<(j&7))))continue
+    contactsOnRim.push(faceKey(Array.from(index.array.subarray(3*j,3*j+3),vertex)))
+  }
+  assert.deepEqual(hiddenRim,contactsOnRim,`L${i+2} ${hi?'detail':'overview'} railing contact mask`)
   const fits=[]
   for(const [key,g] of Object.entries(parts)){
     const label=i+'-'+key
