@@ -4,14 +4,14 @@
 /* Keep the halo outside the scrollable overflow when the moon nears the
    edge. Otherwise mobile Chrome zooms the entire page after rotation. */
 #moon{position:fixed;opacity:0;width:clamp(180px,39vmin,415px);height:auto;transform:translate(-50%,-50%)}
-.by-night:not(.focus) :is(h1,#brand p,#tools,#about,#orientation,#help,#ruler,.datum,.datum b){color:#f7f0dc;text-shadow:0 1px 6px #1a253da8}
-.by-night:not(.focus) :is(#tools,#about) button:is(.on,:hover),.by-night:not(.focus) #about:hover,.by-night:not(.focus) .tick.major{color:#ffbd96}
-.by-night:not(.focus) :is(#ticks,#wide:before,.tick:after){border-color:#e6e3d4a1}
+.by-night:not(.focus) :is(h1,#brand > div > p,#about,#orientation,#help,#ruler,.datum,.datum b){color:#f7f0dc;text-shadow:0 1px 6px #1a253da8}
+.by-night:not(.focus) #about:hover,.by-night:not(.focus) .tick.major{color:#ffbd96}
+.by-night:not(.focus) :is(#ticks,.tick:after){border-color:#e6e3d4a1}
 .by-night:not(.focus) :is(#help i,.datum:before,.datum:after){background:#e6e3d4a1}
 .by-night:not(.focus) #compass{filter:brightness(2.45)}
 .by-night:not(.focus) #stamp{filter:brightness(1.35)}
 #solarZone{display:none}
-#float.solar{width:326px;max-width:calc(100% - 2 * var(--pad));background:#fcfaf4f5;padding:16px 20px 12px;overscroll-behavior:contain}
+#float.solar{width:326px;max-width:calc(100% - 2 * var(--pad));padding:16px 18px 12px}
 #float.solar .row{margin-bottom:9px}
 .solar #solarZone{display:block;margin-right:auto;font-size:12px;color:var(--soft);letter-spacing:.06em}
 .solar #dismiss{margin-right:-6px}
@@ -25,32 +25,16 @@
 .by-night #sunMount{color:#faf1d8}
 #moonDisc{position:absolute;opacity:0;width:21px;transform:translate(-50%,-50%);filter:drop-shadow(0 0 6px #ffe6bd50)}
 #moonPath{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#fff4d0;stroke-width:1;stroke-dasharray:2 4}
-.moon-readout{display:flex;align-items:center;gap:6px;font-size:12px;color:#514839;border-block:1px solid var(--line);padding:8px 0;margin:5px 0 7px}
+.moon-readout{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);border-block:1px solid var(--line);padding:8px 0;margin:5px 0 7px}
 #moonAngles{margin-left:auto;color:var(--soft)}
 #phaseIcon{width:19px;border-radius:50%;background:#324258}
 #lunarEvents button:disabled{cursor:default;color:#908d85;background:none}
-#sunPanel input[type=range]{
-  --bar:#a04a32;--progress:0%;
-  display:block;margin:0;width:100%;height:30px;appearance:none;-webkit-appearance:none;
-  background:linear-gradient(90deg,var(--bar) var(--progress),#dcd8cb var(--progress)) center/100% 4px no-repeat;
-  border-radius:4px;touch-action:pan-y
-}
-#sunPanel #sunTime{margin-top:5px;background-size:100% 7px;background-position:center;background-repeat:no-repeat}
-#sunPanel input[type=range]::-webkit-slider-thumb{
-  appearance:none;width:16px;height:16px;border:2px solid #fffbf3;border-radius:100%;background:var(--bar);box-shadow:0 1px 4px #47352454
-}
-#sunPanel input[type=range]::-moz-range-thumb{
-  width:12px;height:12px;border:2px solid #fffbf3;border-radius:100%;background:var(--bar);box-shadow:0 1px 4px #47352454
-}
-#sunPanel input[type=range]:focus-visible{outline-offset:-1px}
-#sunPanel input[type=range]:active{--bar:#762f1d}
-#sunPanel #sunTime::-webkit-slider-thumb{width:18px;height:18px}
-#sunPanel #sunTime::-moz-range-thumb{width:14px;height:14px}
-.scale-labels{display:flex;justify-content:space-between;align-items:center;margin-top:-3px;font-size:11px;line-height:15px;color:#777368;pointer-events:none}
+#sunPanel input[type=range]{display:block;width:100%}
+#sunPanel #sunTime{--handle:18px;margin-top:5px;background-size:100% 7px}
+.scale-labels{display:flex;justify-content:space-between;align-items:center;margin-top:-3px;font-size:11px;line-height:15px;color:var(--soft);pointer-events:none}
 :is(#lighting,#lunarEvents){display:flex;gap:2px;margin:3px -3px}
-:is(#lighting,#lunarEvents) button{flex:1;flex-direction:column;gap:0;line-height:1.5;padding:3px 0;font-size:12px;border-radius:6px}
+:is(#lighting,#lunarEvents) button{flex:1;flex-direction:column;gap:0;line-height:1.5;padding:3px 0;font-size:var(--small)}
 :is(#lighting,#lunarEvents) button span{font-size:14px;letter-spacing:.02em}
-:is(#lighting,#lunarEvents) button[aria-pressed=true],:is(#lighting,#lunarEvents) button:enabled:hover{background:#a04a3210}
 .calendar-line,.sun-data{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #float .sun-date{position:relative;min-height:28px;gap:7px;font-size:14px;cursor:pointer}
 .sun-date svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
@@ -60,15 +44,14 @@
 .sun-date:focus-within{outline:2px solid var(--red);outline-offset:2px}
 #sunDate:focus-visible{opacity:1;background:var(--paper);color:var(--ink);outline:none}
 #sunNow,#sunReset{font-size:12px;color:var(--red);min-height:28px}
-#sunNow{border:1px solid #a04a3240;padding:0 11px;border-radius:6px}
-#sunNow:hover,#sunReset:hover{color:#692c1b}
+#sunNow{border:1px solid var(--tint-line);padding:0 11px;border-radius:var(--control-radius)}
+#sunNow:hover,#sunReset:hover{color:var(--red-deep)}
 #weather{margin:11px 0 4px}
-#weather [aria-pressed=true]{background:#655747;color:#fffaf0;box-shadow:var(--shadow)}
 #float .cloud-line{font-size:12px;min-height:30px}
 .cloud-line output{min-width:34px}
 .sun-data{color:var(--soft);font-size:12px;margin-top:6px;border-top:1px solid var(--line);padding-top:7px}
 body:has(#float.solar) #stack{visibility:hidden}
-@media(max-height:740px){
+@media(max-height:800px){
   .moon-readout{padding:4px 0;margin:2px 0}
   #moonDisc{width:16px}
   #float.solar{padding:10px 16px}
@@ -100,7 +83,7 @@ body:has(#float.solar) #stack{visibility:hidden}
   :is(#lighting,#lunarEvents) button span{font-size:11px}
 }
 @media(max-height:580px) and (orientation:landscape){
-  #float.solar{right:14px;top:51px;max-height:calc(100dvh - 62px);width:284px;padding-block:5px}
+  #float.solar{right:var(--pad);top:58px;max-height:calc(100dvh - 68px - var(--safe));width:284px;padding-block:5px}
   body:has(#float.solar) :is(#dock,#about){visibility:hidden}
   #moon{width:34vmin}
   #sunMount{height:47px}
@@ -115,7 +98,7 @@ body:has(#float.solar) #stack{visibility:hidden}
   :is(#lighting,#lunarEvents) button span{font-size:11px}
   #sunPanel input[type=range]{height:24px}
   #weather{margin:5px 0 2px}
-  #weather button{line-height:26px}
+  #weather button{min-height:28px}
   .sun-data{margin:0;padding-top:1px}
 }
 @media(max-width:369px),(max-height:580px) and (orientation:landscape){

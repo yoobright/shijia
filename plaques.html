@@ -20,7 +20,13 @@
 <meta property="og:image:alt" content="应县木塔三维建筑图录，佛宫寺释迦塔全景">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","@id":"https://shijia.zhaoxiang.work/plaques.html#page","url":"https://shijia.zhaoxiang.work/plaques.html","name":"应县木塔匾额图录｜二十六方匾额与实景叠合","description":"按楼层和方位查看佛宫寺释迦塔的二十六方匾额。从「释迦塔」「天下奇观」到「峻极神工」，用不同角度的实拍对照题字、字板与外框轮廓。","inLanguage":"zh-CN","isPartOf":{"@id":"https://shijia.zhaoxiang.work/#site"},"about":{"@id":"https://shijia.zhaoxiang.work/#pagoda"},"image":"https://shijia.zhaoxiang.work/assets/share.jpg","breadcrumb":{"@id":"https://shijia.zhaoxiang.work/plaques.html#trail"}},{"@type":"BreadcrumbList","@id":"https://shijia.zhaoxiang.work/plaques.html#trail","itemListElement":[{"@type":"ListItem","position":1,"name":"应县木塔三维建筑图录","item":"https://shijia.zhaoxiang.work/"},{"@type":"ListItem","position":2,"name":"匾额叠合图录","item":"https://shijia.zhaoxiang.work/plaques.html"}]}]}</script>
-<style>:root{--paper:#faf8f2;--ink:#332f27;--faint:#766e61;--rule:#d9d2c6;--red:#913e29;--serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","STSong","SimSun",serif;--sans:"PingFang SC","Noto Sans CJK SC","Microsoft Yahei",sans-serif;--pad:clamp(24px,3.5vw,68px)}
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+/* The self-contained gallery may be opened without the site's assets. */
+@layer standalone {
+  :root{--paper:#faf8f1;--ink:#34332d;--red:#993b28;--soft:#686458;--line:#dcd5c7;--serif:"Songti SC",STSong,serif;--sans:system-ui,sans-serif;--on-red:#fffaf1;--tint:#f3e6dc;--tint-line:#c99885;--glass:#fcfaf3ed;--control-radius:7px;--bar-radius:12px}
+}
+:root{--pad:clamp(24px,3.5vw,68px)}
 *{box-sizing:border-box}
 body{height:100vh;height:100dvh;background:var(--paper);margin:0;display:flex;flex-direction:column;color:var(--ink);font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums}
 b,h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;letter-spacing:.08em}
@@ -34,33 +40,33 @@ header,.meta,.options,.foot,.dialogHead,.asidehead{justify-content:space-between
 header{flex:none;margin:0 var(--pad);height:clamp(66px,9vh,100px);border-bottom:1px solid #8d8170}
 h1{font-size:clamp(23px,2.2vw,37px)}
 .mast b{color:var(--red);margin-left:19px;padding-left:19px;border-left:1px solid #cdc1ad;font-size:clamp(16px,1.32vw,23px);letter-spacing:.17em;line-height:1.25}
-.stat{font-size:13px;color:var(--faint);gap:30px}
+.stat{font-size:13px;color:var(--soft);gap:30px}
 #info{font:600 15px var(--serif);color:var(--red);padding:8px 0}
 #info i{font:15px sans-serif}
 main{flex:1;display:grid;grid-template-columns:clamp(210px,19vw,295px) minmax(0,1fr);min-height:0;padding:0 var(--pad)}
-aside{min-height:0;border-right:1px solid var(--rule);display:flex;flex-direction:column}
+aside{min-height:0;border-right:1px solid var(--line);display:flex;flex-direction:column}
 .asidehead,#openMenu,#shade{display:none}
 nav{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d5ccbc transparent;padding:0 12px 26px 0}
-nav h3{font-size:13px;font-family:var(--sans);font-weight:400;letter-spacing:.09em;color:#826c59;padding:16px 0 7px;border-top:1px solid var(--rule);margin:14px 4px 0 0}
+nav h3{font-size:13px;font-family:var(--sans);font-weight:400;letter-spacing:.09em;color:#826c59;padding:16px 0 7px;border-top:1px solid var(--line);margin:14px 4px 0 0}
 nav h3:first-child{margin-top:0;border:0}
 nav a,h1 a{text-decoration:none}h1 a:hover,nav a:hover{text-decoration:underline}
 nav a{display:flex;align-items:center;gap:13px;width:100%;text-align:left;height:35px;padding:0 8px;font-family:var(--serif);font-size:16px;letter-spacing:.05em;border-left:2px solid transparent}
 nav a span{font:12px var(--sans);color:#938579}
-nav a small{margin-left:auto;font:11px var(--sans);color:var(--faint)}
+nav a small{margin-left:auto;font:11px var(--sans);color:var(--soft)}
 nav a[aria-current=true]{border-left-color:var(--red);background:#f1e9df;color:var(--red);font-weight:600}
 nav a[aria-current=true] span{color:var(--red)}
 article{padding:clamp(13px,2.35vh,32px) 0 18px clamp(20px,3vw,68px);min-height:0;display:flex;flex-direction:column}
 .meta{margin-bottom:clamp(8px,1.35vh,16px)}
 .heading{gap:16px}#number{font:600 18px var(--serif);color:var(--red)}
 h2{font-size:clamp(26px,2.2vw,36px);line-height:1.35}
-#loc{color:var(--faint);letter-spacing:.06em}
+#loc{color:var(--soft);letter-spacing:.06em}
 .arrows{gap:8px}
 .arrows button{border:1px solid #cfc5b7;width:34px;height:34px;border-radius:50%;font:24px/26px Georgia,serif;padding-bottom:4px}
 .options{margin:0 0 13px}
-#modes{border:1px solid var(--rule);border-radius:3px;overflow:hidden}
+#modes{border:1px solid var(--line);border-radius:var(--control-radius);overflow:hidden}
 #modes button{min-width:65px;padding:5px 17px;letter-spacing:.05em}
-#modes button+button{border-left:1px solid var(--rule)}
-#modes button[aria-pressed=true]{color:#fffdf7;background:var(--red)}
+#modes button+button{border-left:1px solid var(--line)}
+#modes button[aria-pressed=true]{color:var(--on-red);background:var(--red)}
 .overlayTools{gap:18px}
 .overlayTools button{display:flex;align-items:center;gap:7px;color:#6d6354}
 .overlayTools button:before{content:'';display:block;width:12px;height:12px;border:1px solid #b2a893}
@@ -88,28 +94,28 @@ h2{font-size:clamp(26px,2.2vw,36px);line-height:1.35}
 #viewer[data-mode=split] #divider{display:flex;align-items:center;justify-content:center}
 #divider:before{position:absolute;content:'';width:1.5px;top:0;bottom:0;background:white;box-shadow:0 0 2px #38241a88}
 #divider>div{position:relative;border-radius:50%;background:#fffef8;box-shadow:0 1px 9px #342c2254;width:34px;height:34px;color:var(--red);display:grid;place-items:center}
-#zoom,#fade{position:absolute;bottom:12px;border-radius:3px;background:#faf8f2f2;padding:0 3px;height:33px;box-shadow:0 0 0 1px #44332316;cursor:default}
+#zoom,#fade{position:absolute;bottom:12px;border-radius:var(--control-radius);background:var(--glass);padding:0 3px;height:33px;box-shadow:0 0 0 1px #44332316;cursor:default}
 #zoom{right:12px}#zoom button{width:33px;font-size:17px;height:100%}
 #zoom #reset{width:44px;font-size:12px}
 #fade{display:none;left:12px;padding:0 10px;font-size:12px;gap:8px}
 #viewer[data-mode=fade] #fade{display:flex}
 input{accent-color:var(--red);width:clamp(100px,16vw,240px);cursor:pointer}output{width:33px;text-align:right}
-.angleRow{gap:18px;padding:15px 0;border-bottom:1px solid var(--rule)}
+.angleRow{gap:18px;padding:15px 0;border-bottom:1px solid var(--line)}
 .angleRow>b{font-size:16px}
 #angles{gap:8px}
-#angles button{border:1px solid #cfc6b9;border-radius:2px;font:14px var(--sans);padding:5px 14px;min-width:43px}
-#angles [aria-pressed=true]{color:var(--red);background:#f6ece3;border-color:var(--red)}
-#basis{font-size:13px;color:var(--faint);margin-left:auto}
+#angles button{border:1px solid var(--line);border-radius:var(--control-radius);font:14px var(--sans);padding:5px 14px;min-width:43px}
+#angles [aria-pressed=true]{color:var(--red);background:var(--tint);border-color:var(--red)}
+#basis{font-size:13px;color:var(--soft);margin-left:auto}
 .foot{font-size:13px;margin-top:12px;line-height:1.6}
-#more{color:var(--red);flex:none}.caution{font-size:12px;letter-spacing:.02em;color:var(--faint);margin:5px 0 0}
+#more{color:var(--red);flex:none}.caution{font-size:12px;letter-spacing:.02em;color:var(--soft);margin:5px 0 0}
 dialog{border:none;background:var(--paper);color:var(--ink);width:min(620px,94%);max-height:86dvh;padding:0 28px 20px;box-shadow:0 24px 90px #16140e4a}
 dialog::backdrop{background:#30291f66}
 .dialogHead{background:var(--paper);position:sticky;top:0;border-bottom:1px solid #918573;padding:14px 0;z-index:1}
 .dialogHead h3{font-size:21px}#dismiss,#closeMenu{font:26px var(--sans);width:32px}
 #details{font-size:14px;line-height:1.75}
 #details h4{font:600 17px var(--serif);color:var(--red);margin:20px 0 8px}
-#details p{margin:9px 0}#details section{border-top:1px solid var(--rule);padding:7px 0}
-#details small{display:block;color:var(--faint)}#details .source{color:var(--red)}
+#details p{margin:9px 0}#details section{border-top:1px solid var(--line);padding:7px 0}
+#details small{display:block;color:var(--soft)}#details .source{color:var(--red)}
 @media(max-width:1060px){.stat span,nav a small{display:none}.angleRow{gap:10px}#angles button{padding:4px 8px}#basis{font-size:12px}}
 @media(max-width:800px){
 :root{--pad:16px}
@@ -118,7 +124,7 @@ main{display:flex;flex-direction:column}article{padding:14px 0 14px;flex:1}
 #openMenu,.asidehead{display:flex}#openMenu{gap:5px;white-space:nowrap;font-size:13px;color:var(--red)}
 aside{display:none;position:fixed;inset:0 auto 0 0;width:min(85vw,320px);padding:0 16px;background:var(--paper);z-index:5}
 body.menu aside{display:flex}body.menu #shade{display:block;position:fixed;inset:0;z-index:4;background:#30291f77}
-.asidehead{border-bottom:1px solid var(--rule);padding:10px 0;font-size:21px}nav a{height:42px}nav a small{display:inline}
+.asidehead{border-bottom:1px solid var(--line);padding:10px 0;font-size:21px}nav a{height:42px}nav a small{display:inline}
 #number{display:none}.heading{gap:9px}h2{font-size:23px}
 #loc{font-size:13px}.arrows{gap:5px}.arrows button{width:31px;height:31px}
 #info{font-size:13px}#basis{display:none}
@@ -176,9 +182,9 @@ dialog{padding:0 16px 14px}
 #angles.featured button span{font:12px var(--sans);color:#867967;position:static;display:block;background:none;padding:0}
 #angles.featured button small{font-size:13px;white-space:nowrap}
 #angles.featured button.support small{color:#916448}
-#angles.featured button[aria-pressed=true]{background:#f4eadf}
+#angles.featured button[aria-pressed=true]{background:var(--tint)}
 #angles.featured button[aria-pressed=true] span,#angles.featured button[aria-pressed=true] small{color:var(--red)}
-#angleNote{font-size:13px;line-height:1.6;color:var(--faint);margin-top:10px}
+#angleNote{font-size:13px;line-height:1.6;color:var(--soft);margin-top:10px}
 #angleNote .camera{color:var(--ink);margin-right:9px}
 #angleNote em{font-style:normal;color:var(--red);margin-right:8px}
 .special .foot{margin-top:5px}
@@ -200,7 +206,7 @@ dialog{padding:0 16px 14px}
 @media(max-width:355px){.special #modes button{padding:7px 5px;font-size:12px}.special .overlayTools button{font-size:11px}}
 
 #viewer.bright #real{filter:brightness(1.75)}
-#light{position:absolute;z-index:1;bottom:12px;left:12px;font:12px var(--sans);height:33px;background:#faf8f2f2;padding:0 11px;border-radius:3px;box-shadow:0 0 0 1px #44332316}
+#light{position:absolute;z-index:1;bottom:12px;left:12px;font:12px var(--sans);height:33px;background:var(--glass);padding:0 11px;border-radius:var(--control-radius);box-shadow:0 0 0 1px #44332316}
 #light[aria-pressed=true]{background:var(--red);color:white}
 #viewer[data-mode=fade] #light{bottom:auto;top:12px}
 .switchAngle{font:23px Georgia,serif;padding:4px 0;width:22px;flex:none;color:var(--red);line-height:28px}
@@ -226,10 +232,10 @@ dialog{padding:0 16px 14px}
  .horizontal #angles.featured button img{width:43px;height:29px}
 }
 
-#closeups{position:absolute;top:9px;left:50%;transform:translateX(-50%);z-index:1;display:flex;align-items:center;box-shadow:0 0 0 1px #44332316;background:#faf8f2f2;color:#594937;border-radius:2px;overflow:hidden}
+#closeups{position:absolute;top:9px;left:50%;transform:translateX(-50%);z-index:1;display:flex;align-items:center;box-shadow:0 0 0 1px #44332316;background:var(--glass);color:#594937;border-radius:var(--control-radius);overflow:hidden}
 #closeups button{font-size:12px;letter-spacing:.04em;width:48px;height:31px;line-height:1}
-#closeups button+button{border-left:1px solid var(--rule)}
-#closeups button[aria-pressed=true]{color:var(--red);background:#f1e4d9}
+#closeups button+button{border-left:1px solid var(--line)}
+#closeups button[aria-pressed=true]{color:var(--red);background:var(--tint)}
 @media(max-width:355px){#closeups button{width:42px;font-size:11px}}
 </style></head>
 <body>

@@ -48,7 +48,8 @@ const overview = (await build({
   entryPoints:['src/overview-worker.js'], bundle:true, minify:true,
   write:false, target:'es2022', legalComments:'none'
 })).outputFiles[0].text
-const css = ['catalog','album','daylight'].map(key=>read('src/'+key+'.css')).join('\n')
+// Inline the shared plate theme in the viewer bundle to keep one stylesheet request.
+const css = ['assets/theme.css', 'src/catalog.css', 'src/album.css', 'src/daylight.css'].map(read).join('\n')
 const worker = read('src/cover-worker.js')
 const version = createHash('sha256').update(js).update(overview).update(css).update(worker).digest('hex').slice(0, 12)
 writeFileSync('catalog.js', js)

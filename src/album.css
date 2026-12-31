@@ -32,7 +32,7 @@
   width:100%;
   height:clamp(250px,64dvh,715px);
   border:1px solid var(--line);
-  border-radius:10px;
+  border-radius:var(--bar-radius);
   overflow:hidden;
   background:#f8f5ee;
   isolation:isolate;
@@ -75,7 +75,7 @@
   height:40px;
   border-radius:50%;
   box-shadow:0 1px 8px #39291e29;
-  background:#fffcf4ed;
+  background:var(--glass);
   color:var(--ink);
   font:26px/1 Georgia,serif;
   padding-bottom:4px;
@@ -110,10 +110,10 @@
   top:11px;
   font-size:12px;
   line-height:1.5;
-  color:#fffef7;
+  color:var(--on-red);
   letter-spacing:.1em;
   background:#38362dcf;
-  border-radius:5px;
+  border-radius:var(--control-radius);
   padding:4px 10px;
   pointer-events:none;
 }
@@ -173,32 +173,20 @@
   font-size:13px;
 }
 .folio .fo-views button {
-  border-radius:6px;
+  border-radius:var(--control-radius);
   min-height:33px;
   background:#fff5;
   border:1px solid var(--line);
 }
 .folio .fo-views button:first-child {grid-row:span 2}
 .folio .fo-views button:is(:hover,[aria-pressed=true]) {
-  background:#a038250d;
-  border-color:#a0382559;
+  background:var(--tint);
+  border-color:var(--tint-line);
   color:var(--red);
 }
 .folio .fo-views button[aria-pressed=true] {font-weight:600}
-.folio .fo-switch,.folio .fo-zoom {
-  display:flex;
-  border-radius:7px;
-  border:1px solid var(--line);
-  padding:3px;
-  align-items:center;
-  font-size:13px;
-  overflow:hidden;
-  background:#fff5;
-}
-.folio .fo-zoom {align-self:flex-start;padding:0}
-.folio .fo-switch button,.folio .fo-zoom button {border-radius:5px;min-height:34px;white-space:nowrap}
-.folio .fo-switch button {flex:1}
-.folio .fo-zoom button {width:40px;font:18px/1 Arial,sans-serif}
+.folio .fo-zoom {align-self:flex-start;gap:0;padding:0;overflow:hidden}
+.folio .fo-zoom button {width:40px;border-radius:var(--control-radius);min-height:var(--control-height);font:18px/1 Arial,sans-serif}
 .folio .fo-zoom button:nth-child(2) {
   width:57px;
   border-inline:1px solid var(--line);
@@ -207,8 +195,7 @@
   font-size:13px;
   font-variant-numeric:tabular-nums;
 }
-.folio .fo-switch button:not([aria-pressed=true]):hover,.folio .fo-zoom button:enabled:hover {color:var(--red);background:#8a49240c}
-.folio .fo-switch button[aria-pressed=true] {background:var(--red);color:var(--paper)}
+.folio .fo-switch button:not([aria-pressed=true]):hover,.folio .fo-zoom button:enabled:hover {color:var(--red);background:var(--hover)}
 .folio .fo-floors {
   grid-column:1/-1;
   display:grid;
@@ -235,8 +222,8 @@
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   padding:2px;
-  border-radius:7px;
-  background:#64563c0c;
+  border-radius:calc(var(--control-radius) + 2px);
+  background:var(--hover);
   font-size:13px;
 }
 .fo-multi .fo-directions:has(:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -249,7 +236,7 @@
 .fo-multi .fo-directions:has([data-camera="wing4b"]) button {padding-inline:0}
 .fo-multi .fo-directions button {
   min-height:32px;
-  border-radius:5px;
+  border-radius:var(--control-radius);
   color:var(--soft);
 }
 .fo-multi .fo-directions button:hover {color:var(--red)}
@@ -275,7 +262,7 @@
   min-width:0;
   padding:2px;
   border:2px solid transparent;
-  border-radius:6px;
+  border-radius:var(--control-radius);
   opacity:.67;
 }
 .folio-photos .fo-pages img {
@@ -461,8 +448,8 @@
 .folio .fo-credit:empty {display:none}
 .folio .fo-status:not(:empty) {
   pointer-events:none;
-  background:#faf8f1eb;
-  border-radius:5px;
+  background:var(--glass);
+  border-radius:var(--control-radius);
   padding:5px 11px;
   text-align:center;
   white-space:nowrap;
@@ -581,10 +568,10 @@ body[data-ready=false] .folio-alignment .fo-to-view,.folio-alignment .fo-to-view
   color:var(--ink);
   background:#fffdf4ee;
   border:1px solid var(--line);
-  border-radius:5px;
+  border-radius:var(--control-radius);
   font:600 13px/1.4 var(--serif);
 }
-.folio .fo-mark[aria-pressed=true] {background:#87412ef0;color:white;border-color:transparent}
+.folio .fo-mark[aria-pressed=true] {background:var(--red);color:var(--on-red);border-color:transparent}
 .fo-ticks {position:absolute;inset:0;width:100%;height:100%;color:#fffaf0;pointer-events:none}
 .fo-ticks[hidden] {display:none}
 .fo-ticks path {stroke:currentColor;filter:drop-shadow(0 1px 1px #402417)}

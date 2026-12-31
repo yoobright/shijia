@@ -20,10 +20,14 @@
 <meta property="og:image:alt" content="应县木塔三维建筑图录，佛宫寺释迦塔全景">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","@id":"https://shijia.zhaoxiang.work/corners.html#page","url":"https://shijia.zhaoxiang.work/corners.html","name":"应县木塔檐角细部｜脊兽、套兽与风铎实景对照","description":"从六个角度观察佛宫寺释迦塔的檐角，沿垂脊辨认脊兽、瓦当、角梁端的套兽和前后两枚风铎。可放大局部，将实拍与同机位模型叠合。","inLanguage":"zh-CN","isPartOf":{"@id":"https://shijia.zhaoxiang.work/#site"},"about":{"@id":"https://shijia.zhaoxiang.work/#pagoda"},"image":"https://shijia.zhaoxiang.work/assets/share.jpg","breadcrumb":{"@id":"https://shijia.zhaoxiang.work/corners.html#trail"}},{"@type":"BreadcrumbList","@id":"https://shijia.zhaoxiang.work/corners.html#trail","itemListElement":[{"@type":"ListItem","position":1,"name":"应县木塔三维建筑图录","item":"https://shijia.zhaoxiang.work/"},{"@type":"ListItem","position":2,"name":"檐角与风铎","item":"https://shijia.zhaoxiang.work/corners.html"}]}]}</script>
+<link rel="stylesheet" href="assets/theme.css">
 <style>
-:root{--paper:#faf8f1;--ink:#34352e;--rust:#963c27;--muted:#706d5e;--line:#dcd6c9;--serif:"Songti SC","Noto Serif CJK SC",STSong,SimSun,serif}
+/* The self-contained gallery may be opened without the site's assets. */
+@layer standalone {
+  :root{--paper:#faf8f1;--ink:#34332d;--red:#993b28;--soft:#686458;--line:#dcd5c7;--serif:"Songti SC",STSong,serif;--sans:system-ui,sans-serif;--on-red:#fffaf1;--tint:#f3e6dc;--tint-line:#c99885;--glass:#fcfaf3ed;--control-radius:7px;--bar-radius:12px}
+}
 *{box-sizing:border-box}
-body{background:var(--paper);color:var(--ink);margin:0;font:15px/1.7 "PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+body{background:var(--paper);color:var(--ink);margin:0;font:15px/1.7 var(--sans)}
 header,nav,main,footer{width:min(94%,1240px);margin:auto}
 header,footer,.bar,.controls,.segment,.zooms,.choices{display:flex;align-items:center}
 header,footer,.bar,.controls{justify-content:space-between}
@@ -34,19 +38,19 @@ h1{font-size:clamp(22px,2.1vw,32px);line-height:1.4;letter-spacing:.09em}
 h1 a{color:inherit;text-decoration:none}h1 a:hover{text-decoration:underline}
 h1 small{font:400 16px/1.6 var(--serif);letter-spacing:.10em;border-left:1px solid #b9b3a3;padding-left:18px;margin-left:16px}
 .brand{display:flex;align-items:center;gap:13px}
-.stamp{width:37px;height:43px;display:block;color:var(--rust)}
-.folio{font-size:14px;letter-spacing:.13em;color:var(--rust)}
+.stamp{width:37px;height:43px;display:block;color:var(--red)}
+.folio{font-size:14px;letter-spacing:.13em;color:var(--red)}
 nav{display:grid;grid-template-columns:repeat(6,1fr);border-block:1px solid var(--line)}
 button,input,a{touch-action:manipulation}
 button{cursor:pointer;color:inherit;font:inherit;border:0;background:none;padding:0}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--rust);outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:3px}
 button:disabled{opacity:.38;cursor:default}
-nav a{text-decoration:none;display:flex;justify-content:center;align-items:center;gap:9px;position:relative;line-height:1;padding:17px 0;font-size:17px;letter-spacing:.05em;color:var(--muted)}
+nav a{text-decoration:none;display:flex;justify-content:center;align-items:center;gap:9px;position:relative;line-height:1;padding:17px 0;font-size:17px;letter-spacing:.05em;color:var(--soft)}
 nav a span{font:normal 14px Georgia;letter-spacing:.06em;color:#9d9180}
-nav a[aria-current=true],nav a[aria-current=true] span,button:hover:not(:disabled){color:var(--rust)}
-nav a[aria-current=true]::after{content:'';position:absolute;width:66%;bottom:-1px;height:3px;background:var(--rust)}
+nav a[aria-current=true],nav a[aria-current=true] span,button:hover:not(:disabled){color:var(--red)}
+nav a[aria-current=true]::after{content:'';position:absolute;width:66%;bottom:-1px;height:3px;background:var(--red)}
 main{display:grid;grid-template-columns:minmax(0,1fr) clamp(312px,30vw,377px);gap:clamp(24px,3.5vw,52px);padding:24px 0 26px;align-items:center}
-#field{height:clamp(510px,calc(100vh - 202px),850px);height:clamp(510px,calc(100dvh - 202px),850px);background:#efede4;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:grid;place-items:center;position:relative;isolation:isolate}
+#field{height:clamp(510px,calc(100vh - 202px),850px);height:clamp(510px,calc(100dvh - 202px),850px);background:#efede4;border:1px solid var(--line);border-radius:var(--bar-radius);overflow:hidden;display:grid;place-items:center;position:relative;isolation:isolate}
 #stage{position:relative;overflow:hidden;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
 #stage.zoomed{cursor:grab}
 #stage.zoomed:active{cursor:grabbing}
@@ -59,29 +63,29 @@ main{display:grid;grid-template-columns:minmax(0,1fr) clamp(312px,30vw,377px);ga
 #field #tagB{left:auto;right:14px;background:#804430eb}
 [hidden]{display:none!important}
 aside{min-width:0}
-#area{letter-spacing:.12em;font-size:15px;color:var(--rust)}
-#count{font:17px Georgia;letter-spacing:.07em;color:var(--muted)}
+#area{letter-spacing:.12em;font-size:15px;color:var(--red)}
+#count{font:17px Georgia;letter-spacing:.07em;color:var(--soft)}
 h2{font-size:clamp(23px,2vw,31px);line-height:1.45;letter-spacing:.046em;margin:10px 0 19px}
-button,input{accent-color:var(--rust)}
+button,input{accent-color:var(--red)}
 .choices{gap:6px}
-.choices button{border:1px solid var(--line);border-radius:6px;flex:1;line-height:1;padding:11px 0}
-.choices [aria-pressed=true]{color:var(--rust);border-color:#ba897d;background:#f4e9df;font-weight:600}
-.segment{border-radius:7px;border:1px solid var(--line);padding:3px;gap:5px;margin:14px 0 13px}
-.segment button{flex:1;padding:6px 0;border-radius:5px}
-.segment button[aria-pressed=true]{background:var(--rust);color:white}
+.choices button{border:1px solid var(--line);border-radius:var(--control-radius);flex:1;line-height:1;padding:11px 0}
+.choices [aria-pressed=true]{color:var(--red);border-color:var(--tint-line);background:var(--tint);font-weight:600}
+.segment{border-radius:var(--bar-radius);border:1px solid var(--line);padding:3px;gap:2px;margin:14px 0 13px}
+.segment button{flex:1;padding:6px 0;border-radius:var(--control-radius)}
+.segment button[aria-pressed=true]{background:var(--red);color:var(--on-red)}
 .range{display:flex;gap:12px;align-items:center}
 input{min-width:0;flex:1;margin:0;height:27px;cursor:pointer}
-output{min-width:47px;text-align:right;color:var(--rust);font:18px Georgia}
+output{min-width:47px;text-align:right;color:var(--red);font:18px Georgia}
 .controls{margin:16px 0;gap:10px}
-.zooms{border:1px solid var(--line);border-radius:6px;flex-shrink:0}
+.zooms{border:1px solid var(--line);border-radius:var(--control-radius);flex-shrink:0}
 .zooms button{width:37px;line-height:35px;font-size:19px}
 .zooms #fit{line-height:35px;border-inline:1px solid var(--line);width:62px;font-size:14px}
-small,.help,footer{font-size:13px;color:var(--muted)}
+small,.help,footer{font-size:13px;color:var(--soft)}
 .help{text-align:right}
 #note{border-top:1px solid var(--line);padding:16px 0 13px;line-height:1.88;text-align:justify}
-#credit{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#credit{font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 a{color:inherit;text-decoration-color:#b6ae9e;text-underline-offset:3px}
-a:hover{color:var(--rust)}
+a:hover{color:var(--red)}
 footer{border-top:1px solid var(--line);padding:12px 0 22px;gap:24px}
 #dims{font-family:Georgia;white-space:nowrap;letter-spacing:.05em}
 @media(max-width:880px){

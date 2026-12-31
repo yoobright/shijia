@@ -61,6 +61,7 @@ npm run check:stream
 ```
 
 - `build` 生成根目录的入口、脚本、样式及 `assets/cover-worker.js`。独立的实景图录是静态 HTML，可直接编辑。
+- 全站纸色、墨色、朱红、字体、圆角与滑块集中在 `assets/theme.css`。首页构建时把它合进 `catalog.css`，各专题页直接引用。门窗与彩画共用 `assets/plates.css`，各页保留图片比例、导航列数和打印分页。修改样式后运行 `npm run build`，检查手机横竖屏、日夜和放大前后的工具栏与面板。
 - 首页载入时使用按全景机位渲染的木塔线稿 `assets/tower-ink.webp`。它和备用彩图 `assets/poster.webp` 共用 1664 × 1480 的画幅。若更换全景相机，请同步检查两张图与三维首帧的位置。
 - `scripts/structured-data.mjs` 在发布构建中为建筑导览生成文章标注，并根据专题页的图片、署名与许可生成 ImageObject。檐角及匾额照片使用拆分后的公开网址，匾额每方取第一个视角。
 - `check:seo` 校验 [站点地图](sitemap.xml)、[抓取配置](robots.txt)、规范网址、分享信息、结构化数据和双向链接。首页标题可展开专题目录，[建筑导览](guide.html) 可在不加载三维模型时阅读。新增独立页面时同步维护目录和站点地图，模型视角和嵌入参数共用原页的规范网址。

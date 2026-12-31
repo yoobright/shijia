@@ -1,0 +1,76 @@
+/* Shared by the viewer, the architectural guide and the photographic plates. */
+:root {
+  color-scheme: light;
+  --paper: #faf8f1;
+  --ink: #34332d;
+  --soft: #686458;
+  --red: #993b28;
+  --red-deep: #792e20;
+  --on-red: #fffaf1;
+  --tint: #f3e6dc;
+  --tint-line: #c99885;
+  --hover: #67491e0e;
+  --line: #dcd5c7;
+  --glass: #fcfaf3ed;
+  --panel: #fcfaf4fa;
+  --edge: #68523425;
+  --shadow: 0 3px 12px #47361c0d, 0 1px 3px #47361c0a;
+  --panel-shadow: 0 9px 32px #392d1d1c, 0 2px 6px #392d1d0c;
+  --serif: Song, "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --control-radius: 7px;
+  --bar-radius: 12px;
+  --panel-radius: 16px;
+  --inset: 4px;
+  --control-height: 34px;
+  --icon: 20px;
+  --small: 12px;
+  --label: 13px;
+}
+:where(button, input, summary, a, [role=slider]):focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+:where(button, input, summary) {touch-action: manipulation}
+:where(input) {accent-color: var(--red)}
+:where(output) {font-variant-numeric: tabular-nums}
+
+/* Native range semantics and hit area, with the same handle on every plate.
+   Time keeps its own solar gradient. Other tracks can supply --progress. */
+input[type=range] {
+  --handle: 16px;
+  --bar: var(--red);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 30px;
+  min-width: 0;
+  margin: 0;
+  background: linear-gradient(90deg, var(--bar) var(--progress, 0%), var(--line) var(--progress, 0%)) center / 100% 4px no-repeat;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+input[type=range]:active {--bar: var(--red-deep)}
+input[type=range]:focus-visible {outline-offset: -1px}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--handle);
+  height: var(--handle);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--bar);
+  box-shadow: 0 1px 4px #47352454;
+}
+input[type=range]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--handle);
+  height: var(--handle);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--bar);
+  box-shadow: 0 1px 4px #47352454;
+}
+@media (forced-colors: active) {
+  input[type=range] {appearance: auto}
+  :where(button, a):is([aria-pressed=true], [aria-current=true]) {outline: 2px solid Highlight; outline-offset: -2px}
+}
