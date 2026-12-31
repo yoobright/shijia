@@ -248,6 +248,16 @@ export function infillFinish(m){
       // vertical when the viewer orbits or the light rotates.
       vec3 limeUp=viewMatrix[1].xyz;
       normal=normalize(normal+infillSlope.x*cross(limeUp,nonPerturbedNormal)+infillSlope.y*limeUp);
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // The paint sits behind the bracket arms, below the eave. The
+      // plaster turns back farther than the face of the painted board.
+      // Attenuate the diffuse sky, leaving pigments and sunlight alone.
+      if(vInfill.z>1.5 || vInfill.w>=0.){
+        float court=vInfill.z>1.5?.58:mix(.74,.51,smoothstep(.0,1.,vInfill.w));
+        reflectedLight.indirectDiffuse*=court;
+        reflectedLight.indirectSpecular*=court;
+      }
     `)
   }
 }

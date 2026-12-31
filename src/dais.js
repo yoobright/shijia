@@ -63,7 +63,9 @@ const floor=`
     float abutment=porchGap(point.xz,planPoint);
     nearFoot=max(contactFalloff(abutment)*porchContact,contactFalloff(tabletGap(planPoint)));
     // Protect the darkening in the gallery from the hard moving sun edge.
-    shelter-=.46*porchContact*smoothstep(9.,12.45,point.z)*(1.-smoothstep(12.50,16.86,point.z));
+    // The walkway is in shade almost to the outer column line. Keep
+    // the raised landings clear and fade out with the porch in section.
+    shelter-=.58*porchContact*smoothstep(9.,12.45,point.z)*(1.-smoothstep(13.60,17.72,point.z));
     // Each paving wedge has its apothem along local Z. Attenuate the
     // courtyard reflection continuously across the doors into the hall.
     shelter*=1.-.924*courtExposure*porchContact*(1.-smoothstep(7.65,14.8,point.z));

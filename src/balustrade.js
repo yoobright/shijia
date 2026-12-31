@@ -218,7 +218,11 @@ export function railFinish(material){
       // Keep the wide sheltered strip on two and five independent of
       // pigment loss. The eastern boards on two already have exposed
       // fibres in the scan, and five uses bare wood across the octagon.
-      float fade=east*(.25*low+.13);
+      // The pale lower run is visible behind the east and northeast
+      // openings. The boards below the southeast diagonal still carry
+      // red paint. Blend the two along the gallery, including its mitre.
+      float eastReturn=east*(1.-smoothstep(.19,.83,normalize(q).y));
+      float fade=.21*low*eastReturn+.085*east;
       float exposed=east*(.87*low+.13+.70*upper);
       float shelter=1.-smoothstep(.70,1.12,(lipDrop+weatherHeight)/(.060+exposed*(.120+upper*.138)));
       if(outerPanel>.5){

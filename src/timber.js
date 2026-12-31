@@ -628,6 +628,14 @@ export function timberFinish(m){
           }
         }`:''}
         openSky*=well;
+        ${turned?`
+        // The gallery return and the sky probe both see the projecting
+        // arm ends. Soften their combined peak but keep recessed ends
+        // and the direct shadow untouched.
+        if(bracketWood){
+          float excess=max(0.,openSky-.43);
+          openSky-=(.41*excess)*smoothstep(.43,.93,openSky);
+        }`:''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         #if NUM_HEMI_LIGHTS>0
         vec3 zenith=hemisphereLights[0].skyColor;

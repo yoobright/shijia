@@ -376,7 +376,7 @@ const woodDetail=`
     float socket=insideGrid*(1.-smoothstep(shoulder-.001,shoulder+.009,contact+.001*scratched));
     float lap=insideGrid*(1.-smoothstep(.0003,.0027,abs(contact-shoulder+.0006*scratched)));
     // A housed joint is sheltered from rubbing at the crossing.
-    bleach*=1.-.81*socket;
+    bleach*=.48*(1.-.81*socket);
     bevel=-.0015*(1.-smoothstep(.0002,radiusWood,edgeWood))*(1.-.59*socket);
     // Only ease the two exposed arrises. Keep the lap shoulder square.
     float across=rise?rim.x:rim.y;
@@ -385,7 +385,7 @@ const woodDetail=`
     crease+=(rise?.16:.27)*lap*detail;
     bevel-=.0007*lap;
     exposed=mix(.64,1.,smoothstep(.002,.022,endDist))*(1.-(rise?.08:.24)*socket);
-    timberShade=1.045-.32*sideWood;
+    timberShade=.96-.26*sideWood;
   }
   float oldLacquer=dot(diffuseColor.rgb,vec3(.30,.58,.12));
   vec3 fadedWash=vec3(1.22,.94,.82)*(.69*oldLacquer+.069);
@@ -431,7 +431,12 @@ function porch(m){
       diffuseColor.rgb=mix(paint,faded,bare)*(.98+.17*streak+.11*fine+.10*flakes);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.64,.69,.73),base);
       float head=smoothstep(3.49,4.21,h);
-      vec3 access=vec3((1.-.51*head)*(1.-.53*exp(-max(h,0.)*18.)));
+      // The wide porch screens the upper sky along the whole shaft.
+      // Integrate the opening in elevation from each point to the drip.
+      float drop=max(0.,9.31-vLocalPoint.y);
+      float reach=max(.1,17.785-vLocalPoint.z);
+      float court=drop*inversesqrt(drop*drop+reach*reach);
+      vec3 access=vec3((.34+.43*court)*(1.-.51*head)*(1.-.53*exp(-max(h,0.)*18.)));
     `)
     sheltered(shader)
   }

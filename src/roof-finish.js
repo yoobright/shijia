@@ -79,7 +79,7 @@ function tiles(m,roll){
     bindEaves(shader)
     shader.uniforms.tileCover={value:roll}
     shader.uniforms.tileBase={value:roll?[.319,.322,.320]:[.268,.280,.284]}
-    shader.uniforms.tileGain={value:roll?[1.018,.85]:[1.,1.19]}
+    shader.uniforms.tileGain={value:roll?[1.018,.97]:[1.055,1.27]}
     weatherField(shader)
     // Average the cross-section of a cylinder only as its two sides
     // cease to resolve. Preserve the slope, hip lift and the front edges.
@@ -176,64 +176,30 @@ function tiles(m,roll){
       // porch roof, particularly on the west and north photographs.
       float apron=1.-smoothstep(.86,2.29,toLip+.52*rain+.49*patina+.37*ash+.32*mineral);
       float porchRun=stain(vec2(p.x*1.69+slopeSeed,run*.55));
-      // The porch and first storey overlap in plan. Vertical rain reaches
-      // the foot outside the upper drip, then wind, splash and drainage
-      // spread the transition across several laps. Reconstruct the swept
-      // first-storey eave at this station, even in exploded / cut views.
-      // Sheltered clay dries to a paler surface on the sunny side.
-      // On the north even the tiles under cover are duller. This
-      // orientation is fixed to the tower, independent of the live sun.
-      float shelterDry=clamp(.5+.5*bay.x,0.,1.);
-      float sunFace=clamp(bay.x-abs(bay.y),0.,1.);
-      float crossFace=max(0.,abs(bay.y)-abs(bay.x));
-      float clearBank=0., raking=0., rimReturn=0., returnRoll=0.;
-      float drip=0., washed=0., skyCut=1., glare=0., lipView=0., rollOcclusion=0., returnGain=0.;
+      // The first-storey eave interrupts the sky over the porch. Integrate
+      // the visible part of the dome on the local slope. Direct sunlight
+      // is handled separately by the moving shadow map. The same clay
+      // must remain visible when the sun is off or the viewer orbits.
+      float washed=0., skyCut=1.;
       if(p.y<${eaves[0].below}.){
         float tip=clamp(2.*abs(p.x)/${(eaves[1].front*Math.tan(Math.PI/8)).toFixed(5)}-1.,0.,1.);
-        drip=${eaves[1].front}+${eaves[1].wing}*tip*tip*tip*tip+.121;
-        #if NUM_DIR_LIGHTS > 0
-        // Central section of the nine existing pan courses. Project the
-        // upper lip into the lower plane. The clear projected part of
-        // the hemisphere tends to one beyond the shelter of the return.
+        float lift=tip*tip*tip*tip;
+        float drip=${eaves[1].front}+${eaves[1].wing}*lift+.121;
         float grade=.530-.032*run;
-        float dz=drip-p.z,dy=13.93+.35*tip*tip*tip*tip-p.y;
+        float dz=drip-p.z,dy=13.93+.35*lift-p.y;
         float visible=.5+.5*(grade*dy-dz)*inversesqrt((1.+grade*grade)*(dz*dz+dy*dy));
-        vec3 deck=normalize(mat3(viewMatrix)*vec3(bay.y*grade,1.,bay.x*grade));
-        float facing=abs(dot(deck,isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition)));
-        lipView=1.-smoothstep(.37,.69,facing);
-        rollOcclusion=1.-smoothstep(.251,.511,facing);
-        float cosine=dot(deck,directionalLights[0].direction);
-        float clearSun=smoothstep(.12,1.4,directionalLights[0].color.g);
-        float altitude=dot(viewMatrix[1].xyz,directionalLights[0].direction);
-        float shade=(1.-smoothstep(.105,.260,cosine))*(1.-smoothstep(.31,.475,altitude));
-        float transverse=abs(dot(directionalLights[0].direction,vAcross));
-        glare=clearSun*smoothstep(.45,.825,transverse)*smoothstep(.059,.203,cosine)
-              *(1.-smoothstep(.50,.815,cosine));
-        // The remaining sky around the low sun is not uniform. Use
-        // the two 2019 obliques to approximate the attenuation under
-        // cover. Cloud light is broad. Never tint the clay with shadow.
-        float aperture=visible*visible*visible;
-        float exposed=1.-smoothstep(-.6,2.1,dz);
-        aperture=mix(aperture,visible,.62*exposed*exposed);
-        skyCut=mix(1.,mix(aperture,1.,.029),shade*clearSun);
-        #endif
+        // Some diffuse light returns from the tiles and timbers nearby.
+        skyCut=mix(.18,1.,smoothstep(.14,.78,visible));
+        // Wind and splash spread fines over several courses. The damp
+        // edge follows the swept drip, independent of light and camera.
         float rivulet=.30*rain+.30*patina+.155*ash+.165*porchRun;
-        // Cross winds carry spray under the overhang. On the sheltered
-        // side the transition varies within a few courses.
-        float reach=p.z-drip+rivulet*(1.+3.01*shelterDry)-.211*shelterDry;
-        washed=smoothstep(-.365,.53,reach+.09*silt);
+        washed=smoothstep(-1.28,1.41,-dz+1.82*rivulet+.09*silt);
       }
-      // Dust protected by the overhanging roof stays in the grooves. Only
-      // the exposed apron keeps the long runnels of washed clay.
       float sheltered=p.y<13. ? 1.-washed : 0.;
-
-      // At a grazing angle the rolls occlude the bottoms of
-      // the sheltered pans. Retain the exposed arrises there.
-      sheltered*=1.-.99*rollOcclusion;
       wear*=1.-.88*sheltered;
       ash*=1.-.94*sheltered;
       silt*=1.-.94*sheltered;
-      float damp=p.y<13. ? washed*(.142+.05*shelterDry+.054*porchRun) : apron*(.076+.049*porchRun);
+      float damp=p.y<13. ? washed*(.069+.027*porchRun) : apron*(.076+.049*porchRun);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -261,16 +227,10 @@ function tiles(m,roll){
       clay*=1.+.11*(1.-smoothstep(.45,1.72,run+.19*rain));
       float crest=smoothstep(.04,.58,run)*(1.-smoothstep(.02,.17,toLip));
       clay*=1.+(.12+.22*ash)*crest;
-      // At less than three samples per tile the roll and valley converge
-      // towards a common value rather than becoming alternating bright dots.
-      clay*=mix(tileGain.x,tileGain.y,farView);
-      // Storeys one to four: the lit rolls separate from the channels
-      // in both the aerial and the south plate. Suppress the contrast
-      // when the projected width falls below three samples per tile.
-      if(p.y>13.&&p.y<45.){
-        float relief=cover ? .063 : -.025;
-        clay*=1.+relief*(1.-farView)*smoothstep(.07,.30,toLip);
-      }
+      // A roll is about 165 mm across. Its lit shoulders and the
+      // dark contact below it merge before a whole bay is subpixel.
+      float laneBlend=smoothstep(.012,.088,footprint);
+      clay*=mix(tileGain.x,tileGain.y,laneBlend);
       // Pale bedding laps over the first short run at the spire. Allow
       // the rows to show through further down the slope as the lime thins.
       if(p.y>51.8){
@@ -467,175 +427,27 @@ function tiles(m,roll){
           deposits+=socket;
         }
       }
-      // 00:14–00:18. The chalky wash is continuous over several
-      // overlaps. Where it breaks, keep the darker clay and pits.
-      // Let the real slope normal carry the travelling highlight.
+      // Sheltered dust softens the crest/valley contrast. It only changes
+      // the finish, never the amount of light available at the surface.
       if(p.y<13.){
-        // Keep the individual chips, high-frequency grain and firing.
-        float coat=sheltered*mix(.69,.84,abs(bay.y));
-        vec3 loess=vec3(.42,.405,.385)*(.818+.132*crossFace)*(1.+.24*chips+.20*pores+.07*mineral);
-        clay=mix(clay,loess,coat*(.32+.68*smoothstep(.005,.023,footprint)));
+        vec3 loess=vec3(.361,.358,.348)*(1.+.24*chips+.20*pores+.07*mineral);
+        clay=mix(clay,loess,.38*sheltered*(.62+.38*laneBlend));
+        // The outer courses retain more dark fines on the north and
+        // west returns. Use the position around the octagon, so the
+        // stain cannot stop at a hip or follow a change of viewpoint.
+        vec2 aspect=normalize(q);
+        float leeward=smoothstep(.21,.79,max(-aspect.x,-aspect.y));
+        clay*=1.-washed*leeward*(.25+.12*porchRun+.09*silt);
+        lapRise*=1.-.38*washed;
       }
       float dry=smoothstep(-.33,.30,.78*patina+.48*rain+.31*mineral+.23*ash);
       float wash=(.56+.44*dry)*(1.-.66*silt)*(1.-.82*trough)*(1.-.56*pocks);
       wash*=1.-.34*step(45.,p.y);
       clay+=wash*vec3(.044,.047,.049)*(cover?1.:.73);
-      // Aerial detail: pale dust survives behind the drip. The exposed
-      // low run loses that coat, especially in the channels. This is dry
-      // fired clay: keep highlights on the moving normal, not in the wash.
-      if(p.y<13.){
-        float runoffBand=washed*(1.-.37*sunFace)*(.372+.196*shelterDry+.058*channel+.054*runoff+.036*silt);
-        float loam=(1.-shelterDry)*washed*(.59+.32*silt);
-        clay*=1.-vec3(1.,.995,.975)*runoffBand-.232*(1.-shelterDry)*(1.-.55*washed);
-        clay*=1.+(.38*shelterDry-.676*sunFace+.235*crossFace)*(1.-washed);
-        clay*=1.+loam*vec3(.114,.046,-.153);
-        // The open channels darken between consecutive rolls. Filter
-        // the lateral contrast before the trough is sub-pixel.
-        float resolved=1.-smoothstep(.055,.116,footprint);
-        // The south run stays streaked. On the western side the
-        // exposed course darkens more evenly across the clay.
-        float openTile=resolved*smoothstep(.085,.33,toLip);
-        clay*=1.+(cover?.164:-.339)*openTile;
-        float heating=smoothstep(.25,.89,shelterDry);
-        float oblique=max(0.,abs(bay.y*bay.x)*2.)*shelterDry;
-        float dryTips=.155*heating+.57*oblique;
-        float ridge=1.-smoothstep(.242+dryTips,1.068+dryTips,abs(vRoll.x+.06*runoff));
-        float water=washed*(1.+.11*runoff+.06*porchRun);
-        float bank=smoothstep(.055,.24,abs(acrossLane));
-        float oldLane=cover?mix(-.558,.876-.085*oblique,ridge):(-.53-.095*shelterDry)*(.78+.22*channel)+bank*.736*oblique;
-        oldLane=oldLane-.08*oblique*(cover?0.:1.);
-        float flush=clamp(water*oldLane,-.89,1.73);
-        // The northern pitches dry more slowly. Water carries fines to
-        // the pans without bleaching each ridge to a continuous stripe.
-        float north=max(0.,-bay.x);
-        float axial=max(0.,north-abs(bay.y));
-        float lee=north*north;
-        float capillary=(1.-washed)*lee*smoothstep(-.09,.84,drip-p.z+.26*patina+.11*porchRun);
-        float overflow=smoothstep(-.35,.43,runoff+.37*patina+.45*porchRun+.19*rain);
-        flush*=1.-north*.046*mix(.94,.36,overflow);
-        float openDust=(1.-washed)*mix(.3871,-.2543,shelterDry)*(cover?-.52:1.);
-        openDust+=(1.-washed)*(.360*crossFace-.052*oblique)*(cover?-.35:1.);
-        float windswept=1.-.49*sunFace-.973*crossFace;
-        float flatLight=sunFace*(1.-glare);
-        // At a low viewpoint the glancing edge facing a bright
-        // sky reflects it. On the axial run the shaded channels
-        // remain visible, cross-light can catch both flanks.
-        #if NUM_DIR_LIGHTS > 0
-        vec3 toward=directionalLights[0].direction;
-        float backlit=smoothstep(.17,.693,-dot(toward,eye))*smoothstep(.12,1.4,directionalLights[0].color.g);
-        float spread=smoothstep(.15,.55,abs(dot(toward,vAcross)));
-        float broad=mix(cover?.71:-.496,cover?1.14:6.5,spread);
-        float remote=backlit*lipView*lipView*(1.-glare);
-        returnGain=openTile*remote*broad;
-        #endif
-        windswept*=1.-flatLight*.91;
-        clay*=1.+openTile*(flush*windswept+openDust+washed*(.094*shelterDry-.025));
-        clay*=1.-.198*crossFace*washed- .037*washed*oblique;
-        float retreat=openTile*(1.-washed)*oblique;
-        float neck=cover?ridge:bank;
-        clay*=1.+retreat*(cover?(-.26+.202*neck):.79*(neck-.62));
-        float ledge=cover?1.-smoothstep(.479,1.395,abs(vRoll.x+.06*runoff)):0.;
-        float profileGain=mix(-1.,1.084,ledge);
-        // Small ridge profile enhancement should be filtered transversely
-        // before several lanes share a pixel.
-        profileGain*=1.-smoothstep(.16,.76,abs(lateral))*.89;
-        clay*=1.+openTile*sunFace*.581*profileGain*mix(.05,1.,glare);
-        clay*=1.+openTile*flatLight*(cover?.197:1.54)*washed;
-        clay*=1.+openTile*flatLight*.10*(1.-washed)*(cover?-.3:1.);
-
-        // Powder on the sheltered clay softens the difference between
-        // roll and channel. The wash reaches the exposed run first.
-        float dustFilm=openTile*(1.-washed)*(.096*oblique+.074*crossFace);
-        clay*=1.+dustFilm*(cover?-1.:1.61);
-        float oldBed=(1.-shelterDry)*(1.-shelterDry);
-        oldBed*=1.-1.128*capillary+.046*washed*north;
-        clay*=1.+openTile*oldBed*(cover?.15:-.27);
-        clay*=1.+openTile*.91*north*(overflow-.5)*(cover?.18:-.33);
-        float spillEdge=smoothstep(.036,.95,p.z-drip+.089*porchRun+.069*patina);
-        float moisture=mix(.122,.252,washed)-.116*spillEdge;
-        clay*=1.-lee*moisture;
-        float runOut=smoothstep(-.36,.94,p.z-drip+.092*runoff+.072*porchRun);
-        clay*=1.-axial*runOut*.197;
-        // Only the direct/diffuse balance changes the light in
-        // sheltered grooves. The film stays in slope coordinates.
-        #if NUM_DIR_LIGHTS > 0
-        float faceSun=dot(toward,mat3(viewMatrix)*vec3(bay.y,0.,bay.x));
-        float strength=smoothstep(.025,.8,directionalLights[0].color.g);
-        float rainShadow=1.-smoothstep(-.89,.65,p.z-drip+.09*porchRun);
-        float bankWeight=min(1.,2.*lee)*strength;
-        float shadowBank=bankWeight*smoothstep(.35,.80,faceSun);
-        // A wide overcast dome cannot produce the narrow bright
-        // stripe along a roll. Estimate the direct fraction before
-        // shading. Keep both the fines and the path of the drip fixed.
-        float concentrated=0.;
-        #if NUM_HEMI_LIGHTS > 0
-        float solar=directionalLights[0].color.g;
-        float dome=max(.02,hemisphereLights[0].skyColor.g);
-        concentrated=smoothstep(.515,.714,solar/(dome+solar));
-        #endif
-        // Use the opening over the sheltered return for the soft
-        // component even as the sun changes side.
-        float masked=bankWeight*(1.-axial)*(1.-concentrated);
-        clay*=1.-masked*mix(.202,.582,rainShadow);
-        clay*=1.+masked*openTile*mix(.09,-.083,rainShadow)*(cover?1.:-1.);
-        float skyReturn=smoothstep(.27,.793,-faceSun)*bankWeight;
-        clay*=1.+skyReturn*.095*mix(1.,.61,washed)*concentrated;
-        float sideSun=dot(toward,vAcross);
-        float ridgeReturn=shadowBank*concentrated*smoothstep(.18,.593,abs(sideSun));
-        // Grazing sunshine can hit the crest before reaching
-        // the pan. A small return from the next bank survives on
-        // shaded faces. The bright rim also needs direct light.
-        raking=smoothstep(.46,.80,abs(sideSun))*axial*strength*concentrated;
-        float crest=cover?1.-smoothstep(.19,1.03,abs(vRoll.x-.18*sideSun)):.0;
-        float wetFront=smoothstep(-2.07,.2,p.z-drip);
-        float shade=mix(.69,1.24,crest);
-        float brightEdge=smoothstep(-.254,.17,sideSun*rollX);
-        float illuminated=cover?mix(.39,1.,max(crest,brightEdge)):.54;
-        float radiant=mix(1.63,2.72,wetFront);
-        clearBank=raking*radiant*mix(shade,illuminated,wetFront*.81);
-        rimReturn=raking*2.74*illuminated;
-        returnRoll=ridgeReturn*mix(3.54,1.42,washed)*(cover?1.:.764);
-        #endif
-        float slow=washed*lee*openTile;
-        float drained=smoothstep(.12,1.14,p.z-drip+.072*runoff+.095*rain);
-        clay*=1.+slow*mix(-.14,.182,drained)*(cover?.72:-.66);
-        #if NUM_DIR_LIGHTS > 0
-        // Shadow hiding in a fine powder layer, strongest looking
-        // along the path of the sun. Open lower laps hold less dust.
-        float hot=smoothstep(.38,.93,dot(toward,eye));
-        float powder=oblique*openTile*smoothstep(.12,1.4,directionalLights[0].color.g)
-                     *smoothstep(-.08,.53,faceSun);
-        float shine=hot*mix(.083,-.081,washed);
-        float returnDust=powder*(shine+(.443+.145*washed)*(1.-hot));
-        // At low incidence the sunlit side of a roll screens the
-        // opposite bank and the pan. Keep the effect on the actual
-        // section of the roll and include the direction of the sun.
-        float edgeLight=cover?smoothstep(-.35,.39,sin(vRoll.x)*sideSun):.0;
-        float crossShade=cover?mix(-.72,.57,edgeLight):-.413;
-        float deepGroove=powder*1.73*(1.-hot)*mix(.86,1.06,washed);
-        float slopeGain=returnDust+deepGroove*crossShade;
-        float transverse=smoothstep(.13,.68,abs(lateral));
-        float beam=smoothstep(.47,.84,faceSun);
-        // A roll only screens the opposing bank when light reaches
-        // over the crest and the observer sees both banks.
-        float weight=beam*transverse;
-        float collected=mix(shine*powder,slopeGain,weight);
-        float litBank=smoothstep(.04,.5,dot(toward,normalize(vNormal)));
-        float room=mix(1.12,.81,litBank);
-        clay*=max(.31,1.+min(collected,room));
-        clay*=1.-powder*hot*(1.-washed)*.038*(cover?-.34:1.19);
-        #endif
-        float fill=sheltered*crossFace*openTile*(.14+.86*smoothstep(.007,.024,footprint));
-        clay*=1.+fill*(cover?-.162:.213);
-        float clearRunnel=.255*washed*oblique*openTile*(1.-lipView)*(1.-glare);
-        clay*=1.+clearRunnel*(cover?.53:-.36);
-        // At a low angle the rolls hide the pan edges first.
-        float rims=openTile*rollOcclusion;
-        float catchSky=.023*rims*oblique*(1.-washed);
-        float scour=.054*rims*crossFace*(1.-washed);
-        clay*=1.+scour*(cover?.46:-.64)+catchSky*(cover?.30:1.7);
-        lapRise*=1.-openTile*(.34+.45*washed);
-      }
+      // The shaded east and southeast banks read as weathered grey.
+      // Keep individual ochre firings but avoid a yellow cast across
+      // the whole pitch. Preserve the hand-finished mortar at the top.
+      clay*=mix(vec3(1.045,1.092,1.161),vec3(1.),pointing);
       diffuseColor.rgb=diffuse*max(vec3(.025),clay);
     `).replace('#include <color_fragment>',`
       // The baked occlusion on some broad pans varies from 112 to 255
@@ -647,6 +459,7 @@ function tiles(m,roll){
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
       float rollBase=smoothstep(.76,.998,abs(rollX));
       float contact=cover ? 1.005-.21*rollBase : .87-.24*shoulder;
+      contact=mix(contact,.94,.68*laneBlend);
       contact=mix(contact,.964,pointing);
       if(!cover)contact*=1.-.11*channel*(1.-smoothstep(.02,.19,abs(acrossLane)));
       contact*=(1.-.28*hipShade)*(1.-.236*atRoot);
@@ -656,15 +469,6 @@ function tiles(m,roll){
       float replaceAO=cover?.61+.23*wing:.68+.15*wing;
       diffuseColor.rgb=mix(diffuseColor.rgb,ceramicBody*contact,
                            replaceAO*(1.-.48*farView));
-      #if NUM_DIR_LIGHTS > 0
-      if(p.y<13.){
-        // A raking ray and a view from the other side of a roll
-        // favour the shaded face, especially on the lower worn lip.
-        float opposed=max(0.,-lateral*dot(directionalLights[0].direction,vAcross));
-        float acrossShade=smoothstep(.07,.46,opposed);
-        diffuseColor.rgb*=1.-acrossShade*mix(.198,.238,washed)*smoothstep(.06,.24,toLip);
-      }
-      #endif
       float collarMask=cover?0.:.89*(1.-smoothstep(.165,.26,toLip));
       if(collarMask>0.){
         ${panCollar}
@@ -704,32 +508,6 @@ function tiles(m,roll){
       }
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
-      if(p.y<13.){
-        // Loss of contrast on the sunlit apron at a low viewing angle.
-        float glint=sunFace*(1.-glare)*lipView*(1.-smoothstep(.055,.116,footprint))*smoothstep(.085,.33,toLip);
-        float bounce=glint*mix(cover?.53:5.67,cover?.43:2.61,washed);
-        float scatter=smoothstep(.18,.41,glint);
-        reflectedLight.directDiffuse*=1.+bounce*(1.+.32*scatter*(cover?.36:1.));
-        // Limit only the extra return from a grazing sky, using
-        // the diffuse response after the local eave has cut the sky.
-        vec3 lit=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse*skyCut;
-        float incoming=dot(lit,vec3(.2126,.7152,.0722));
-        // Scatter into a dull flank as the neighbouring crown lights
-        // up. Do not double a hot crest or fill the black contact.
-        float peak=max(lit.g,max(lit.r,lit.b));
-        float room=max(0.,.952+.077*raking-peak);
-        float litFactor=dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722));
-        float facet=min(1.,litFactor/max(.02,incoming));
-        returnRoll+=clearBank+facet*rimReturn;
-        float collect=returnRoll*room/max(.002,room+returnRoll*peak);
-        collect*=mix(smoothstep(.055,.235,incoming),smoothstep(.009,.039,incoming),raking);
-        float energy=incoming*(1.+returnGain);
-        float limit=.438*smoothstep(.367,.974,energy);
-        float extra=returnGain-limit*max(0.,returnGain);
-        extra+=collect*max(0.,1.-max(0.,returnGain));
-        reflectedLight.directDiffuse*=1.+extra;
-        reflectedLight.indirectDiffuse*=1.+extra;
-      }
       reflectedLight.indirectDiffuse*=skyCut;
       reflectedLight.indirectSpecular*=skyCut;
     `)

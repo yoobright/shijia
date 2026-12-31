@@ -71,13 +71,15 @@ const rail=`
     float grain=density*smoothstep(.0,.013,valueWood);
     vec3 wash=vec3(1.63,.759,.601)*grain*(1.+.23*railField+.083*flank);
     vec3 dry=mix(vec3(1.53,1.075,.75),ashWood*1.25,.12+.40*third+.31*greyBoard);
-    vec3 fibres=valueWood*dry*wornTone*(1.07+.18*line+.11*lower+.28*fleck);
+    // Broad losses already reveal a pale layer in the scan. Limit
+    // the extra lift on bare fibres, keeping the narrow scratches.
+    vec3 fibres=valueWood*dry*wornTone*(1.+.18*line+.11*lower+.28*fleck);
     // Retained iron oxide and broad losses in adjoining runs.
     // Pale broken edges remain local, even far below the deck.
     float openRun=1.-upper;
     float lossField=smoothstep(-.37,.46,whole-.11*lower);
     vec3 worn=mix(wash,fibres,weather);
-    stockColour=worn*(1.+openRun*(.09+.48*lossField)*vec3(1.48,1.,.77));
+    stockColour=worn*(1.+openRun*(.07+.23*lossField)*vec3(1.24,.92,.92));
     float scratch=closeRail*smoothstep(.30,.56,line+.27*pit+.14*whole);
     stockColour+=vec3(.146,.122,.088)*scratch*weather;
     // Keep pale tears next to a split without painting the entire
@@ -87,7 +89,7 @@ const rail=`
     // Keep the honey tint on five without lifting the entire gallery
     // above the worn red boards below. Let the scanned grain carry
     // the highlights on the boards, cross rails and posts alike.
-    vec3 unpainted=(.064+.46*valueWood)*vec3(1.69,1.025,.688);
+    vec3 unpainted=(.059+.417*valueWood)*vec3(1.69,1.025,.688);
     stockColour=mix(stockColour,unpainted*(1.+.19*line+.22*fleck),upper);
     stockColour*=1.-.59*split;
     grainRough+=.107*weather+.075*split-.05*coat;
@@ -335,12 +337,13 @@ const screen=`
   }else{
     wash=mix(vec3(1.48,.93,.768),vec3(1.21,1.,.87),.35+.54*raw);
     float ash=smoothstep(.24,.91,vDustUp);
-    wash*=1.065+.062*stock+.132*ash;
+    // Keep rubbed edges from brightening the whole face of a thin muntin.
+    wash*=vec3(.87,.90,.96)*(.95+.062*stock+.088*ash);
     wash=mix(wash,vec3(1.10,1.,.91),.31*fourthLeaf*(1.-raw));
     grainRough+=.044;
   }
   wash*=mix(vec3(1.),vec3(.82,.87,.91),fourthLeaf);
-  wash*=mix(vec3(1.),vec3(1.056,1.,.876),highLeaf);
+  wash*=mix(vec3(1.),vec3(1.024,1.,.946),highLeaf);
   // Broad rails and the sheltered recessed panel hold a lighter, matte
   // dressing. A lattice stick exposes less of it than a horizontal rail.
   float panel=step(2.5,tag)*(1.-step(3.5,tag));
@@ -425,9 +428,12 @@ const posts=`
     float binder=clamp(.96-.63*opening-.13*edgeFibres,.0,1.);
     vec3 coat=mix(vec3(1.752,.756,.658),vec3(1.49,.768,.766),step(41.,memberHeight));
     vec3 timber=vec3(1.205,.998,.922);
-    float ground=.546*valueWood+min(.040,.51*valueWood);
+    float ground=.51*valueWood+min(.032,.45*valueWood);
     float covered=ground*(1.-.08*beam);
     stockColour=mix(valueWood*timber,covered*coat,binder);
+    // A weathered shaft still retains its red wash under the faded
+    // grain. Compress the brightest flecks, independent of exposure.
+    stockColour*=1.-.19*smoothstep(.09,.23,valueWood)*reach;
     stockColour*=1.-.092*second*reach;
     float chip=smoothstep(.42,.67,pit+.44*scuff+.32*threads)*(.095+.91*opening);
     float scratch=smoothstep(.26,.56,flank+.46*threads+.20*agePatch);

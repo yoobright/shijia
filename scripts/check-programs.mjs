@@ -21,6 +21,7 @@ const groups=[
   ['post_red61','red_red62','postlit_red66'],
   ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
   ['wall','mud'],
+  ['tile','cap','cap2'],
   ['paving','stone','stone2','stone3']
 ]
 const selected=new Set(groups.flat())
@@ -47,6 +48,12 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   materials.set(name,{key,uniforms})
 }
 assert.equal(sources.size,groups.length)
+// The porch roof occludes ambient light. Its pan and both cover materials
+// must still use Three's normal direct-light pass, even with the sun off.
+const tiles=sources.get(materials.get('tile').key)[1]
+assert.doesNotMatch(tiles,/directionalLights\s*\[\s*\d|reflectedLight\.direct(?:Diffuse|Specular)\s*[*+\-/]?=/)
+assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut;'))
+assert(tiles.includes('reflectedLight.indirectSpecular*=skyCut;'))
 // On either side of a gallery corner the two normals differ by 45 degrees.
 // The pigment must follow the same tower position. Only the sun uses the
 // orientation of the individual run to cast the lip shadow.
@@ -109,6 +116,7 @@ for(const [name,props] of Object.entries({
   board:{paintedWood:false},postlit:{paintedWood:true},
   post_red61:{inscribedJamb:false},red_red62:{inscribedJamb:false},postlit_red66:{inscribedJamb:true},
   photo_s3:{southTablet:false},photo_s4:{southTablet:true},photo_inner_dado:{southTablet:false},
+  tile:{tileCover:false},cap:{tileCover:true},cap2:{tileCover:true},
   paving:{pavingPlan:true},stone:{pavingPlan:false}
 })){
   for(const [flag,value] of Object.entries(props))

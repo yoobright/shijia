@@ -234,7 +234,9 @@ export function installWindowTie(root){
   fitted.add(root)
   const iron=metal.clone(),plank=wood.clone()
   iron.userData.windowTie=true
-  plank.color.setRGB(1.,.986,.953)
+  // The diagonal is weathered ochre in the shaded southeast bay.
+  // Keep the cedar grain and the steel straps on their own finishes.
+  plank.color.setRGB(.61,.66,.52)
   // The two exposed straps have a cooler, faded red coating than
   // the adjacent timber in se1. Retain grey worn edges on the steel.
   iron.color.setRGB(.464,.205,.213)
