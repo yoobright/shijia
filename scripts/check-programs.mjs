@@ -17,6 +17,7 @@ const groups=[
   ['timber','timber_wood55','timber_wood31','post','red','cedar_wood32','puzuoUnder'],
   ['dark','cedar','edge','under'],
   ['board','photo_gate_timber','postlit','panel','cedar_red57'],
+  ['edge_red58','end_red59','postlit_red60'],
   ['post_red61','red_red62','postlit_red66'],
   ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
   ['wall','mud'],
@@ -46,6 +47,13 @@ for(const [name,surface,flags,nominalRepeatMetres] of overviewLayouts(manifest))
   materials.set(name,{key,uniforms})
 }
 assert.equal(sources.size,groups.length)
+// On either side of a gallery corner the two normals differ by 45 degrees.
+// The pigment must follow the same tower position. Only the sun uses the
+// orientation of the individual run to cast the lip shadow.
+const rail=sources.get(materials.get('edge_red58').key)[1]
+assert(rail.includes('q=vTowerPoint.xz'))
+assert.match(rail,/float east=smoothstep\([^;]*normalize\(q\)\.x\)/)
+assert(rail.includes('dot(railNormal,directLight.direction)'))
 // The plank walk shares the plain-wood program. It alone receives
 // occlusion at these four post bases, including the common corner.
 assert.deepEqual(walkBeds.map(row=>row[0]),[18.375,27.128,35.869,43.69])
