@@ -44,6 +44,8 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 ## Vercel 部署
 
+[主域名](https://shijia.zhaoxiang.work/)和[备用域名](https://shijia.zhaoxiang.app/)共用同一份静态页面。规范网址、分享链接和站点地图统一使用 `.work`。首页的 `WebSite.sameAs` 标明备用域名，每个内容页用 `rel="alternate"` 指向 `.app` 的相同路径。两个域名都保留 Google 验证文件。
+
 以仓库根目录作为 Vercel 项目根目录。`vercel.json` 指定构建命令 `npm run build` 和输出目录 `public`。构建会把入口、各图录、脚本、样式、许可和浏览所需的资源复制到 `public/`，这个目录由构建生成，无需提交。新增独立图录时，在 `scripts/build.mjs` 的 `pages` 中登记文件名。
 
 ## 修改与验证

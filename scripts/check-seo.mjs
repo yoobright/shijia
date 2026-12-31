@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
 const read = file => readFileSync(file, 'utf8')
 const base = 'https://shijia.zhaoxiang.work/'
+const mirror = 'https://shijia.zhaoxiang.app/'
 // Search Console checks this file directly. It is not a content page.
 const verification = 'google36ead8fa55cf17e9.html'
 assert.equal(read(verification).trim(), 'google-site-verification: ' + verification)
@@ -15,7 +16,8 @@ const urls = files.map(file => base + (file === 'index.html' ? '' : file))
 for (const file of ['sitemap.xml', 'robots.txt']) assert.equal(read(file), read('public/' + file))
 const locations = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
 assert.deepEqual(locations.sort(), [...urls].sort(), 'List each public page once, without hashes or query strings')
-assert.ok(read('robots.txt').includes('Sitemap: ' + base + 'sitemap.xml'))
+const sitemaps = [...read('robots.txt').matchAll(/^Sitemap:\s*(\S+)/gmi)].map(m => m[1])
+assert.deepEqual(sitemaps, [base + 'sitemap.xml'])
 
 const titles = new Set(), descriptions = new Set()
 const pages = new Map()
@@ -51,6 +53,7 @@ for (const [i, file] of files.entries()) {
   titles.add(title)
   descriptions.add(description)
   assert.equal(get(/<link rel="canonical" href="([^"]+)"/g), url)
+  assert.equal(get(/<link rel="alternate" href="([^"]+)"/g), url.replace(base, mirror))
   assert.equal(get(/<meta property="og:url" content="([^"]+)"/g), url)
   assert.equal(get(/<meta property="og:title" content="([^"]+)"/g), title)
   assert.equal(get(/<meta property="og:description" content="([^"]+)"/g), description)
@@ -62,7 +65,12 @@ for (const [i, file] of files.entries()) {
   assert.equal(page?.name, title, file)
   assert.equal(page.description, description)
   const byType = type => schema['@graph'].find(item => item['@type'] === type)
+  assert.equal(page.isPartOf['@id'], base + '#site', file)
   if (file === 'index.html') {
+    const site = byType('WebSite')
+    assert.equal(site['@id'], page.isPartOf['@id'])
+    assert.equal(site.url, base)
+    assert.equal(site.sameAs, mirror)
     const tower = byType('LandmarksOrHistoricalBuildings')
     assert.ok(tower.alternateName.includes('Yingxian Wooden Pagoda'))
     const model = byType('3DModel')
