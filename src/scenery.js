@@ -1,3 +1,7 @@
+import {moonFace,radius,size} from './moon-face.js'
+import {MathUtils} from 'three'
+const {smoothstep}=MathUtils
+
 // Five receding ink washes, rendered only on resize.
 let pageSize=''
 export function scenery(){
@@ -33,14 +37,6 @@ export function scenery(){
   const mist=c.createRadialGradient(.5*w,.626*h,.045*h,.5*w,.626*h,Math.min(.61*w,.70*h))
   mist.addColorStop(0,'rgba(0,0,0,.88)');mist.addColorStop(1,'rgba(0,0,0,0)')
   c.globalAlpha=1;c.fillStyle=mist;c.fillRect(0,0,w,h)
-  c.globalCompositeOperation='source-over'
-  if(w>720){
-    c.strokeStyle='#737a6b';c.globalAlpha=.46;c.lineWidth=1.2;c.lineCap='round'
-    for(const [u,v,s] of [[.804,.22,6.4],[.826,.20,5],[.852,.209,4],[.863,.186,3.1]]){
-      c.save();c.translate(w*u,h*v);c.beginPath();c.moveTo(-s,-.27*s)
-      c.quadraticCurveTo(-s*.24,-s*.2,0,s*.32);c.quadraticCurveTo(.28*s,-.41*s,s,-.65*s);c.stroke();c.restore()
-    }
-  }
   paper.width=w;paper.height=h
   const paint=paper.getContext('2d'),sheet=paint.createImageData(w,h)
   const bytes=new Uint32Array(sheet.data.buffer)
@@ -81,7 +77,7 @@ export function toolbar(){
   if(matchMedia('(pointer:coarse)').matches)document.getElementById('help').innerHTML='单指旋转<i></i>双指缩放与平移'
 }
 
-// A common noise field gives the disc and its passing wisps the same grain.
+// Seeded ink grain in the miniature landscape.
 function ink(seed){
   function rand(){seed=(Math.imul(seed,22695477)+1)>>>0;return seed/4294967296}
   const field=Float32Array.from({length:16384},()=>rand()-.5)
@@ -94,71 +90,43 @@ function ink(seed){
   }
   return {sample,rand}
 }
-// Reuse paper grain and the horizontal wisps as the phase changes. Only
-// the terminator rotates. At a given height the projected terminator is
-// (1 - 2k) times the half chord, so the bright fraction is exactly k.
-let lunarPaper
-const radius=58
-function moonPaper(){
-  const {sample,rand}=ink(1056)
-  const w=480,h=360
-  const layer=()=>{
-    const canvas=document.createElement('canvas')
-    canvas.width=w;canvas.height=h
-    return canvas.getContext('2d')
-  }
-  const disk=layer(),veil=layer()
-  const body=disk.createImageData(w,h),mist=veil.createImageData(w,h)
-  const pixels=body.data,fog=mist.data
-  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k+=4){
-    const a=x-w/2,b=y-h/2,d=Math.hypot(a,b)
-    const grain=rand()-.5
-    const texture=sample(x/27,y/23)+.5*sample(x/8,y/7)+.3*sample(x/3,y/3)
-    const edge=d-radius+.82*texture+.5*grain
-    const disc=Math.max(0,Math.min(1,.6-edge*.56))
-    const halo=.24*Math.exp(-Math.max(0,edge)/26)*Math.max(0,1-d/180)
-    const flow=b+5*sample(x/83,y/72)+2*sample(x/23,y/19)
-    const haze=Math.exp(-(((flow-26)/9)**2+((a+52)/102)**2))
-      +.82*Math.exp(-(((flow-36)/3.8)**2+((a+91)/84)**2))
-      +.59*Math.exp(-(((flow+22)/4.5)**2+((a-106)/65)**2))
-    const wash=haze*(.6+.68*sample(x/26,y/4)+.28*grain)
-    const tone=11*texture+11*grain
-    pixels[k]=fog[k]=249+tone-41*wash
-    pixels[k+1]=fog[k+1]=239+tone-27*wash
-    pixels[k+2]=fog[k+2]=210+tone
-    pixels[k+3]=255*disc*(.97+.044*texture-.32*wash)
-    fog[k+3]=255*(1-disc)*(halo+.24*wash+.044*texture*halo)
-  }
-  disk.putImageData(body,0,0);veil.putImageData(mist,0,0)
-  return {disk:disk.canvas,veil:veil.canvas}
+
+let stamp
+function moonStamp(){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=size
+  const ctx=canvas.getContext('2d')
+  return {ctx,body:ctx.createImageData(size,size)}
 }
-export function paintMoon(canvas,moon,background=false){
-  const {disk,veil}=lunarPaper??=moonPaper()
-  const {observedIllumination:k,tilt,apparentAltitude:h,semidiameter:r}=moon
+export function paintMoon(canvas,moon,sky=false,cloud=0){
+  const {ctx,body}=stamp??=moonStamp()
+  const {dx,dy,warm}=moonFace(body.data,moon,sky,cloud)
+  ctx.putImageData(body,0,0)
   const c=canvas.getContext('2d'),{width:w,height:t}=canvas
   c.clearRect(0,0,w,t)
   c.save()
   c.translate(w/2,t/2)
-  const scale=background?1:w/(2*radius+2)
-  c.scale(scale,scale)
-  if(background){
-    // Clip the lower limb at the refracted horizon during rise and set.
-    if(h<r){
-      c.beginPath();c.rect(-240,-180,480,180+radius*h/r);c.clip()
-    }
-    c.globalAlpha=Math.sqrt(k)
-    c.drawImage(veil,-240,-180)
+  if(sky){
+    const {observedIllumination:k,apparentAltitude:h}=moon
+    // Centre the diffuse glow on the lit area's centroid. Keep the
+    // outer stop inside the canvas and let the bright rim cast a softer halo.
+    const offset=8/(3*Math.PI)*(1-k)*radius
+    const glow=c.createRadialGradient(dx*offset,dy*offset,0,0,0,t/2)
+    glow.addColorStop(0,'rgba(255,248,222,.34)')
+    glow.addColorStop(.32,'rgba(248,237,214,.155)')
+    glow.addColorStop(.65,'rgba(201,218,237,.042)')
+    glow.addColorStop(1,'rgba(201,218,237,0)')
+    c.globalAlpha=Math.sqrt(k)*smoothstep(h,0,3)*(.77+.23*cloud)
+    c.fillStyle=glow
+    c.fillRect(-w/2,-t/2,w,t)
+    c.globalAlpha=1
+    c.shadowColor='rgba(255,235,192,'+(.31-.15*warm)+')'
+    c.shadowBlur=19+26*cloud
+  }else{
+    const scale=w/(2*radius+2)
+    c.scale(scale,scale)
   }
-  c.globalAlpha=1
-  const rotation=(tilt-90)*Math.PI/180
-  c.rotate(rotation)
-  const q=1-2*k
-  c.beginPath()
-  c.arc(0,0,radius,-Math.PI/2,Math.PI/2)
-  c.ellipse(0,0,Math.abs(q)*radius,radius,0,Math.PI/2,-Math.PI/2,q>0)
-  c.closePath();c.clip()
-  c.rotate(-rotation)
-  c.drawImage(disk,-240,-180)
+  c.drawImage(ctx.canvas,-size/2,-size/2)
   c.restore()
 }
 
@@ -177,10 +145,5 @@ export function paintHills(canvas){
       c.lineTo(x,h*(y+(.22-v*.22)+.16*Math.max(0,1-2.2*u))+1.8*rand())
     }
     c.lineTo(w,h);c.closePath();c.fill()
-  }
-  c.globalAlpha=.58;c.strokeStyle='#444339';c.lineWidth=2.6;c.lineCap='round'
-  for(const [x,y,s] of [[672,78,14],[704,61,11],[745,66,9]]){
-    c.beginPath();c.moveTo(x-s,y-2);c.quadraticCurveTo(x-6,y-1,x,y+5)
-    c.quadraticCurveTo(x+3,y-4,x+s,y-6);c.stroke()
   }
 }

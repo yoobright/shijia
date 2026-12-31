@@ -216,8 +216,12 @@
 <link rel="stylesheet" href="catalog.css?v=@@version@@">
 </head>
 <body>
-<div id="wash" aria-hidden="true"></div>
-<canvas id="moon" width="480" height="360" aria-hidden="true"></canvas>
+<div id="wash" aria-hidden="true">
+  <svg viewBox="0 0 92 40">
+    <path id="flock" fill="none" stroke-linecap="round" stroke-width="1.2" d="M3 32q5 0 6.5 4 2-4.5 6.5-6M33 16q4 0 5 3 1.5-3.5 5-4.5M67 23q3 0 4 2.5 1-3 4-4M82 5q2 0 3 2 1-2.5 3-3"/>
+  </svg>
+</div>
+<canvas id="moon" width="720" height="540" aria-hidden="true"></canvas>
 <canvas id="land" aria-hidden="true"></canvas>
 <canvas id="grain" aria-hidden="true"></canvas>
 <main id="frame">
@@ -318,6 +322,7 @@
       <svg id="moonPath" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
       <canvas id="moonDisc" width="118" height="118" aria-hidden="true"></canvas>
       <canvas id="sunHills" width="860" height="254" aria-hidden="true"></canvas>
+      <svg id="sunBirds" viewBox="0 0 92 40" aria-hidden="true"><use href="#flock"/></svg>
       <output id="clock" for="sunTime">10:00</output>
       <span id="timeName"></span>
     </div>
@@ -445,7 +450,8 @@
     <p><a href="https://doi.org/10.3390/buildings14051472" target="_blank" rel="noopener">Shi 等，2024，图 5、7–9 与表 1、2</a> · <a href="https://doi.org/10.12329/20969368.2021.02009" target="_blank" rel="noopener">李泽辉等，2021，柱网</a> · <a href="https://doi.org/10.12329/20969368.2026.01006" target="_blank" rel="noopener">肖旻，2026，顶层举折</a>。铺作分叉、瓦作和栏杆参照 <a href="https://doi.org/10.3390/buildings14082464" target="_blank" rel="noopener">Daoru Wang 等，2024</a> 的图 20、21 和研究模型校核。</p>
     <p>梁柱和檐下近照的摄影署名、原图和许可见各对照图下方。屋面实拍来自 Wikimedia Commons 实景，图像经裁边或等比缩放，与同机位模型叠合。各组图沿用原照许可。</p>
     <p><a href="https://commons.wikimedia.org/wiki/File:Pagoda_of_Fogong_Temple_at_Dust.jpg" target="_blank" rel="noopener">Charlie fong · Pagoda of Fogong Temple at Dust</a> 和 <a href="https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg" target="_blank" rel="noopener">Yumeto · 20250604 Ying Xian Muta (081622)</a> 均为 <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>。<a href="https://commons.wikimedia.org/wiki/File:DSC08457_(48292912946).jpg" target="_blank" rel="noopener">Felix Filnkoessl · DSC08457</a> 采用 <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a>。<a href="https://commons.wikimedia.org/wiki/File:DSF9361-18_(24674014287).jpg" target="_blank" rel="noopener">marroyo12 · _DSF9361-18.jpg</a> 采用 <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>。</p>
-    <p><a href="THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">字体与软件许可</a></p>
+    <p><a href="#daylight/2026-08-01/00:30">夜间月面</a>的纹理与地形取自 <a href="https://science.nasa.gov/svs/cgi-moon-kit/" target="_blank" rel="noopener">NASA 月球勘测轨道器数据</a>，月相按应县当地的观测方向绘制。</p>
+    <p><a href="THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">素材来源与软件许可</a></p>
     <p>全塔视角保留建筑轮廓。放大或剖切时，所在楼层的构件与贴图会随视角逐步细化。</p>
   </article>
 </template>

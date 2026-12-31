@@ -435,3 +435,13 @@ https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_
 Two rectified fragments, luminance adjusted. The intervening handrail is
 masked out. The derived texture is distributed under CC BY-SA 3.0.
 https://creativecommons.org/licenses/by-sa/3.0/
+
+Lunar near-side brightness and terrain · src/lunar-surface.js
+NASA Scientific Visualization Studio, CGI Moon Kit (#4720), Ernie Wright.
+Lunar Reconnaissance Orbiter, NASA/GSFC/Arizona State University.
+LROC WAC Hapke Normalized Mosaic and LOLA laser altimetry.
+https://science.nasa.gov/svs/cgi-moon-kit/
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+The 2025 colour map (lroc_color_2k.jpg) and the elevation grid
+(ldem_4_uint.tif) were sampled in orthographic projection at 144 × 144.
+Relief is exaggerated. Lighting and atmospheric effects are simulated.

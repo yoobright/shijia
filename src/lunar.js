@@ -1,4 +1,4 @@
-// Meeus, Astronomical Algorithms, 2nd ed., chapters 12, 22, 40, 47–48.
+// Meeus, Astronomical Algorithms, 2nd ed., chapters 12, 22, 40, 47–48, 53.
 // Inputs are civil minutes since midnight at UTC+8. All angles used by
 // the public API are degrees, except phase (one turn from new to new).
 import {lat,lon,midnight,j2000,ephemeris} from './solar.js'
@@ -109,17 +109,17 @@ function coordinates(minutes){
   // Applying parallax before projection makes both the sky and the
   // horizon crossings use the same topocentric direction.
   const c=cos(sidereal),s=sin(sidereal),ce=cos(sun.tilt),se=sin(sun.tilt)
-  function local(l,b,r){
+  function local(l,b,r,parallax=1){
     const x=r*cos(b)*cos(l),y=r*cos(b)*sin(l),z=r*sin(b)
-    const q=y*ce-z*se,w=y*se+z*ce-rhoZ
-    const along=x*c+q*s-rhoX
+    const q=y*ce-z*se,w=y*se+z*ce-parallax*rhoZ
+    const along=x*c+q*s-parallax*rhoX
     return {east:q*c-x*s,north:w*cosLat-along*sinLat,up:along*cosLat+w*sinLat}
   }
   const {east,north,up}=local(lambda,beta,distance)
   const horizontal=hypot(east,north)
   const alt=atan2(up,horizontal),az=atan2(east,north)
   const range=hypot(horizontal,up),semidiameter=asin(1737.4/range)/rad
-  return {az,alt,east,semidiameter,distance,range,lambda,beta,sun,local}
+  return {az,alt,east,semidiameter,distance,range,lambda,beta,sun,local,node:node+nutation}
 }
 
 // Standard-atmosphere refraction, bounded below the visible horizon.
@@ -130,25 +130,31 @@ function refraction(h){
 }
 
 export function lunarPosition(isoDate,minutes){
-  const {az,alt,semidiameter,distance,range,lambda,beta,sun,local}=coordinates(midnight(isoDate)+minutes)
+  const {az,alt,semidiameter,distance,range,lambda,beta,sun,local,node}=coordinates(midnight(isoDate)+minutes)
   const solarRange=149597870.7*(1-sun.e*sun.e)/(1+sun.e*cos(sun.anomaly))
   const separation=lambda-sun.lambda
   const elongation=cos(beta)*cos(separation)
   const phaseAngle=atan2(Math.sqrt(Math.max(0,1-elongation*elongation)),distance/solarRange-elongation)
   // Project the Sun onto the lunar tangent plane. Clockwise from the
   // observer's zenith: 0° upper limb lit, 90° right, 270° left.
-  const {east,north,up}=local(sun.lambda,0,solarRange)
-  const right=east*cos(az)-north*sin(az)
-  const forward=east*sin(az)+north*cos(az)
-  const above=up*cos(alt)-forward*sin(alt)
+  function project({east,north,up}){
+    const right=east*cos(az)-north*sin(az)
+    const forward=east*sin(az)+north*cos(az)
+    const above=up*cos(alt)-forward*sin(alt)
+    return {angle:degrees(atan2(right,above)),right,above,depth:up*sin(alt)+forward*cos(alt)}
+  }
+  const light=project(local(sun.lambda,0,solarRange))
+  // Mean lunar north pole (Meeus ch. 53). Project a direction, without
+  // parallax. The maria turn with the local vertical, independently of phase.
+  const pole=project(local(node+90*rad,(90-1.54242)*rad,1,0)).angle
   // The Earth-centred fraction matches almanacs. From the tower the
   // observer sees a slightly different Sun–Moon–observer phase angle.
-  const towardObserver=range-(up*sin(alt)+forward*cos(alt))
-  const observedIllumination=.5+.5*towardObserver/hypot(towardObserver,right,above)
+  const towardObserver=range-light.depth
+  const observedIllumination=.5+.5*towardObserver/hypot(towardObserver,light.right,light.above)
   const altitude=alt/rad
   return {azimuth:degrees(az),altitude,apparentAltitude:altitude+refraction(altitude),
     illumination:(1+cos(phaseAngle))/2,observedIllumination,phase:degrees(separation)/360,
-    tilt:degrees(atan2(right,above)),distance,semidiameter}
+    tilt:light.angle,pole,distance,semidiameter}
 }
 
 export function lunarDay(isoDate){

@@ -98,8 +98,10 @@ function drawMoon(moon,grey,solarHeight){
   const [x,y]=chartPoint(moon)
   mini.style.left=pct(x/300)
   mini.style.top=pct(y/100)
-  paintMoon(canvas,moon,true)
-  paintMoon(mini,moon)
+  paintMoon(canvas,moon,true,grey)
+  const chart=mini.getContext('2d')
+  chart.clearRect(0,0,mini.width,mini.height)
+  chart.drawImage(icon,0,0,mini.width,mini.height)
   positionMoon(direction,true)
 }
 
@@ -107,7 +109,7 @@ function backdrop(minutes,events,height,grey,night,moon){
   const body=document.body,disc=$('sunDisc'),mount=$('sunMount')
   const [top,horizon,ground,start,end]=palette(height,grey,night)
   body.style.backgroundImage='linear-gradient('+top+','+horizon+' 49%,'+ground+')'
-  $('wash').style.opacity=(1-night)*(1-.52*grey)
+  $('wash').style.opacity=$('sunBirds').style.opacity=(1-night)*(1-.52*grey)
   $('land').style.filter=night?'brightness('+(1-.61*night)+')':''
   const isNight=height<-4
   body.classList.toggle('by-night',isNight)

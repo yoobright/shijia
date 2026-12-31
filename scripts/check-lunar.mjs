@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {lunarDay,lunarPosition} from '../src/lunar.js'
 import {solarDay,solarPosition} from '../src/solar.js'
 import {moonlight,moonProjection,moonVisibility,phaseName} from '../src/moonlight.js'
+import {moonFace,radius,size} from '../src/moon-face.js'
 
 // Independent, offline reference rows. All times are Beijing
 // minutes. USNO events are rounded, and sometimes absent on a civil date.
@@ -82,6 +83,7 @@ for(let t=Date.UTC(2024,0,1);t<Date.UTC(2026,0,1);t+=step){
     const m=lunarPosition(date,minute)
     assert(m.azimuth>=0&&m.azimuth<360&&Math.abs(m.altitude)<90)
     assert(Number.isFinite(m.tilt)&&Math.abs(m.apparentAltitude)<90)
+    assert(m.pole>=0&&m.pole<360)
     assert(m.observedIllumination>=0&&m.observedIllumination<=1)
     assert(m.illumination>=0&&m.illumination<=1&&m.phase>=0&&m.phase<1)
   }
@@ -142,3 +144,48 @@ assert(rising.x>0&&rising.y>0)
 assert(Math.abs(rising.x+reverse.x)<1e-12&&rising.y===reverse.y)
 assert(moonProjection(evening,0).x<0)
 console.log('Verified phase labels, moonlight, extinction, orbit and the August 16 evening horizon')
+
+// Integrate the actual phase icon independently of display exposure.
+// Check both the area and the centroid of the lit lune after rotation.
+const pixels=new Uint8ClampedArray(4*size*size)
+for(const k of [0,.01,.16,.25,.5,.75,.96,1])for(const tilt of [0,38,90,167,255,315]){
+  moonFace(pixels,{...full,tilt,observedIllumination:k})
+  let area=0,x=0,y=0
+  for(let i=0;i<size*size;i++){
+    const a=pixels[i*4+3]/255
+    area+=a
+    x+=a*(i%size+.5-size/2)
+    y+=a*(Math.floor(i/size)+.5-size/2)
+  }
+  close(area/(Math.PI*radius**2),k,.001,'lit area')
+  if(k===0){assert.equal(area,0);continue}
+  const angle=tilt*Math.PI/180,offset=8*radius*(1-k)/(3*Math.PI)
+  close(x/area,offset*Math.sin(angle),.75,'lit centroid x')
+  close(y/area,-offset*Math.cos(angle),.75,'lit centroid y')
+}
+
+// Geometry stays fixed while the pole turns the near-side relief, and
+// the local direction of the Sun determines which limb darkens.
+function sky(overrides={},cloud=0){
+  moonFace(pixels,{...full,observedIllumination:1,pole:0,tilt:270,...overrides},true,cloud)
+}
+function at(u,v,channel=3){
+  const index=t=>Math.floor(size/2+t*radius)
+  return pixels[(index(u)+size*index(v))*4+channel]
+}
+const contrast=()=>at(.25,.55,1)-at(-.25,-.55,1) // southern highlands vs Mare Imbrium
+sky()
+const clear=contrast()
+assert(clear>15&&clear<70)
+sky({pole:180})
+assert(contrast()<0)
+sky({},.92)
+assert(contrast()>0&&contrast()<clear)
+sky({observedIllumination:.96})
+assert(at(-.75,0)>at(.5,0)&&at(.5,0)>at(.84,0)&&at(.84,0)>at(.96,0))
+sky({observedIllumination:.5,tilt:90})
+assert(at(-.5,0)===0&&at(.1,0)>0&&at(.1,0)<at(.6,0))
+sky({apparentAltitude:0})
+assert(at(0,-.5)>0&&at(0,.5)===0)
+assert(at(0,-.5,0)>at(0,-.5,2)+20)
+console.log('Verified lunar phase area, bright limb, terrain contrast, cloud and horizon transitions')
