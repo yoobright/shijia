@@ -53,7 +53,12 @@ assert.equal(sources.size,groups.length)
 const rail=sources.get(materials.get('edge_red58').key)[1]
 assert(rail.includes('q=vTowerPoint.xz'))
 assert.match(rail,/float east=smoothstep\([^;]*normalize\(q\)\.x\)/)
+assert.match(rail,/float south=smoothstep\([^;]*normalize\(vTowerPoint\.xz\)\.y\)/)
 assert(rail.includes('dot(railNormal,directLight.direction)'))
+// A bay boundary may change the scan on separate planks, never midway
+// along the continuous timbers above and below them.
+assert.match(rail,/float bay=planks\?[^;]+:0\.;/)
+assert.match(rail,/float cut=fract\([^;]*\*bay\+[^;]*\);/)
 // The plank walk shares the plain-wood program. It alone receives
 // occlusion at these four post bases, including the common corner.
 assert.deepEqual(walkBeds.map(row=>row[0]),[18.375,27.128,35.869,43.69])
