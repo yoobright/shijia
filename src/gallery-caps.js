@@ -319,8 +319,13 @@ function scribed(layer,member,part,opposite=false){
   // Both outer spans are the same wood as the two inner spans.
   if(part<2){
     const side=part===0?-1:1
-    putSolid((p,axis,sign)=>emit(p,axis,sign,axis===0&&sign===side?229:axis===1?214:123),
-      verts,faces,angle)
+    putSolid((p,axis,sign)=>{
+      // At the western four corners the lower end comes within 24 mm
+      // of the 565 mm projection above. Retain the whole fitted lap,
+      // including the shoulder. The last free section is straight.
+      if(layer.nearEnds)p=p.map(([w,q,h])=>[w,q>.90?q+.112:q,h])
+      emit(p,axis,sign,axis===0&&sign===side?229:axis===1?214:123)
+    },verts,faces,angle)
   }else putSolid(emit,verts,faces,angle,opposite,plate,end)
 }
 
@@ -563,6 +568,45 @@ function fourthBays(name){
   g.computeBoundingSphere()
   return g
 }
+// Only the second gallery. Both arms at the south/east corners have
+// a conspicuously recessed lower end. In the western half the two
+// end faces nearly line up. Keep those observations on their own
+// octants, including when the editable GLB supplies separate nodes.
+function separateEnds(o,add){
+  const g=o.geometry
+  if(g.userData.sid==null){
+    if(o.material.name!=='edge_red58')return
+    const key=unpartitioned(g,o.material)
+    if(key?.[0]!==0||key[1]!==7)return
+  }else if(g.userData.sid!==218)return
+  const batch=o.isInstancedMesh,mat=o.matrixWorld.clone()
+  let other
+  for(let i=(batch?o.count:1)-1;i>=0;i--){
+    if(batch){o.getMatrixAt(i,mat);mat.premultiply(o.matrixWorld)}
+    const {8:x,10:z}=mat.elements
+    // The positive local corner of the N, NW, W and SW groups.
+    if(x>.001||Math.abs(x)<.001&&z>0)continue
+    if(!other){
+      other=batch?o.clone():o
+      other.geometry=g.clone()
+      // The only simplified strips here are removed on refitting.
+      // All surviving vertices and indices match the detail mesh.
+      other.geometry.userData={...g.userData,chunk:'',nearEnds:true}
+      other.name='二平座 · 西半圈封边与出头木'
+      if(!batch)return
+      other.count=0
+      other.boundingBox=other.boundingSphere=null
+      add.push([o.parent,other])
+    }
+    const data=o.instanceMatrix.array
+    other.instanceMatrix.array.set(data.subarray(i*16,i*16+16),16*other.count++)
+    data.copyWithin(i*16,(i+1)*16,16*o.count)
+    o.count--
+    o.boundingBox=o.boundingSphere=null
+    o.instanceMatrix.needsUpdate=other.instanceMatrix.needsUpdate=true
+  }
+}
+
 const bays=new WeakSet()
 export function separateFourthBays(root){
   if(bays.has(root))return
@@ -571,6 +615,7 @@ export function separateFourthBays(root){
   root.traverse(o=>{
     if(!o.isMesh)return
     const g=o.geometry
+    separateEnds(o,add)
     // The central floor frame has bilateral symmetry. Retain a
     // single complete assembly aligned with the building, not eight
     // radial copies. The editable GLB has eight distinct mesh nodes.
@@ -903,8 +948,9 @@ function fitEdges(g,layer,part){
     }
   }
   const rim=patch.rim??=outerPlank(layer)
-  if(railCourses[i].returns)install(g,rim,patch.tips??=crossTips(layer))
-  else install(g,rim)
+  if(!railCourses[i].returns)install(g,rim)
+  else if(g.userData.nearEnds)install(g,rim,patch.nearTips??=crossTips({...layer,nearEnds:true}))
+  else install(g,rim,patch.tips??=crossTips(layer))
 }
 // The finish floor, the bedding and the octagonal slab must be
 // consecutive courses. The original dark bedding extended through all

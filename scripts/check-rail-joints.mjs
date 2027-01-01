@@ -145,14 +145,30 @@ function cut(rows,[h,r,pitch,extension],section){
 
 // Section cuts include hidden contact triangles. Probe the actual visible
 // range separately, from straight on and from both adjoining corners.
-function visibleRail(obj,g,[h,r,pitch]){
+function visibleBatch(obj,g,h){
   const count=packReturnFaces(g)
   assert(count>0&&count<g.index.count,'expected contacts below the sill')
   g.setDrawRange(0,count)
   const mesh=obj.clone(false)
   mesh.geometry=g
   mesh.boundingSphere=null
+  const sectors=new Set()
+  for(let i=0;i<mesh.count;i++){
+    const mat=new Matrix4()
+    mesh.getMatrixAt(i,mat)
+    const {8:x,10:z}=mat.premultiply(mesh.matrixWorld).elements
+    sectors.add((8+Math.round(Math.atan2(x,z)*4/Math.PI))%8)
+  }
+  const want=h===18.375?(g.userData.nearEnds?[4,5,6,7]:[0,1,2,3]):[0,1,2,3,4,5,6,7]
+  assert.deepEqual([...sectors].sort(),want)
+  return mesh
+}
+
+function visibleRail(meshes,[h,r,pitch]){
+  // The left panel of one face belongs to the previous octant.
+  // Cast into both runs at their shared mitre.
   const halfSpan=r*Math.tan(Math.PI/8)
+  assert.equal(meshes.reduce((n,o)=>n+o.count,0),8)
   for(let side=0;side<8;side++){
     const pose=new Matrix4().makeRotationY(side*Math.PI/4)
     // The sill now overhangs the plank. Probe the exposed vertical
@@ -161,7 +177,7 @@ function visibleRail(obj,g,[h,r,pitch]){
     for(const sign of [-1,1])for(const x of [pitch/2,(pitch+halfSpan)/2]){
       const start=new Vector3(sign*x,h-.186,fascia+.5).applyMatrix4(pose)
       const axis=new Vector3(0,0,-1).transformDirection(pose)
-      const [hit]=new Raycaster(start,axis,0,1).intersectObject(mesh,false)
+      const [hit]=new Raycaster(start,axis,0,1).intersectObjects(meshes,false)
       assert(hit&&near(hit.distance,.5),'missing fascia front '+[h,side,sign*x])
     }
     for(const tilt of [-1,0,1]){
@@ -169,7 +185,7 @@ function visibleRail(obj,g,[h,r,pitch]){
       function probe(x,y,depth){
         const target=new Vector3(x,h+y,r+depth).applyMatrix4(pose)
         const ray=new Raycaster(target.addScaledVector(dir,-2),dir,0,2.1)
-        const [hit]=ray.intersectObject(mesh,false)
+        const [hit]=ray.intersectObjects(meshes,false)
         assert(hit&&near(hit.distance,2),'missing rail face '+[h,side,tilt,x,y])
         return hit.uv.x
       }
@@ -186,6 +202,7 @@ function visibleRail(obj,g,[h,r,pitch]){
   }
 }
 
+const endFaces=[],frames=[]
 const root=await untextured('overview'),tiers=levels.map(()=>[new Map(),new Map()])
 for(const obj of assembleTower(root)){
   const g=obj.geometry,{mat,sid,chunk}=g.userData
@@ -194,21 +211,32 @@ for(const obj of assembleTower(root)){
   const k=levels.findIndex(([h])=>Math.abs(g.boundingBox.min.y-h)<1.16)
   if(k===-1)continue
   const [base,nearby]=tiers[k]
-  assert.equal(obj.count,8)
+  const split=k===0&&mat===58
+  assert.equal(obj.count,split?4:8)
+  if(split&&g.userData.nearEnds){
+    assert(!chunk,'western ends use the common fitted profile')
+    endFaces.push(obj)
+    continue
+  }
   assert(!base.has(mat))
   base.set(mat,g)
   const installed=chunk?detail({extras:g.userData}):g
   if(chunk)fitStreamPart(installed,g,sid)
   nearby.set(mat,installed)
-  if(mat===58){
-    visibleRail(obj,g,levels[k])
-    visibleRail(obj,installed,levels[k])
-  }
+  if(mat===58)frames[k]=obj
 }
+assert.equal(endFaces.length,1)
 for(const [k,pair] of tiers.entries()){
   for(const rows of pair){
     assert.equal(rows.size,5)
-    cut(rows,levels[k],sections[k])
+    const level=levels[k],batches=[visibleBatch(frames[k],rows.get(58),level[0])]
+    if(k===0){
+      const west=endFaces[0]
+      batches.push(visibleBatch(west,west.geometry,level[0]))
+      cut(new Map(rows).set(58,west.geometry),level,sections[k])
+    }
+    visibleRail(batches,level)
+    cut(rows,level,sections[k])
   }
 }
 console.log('Projecting joists, fascia, crossed sills, floor, grooved posts, infill, lip and rail checked on four levels in both paths.')

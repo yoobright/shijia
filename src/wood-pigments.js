@@ -583,6 +583,51 @@ const posts=`
     stockColour=mix(stockColour,vec3(.52,.462,.385)*(.91+.48*pit+.27*scuff),deposit);
     grainRough+=.14*deposit+.071*chip-.056*lowerEdge*fascia;
     grainAge.a+=.19*deposit*pit;
+    // B3/C3/E3 and porch: pale at top and foot even on opposing
+    // elevations. The oblique east view has no resolved side face.
+    // See docs/plate-marks.md for the missing and ambiguous stations.
+    if(fascia>.99 && (lowPorch>.5 || abs(memberHeight-29.949)<.09)){
+      vec2 widthXY=max(fwidth(vec2(vLocalPoint.x,drop)),vec2(.0003));
+      float ax=abs(vLocalPoint.x);
+      if(abs(ax-(lowPorch>.5?4.9:3.12))<.49){
+        const vec4 marks[16]=vec4[16](
+          // Left position, contrast, right position, contrast.
+          // Porch then storey 3, starting south and turning east.
+          vec4(0.,0.,4.86,.95),vec4(4.75,.75,5.06,.62),
+          vec4(4.958,.72,4.922,.93),vec4(4.734,.75,4.771,.69),
+          vec4(5.048,.70,4.837,.72),vec4(0.),vec4(5.,.65,4.927,.61),vec4(0.),
+          vec4(3.144,.39,3.106,.67),vec4(3.15,.75,3.14,.9),
+          vec4(3.154,.78,0.,0.),vec4(3.163,.65,0.,0.),
+          vec4(3.074,.7,0.,0.),vec4(3.145,.19,3.06,.17),
+          vec4(3.119,.49,3.132,.46),vec4(3.14,.64,3.14,.56));
+        int dir=int(floor(1.273239545*atan(vTowerPoint.x,vTowerPoint.z)+8.5))%8;
+        vec4 row=marks[dir+(lowPorch>.5?0:8)];
+        vec2 at=vLocalPoint.x<0.?row.xy:row.zw;
+        vec2 delta=abs(vec2(ax-at.x,drop-.091));
+        vec2 aa=clamp((.051-delta)/widthXY+.5,0.,1.);
+        aa*=min(vec2(1.),.102/widthXY);
+        float tip=smoothstep(-.58,.58,(delta.y-delta.x)/length(widthXY));
+        // Compare each patch with its own flanking timber. Patches
+        // on the north-west third have darkened even on the pale tips.
+        float value=dot(stockColour,vec3(.30,.56,.14));
+        vec3 ground=vec3(1.11,1.,.92)*(.022+.82*value);
+        vec3 signColour=ground*mix(.32-.136*at.y,.507+3.16*at.y*at.y,tip);
+        float dye=(.78+.16*at.y+.11*scuff+.058*threads)*aa.x*aa.y;
+        // On the eastern porch the right mark survives as two
+        // narrow strokes in 13 and tapers at the centre in 214/245.
+        if(lowPorch>.5 && dir==2 && vLocalPoint.x>0.){
+          float band=abs(delta.y-.034+.003*flank);
+          float wear=1.-smoothstep(.010,.022+widthXY.y*.5,band);
+          float neck=smoothstep(-.011,.008,delta.y+.01-.65*delta.x);
+          // In all three images the two tips are paler than
+          // the plate. Very little of either dark side survives.
+          signColour=mix(ground*.83,ground*vec3(4.13,3.73,3.21),neck);
+          dye*=.22+.78*wear;
+        }
+        stockColour=mix(stockColour,signColour,clamp(dye,0.,1.));
+        timberFilm*=1.-.89*dye;
+      }
+    }
   }
 
 `

@@ -1,3 +1,4 @@
+import {checkGalleryEnds} from './check-gallery-ends.mjs'
 import {checkPlaqueTies} from './check-plaque-ties.mjs'
 // Ray-test each finished opening after the south and north instances
 // have parted. This covers the actual bases of the streamed tier too.
@@ -17,6 +18,7 @@ for(const source of ['overview','yingxian']){
   for(const o of assembleTower(root))o.updateMatrix()
   root.updateMatrixWorld(true)
   checkPlaqueTies(root,source)
+  checkGalleryEnds(root,source)
   // A repeated assembly must not remove the south bridge.
   openNorth(root)
   const groups=new Map(),south=new Map()
