@@ -1,3 +1,4 @@
+import {fitBayPacking} from './bay-packing.js'
 import {fitPlaqueTies} from './plaque-ties.js'
 import {installCoping} from './porch-coping.js'
 import {fitCasing} from './casing.js'
@@ -51,6 +52,7 @@ export function* assembleTower(root,sectionable=true){
   installRoofFrame(root)
   installCoping(root)
   installWindowTie(root)
+  fitBayPacking(root)
   if(sectionable)shareVertexLayout(root)
   const meshes=[]
   root.traverse(node=>{if(node.isMesh)meshes.push(node)})
