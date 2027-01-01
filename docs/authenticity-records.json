@@ -12160,5 +12160,169 @@
         }
       ]
     }
+  },
+  {
+    "name": "瓦沟遮蔽与材色分离，七机位反向换光复查",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.5,
+      "A3": 7,
+      "S1": 8,
+      "S2": 9.5,
+      "S3": 10,
+      "S4": 6.5,
+      "P1": 8.5,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.5,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2.5
+    },
+    "range": [
+      90,
+      95.5
+    ],
+    "deductions": [],
+    "pending": [
+      "西一明窗上小隙的独立斜视",
+      "塔刹垂链扣片和后扣",
+      "北面连续缩放及单帧失件根因",
+      "隐蔽榫口与北坡沟底积垢强度"
+    ],
+    "expected": [
+      92.5,
+      "0",
+      "92.5",
+      [
+        "90",
+        "95.5"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "air、side，手机宽与交换顺序复看",
+          "finding": "副阶上部与受雨带均可辨，无横穿瓦脊的硬色带。",
+          "counterexample": "中央坡较接近，邻坡与实拍的雨痕进深仍有差异。未增加整体分。"
+        },
+        "oblique": {
+          "view": "side、e0、ea0、bank、bowl",
+          "finding": "北坡瓦沟在换光后仍可分辨，叠片和孔洞位置稳定，转角斗脚亮斑收窄。",
+          "counterexample": "正身回光未见显著差异，转角深处仍亮。北坡无光图仍有较强的明暗对比，缺少支持积垢强度的实测。P3 保留 5.5。"
+        },
+        "zoom": {
+          "view": "南立面第 8、14 帧与角铎近看",
+          "finding": "双指连续放大和退回，检查同一画幅的三处前出木件和角铎。",
+          "counterexample": "首轮过渡帧局部失件，第二轮同序列没有重现，暂留待核。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "两侧角托面实接，36 条竖线落在上下构件，暗隙在两托之间",
+          "view": "e3",
+          "independent": "e4、we3、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "斜托及中央露头连续，72 条竖线贴合。板面分色偏齐",
+          "view": "e4",
+          "independent": "ea4、no4、we4、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "近远档可辨檐铎的吊点和风叶，角铎扫掠净距已复核。副阶对比改善，北坡积垢强度待核。",
+          "view": "nw5、wing4",
+          "independent": "bank、air、so0、双档运动复核",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "两组补片位置稳定，锈蚀随受光显隐。连接垂链的背扣仍无实测。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat、bowl 换光",
+          "state": "实见"
+        }
+      ]
+    }
   }
 ]
