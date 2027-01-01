@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 // Liang Sicheng, 第二层斗拱 (丙), 第三层内正面补间铺作.
 // A fork carries two successive *different* openings. The first one
 // follows the diagonal. The next receives a continuous transverse arm.
@@ -39,22 +40,39 @@ export function replaceStock(g,...patches){
   const links=new Uint32Array(g.attributes.position.count)
   const tri=g.index.array
   let start=0
-  for(const i of tri)links[i]=1
+  for(let k=0;k<tri.length;k++)links[tri[k]]=1
   for(let i=0;i<links.length;i++)if(links[i])links[i]=++start
   for(const [key,src] of Object.entries(g.attributes)){
     const n=src.itemSize
     const out=new src.array.constructor((start+added)*n)
     const stride=src.isInterleavedBufferAttribute?src.data.stride:n
     const attr=new BufferAttribute(out,n,src.normalized)
-    let j=0
-    for(let i=0,k=src.offset||0;i<links.length;i++,k+=stride){
-      if(links[i])for(let d=0;d<n;d++)out[j++]=src.array[k+d]
+    const input=src.array
+    if(stride===n){
+      // Removed members usually leave runs of hundreds of vertices.
+      // Copy the surviving spans as bytes, including normalized colour.
+      for(let i=0;i<links.length;){
+        if(!links[i]){i++;continue}
+        const j=i
+        do{i++}while(i<links.length&&links[i])
+        out.set(input.subarray(j*n,i*n),(links[j]-1)*n)
+      }
+    }else{
+      let j=0
+      for(let i=0,k=src.offset;i<links.length;i++,k+=stride){
+        if(links[i])for(let d=0;d<n;d++)out[j++]=input[k+d]
+      }
     }
     let offset=start
     for(const patch of patches){
       const a=patch.attributes[key]
       if(a.array.constructor===out.constructor&&a.normalized===src.normalized)out.set(a.array,offset*n)
-      else for(let i=0;i<a.count;i++)for(let d=0;d<n;d++)attr.setComponent(offset+i,d,a.getComponent(i,d))
+      else if(out instanceof Int16Array&&src.normalized&&a.array instanceof Float32Array&&
+        !a.normalized&&!a.isInterleavedBufferAttribute&&a.itemSize===n){
+        // Three.js SNORM16 conversion for freshly cut normals/tangents.
+        const data=a.array,base=offset*n
+        for(let j=0;j<data.length;j++)out[base+j]=Math.round(data[j]*32767)
+      }else for(let i=0;i<a.count;i++)for(let d=0;d<n;d++)attr.setComponent(offset+i,d,a.getComponent(i,d))
       offset+=a.count
     }
     g.setAttribute(key,attr)
@@ -63,7 +81,8 @@ export function replaceStock(g,...patches){
   for(let i=0;i<tri.length;i++)indices[i]=links[tri[i]]-1
   let vertex=start,offset=tri.length
   for(const patch of patches){
-    for(let i=0;i<patch.index.count;i++)indices[offset++]=vertex+patch.index.getX(i)
+    const a=patch.index.array
+    for(let i=0;i<a.length;i++)indices[offset++]=vertex+a[i]
     vertex+=patch.attributes.position.count
   }
   g.setIndex(new BufferAttribute(indices,1))
@@ -149,8 +168,7 @@ function tools(g,inside,arm){
     patch.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
     patch.setAttribute('color',new BufferAttribute(new Uint8Array(colors),4,true))
     patch.setIndex(index)
-    patch.computeVertexNormals()
-    patch.computeTangents()
+    finishTimber(patch)
     return replaceStock(g,patch)
   }
   return {timber,finish}
@@ -534,13 +552,22 @@ function bearings(make,level,j,first,side,top=0,sill=0){
 }
 
 export function remove(g,pick){
-  const a=g.index.array,p=g.attributes.position,keep=[]
+  const a=g.index.array,p=g.attributes.position
   const flag=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++)flag[i]=pick(p.getX(i),p.getY(i),p.getZ(i))
-  for(let k=0;k<a.length;k+=3)
-    if(!(flag[a[k]]&&flag[a[k+1]]&&flag[a[k+2]]))keep.push(a[k],a[k+1],a[k+2])
-  if(keep.length===a.length)return false
-  g.setIndex(keep)
+  let last=0,used=0,keep
+  for(let k=0;k<a.length;k+=3){
+    if(!(flag[a[k]]&&flag[a[k+1]]&&flag[a[k+2]]))continue
+    if(!keep)keep=new a.constructor(a.length)
+    if(k!==last){
+      keep.set(a.subarray(last,k),used)
+      used+=k-last
+    }
+    last=k+3
+  }
+  if(!keep)return false
+  if(last<a.length)keep.set(a.subarray(last),used)
+  g.setIndex(new BufferAttribute(keep.subarray(0,used+a.length-last),1))
   return true
 }
 

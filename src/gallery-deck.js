@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 import {railCourses} from './rail-bearings.js'
 // Keep the board and three through posts separate in a cut. The two
 // halves of each hip hole belong to adjacent octants. The deck occlusion
@@ -111,8 +112,7 @@ export function bore(g,layer,base,parts,posts=false){
   if(uv){
     patch.setAttribute('uv',new BufferAttribute(new Float32Array(tex),2))
     patch.setAttribute('color',new BufferAttribute(new Uint8Array(rgb),4,true))
-    patch.computeVertexNormals()
-    patch.computeTangents()
+    finishTimber(patch)
   }
   if(posts)g.setIndex([])
   else g.setIndex(new BufferAttribute(ix.slice(24),1))

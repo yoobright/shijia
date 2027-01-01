@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 import {railCourses} from './rail-bearings.js'
 import {bore,closedWedge} from './gallery-deck.js'
 import {fitGalleryPanels} from './gallery-panels.js'
@@ -98,8 +99,7 @@ function timber({r,y,i,lip},tag){
     g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
     g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
     g.setIndex(index)
-    g.computeVertexNormals()
-    g.computeTangents()
+    finishTimber(g)
     g.userData.contacts={faces:index.length/3,mask:atob(mask||'')}
     return g
   }

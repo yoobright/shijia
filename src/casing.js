@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 // External window work, levels 2–5. All three representations use the
 // same column lines. Each row gives height, half central span, apothem
 // and radius in mm, sampled on the actual turned shafts after shoulder
@@ -252,8 +253,7 @@ function patch(g){
     part.setAttribute('uv',new BufferAttribute(new Float32Array(tex),2))
     part.setAttribute('color',new BufferAttribute(new Uint8Array(rgb),4,true))
     part.setIndex(tri)
-    part.computeVertexNormals()
-    if(g.attributes.tangent)part.computeTangents()
+    finishTimber(part,!!g.attributes.tangent)
     mask.length=Math.ceil(tri.length/24)
     editContacts(g,[0,...ranges],[{faces:tri.length/3,mask:String.fromCharCode(...mask)}])
     replaceStock(g,part)

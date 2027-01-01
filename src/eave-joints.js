@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 // Offline, complementary lap cuts at the outer hips. Use one template for
 // the stream and the packed overview. No CSG or per-frame mesh changes.
 import {BufferAttribute,BufferGeometry} from 'three'
@@ -153,8 +154,7 @@ export function member(sid,row){
   g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
   g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
   g.setIndex(indices)
-  g.computeVertexNormals()
-  g.computeTangents()
+  finishTimber(g)
   g.userData.contacts={faces:indices.length/3,mask:atob(hidden||'')}
   if(!frame)cache.set(sid,g)
   return g

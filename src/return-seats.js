@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 // Gallery side of the outer posts. Pre-carved timber templates are shared
 // by every octant. The browser only orients and textures them. In particular
 // no boolean operations are run when the user opens the section view.
@@ -75,8 +76,7 @@ function assembly(g,level,index){
     patch.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
     patch.setAttribute('color',new BufferAttribute(new Uint8Array(colors),4,true))
     patch.setIndex(indices)
-    patch.computeVertexNormals()
-    patch.computeTangents()
+    finishTimber(patch)
     const start=replaceStock(g,patch)
     const mask=atob(masks[data.indexOf(level)][index]||'')
     const faces=indices.length/3

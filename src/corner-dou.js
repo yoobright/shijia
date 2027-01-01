@@ -1,3 +1,4 @@
+import {finishTimber} from './timber-frame.js'
 // Second eave. Coordinates in the plane of each of the two adjacent
 // fronts. The far end of each transverse arm crosses the corner axis.
 import {BufferAttribute,BufferGeometry} from 'three'
@@ -16,8 +17,7 @@ function finish(positions,uv,colors,index){
   const rgb=colors?new Uint8Array(colors):new Uint8Array(positions.length/3*4).fill(255)
   patch.setAttribute('color',new BufferAttribute(rgb,4,true))
   patch.setIndex(index)
-  patch.computeVertexNormals()
-  patch.computeTangents()
+  finishTimber(patch)
   return patch
 }
 // Use the same roll in the two representations. Its lower flat must
