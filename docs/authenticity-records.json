@@ -11507,5 +11507,495 @@
         }
       ]
     }
+  },
+  {
+    "name": "副阶瓦坡，六窗与换光反查",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.5,
+      "A3": 7,
+      "S1": 8,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6,
+      "P1": 8.5,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.5,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2
+    },
+    "range": [
+      87,
+      93.5
+    ],
+    "deductions": [],
+    "pending": [
+      "真实连续缩放和角铎运动",
+      "覆钵轮带小扣片"
+    ],
+    "expected": [
+      91.0,
+      "0",
+      "91",
+      [
+        "87",
+        "93.5"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "north、air，380 px",
+          "finding": "轮廓和收分稳定。可辨副阶干湿带。",
+          "counterexample": "北面匾下暗口疑封死，近看仍有内折扇，另一机位开扇状态不同。"
+        },
+        "oblique": {
+          "view": "side、nw3",
+          "finding": "仰视檐下暗仓较实拍连成片。",
+          "counterexample": "反看背光开口仍有横棂，不能据黑块判漏建。"
+        },
+        "zoom": {
+          "view": "no2、ea2",
+          "finding": "中央五斗与短立木可循，补板疏密随面变化。",
+          "counterexample": "ne2、we2 无同等封板依据，保留通口。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "转角可追，角承座露头仍短",
+          "view": "e3",
+          "independent": "railphoto、we3",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "下托到面板连续，板面分色偏齐",
+          "view": "e4",
+          "independent": "no4、we4",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "檐口分明，可辨铎体、舌、风叶和吊点",
+          "view": "nw5、wing4",
+          "independent": "air、so0",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "轮、叶、串珠、牵链可辨。西南格漏横叠片。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat",
+          "state": "漏建",
+          "bearing": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "覆钵西南两格错位叠片",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.5,
+      "A3": 7,
+      "S1": 8,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8.5,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.5,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2
+    },
+    "range": [
+      87.5,
+      93.5
+    ],
+    "deductions": [],
+    "pending": [
+      "真实连续缩放和角铎运动",
+      "覆钵轮带小扣片"
+    ],
+    "expected": [
+      91.5,
+      "0",
+      "91.5",
+      [
+        "87.5",
+        "93.5"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "north、air，380 px",
+          "finding": "轮廓和收分稳定。可辨副阶干湿带。",
+          "counterexample": "北面匾下暗口疑封死，近看仍有内折扇，另一机位开扇状态不同。"
+        },
+        "oblique": {
+          "view": "side、nw3",
+          "finding": "仰视檐下暗仓较实拍连成片。",
+          "counterexample": "反看背光开口仍有横棂，不能据黑块判漏建。"
+        },
+        "zoom": {
+          "view": "no2、ea2",
+          "finding": "中央五斗与短立木可循，补板疏密随面变化。",
+          "counterexample": "ne2、we2 无同等封板依据，保留通口。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "转角可追，角承座露头仍短",
+          "view": "e3",
+          "independent": "railphoto、we3",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "下托到面板连续，板面分色偏齐",
+          "view": "e4",
+          "independent": "no4、we4",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "檐口分明，可辨铎体、舌、风叶和吊点",
+          "view": "nw5、wing4",
+          "independent": "air、so0",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "轮、叶、串珠、牵链可辨。西南格补片可见，背面推定。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat",
+          "state": "实见"
+        }
+      ]
+    }
+  },
+  {
+    "name": "庭院回光与南北门远景遮挡",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.5,
+      "A3": 7,
+      "S1": 8,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8.5,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.5,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2.5
+    },
+    "range": [
+      88.5,
+      94.5
+    ],
+    "deductions": [],
+    "pending": [
+      "五层角托端余材",
+      "塔刹垂扣链",
+      "角铎扫掠净空",
+      "西一明窗上小隙",
+      "缩放单帧缺件的根因"
+    ],
+    "expected": [
+      92.0,
+      "0",
+      "92",
+      [
+        "88.5",
+        "94.5"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "north、air，380 px",
+          "finding": "六檐分层，南门见座像的暗色轮廓。",
+          "counterexample": "原网页远档入口透白，单项倒扣 4。复核南北门和缩放退回，门框内无背景亮块，解除该项。"
+        },
+        "oblique": {
+          "view": "side、nw3",
+          "finding": "仰视檐下暗仓较实拍连成片。",
+          "counterexample": "反看背光开口仍有横棂，不能据黑块判漏建。"
+        },
+        "zoom": {
+          "view": "南立面第 8、14 帧与角铎近看",
+          "finding": "双指连续放大和退回，检查同一画幅的三处前出木件和角铎。",
+          "counterexample": "首轮过渡帧局部失件，第二轮同序列没有重现，暂留待核。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "转角可追，角承座露头仍短",
+          "view": "e3",
+          "independent": "railphoto、we3",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "下托到面板连续，板面分色偏齐",
+          "view": "e4",
+          "independent": "no4、we4",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "檐口分明，可辨铎体、舌、风叶和吊点",
+          "view": "nw5、wing4",
+          "independent": "air、so0",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "轮、叶、串珠、牵链可辨。西南格补片可见，背面推定。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat",
+          "state": "实见"
+        }
+      ]
+    }
   }
 ]

@@ -521,6 +521,7 @@ export function timberFinish(m){
     }else{
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
+        float jointShade=1.;
         #ifdef USE_MAP
         if(eavePieces.x>.5){
           vec3 p=vLocalPoint;
@@ -588,7 +589,7 @@ export function timberFinish(m){
             lightGain=mix(lightGain,mix(.008,1.11,smoothstep(-.72,-.06,f))*(1.-.18*smoothstep(.58,.85,f)),direct);
             #endif
             weight=min(1.,weight*lightGain);
-            diffuseColor.rgb*=mix(1.,max(.041,shade*1.31),weight);
+            jointShade=mix(1.,max(.041,shade*1.31),weight);
           }
         }
         #endif
@@ -663,6 +664,9 @@ export function timberFinish(m){
       .replace('#include <lights_fragment_end>',`
         #include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= bounced;
+        ${!turned&&!eave?`
+        reflectedLight.directDiffuse*=jointShade;
+        reflectedLight.indirectDiffuse*=jointShade;`:''}
       `)
   }
 }

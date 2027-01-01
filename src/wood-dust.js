@@ -169,7 +169,10 @@ const bearing=`
   // The two open sides at the porch hip see the pale courtyard.
   // The hip above it sees a sloping tile roof and a tighter fascia.
   if(!balcony&&memberHeight<11.){
-    transfer+=turn*(.081+.124*shoulderLight);
+    // At the free hip both cheeks see paving beyond the return. The cut
+    // on the axis is already facing the outer court. Avoid counting it twice.
+    float wingFace=turn*vSeason.w*(1.-smoothstep(.56,.94,abs(vTimberNormal.y)));
+    transfer+=turn*(.081+.124*shoulderLight)+wingFace*(.86+.48*shoulderLight);
   }else if(!balcony&&memberHeight>25.){
     float twoSlopes=smoothstep(.16,.58,reach)*(1.-smoothstep(.71,1.065,reach));
     float underWing=smoothstep(.68,1.16,reach);
@@ -289,7 +292,15 @@ const bearing=`
     float hollow=(1.-outerEnd)*(1.-smoothstep(.18,.37,reach));
     float stripped=clamp(.61*foot+.36*toe+.23*edge+.21*hollow*socket,0.,1.);
     stockColour=mix(stockColour,valueWood*vec3(2.88,2.23,1.74),stripped);
-    stockColour*=1.+foot*(.40+.53*agePatch+.24*bloom)+.41*socket*hollow+.09*toe;
+    // Broad, grain-bound islands survive at the sheltered shoulders of
+    // the foot. Let the side faces oxidise without drawing a black lip.
+    float flecked=(burst-.48)*detail;
+    stockColour*=1.+foot*(.38+.68*agePatch+.36*bloom+.34*flecked)+.41*socket*hollow+.09*toe;
+    stockColour*=1.+detail*(.16*toe+.20*rollWear)*(burst-.42);
+    // Abraded ends and rolled cheeks see a broad area of the court.
+    // The mortise retains its own contact. This belongs in the light
+    // integral only, never in the texture colour.
+    skyWood.z*=1.+openLip*(.21*outerEnd+.19*rollWear+.12*edge);
     float wornNose=outerEnd*(1.-.38*rollWear);
     stockColour*=1.-wornNose*(.17+.24*(.54-burst)+.11*smoothstep(.60,.78,riseWood));
     float wearBand=max(.45*edge,shoulder)*noseBand*openLip;

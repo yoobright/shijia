@@ -10,6 +10,7 @@ import { inject } from '@vercel/analytics'
 import {turnedMember,woodLookup} from './wood-turns.js'
 import {edgeViews,edgeCameras,edgePhotos} from './eave-boards.js'
 import {distantChains} from './chain-lod.js'
+import {seatOutline} from './seat-outline.js'
 import {chamberLight} from './chamber.js'
 import { loadTimberLight, timberSky, timberEnclosure, shelterTexture } from './timber.js'
 import inscriptions from './inscription-views.json'
@@ -69,6 +70,7 @@ let rotating=false,spread=0,flight=null,prevTime=0,ready=false
 let sun,sky,fill,fitSun
 const finish=palette()
 const chamber=chamberLight(world)
+const outline=seatOutline()
 const rad=T.MathUtils.degToRad
 const active=(el,state)=>{el.classList.toggle('on',state);setPressed(el,state)}
 const setPressed=(el,state)=>el.setAttribute('aria-pressed',String(state))
@@ -475,11 +477,12 @@ function attachStatue(scene){
   // Attach only after createStream has indexed the tower's own buffers.
   // L1 owns the sculpture elevation and layer visibility at every cut.
   entries.find(e=>e.i===1).nodes[0].add(scene)
+  outline.visible=false
   buddha=scene
   buddha.visible=!isolateChamber(preset)
   matStates();requestDraw(true)
 }
-// The 11 MB sculpture is invisible in the exterior overview. Free orbit can
+// The overview carries only the silhouette behind the two gates. Free orbit can
 // also approach the hall, including through a doorway from an elevation.
 function needsBuddha(){
   if(isolateChamber(preset)||!entries.find(e=>e.i===1).shown)return false
@@ -1178,7 +1181,8 @@ function draw(time){
       cam.position.y>39&&Math.hypot(cam.position.x,cam.position.z)<9))
     loadCeilingPaint(requestDraw)
   const inspect=section||spread>0||!entries[2].shown||isolateChamber(preset)||doorway(preset)||buddhaView(preset)
-  chamber.expose(cam,inspect,buddha?.visible,clay||entries.some(e=>!e.shown))
+  outline.visible=!buddha&&!inspect&&!clay&&entries[1].shown
+  chamber.expose(cam,inspect,outline.visible||buddha?.visible,clay||entries.some(e=>!e.shown))
   updateSection(cam,section)
   // The first cut replaces the transparent chain silhouette with actual
   // links. Resolve that program before drawing hundreds of opaque meshes.
@@ -1752,7 +1756,11 @@ async function start(){
   wind=windChimes(looks,requestDraw,()=>cam,()=>
     !pending&&!flight&&!rotating&&!cutPending&&!transition&&stream.quiet()&&stream.available())
   updateSection=sectionPass(looks,crop)
-  indexModel();makeRuler();bind()
+  indexModel()
+  // Keep the proxy out of the streaming, cut-plane and fitting indices.
+  entries[1].nodes[0].add(outline)
+  chamber.register(outline.material)
+  makeRuler();bind()
   stage('正在铺设材质')
   await yieldInput()
   // A direct section link also draws a whole tower. Warm the correct

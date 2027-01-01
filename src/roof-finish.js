@@ -189,17 +189,17 @@ function tiles(m,roll){
         float dz=drip-p.z,dy=13.93+.35*lift-p.y;
         float visible=.5+.5*(grade*dy-dz)*inversesqrt((1.+grade*grade)*(dz*dz+dy*dy));
         // Some diffuse light returns from the tiles and timbers nearby.
-        skyCut=mix(.18,1.,smoothstep(.14,.78,visible));
+        skyCut=mix(.42,1.,smoothstep(.09,.74,visible));
         // Wind and splash spread fines over several courses. The damp
         // edge follows the swept drip, independent of light and camera.
         float rivulet=.30*rain+.30*patina+.155*ash+.165*porchRun;
-        washed=smoothstep(-1.28,1.41,-dz+1.82*rivulet+.09*silt);
+        washed=smoothstep(-.43,.47,-dz+1.49*rivulet+.09*silt);
       }
       float sheltered=p.y<13. ? 1.-washed : 0.;
       wear*=1.-.88*sheltered;
       ash*=1.-.94*sheltered;
       silt*=1.-.94*sheltered;
-      float damp=p.y<13. ? washed*(.069+.027*porchRun) : apron*(.076+.049*porchRun);
+      float damp=p.y<13. ? washed*(.108+.047*porchRun) : apron*(.076+.049*porchRun);
       float waterline=1.-smoothstep(.04,.95,toLip+.26*patina);
       float root=1.-smoothstep(.0,.84,run+.22*rain);
       // Divide out perspective before taking derivatives. This footprint
@@ -430,20 +430,42 @@ function tiles(m,roll){
       // Sheltered dust softens the crest/valley contrast. It only changes
       // the finish, never the amount of light available at the surface.
       if(p.y<13.){
-        vec3 loess=vec3(.361,.358,.348)*(1.+.24*chips+.20*pores+.07*mineral);
-        clay=mix(clay,loess,.38*sheltered*(.62+.38*laneBlend));
-        // The outer courses retain more dark fines on the north and
-        // west returns. Use the position around the octagon, so the
-        // stain cannot stop at a hip or follow a change of viewpoint.
-        vec2 aspect=normalize(q);
-        float leeward=smoothstep(.21,.79,max(-aspect.x,-aspect.y));
-        clay*=1.-washed*leeward*(.25+.12*porchRun+.09*silt);
+        vec3 loess=vec3(.440,.424,.396)*(1.+.24*chips+.20*pores+.07*mineral);
+        clay=mix(clay,loess,.59*sheltered*(.65+.35*laneBlend));
         lapRise*=1.-.38*washed;
       }
       float dry=smoothstep(-.33,.30,.78*patina+.48*rain+.31*mineral+.23*ash);
       float wash=(.56+.44*dry)*(1.-.66*silt)*(1.-.82*trough)*(1.-.56*pocks);
       wash*=1.-.34*step(45.,p.y);
       clay+=wash*vec3(.044,.047,.049)*(cover?1.:.73);
+      if(p.y<13.){
+        // Rain removes the pale dust below the first upper drip. Fines
+        // settle in the pans. Fade lateral contrast as a pitch disappears.
+        float resolved=(1.-smoothstep(.055,.127,footprint))*smoothstep(.042,.174,toLip);
+        // Sheltered dust and open channels are distinct. On north-facing
+        // pitches moisture darkens the bed even above the drip. The crest
+        // sheds fines before the pans do. Aspect is fixed to the building.
+        vec2 aspect=normalize(q);
+        float south=smoothstep(-.92,.46,aspect.y);
+        float lee=smoothstep(.66,.897,-aspect.y);
+        float deposit=.25+.10*channel+.06*porchRun+.06*silt;
+        float crestDry=cover?1.-smoothstep(.48+.055*lee,1.36,abs(vRoll.x)):0.;
+        float drySide=smoothstep(.79,.98,aspect.y);
+        float mantle=mix(.61,1.58-.47*drySide,south);
+        float furrow=mix(.09,1.,south)*(1.-.25*drySide);
+        float lane=cover?mix(-.242,.35,crestDry):-.565;
+        float rinse=cover?mix(-.305,.49+2.67*lee,crestDry):-.285-.603*lee;
+        float leach=mix(.49,.826+.14*drySide,south);
+        // Sunlit flanks dry quickly. Moisture persists towards the
+        // middle of the north bank, away from the exposed hip.
+        float bed=mix(leach,.222,lee);
+        clay*=mix(mantle,bed*(1.-deposit),washed);
+        clay*=1.+resolved*(lane*furrow+washed*rinse*(1.-.28*drySide));
+        // A thin, chalky layer has a finite reflectance. Limit the
+        // brightest grains without flattening adjacent clay or sunlight.
+        vec3 excess=max(clay-vec3(.665),vec3(0.));
+        clay-=south*(.48+.18*sheltered)*excess;
+      }
       // The shaded east and southeast banks read as weathered grey.
       // Keep individual ochre firings but avoid a yellow cast across
       // the whole pitch. Preserve the hand-finished mortar at the top.
@@ -585,6 +607,7 @@ function lime(m){
       diffuseColor.rgb*=vec3(1.04,1.05,1.06)*(1.+.21*ash+.14*chalk+.20*wash*drip);
     `).replace('#include <color_fragment>',`
       #include <color_fragment>
+      float bedContact=1.;
       float h=vApron.y;
       float joint=abs(abs(p.x)-.41421356*p.z);
       // Reference every bed to its horizontal course, including at the
@@ -685,6 +708,10 @@ function lime(m){
         if(p.y<13.){
           // Recess just under the set-back at 12.157 m. The worn
           // lower beds stay legible even beside a sunlit hip.
+          // The upright return underneath the overhang receives less
+          // skylight than the sloped fields in front of its toe.
+          float northBank=smoothstep(.30,.77,-normalize(vTowerPoint.xz).y);
+          shade*=1.-.51*northBank;
           float stepY=p.y-12.157+.003*ash+.004*chips;
           float cutback=1.-smoothstep(.006,.024,abs(stepY+.009));
           float bead=1.-smoothstep(.003,.014,abs(stepY-.014));
@@ -704,7 +731,8 @@ function lime(m){
         float crack=1.-smoothstep(.001,.0055+dx,abs(split));
         base*=1.-depth*(.46*crack+.09*(1.-smoothstep(.002,.029,abs(split))));
         splitSlope=-depth*crack*clamp(split*72.,-.21,.21);
-        diffuseColor.rgb=shade*mix(diffuseColor.rgb,base,.92);
+        bedContact=shade;
+        diffuseColor.rgb=mix(diffuseColor.rgb,base,.92);
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -725,6 +753,9 @@ function lime(m){
       normal=normalize(normal+up*relief);
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
+      // Occlusion belongs to the lighting, not the lime pigment.
+      reflectedLight.indirectDiffuse*=bedContact;
+      reflectedLight.directDiffuse*=bedContact;
       #if NUM_DIR_LIGHTS > 0
       if(vApron.z>0.&&p.y<13.){
         vec3 outward=cross(vArris,up),sunward=directionalLights[0].direction;

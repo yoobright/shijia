@@ -21,6 +21,10 @@ const vessel=[
   [57.375,1.2283],[57.549,1.238],[57.78687,1.22354],[58.02104,1.17919],
   [58.24564,1.09994],[58.4529,.98209],[58.54547,.90730],[58.626,.819]
 ]
+// Two asymmetric repairs visible in the SW ironwork crop. The one
+// above the waist and its high neighbour stop at different meridians.
+// Estimate their extent from the ribs. Leave the slots open behind.
+const repairBay=ribs-2, repairTop=57.934
 const slope=vessel.map((_,i)=>{
   const a=vessel[Math.max(i-1,0)],b=vessel[Math.min(i+1,vessel.length-1)]
   return (b[1]-a[1])/(b[0]-a[0])
@@ -56,11 +60,15 @@ function mesh(g){
     const low=direction(da),high=direction(db)
     for(let i=0;i<count;i++){
       const j=panel?panel(i):0
+      const repair=panel&&bowl&&i===repairBay
+      if(repair&&y===vessel[5][0])continue
+      if(panel&&bowl&&i===repairBay+1&&y>=vessel[8][0])continue
+      const trim=repair&&y===vessel[6][0]?(repairTop-y)/dy:0
       const tone=light*(1-.045*(j%4))
       const v=(Math.floor(j/2)+.5)/4
       for(let k=0;k<=steps;k++){
         const a=start+tau*(i*steps+k)/segments,u=((j%2)+.02+.96*k/steps)/2
-        const n=add(at(a,y,r),at(a,...low),u,v+.116-.232*v0,tone)
+        const n=add(at(a,y+dy*trim,r+dr*trim),at(a,...low),u,v+.116-.232*(trim||v0),tone)
         add(at(a,z,s),at(a,...high),u,v+.116-.232*v1,tone)
         if(k)quad(n-2,n,n+1,n-1)
       }
@@ -123,6 +131,44 @@ function frame(g){
     const a=[y-h/2,r-w],b=[y-h/2,r],c=[y+h/2,r],d=[y+h/2,r-w]
     skin(a,b,null,tone*.51);skin(b,c,null,tone);skin(c,d,null,tone)
   }
+  // Keep the repair in the solid iron batch. Four slightly uneven laths
+  // seat under both meridians. The narrow transverse ties span the gaps.
+  const steps=g.userData.chunk==='L6-spire'?2:4
+  function repair(bay,levels,gap){
+    function plate(u,h,d=0){
+      const j=vessel.findIndex(([y])=>y>=h)
+      const [y,r]=vessel[j-1],[z,s]=vessel[j]
+      const angle=phase+tau*(bay+u)/ribs
+      return at(angle,h,r+(s-r)*(h-y)/(z-y)+.004+d)
+    }
+    for(let i=0;i<4;i++){
+      const lo=levels[i],hi=levels[i+1]-(i===3?0:gap)
+      for(let k=0;k<steps;k++){
+        const a=k/steps,b=(k+1)/steps
+        facet(plate(a,lo),plate(b,lo),plate(b,hi),plate(a,hi),.87)
+        // Fold back the exposed edges. The first sits on the lower seam.
+        if(i)facet(plate(a,lo,-.007),plate(b,lo,-.007),plate(b,lo),plate(a,lo),.51)
+      }
+    }
+    if(bay!==repairBay)return
+    // The short ties alternate across the three gaps. Anchor their
+    // turned ends in the chords of the laths at each mesh resolution.
+    for(const [u,i] of [[.30,0],[.69,1],[.30,2]]){
+      function strap(v,dh,d){
+        const k=Math.floor(v*steps),h=levels[i+1]+dh
+        const a=plate(k/steps,h,d),b=plate((k+1)/steps,h,d)
+        return a.map((x,j)=>x+(b[j]-x)*(v*steps-k))
+      }
+      let prev
+      for(const [h,d] of [[-.048,-.003],[-.04,.006],[.024,.006],[.032,-.003]]){
+        const pair=[strap(u-.082,h,d),strap(u+.082,h,d)]
+        if(prev)facet(...prev,pair[1],pair[0],.92)
+        prev=pair
+      }
+    }
+  }
+  repair(repairBay,[57.566,57.661,57.755,57.849,repairTop+.002],.014)
+  repair(repairBay+1,[vessel[8][0],58.345,58.4529,58.54547,58.607],.018)
   // Hollow wheel edges and radial stays, with daylight all the way through
   // the four gaps. No horizontal disk or opaque sleeve between bands.
   // Liang records a square, 100 mm iron mast. Continue the lower

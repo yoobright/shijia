@@ -148,6 +148,39 @@ function attribute(id,width){
   return new BufferAttribute(data,width,a.normalized)
 }
 
+// Probe both the restored face and its backing. A repair over an uncut
+// perforated panel can look right from one camera and still block the sky.
+function checkRepairs(g,mat,label){
+  const panels=mat===53,p=vertices(g),index=g.index.array
+  const faces=[]
+  for(let i=0;i<index.length;i+=3){
+    const a=p[index[i]],b=p[index[i+1]],c=p[index[i+2]]
+    if(Math.max(a.y,b.y,c.y)<57.56||Math.min(a.y,b.y,c.y)>58.63)continue
+    faces.push([a,b,c])
+  }
+  function hit(bay,u,y){
+    const a=((bay+u)*22.5-6.13)*Math.PI/180
+    const ray=new Ray(new Vector3(0,y,0),new Vector3(Math.sin(a),0,Math.cos(a)))
+    const h=new Vector3()
+    return faces.some(f=>ray.intersectTriangle(...f,false,h)&&Math.hypot(h.x,h.z)>.8)
+  }
+  for(const [bay,rows,slots] of [
+    [14,[57.604,57.699,57.8,57.9],[57.654,57.748,57.842]],
+    [15,[58.29,58.395,58.5,58.575],[58.336,58.444,58.537]]
+  ]){
+    for(const u of [.17,.47,.83]){
+      for(const y of rows){
+        assert.equal(hit(bay,u,y),!panels,label+' repair lath '+bay+' '+y)
+        if(panels)assert(hit(bay-2,u,y),label+' unrelated bay removed')
+      }
+      for(const y of slots)assert(!hit(bay,u,y),label+' blocked joint '+bay+' '+y)
+    }
+    if(!panels&&bay===14)slots.forEach((y,i)=>{
+      assert(hit(bay,i===1?.69:.30,y),label+' missing tie at '+y)
+    })
+  }
+}
+
 const counts={}
 function check(g,mat,label,chain){
   const level=label.split(' ')[0]
@@ -229,6 +262,7 @@ function check(g,mat,label,chain){
     assert.equal(ribs.size,16)
     assert.equal(sides.size,32)
   }
+  if(role==='pierced'||role==='stays')checkRepairs(g,mat,label)
   if(mat===52)crown(g,label)
   const once=snapshot()
   fitIronwork(g,mat)
