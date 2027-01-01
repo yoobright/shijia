@@ -1,5 +1,6 @@
 // Photo picks and projected model centres are stored independently in crop pixels.
 import rows from './eave-rows.json'
+import sealGuide from './seal-guide.json'
 import samples from './tile-marks.json'
 import {angles,photo} from './angles.js'
 import {eaveViews} from './eaves.js'
@@ -31,8 +32,8 @@ const notes={
   ea5:'北端两枚横向压缩，外径按中段轮廓估读。',
   we0:'中段垄距较大，南侧逐渐收紧。沿两翼逐枚复点为 48 枚。',
   we1:'北端与角饰有遮挡，南端滴水逐渐抬起，端部可能差一枚。',
-  we2:'结合 2013 年西面近照，沿滴水弧线核对约 40 枚，角饰遮挡处为估读。',
-  we3:'2013 年近照两角间可数 39 枚，2025 年仰视南端与角饰重叠，可能差一枚。',
+  we2:'2013 年两张近照都能从北端数出第 5、11、32 枚回折纹。',
+  we3:'2013 年近照中，第 14、15 枚与第 17、18 枚各是一对回折纹。第 24 至 30 枚连续盘曲。',
   we4:'结合 2013 年近照，核对北端滴水与角瓦的分界，端部可能差一枚。',
   we5:'2013 年近照可辨 29 枚，仰视南端最后一道轮廓与角瓦重叠，合并计作角瓦。',
   so0:'以南面正射图为准，两端参照 2008 年林高志正面照片。格线遮挡处估读，容许相差一枚。',
@@ -109,7 +110,7 @@ function view(id){
     '副阶瓦顶上方有一处透空。两侧灰壁之间可辨四根窄棂，分成五道空隙。下槛被瓦顶遮住，高度按墙间余量推拟。','west-grille'])
   if(face==='nw')spots.push(hips[level])
   if(id==='nw4')spots[0]=[left,marks[14],marks[15],span*.36,span*.205,notes[id],'left-end']
-  return {id,face,level,marks,estimated,observed,model,count,full:'整坡',size,spots,credit,direction:floors[level],
+  return {id,face,level,marks,estimated,observed,model,count,impressions:sealGuide[id],full:'整坡',size,spots,credit,direction:floors[level],
     title:label+'面 · '+floors[level],caption:caption+notes[id],
     view:({no0:'kiln0',so1:'kiln1',so2:'kiln2',so3:'kiln3',so4:'kiln4',se3:'corner4',se2:'se-hip',ea2:'se-hip',we0:'west-porch','nw4':'nw-high','ne2':'ne-tile','sw3':'sw-tile'})[id]}
 }
@@ -133,16 +134,29 @@ export function tileGroups(selected){
 export function tickGuide(angle,projected=false){
   const [w,h]=angle.size,marks=projected?angle.model:angle.marks
   const pitch=w/(marks.length/2+1)*.84
-  const elements=[]
+  const elements=[],lines=[],coils=[],returns=[]
+  const known=angle.impressions?.[projected?1:0]
+  const px=value=>Number(value.toFixed(2))
+  const r=px(.204*pitch),d=px(1.42*r)
+  const circle=`a${r} ${r} 0 1 1 ${2*r} 0a${r} ${r} 0 1 1 ${-2*r} 0Z`
+  const diamond=`l${d} ${d}l${-d} ${d}l${-d} ${-d}Z`
   for(let j=0;j<marks.length;j+=2){
     const x=marks[j],y=marks[j+1],index=j/2+1
     const last=marks.length/2
     const long=index===1||index===last||(index%5===0 && last-index>1)
     const sign=y>h-2.1*pitch?-1:1
     const length=long?1.25:.87
-    const dash=!projected&&angle.estimated?.includes(x)?' stroke-dasharray="4 3"':''
-    elements.push(`<path d="M${x} ${y+.42*pitch*sign} V${y+length*pitch*sign}"${dash}/>`)
+    const tick='M'+x+' '+px(y+.42*pitch*sign)+' V'+px(y+length*pitch*sign)
+    if(!projected&&angle.estimated?.includes(x))elements.push(`<path d="${tick}" stroke-dasharray="4 3"/>`)
+    else lines.push(tick)
+    const type=known?.[index-1],cy=y+.89*pitch*sign
+    // A dark centre and a filled diamond differ even in monochrome.
+    if(type==='C')coils.push(`M${px(x-r)} ${px(cy)}${circle}`)
+    if(type==='R')returns.push(`M${x} ${px(cy-d)}${diamond}`)
     if(long)elements.push(`<text x="${x}" y="${y+1.83*pitch*sign}">${index}</text>`)
   }
+  elements.push(`<path d="${lines.join('')}"/>`)
+  if(coils.length)elements.push(`<path class="fo-coil" d="${coils.join('')}"/>`)
+  if(returns.length)elements.push(`<path class="fo-return" d="${returns.join('')}"/>`)
   return `<svg aria-hidden="true" hidden class="fo-ticks ${projected?'fo-projected':'fo-original'}" viewBox="0 0 ${w} ${h}" stroke-width="${pitch*.085}" font-size="${pitch*.8}">${elements.join('')}</svg>`
 }

@@ -3,10 +3,30 @@ import {writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import field from './seal-observations.json' with {type:'json'}
 import counts from './eave-observations.json' with {type:'json'}
+import plates from '../src/tile-marks.json' with {type:'json'}
 import grid from '../src/eave-rows.json' with {type:'json'}
+
+function plateID(face){
+  const key=face.slice(0,-1)
+  return ({S:'so',W:'we',N:'no',E:'ea'}[key]??key.toLowerCase())+face.at(-1)
+}
 
 // One-based ordinary rolls seen from outside. Both hip ends are anchors,
 // never counted as ordinary rolls. Do not interpolate motifs between anchors.
+export function modelStation(face,position){
+  const key=face.slice(0,-1),level=Number(face.at(-1))
+  const from=counts[key][0][level],to=grid.ordinaryPerFace[level]
+  assert(Number.isInteger(position)&&position>=1&&position<=from)
+  const x=position*(to+1)/(from+1)
+  if(x%1!==.5)return Math.round(x)
+  // At an exact half pitch the closer projected centre breaks the tie.
+  // Compare only the registered abscissa, never the motif or colour.
+  const {marks,model}=plates[plateID(face)]
+  const i=Math.floor(x),u=marks[2*(position-1)]
+  assert(Number.isFinite(u)&&model.length===2*to)
+  return Math.abs(u-model[2*i-2])<Math.abs(u-model[2*i])?i:i+1
+}
+
 export function registerSeals(){
   const observed={},overlap=new Set(),rims=new Map(),landmarks=new Set()
   let identified=0
@@ -50,7 +70,7 @@ export function registerSeals(){
     source.forEach((mark,i)=>{
       const rim=rims.get(face+'-'+(i+1))
       if(mark==='?')return
-      const j=Math.round((i+1)*(n+1)/(source.length+1))-1
+      const j=modelStation(face,i+1)-1
       assert(j>=0&&j<n)
       assert(row[j]==='?'||row[j].toUpperCase().replace(/[LU]/,'C')===mark,face+' unequal counts merge different types at '+(j+1))
       // Where two identical readings share one station keep the softer one.
@@ -63,19 +83,27 @@ export function registerSeals(){
     return {distinct:returned+coiled,returned,coiled}
   }
   const rows=Object.values(layout).join('')
-  // A partially occluded return is plausible at SW2 #5. Keep it out of
+  // Partial marks are separate hypotheses. Keep them out of
   // the counts above and never overwrite a reading on either grid.
+  const guide={}
+  for(const [face,row] of Object.entries(observed)){
+    // Capture the two independent scales before adding any suggestions.
+    const id=plateID(face),projection=layout[face].toUpperCase().replace(/[LU]/g,'C')
+    assert.equal(plates[id].marks.length,2*row.length,id)
+    assert.equal(plates[id].model.length,2*projection.length,id)
+    guide[id]=[row.join(''),projection]
+  }
   const candidates=field.candidates??[]
   for(const {face,photo,position,variant} of candidates){
     const raw=observed[face], mapped=layout[face]
     assert.equal(raw[position-1],'?')
     assert(field.cuts.some(c=>c.photo===photo&&c.face===face&&c.marks[position-c.first]==='?'))
     assert.match(variant,/^[rc]$/)
-    const j=Math.round(position*(mapped.length+1)/(raw.length+1))-1
+    const j=modelStation(face,position)-1
     assert.equal(mapped[j],'?')
     layout[face]=mapped.slice(0,j)+variant+mapped.slice(j+1)
   }
-  return {layout,photos:Object.keys(field.photos).length,faces:Object.keys(layout).length,
+  return {layout,guide,photos:Object.keys(field.photos).length,faces:Object.keys(layout).length,
     centres:landmarks.size,identified,overlap:overlap.size,
     photo:stats(Object.values(observed).flat().join('')),model:stats(rows),
     candidates:candidates.length,softRims:rows.match(/[rcLU]/g)?.length||0}
@@ -114,7 +142,7 @@ export function samePhotoPairs(lag,minimum=1){
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)){
-  const {layout,...audit}=registerSeals()
+  const {layout,guide,...audit}=registerSeals()
   console.log(audit)
   if(process.argv.includes('--spacing')){
     const lags=Array.from({length:12},(_,i)=>i+1)
@@ -124,8 +152,11 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     }
   }
   if(process.argv.includes('--write')){
+    writeFileSync(new URL('../src/seal-guide.json',import.meta.url),JSON.stringify(guide,null,2)+'\n')
     writeFileSync(new URL('../src/seal-layout.json',import.meta.url),JSON.stringify(layout,null,2)+'\n')
   }else{
+    const {default:ticks}=await import('../src/seal-guide.json',{with:{type:'json'}})
+    assert.deepEqual(ticks,guide,'Regenerate the count guide with --write')
     const {default:current}=await import('../src/seal-layout.json',{with:{type:'json'}})
     assert.deepEqual(current,layout,'Regenerate with node scripts/seal-layout.mjs --write')
   }

@@ -2,9 +2,10 @@ import {checkRoofTiles} from './check-roof-tiles.mjs'
 // Verify the drawn vertices, not just the number of named nodes. A stamp
 // has one fan, with a split centre and a separate sleeve around the rim.
 import {checkDrips} from './check-drips.mjs'
-import {registerSeals,samePhotoPairs} from './seal-layout.mjs'
+import {registerSeals,samePhotoPairs,modelStation} from './seal-layout.mjs'
 import {fitDrips} from '../src/drip.js'
 import {BufferAttribute,BufferGeometry} from 'three'
+import guide from '../src/seal-guide.json' with {type:'json'}
 import layout from '../src/seal-layout.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -107,19 +108,28 @@ export function checkEaveRows(doc,attribute,name,drips){
     checkPhotos()
     const survey=registerSeals()
     assert.deepEqual(survey.layout,layout)
-    assert.deepEqual(samePhotoPairs(1),{lag:1,CC:183,RR:21,CR:21,RC:21,total:246,different:42})
-    assert.equal(samePhotoPairs(1,2).total,80)
-    assert.equal(samePhotoPairs(1,2).different,21)
+    assert.deepEqual(survey.guide,guide)
+    assert.equal(guide.we3[0].slice(13,22),'RRCRR?RCC')
+    for(const [id,n] of [['we3',38],['we4',11],['sw2',5]])assert.equal(guide[id][0][n-1],'?')
+    assert.equal(guide.we4[1][10],'?')
+    assert.equal(guide.sw2[1][4],'?')
+    assert.deepEqual(samePhotoPairs(1),{lag:1,CC:210,RR:23,CR:27,RC:25,total:285,different:52})
+    assert.equal(samePhotoPairs(1,2).total,114)
+    assert.equal(samePhotoPairs(1,2).different,29)
     for(let d=1;d<=12;d++)assert(samePhotoPairs(d,2).different>0)
     assert.equal(layout.SE2.slice(-12),'RRRRRUCCLLRC')
     assert.equal(layout.S4.toUpperCase(),'C'.repeat(36))
     assert.equal(layout.S3.slice(25,32),'RR?CCRR')
     assert.equal(layout.SW3.slice(30),'RR?C?CRR')
     assert.equal(layout.SW2.slice(0,12),'C??CrC?CCC?R')
+    assert.deepEqual([20,21].map(x=>modelStation('W3',x)),[19,20])
+    assert.equal(layout.W3.slice(13,21).toUpperCase(),'RRCRRRCC')
+    assert.deepEqual([5,11,32].map(x=>layout.W2[x-1]),['R','R','R'])
+    assert.equal(layout.W4[10],'r')
     assert.equal(layout.S2.slice(4,7),'rRR')
     assert.equal(layout.S2.slice(-4),'rRCC')
     assert.equal(layout.E2.slice(0,3),'cCc')
-    console.log('Impressions from photos',survey.photo,'independent overlaps',survey.overlap)
+    console.log('Impressions from photos',survey.photo,'multi-photo positions',survey.overlap)
   }
   const seen=new Set(),hips=new Set(),seals=new Set()
   // A smaller round seal closes the fifth roof's upper roll. Only the

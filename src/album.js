@@ -198,6 +198,14 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
   const presets = [...root.querySelectorAll('.fo-views button')]
   const ticks = $('.fo-original')
   const modelTicks = $('.fo-projected')
+  // The two rulers may have different pitches. Hide whole numbers
+  // straddling the wipe so adjacent halves never read as one label.
+  const labels=ticks?[ticks,modelTicks].flatMap((svg,side)=>{
+    const em=Number(svg.getAttribute('font-size'))
+    return Array.from(svg.querySelectorAll('text'),el=>({
+      el,side,x:Number(el.getAttribute('x')),half:em*(el.textContent.length===1?.47:.80)
+    }))
+  }):[]
   const guide = $('.fo-guide')
   const pointers = new Map()
   let activeView = 0
@@ -278,7 +286,19 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     if (ticks) ticks.style.clipPath = blend || rule.hidden ? 'none' : 'inset(0 ' + (width-pos+x) + 'px 0 0)'
     if (modelTicks) {
       modelTicks.style.clipPath = layer.style.clipPath
-      modelTicks.toggleAttribute('hidden', blend || ticks.hasAttribute('hidden') || rule.hidden)
+      const hidden=ticks.hasAttribute('hidden')
+      modelTicks.toggleAttribute('hidden',blend || hidden || rule.hidden)
+      if (!hidden) {
+        const split=(pos-x)*tile.size[0]/width
+        for (const label of labels) {
+          const dist=(label.x-split)*(label.side?1:-1)
+          const clip=!(blend||rule.hidden) && dist<label.half
+          if (clip!==label.el.hasAttribute('visibility')) {
+            if (clip) label.el.setAttribute('visibility','hidden')
+            else label.el.removeAttribute('visibility')
+          }
+        }
+      }
     }
     layer.style.opacity = blend ? slider.valueAsNumber / 100 : 1
     rule.style.transform = 'translateX(' + (pos - 1) + 'px)'
@@ -423,6 +443,11 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('.fo-caption').textContent = values
       ? `模型同层每面推排普通瓦当 ${tileRows.ordinaryPerFace[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
       : spot?.[5] || angle.caption
+    if (tile?.impressions && ticks && !ticks.hasAttribute('hidden')) {
+      const real=tile.impressions[0],seen=real.replaceAll('?','').length
+      const shift=tile.count===tile.observed?'':'两边各自编号。'
+      $('.fo-caption').textContent=`◆ 回折　○ 盘曲　无标记处待辨。近照可辨 ${seen} 枚，从${tile.spots[0][0]}数起。${shift}`
+    }
   }
   function zoom(value, point = {x: 0, y: 0}, move = point) {
     const k = clamp(value, 1, maxScale)
@@ -553,6 +578,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
         const enabled = ticks.hasAttribute('hidden')
         ticks.toggleAttribute('hidden',!enabled)
         mark.setAttribute('aria-pressed',enabled)
+        describe()
         render()
       })
     }
