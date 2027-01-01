@@ -7,13 +7,13 @@ import numpy as np
 from manifold3d import Manifold as Solid, CrossSection
 
 S,C,T = math.sin(math.pi/8), math.cos(math.pi/8), math.tan(math.pi/8)
-# Post radius, outer plank radius, outer binder face, soffit, outer
-# joist station, tie width/2 rear tie station, radial tail end and last notch.
+# Post line, binder front, single-side projection from the mitre,
+# soffit, joist station, half-width, rear notch, heel and last notch.
 courses = [
-    (11249.028,12860,1248.5,98,2135,93,835,628,1122.3),
-    (10762.564,12490,1212.9,73,1947.5,93,805,606,1086.7),
-    (10257.993,11910,1194.5,88,1897.5,93,830,619,1068.3),
-    (9712.381,11300,1305.5,58,1851,86.15,474.78,298,1183.8),
+    (11249.028,12497.528,429,98,2135,93,835,628,1122.3),
+    (10762.564,11975.464,592,73,1947.5,93,805,606,1086.7),
+    (10257.993,11452.493,496,88,1897.5,93,830,619,1068.3),
+    (9712.381,11017.881,0,58,1851,86.15,474.78,298,1183.8),
 ]
 
 def prism(loop,bottom,top):
@@ -37,33 +37,27 @@ def finish(piece):
     assert np.min(np.linalg.norm(np.cross(Y-X,Z-X),axis=1))>.1
     return [np.rint(p.ravel()*1000).astype(int).tolist(),t.ravel().tolist()]
 
-def layer(r,edge,front,lip,pitch,w,lock,start,shoulder):
+def layer(r,edge,over,lip,pitch,w,lock,start,shoulder):
+    fifth=over==0
     d=edge-r
-    m=d*T
-    # Housed into the underside of the floor edging. Each crosses
-    # the centre on the diagonal joist. Terminate inside the opposite
-    # return. Neither projects a second loose tongue below the fascia.
-    # On five the long projection reaches the back of this housing.
-    # Respect the outer binder and the floor behind it on both faces.
-    inner,outer=max(d-291,front),d-94
-    assert inner>=front and outer>inner
-    left=m-490
-    bed,upper=lip,185
-    mid=(bed+upper)/2
-    end=(d+66)*math.sqrt(2)
-    A=prism([(left,inner),(end-inner,inner),(end-outer,outer),(left,outer)],bed,upper)
-    B=A.mirror((C,-S,0))
-    below,above=A.split_by_plane((0,0,-1),-mid)
-    cutA,cutB=A-(B^above),B-below
-    assert abs((cutA^cutB).volume())<.1
-    both=A+B
-    # The lower radial through-member carries both arms.
-    # The inner heel is captured under the preceding transverse
-    # binder. Leave a full-depth web between adjacent housings.
-    # Inside the fifth corner the two existing ears taper to U=82.44.
-    fifth=lock<500
+    rear=d-(121.7 if fifth else 126.2)
+    reach=d+(268 if fifth else 230)
+    left=-r*T+pitch+95.5
+    # The crossed ends seen on 2-4 are the two returns of the edge
+    # planks. The lower step seats on the binder; only the free tips
+    # descend below that plane. Keep the lap clear of the radial tie.
+    if not fifth:
+        mid=(164+lip+260)/2
+        end=(d+rear)/2*T+over
+        A=block(left,end,rear,d,164,lip+260)
+        A+=prism([(d*math.sqrt(2)-rear,rear),(end,rear),(end,d),(d*T,d)],lip+48,164)
+        B=A.mirror((C,-S,0))
+        below,above=A.split_by_plane((0,0,-1),-mid)
+        cutA,cutB=A-(B^above),B-below
+        both=A+B
+    # The heel is captured under the preceding transverse binder.
     toe=80 if fifth else w
-    tie=hip(-w,w,start,(d-w*S)/C,0,164)
+    tie=hip(-w,w,start,(reach-w*S)/C,0,164)
     if fifth:
         for a,b in [(-w-1,-toe),(toe,w+1)]:
             tie-=hip(a,b,start-1,650,-1,170)
@@ -76,22 +70,27 @@ def layer(r,edge,front,lip,pitch,w,lock,start,shoulder):
         tie=groove(tie,774.7,900.9,82)
     tie=groove(tie,shoulder,2300,lip)
 
-    # The diagonal joist runs between the two faces. Its back has two
-    # shoulders following the mitre, leaving no edge in the load seat.
-    a=(front-122*S)/C
-    b=front/C
-    c=(d+105)/C
-    tip=prism([(-122,a),(0,b),(122,a),(122,c),(-122,c)],lip,lip+260).rotate((0,0,-22.5))-both
-    # Split the outer plank at the three joists, and over both arms.
-    # The opposite end uses the same outline reflected about bay centre.
-    x=-r*T+pitch+95.5
-    plank=prism([(x,front),(T*front-122/C,front),(m-122/C,d),(x,d)],lip,lip+260)-both
-    members=[cutA,cutB,tie,tip,plank]
+    # At the fifth corner two shorter planks terminate against the
+    # diagonal. Do not copy the lower galleries' projecting pair here.
+    half=87 if fifth else 94
+    def projecting(q,h):
+        a,b,c=(q-half*S)/C,q/C,(reach+76)/C
+        return prism([(-half,a),(0,b),(half,a),(half,c),(-half,c)],h,lip+260).rotate((0,0,-22.5))
+
+    tip=projecting(d,lip)
+    if fifth:
+        tip+=projecting(rear,164)
+        plank=prism([(left,rear),(T*rear-half/C,rear),(d*T-half/C,d),(left,d)],164,lip+260)
+        members=[tie,tip,plank]
+    else:
+        members=[cutA,cutB,tie,tip-both]
     for i,p in enumerate(members):
         assert len(p.decompose())==1, (r,i)
         for j,q in enumerate(members[:i]):
             assert abs((p^q).volume())<.1, (r,i,j,(p^q).volume())
-    return [finish(p) for p in members]
+    solids=[finish(p) for p in members]
+    # Fixed slots: two returns, lower tie, diagonal, short edge plank.
+    return [[[],[]],[[],[]],*solids] if fifth else [*solids,[[],[]]]
 
 def packed():
     return json.dumps([layer(*row) for row in courses],separators=(',',':'))+'\n'

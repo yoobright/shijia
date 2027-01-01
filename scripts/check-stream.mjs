@@ -236,7 +236,10 @@ for(const fitted of [false,true]){
         fitGalleryCaps(g,p.material)
         const part=deckPart(g)
         assert(part&&part.posts===post)
-        if(!post)assert(part.r<original&&original-part.r<.30)
+        if(!post){
+          const rear=[12.371328,11.849264,11.326293,10.896181][ids.indexOf(p.extras.sid)]
+          assert(part.r<original&&Math.abs(part.r-rear)<.00001,'floor must stop at the plank')
+        }
       }
       g.computeBoundingBox()
       const deck=new InstancedMesh(g,new MeshStandardMaterial(),8)

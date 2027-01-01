@@ -1,4 +1,5 @@
 import {closedWedge,deckPart} from './gallery-deck.js'
+import {railCourses} from './rail-bearings.js'
 import {Vector3} from 'three'
 
 // In the resident model these are full octagonal slabs, unlike the roofs,
@@ -58,7 +59,10 @@ export function deckCull(rows,views,rotations){
         joint.add(floors[i])
       }
     }else r=g?.attributes.position?.getZ(g.index?.getX(1))
-    return [sid,y,r>original-.30&&r<original+.00001?r:0]
+    // Keep culling inside the wood actually installed. A narrower
+    // perimeter plank leaves the bore radius independent of the GLB.
+    const expected=joint.has(floors[i])?railCourses[i].rear:original
+    return [sid,y,Math.abs(r-expected)<.00001?Math.min(r,expected):0]
   })
   const descending=[...decks].reverse()
   if(!floors.every((row,i)=>joint.has(row)?decks[i][2]>0:intactSlab(row,decks[i])))return ()=>{}

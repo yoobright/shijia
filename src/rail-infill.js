@@ -221,9 +221,9 @@ function pole(surface,{start,r,X}){
 // the 191 mm shoulders at the existing openings. Behind them the
 // projecting member continues through a matching slot in the floor.
 function projectingEnds(surface,course){
-  const {deck,bay,edge,head,projection}=course
+  const {deck,bay,front:plane,head,projection}=course
   const {below,above,inner,side,front}=joistSeat(railCourses.indexOf(course))
-  const halfRoot=.0955,plane=edge-.012,y0=deck-.380,y1=deck-.120
+  const halfRoot=.0955,y0=deck-.380,y1=deck-.120
   const nose=plane+projection,w=head/2
   for(let j=-1;j<=1;j++){
     const x=j*bay
@@ -237,26 +237,30 @@ function projectingEnds(surface,course){
     const cheek=(u,y,z)=>[along(z),(1636.+(y1-y)*1014.)/2304.]
     const end=(u,y,z)=>[cut+(u-x)*.301,(1989.+(y1-y)*1068.)/2304.]
     const light=(u,y,z)=>z<plane-.05?(y>y0+.015?82:141):z>plane+.012?226:182
-    const bottom=outline.map(([u,z])=>[u,y0,z])
-    const top=outline.map(([u,z])=>[u,y1,z])
-    const tris=ShapeUtils.triangulateShape(outline.map(p=>new Vector2(...p)),[])
-    surface(bottom,cap,light,tris)
-    surface(top,cap,light,tris.map(([a,b,c])=>[a,c,b]))
-    for(let k=2;k<7;k++)
-      surface([bottom[k],top[k],top[k+1],bottom[k+1]],k%2?cheek:end,light)
-
+    // Keep a continuous shoulder on the binder. Drop the exposed
+    // nose only after clearing its front, never through the bearing.
     const back=j?side:inner
-    const path=[
-      [y0,front],[below,front],[below,back],[above,back],
-      [above,front],[y1,front],[y1,plane],[y0,plane]
-    ]
+    const low=outline.map(([u,z],i)=>[u,below,i<2?back:z])
+    const top=outline.map(([u,z])=>[u,y1,z])
+    const foot=outline.map(([u,z])=>[u,y0,z])
+    const tris=ShapeUtils.triangulateShape(outline.map(p=>new Vector2(...p)),[])
+    surface(top,cap,light,tris.map(([a,b,c])=>[a,c,b]))
+    surface([low[0],low[1],low[2],low[3],low[6],low[7]],cap,light,[[0,1,2],[0,2,3],[0,3,4],[0,4,5]])
+    surface(foot.slice(3,7),cap,light)
+    for(const k of [2,6])surface([low[k],top[k],top[k+1],low[k+1]],end,light)
+    const sideCuts=[[0,1,2],[0,2,3],[0,3,4]]
+    surface([foot[4],foot[3],low[3],top[3],top[4]],cheek,light,sideCuts)
+    surface([foot[5],top[5],top[6],low[6],foot[6]],cheek,light,sideCuts)
+    surface([foot[4],top[4],top[5],foot[5]],end,light)
+    surface([foot[6],low[6],low[3],foot[3]],end,light)
+    const path=[[below,plane],[below,back],[above,back],[above,front],[y1,front],[y1,plane]]
     const face=which=>path.map(([y,z])=>[x+which*halfRoot,y,z])
     const left=face(-1),right=face(1)
     const sideTris=ShapeUtils.triangulateShape(path.map(p=>new Vector2(...p)),[])
     surface(right,cheek,light,sideTris)
     surface(left,cheek,light,sideTris.map(([a,b,c])=>[a,c,b]))
-    for(let k=0;k<5;k++)
-      surface([left[k],left[k+1],right[k+1],right[k]],k%2?cap:end,light)
+    for(let k=1;k<4;k++)
+      surface([left[k],left[k+1],right[k+1],right[k]],k%2?end:cap,light)
   }
 }
 

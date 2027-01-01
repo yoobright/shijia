@@ -9,19 +9,18 @@ import {untextured} from './untextured.mjs'
 import {detail} from './bearing-fixtures.mjs'
 
 const levels=[
-  [18.375,12.720,2.135,.570],
-  [27.128,12.320,1.9475,.560],
-  [35.869,11.770,1.8975,.545],
-  [43.690,11.160,1.851,.520]
+  [18.375,12.434428,2.135,.565],
+  [27.128,11.912364,1.9475,.630],
+  [35.869,11.389393,1.8975,.545],
+  [43.690,10.957031,1.851,.560]
 ]
-// Inner bearing line, post line, outer binder, lower shelf,
-// fascia plane, visible width and projection. Read profiles from the
-// assembled surfaces, independent of the builder's stock coordinates.
+// Bearing line, post line, binder back, upper seat, fascia face,
+// exposed width and projection from the railing axis.
 const sections=[
-  [6.410944,11.249028,12.497528,18.061,12.860,.160,.228],
-  [6.199701,10.762564,11.975464,26.839,12.490,.151,.257],
-  [6.129688,10.257993,11.452493,35.565,11.910,.138,.262],
-  [5.798941, 9.712381,11.017881,43.416,11.300,.143,.291]
+  [6.410944,11.249028,12.371328,18.061,12.497528,.160,.368],
+  [6.199701,10.762564,11.849264,26.839,11.975464,.151,.427],
+  [6.129688,10.257993,11.326293,35.565,11.452493,.138,.402],
+  [5.798941, 9.712381,10.896181,43.416,11.017881,.143,.431]
 ]
 const eps=.000012
 const near=(x,a)=>Math.abs(x-a)<eps
@@ -75,7 +74,7 @@ function cut(rows,[h,r,pitch,extension],section){
   for(const i of [-1,0,1]){
     const x=i*pitch,back=i?line+.350:inner
     const z=front-.093,probe=x+.0197
-    match(sill(2,probe,base+.056,0),[back,fascia+reach],'continuous projecting member')
+    match(sill(2,probe,base+.056,0),[back,r+reach],'continuous projecting member')
     match([slab(2,probe,base+.056,0).at(-1)],[back],'no slab through the tail')
     match(sill(1,probe,0,z),[base,base+.134],'inboard section')
     match(slab(1,probe,0,z),[],'clear housing')
@@ -83,7 +82,7 @@ function cut(rows,[h,r,pitch,extension],section){
       match(slab(1,x+sign*.101,0,z),[base,base+.134],'full shoulder')
       match(sill(1,x+sign*(width/2+.006),0,fascia+.037),[],'narrower exposed end')
     }
-    match(sill(1,x,0,fascia+reach*.83),[h-.38,h-.12],'solid projecting end')
+    match(sill(1,x,0,r+reach*.83),[h-.38,h-.12],'solid projecting end')
   }
   match(sill(0,0,base+.047,fascia+.067).filter(x=>Math.abs(x)<pitch+.20),
     [-pitch,0,pitch].flatMap(x=>[x-width/2,x+width/2]),'end widths')
@@ -92,7 +91,7 @@ function cut(rows,[h,r,pitch,extension],section){
   // The two spans between the ends share the x coordinates of their
   // shoulders. A selection across multiple ends can erase both spans.
   for(const x of [-pitch*.41,pitch*.41]){
-    match(sill(1,x,0,front+.07).filter(y=>y<=h-.1199),[h-.38,h-.12],'fascia height')
+    match(sill(1,x,0,front+.07).filter(y=>y<=h-.1199),[base,h-.12],'fascia height')
     match(sill(2,x,h-.218,0),[front,fascia],'fascia span')
   }
   const X=Math.tan(Math.PI/8)*r,half=.07844
@@ -148,14 +147,14 @@ function visibleRail(obj,g,[h,r,pitch]){
   const halfSpan=r*Math.tan(Math.PI/8)
   for(let side=0;side<8;side++){
     const pose=new Matrix4().makeRotationY(side*Math.PI/4)
-    // The sill stops short of the fascia. Its exposed top must remain
-    // visible from above after the contact faces have been packed away.
-    for(const sign of [-1,1]){
-      for(const x of [pitch/2,(pitch+halfSpan)/2]){
-        const start=new Vector3(sign*x,h+.5,r+.107).applyMatrix4(pose)
-        const [hit]=new Raycaster(start,new Vector3(0,-1,0),0,1).intersectObject(mesh,false)
-        assert(hit&&near(hit.distance,.62),'missing fascia top '+[h,side,sign*x])
-      }
+    // The sill now overhangs the plank. Probe the exposed vertical
+    // skin below the overhang, and the sill face independently.
+    const fascia=sections[levels.findIndex(row=>row[0]===h)][4]
+    for(const sign of [-1,1])for(const x of [pitch/2,(pitch+halfSpan)/2]){
+      const start=new Vector3(sign*x,h-.186,fascia+.5).applyMatrix4(pose)
+      const axis=new Vector3(0,0,-1).transformDirection(pose)
+      const [hit]=new Raycaster(start,axis,0,1).intersectObject(mesh,false)
+      assert(hit&&near(hit.distance,.5),'missing fascia front '+[h,side,sign*x])
     }
     for(const tilt of [-1,0,1]){
       const dir=new Vector3(tilt*Math.tan(Math.PI/8),.3*tilt,-1).transformDirection(pose)

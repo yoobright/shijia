@@ -1,3 +1,4 @@
+import {railCourses} from './rail-bearings.js'
 // Keep the board and three through posts separate in a cut. The two
 // halves of each hip hole belong to adjacent octants. The deck occlusion
 // shortcut is valid only with BOTH the board and its matching plugs.
@@ -26,7 +27,7 @@ const fitted=new WeakMap()
 export const deckPart=g=>fitted.get(g)
 
 export function bore(g,layer,base,parts,posts=false){
-  const {i,r,y,pitch,X}=layer,edge=r+(i===3?1.3055:layer.front)
+  const {i,r,y,pitch,X}=layer,{rear:edge,front}=railCourses[i]
   const {position:p,normal,uv,color}=g.attributes,ix=g.index.array
   const pos=[],tex=[],rgb=[],hidden=[]
   // The top and bottom charts are affine across each original triangle.
@@ -82,6 +83,13 @@ export function bore(g,layer,base,parts,posts=false){
       // Coordinate zero for these templates is the foot of the lou dou.
       for(let t=0;t<3;t++){
         const v=vertices[t]
+        // End the slab at the inner face of the new perimeter plank.
+        // Preserve the bore and the mitre between adjacent octants.
+        if(!posts&&Math.abs(v[2]-front)<.000005){
+          const slope=Math.SQRT2-1
+          if(Math.abs(Math.abs(v[0])-front*slope)<.000005)v[0]=Math.sign(v[0])*edge*slope
+          v[2]=edge
+        }
         pos.push(...v)
         if(uv)(posts?round:slab)(...v,side)
       }

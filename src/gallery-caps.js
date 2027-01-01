@@ -1,3 +1,4 @@
+import {railCourses} from './rail-bearings.js'
 import {bore,closedWedge} from './gallery-deck.js'
 import {fitGalleryPanels} from './gallery-panels.js'
 // Each gallery in local coordinates before instancing. The top of the
@@ -51,14 +52,16 @@ function timber({r,y,i,lip},tag){
         if(tag==='legs'){
           if(axis===2)uv.push(((key+i)%6+.5)/6+w*.201,.883+q*.238)
           else uv.push(phase+h/2.4,.383+(axis===0?q:w)*.638)
-        }else if(tag==='rim'){
+        }else if(tag==='rim'||tag==='crossTips'){
           if(key===31){
             if(cut)uv.push(.049+w*.302,.984-(h-lip)*.469)
             else uv.push(.517+(q-1.38)/1.105,flat?.767-w*.445:.824-(h-lip)*.435)
           }else{
-            const x=X+q
-            if(cut)uv.push(.51+(w+1.35)*.176,.988-(h-lip)*.49)
-            else uv.push(.13+x/3.5,flat?.768+(w+1.43)*.2:.8034-(h-lip)*.2778)
+            // The far return continues the next bay in reverse.
+            const x=key===29?-X-q:X+q
+            const cross=key===29?-w:w
+            if(cut)uv.push(.51+(cross+1.35)*.176,.988-(h-lip)*.49)
+            else uv.push(.13+x/3.5,flat?.768+(cross+1.43)*.2:.8034-(h-lip)*.2778)
           }
         }else if(cut)uv.push(((key*5+i+(end>0?2:0))%6+.5)/6+(w-axisU)*(course&&key===18?.211:endW),.875+(h-axisH)*endH)
         else{
@@ -306,14 +309,19 @@ function binder(layer,lock=false){
 // The piercings are cut offline. Convert each sloping face back into
 // stock coordinates so that a single grain runs through the shoulders.
 function scribed(layer,member,part,opposite=false){
-  const {i,r,X,edge}=layer
+  const {i,r,X}=layer
   const [verts,faces]=spurs[i][part]
   const angle=part===0||part===4?Math.PI/2:part===1?-Math.PI/4:Math.PI/8
   const plate=part===4,end=part===3
   const offset=plate?(opposite?-X:X):X
-  const U=part<2?(part===0?-1:1)*(edge-r-.166):0
+  const U=part<2?(part===0?-1:1)*(railCourses[i].r-r):0
   const emit=member(offset,angle,28+part,false,U,.110)
-  putSolid(emit,verts,faces,angle,opposite,plate,end)
+  // Both outer spans are the same wood as the two inner spans.
+  if(part<2){
+    const side=part===0?-1:1
+    putSolid((p,axis,sign)=>emit(p,axis,sign,axis===0&&sign===side?229:axis===1?214:123),
+      verts,faces,angle)
+  }else putSolid(emit,verts,faces,angle,opposite,plate,end)
 }
 
 function putSolid(emit,verts,faces,angle,opposite=false,plate=false,end=false,base=0,rollCut=null){
@@ -355,14 +363,15 @@ function crossTips(layer){
 }
 
 function outerPlank(layer){
-  const {pitch,r,front,lip,edge}=layer
+  const {pitch,r,lip,i}=layer
+  const {rear,front}=railCourses[i]
   const {member,finish}=timber(layer,'rim')
   scribed(layer,member,3)
   for(const right of [false,true]){
-    scribed(layer,member,4,right)
+    if(i===3)scribed(layer,member,4,right)
     const f=member(0,Math.PI/2,32)
     const dx=right?-pitch:0
-    const a=plan(r-edge-.01,-front,dx+.0955,dx+pitch-.0955,lip)
+    const a=plan(r-front,r-rear,dx+.0955,dx+pitch-.0955,.164)
     const b=level(a,lip+.260)
     skirt(f,a,b,[123,123,123,229])
     f(b,2,1,122)
@@ -377,12 +386,12 @@ function heelLock(layer){
 }
 
 function outriggers(layer){
-  const {r,i,edge,pitch,back,lip,widths}=layer
+  const {r,i,pitch,back,lip,widths}=layer
   const {member,finish}=timber(layer,'ties')
   for(const x of [-pitch,0,pitch]){
     const face=member(x,0,x===0?2:x>0?5:6)
     const w=i===3?widths[x===0?2:1]:.093
-    const inner=i===3?.558:back-.146,outer=edge-r-.17
+    const inner=i===3?.558:back-.146,outer=railCourses[i].front-r+.158
     const low=plan(-w,w,inner,outer,0),high=level(low,lip)
     skirt(face,low,high,[128,176,195,163])
     face(high,2,1,120)
@@ -496,9 +505,9 @@ const innerDepth=[4.838084,4.562863,4.128305,3.91344]
 
 // Match the 134 mm course and its edge in carve-rails.py, plate().
 export function joistSeat(i){
-  const {r,y,front}=courses[i]
+  const {r,y}=courses[i]
   return {below:y+.164,above:y+.298,inner:r-innerDepth[i],side:r+.350,
-          front:r+(i===3?1.3055:front)}
+          front:railCourses[i].rear}
 }
 const hip=Math.PI/8,along=Math.PI/2
 
@@ -893,13 +902,15 @@ function fitEdges(g,layer,part){
       p.setXYZ(j,Math.sign(x)*side*t,y+h,side)
     }
   }
-  install(g,patch.rim??=outerPlank(layer))
+  const rim=patch.rim??=outerPlank(layer)
+  if(railCourses[i].returns)install(g,rim,patch.tips??=crossTips(layer))
+  else install(g,rim)
 }
 // The finish floor, the bedding and the octagonal slab must be
 // consecutive courses. The original dark bedding extended through all
 // three and into the perimeter plank. Keep the outside surfaces fixed.
-function fitBedding(g,{i,r,y,edge,front,lip}){
-  const outer=r+(i===3?1.3055:front),p=g.attributes.position
+function fitBedding(g,{i,r,y,edge,lip}){
+  const outer=railCourses[i].rear,p=g.attributes.position
   let count=0
   for(let j=0;j<p.count;j++){
     const x=p.getX(j),z=p.getZ(j),h=p.getY(j)-y
@@ -915,40 +926,13 @@ function fitBedding(g,{i,r,y,edge,front,lip}){
   }
 }
 
-// Only 20 mm of the dark 410 mm strip is outside the red facing.
-// Break that moulding at the three projecting heads and two corner
-// blocks. Keep its original front, colour, UV phase and two elevations.
-// Some packed groups share material 25 with unrelated pieces.
-function trimFacing(g,{edge,pitch,y,lip}){
-  const {position:p,uv,normal,color}=g.attributes
+// Retire only the old applied shadow strip. The real joint is now
+// formed by the sill overhang. Other material-25 stock is untouched.
+function trimFacing(g,{y,lip}){
   const owns=h=>nudge(h,y+lip+.210)||nudge(h,y+lip+.247)
-  const source=Array.from(g.index.array).filter(j=>owns(p.getY(j)))
-  if(source.length!==36)return
-  const row=[...new Set(source)]
-  const a=pitch-.0955,b=pitch+.0955,c=(edge+.022)*t-.502
-  const position=[],tex=[],shade=[],index=[]
-  for(const [left,right] of [[-c,-b],[-a,-.0955],[.0955,a],[b,c]]){
-    const newIndex=position.length/3
-    for(const j of row){
-      const x=p.getX(j)<0?left:right,z=Math.max(edge+.010,p.getZ(j))
-      const end=Math.abs(normal.getX(j))>.9
-      const du=end?(z-edge-.030)/2.26:uv.getX(j)+(x-p.getX(j))/2.26
-      const dv=uv.getY(j)+normal.getY(j)*(z-p.getZ(j))/1.13
-      position.push(x,p.getY(j),z)
-      tex.push(du,dv)
-      for(let k=0;k<color.itemSize;k++)shade.push(Math.round(255*color.getComponent(j,k)))
-    }
-    for(const j of source)index.push(newIndex+row.indexOf(j))
-  }
-  const strip=new BufferGeometry()
-  strip.setAttribute('position',new BufferAttribute(new Float32Array(position),3))
-  strip.setAttribute('uv',new BufferAttribute(new Float32Array(tex),2))
-  strip.setAttribute('color',new BufferAttribute(new Uint8Array(shade),color.itemSize,true))
-  strip.setIndex(index)
-  strip.computeVertexNormals()
-  strip.computeTangents()
-  remove(g,(x,h)=>owns(h))
-  replaceStock(g,strip)
+  const p=g.attributes.position
+  if(Array.from(g.index.array).filter(j=>owns(p.getY(j))).length===36)
+    remove(g,(_,h)=>owns(h))
 }
 
 export function fitGalleryCaps(g,m,sid=g.userData.sid){
@@ -1032,9 +1016,10 @@ export function fitGalleryCaps(g,m,sid=g.userData.sid){
   }
   if(part===11){
     if(remove(g,(x,h,z)=>h<y+.002&&h>y-(i===3?.67:1.084))){
-      const oldPair=remove(g,(x,h,z)=>h>y+.011&&h<y+.186&&x>X-.04&&z>r+.87)
-      if(oldPair)install(g,patch.tips??=crossTips(layer))
-      else replaceStock(g)
+      remove(g,(x,h,z)=>h>y+.011&&h<y+.186&&x>X-.04&&z>r+.87)
+      // Some batches held only the relocated pair. A zero-index
+      // placeholder retains its stream identity and finite bounds.
+      if(g.index.count)replaceStock(g)
     }
     if(i!==3)return
   }
@@ -1191,7 +1176,7 @@ export function gallerySamples(index,variants=false){
     legs:forks(a),rear:rearTies(a),crest:rearTies(a,'crest'),joists:rearTies(a,'joists'),
     ...(index===1?{forked:alternate(a,true),plain:alternate(a,false),front4:frontArms(a,4),front5:frontArms(a,5)}:{}),
     ...((index===1||index===2)?{oblique:obliqueCentre(a),angled:angledBed(a)}:{}),
-    crossTips:crossTips(a),rim:outerPlank(index===3?{...a,front:1.3055}:a),
+    ...(railCourses[index].returns?{crossTips:crossTips(a)}:{}),rim:outerPlank(a),
     ...(index===3?{edge:binder({...a,back:1.1838,front:1.3055})}:{})
   }
 }

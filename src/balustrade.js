@@ -31,8 +31,8 @@ const baffle=ShaderChunk.lights_fragment_begin.replace(directional,`
   }
 `)
 
-const heads=railCourses.map(({edge,head,projection})=>
-  `vec3(${(edge-.012).toFixed(3)},${(head*.5).toFixed(4)},${projection})`
+const heads=railCourses.map(({front,head,projection})=>
+  `vec3(${front.toFixed(6)},${(head*.5).toFixed(4)},${projection})`
 )
 const stations=railCourses.map(({deck,bay,r})=>
   `vec4(${(deck+.98).toFixed(3)},${bay},${(r*(Math.SQRT2-1)).toFixed(6)},${deck.toFixed(3)})`

@@ -198,7 +198,11 @@ function indexModel(){
       if(!node.isMesh)return
       const attr=node.geometry.attributes.position
       if(node.isInstancedMesh){
+        // Retired or not-yet-filled instances have no framing points.
+        // Infinite extrema would poison the perspective near plane.
+        if(node.geometry.index?.count===0||!attr.count||!node.count)return
         const z=new T.Box3().setFromObject(node)
+        if(z.isEmpty())return
         for(const x of [z.min.x,z.max.x])for(const y of [z.min.y,z.max.y])for(const d of [z.min.z,z.max.z])boxes.push({point:vec(x,y,d),entry})
         return
       }

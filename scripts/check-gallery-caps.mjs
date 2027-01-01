@@ -101,6 +101,12 @@ function fixture(i,hi){
     const before=g.index.count
     const copies=sid===tails+2?1:i===1&&sid>=374&&sid<=387?4:8
     fitGallery(g,mat,sid)
+    // Empty streamed placeholders can still enter the framing walk.
+    // Preserve a finite position bound as their paired ends move.
+    if(!g.index.count){
+      g.computeBoundingBox()
+      assert(!g.boundingBox.isEmpty()&&Number.isFinite(g.boundingBox.min.y),sid+' empty bounds')
+    }
     const indices=g.index
     fitGallery(g,mat,sid)
     assert.equal(g.index,indices)
@@ -325,13 +331,20 @@ function crossing(i,parts,groups){
   const [first]=beams[i],rim=groups[first+2]
   // Split by the generator's triangles, not by connected vertices.
   // Two housed timbers share the edges of their bedding plane.
-  const g=parts.crossTips,p=g.attributes.position,idx=g.index.array
-  const seq=Array.from({length:idx.length/3},(_,k)=>Array.from(idx.slice(3*k,3*k+3),t=>[p.getX(t),p.getY(t),p.getZ(t)]))
+  const g=parts.crossTips
+  assert.equal(Boolean(g),i!==3,'paired projecting planks only on galleries 2–4')
+  const seq=g?Array.from({length:g.index.count/3},(_,k)=>
+    Array.from(g.index.array.slice(3*k,3*k+3),t=>{
+      const p=g.attributes.position
+      return [p.getX(t),p.getY(t),p.getZ(t)]
+    })):[]
   const n=spurs[i][0][1].length/3
   const L=seq.slice(0,n),R=seq.slice(n)
   const tie=pieces(parts.ties).flat(),joists=pieces(parts.rim,true).flat()
-  const h=[17.897,26.675,35.401,43.252][i],lip=[.098,.073,.088,.058][i],mid=h+(lip+.185)*.5
-  const edge=[12.860,12.490,11.910,11.300][i]
+  const h=[17.897,26.675,35.401,43.252][i],lip=[.098,.073,.088,.058][i]
+  const mid=h+(.164+lip+.260)*.5,finish=h+lip+.260
+  const edge=[12.497528,11.975464,11.452493,11.017881][i]
+  const front=edge-(i===3?.1217:.1262)
   // The old inner octagon overlapped the principal beams. Check
   // all faces, including those near the tower axis and both skins.
   const slab=groups[first-2]
@@ -340,30 +353,29 @@ function crossing(i,parts,groups){
   for(const f of slab)for(const [x,y,z] of f)
     assert(y>=h+.164-.00001&&y<=h+.298+.00001,'old octagon below floor')
   const trim=groups[first+1].filter(f=>f.every(a=>a[1]>=h+lip+.20999&&a[1]<=h+lip+.24701))
-  assert.equal(trim.length,48)
-  for(const f of trim)for(const [x,y,z] of f)
-    assert(z>=edge-.00001&&z<=edge+.02001,'inset dark strip')
-  const ends=rim.filter(t=>t.every(v=>v[2]>edge-.00002&&Math.abs(v[1]-h-.185)<.00001))
-  const neighbor=ends.filter(t=>t.every(v=>v[0]<-1)).map(t=>t.map(rotate))
-  const seat=[contact(L,tie,false),contact(R,tie,false)]
+  assert.equal(trim.length,0,'no floating shadow strip')
+  assert(slab.flat().every(v=>v[2]<front+.00001),'slab inside the rim')
+  const ends=rim.filter(t=>t.every(v=>Math.abs(v[1]-finish)<.00001))
+  const neighbor=ends.map(t=>t.map(rotate))
+  const lower=pieces(i===3?parts.edge:parts.binder).flat()
+  const hip=joists.filter(t=>t.every(v=>v[0]>3&&v[2]>edge-.2))
+  const seat=[contact(L,lower,false,h+.164),contact(R,lower.map(f=>f.map(rotate)),false,h+.164)]
   const overlap=contact(L,R,true,mid)
-  const pad=[contact(L,neighbor,true,h+.185),contact(R,ends,true,h+.185)]
-  const top=[contact(L,joists,true,h+.185),contact(R,joists,true,h+.185)]
-  const label=JSON.stringify({floor:i+2,seat,overlap,pad,top})
-  // The two stocks cross at 45 degrees. On the fifth gallery their
-  // common inner shoulder is against the additional binder. Neither
-  // tip may cross the back shoulder of the pierced plank.
-  const inner=Math.max(edge-radii[i]-.291,i===3?1.3055:0)
-  const width=1000*(edge-radii[i]-.094-inner)
-  for(const [piece,project] of [[L,([x,y,z])=>z],[R,([x,y,z])=>(x+z)*Math.SQRT1_2]]){
-    const z=Math.min(...piece.flat().map(project))
-    assert(Math.abs(z-radii[i]-inner)<.000006,label+' '+z)
+  const pad=[contact(L,ends,true,finish),contact(R,neighbor,true,finish)]
+  const top=[contact(hip,tie,false,h+lip),contact(hip,ends,true,finish)]
+  const brace=[contact(L,hip,false),contact(R,hip,false)]
+  const label=JSON.stringify({floor:i+2,seat,overlap,pad,top,brace})
+  assert(top[0]>42000&&top[1]>(i===3?27000:1600),label)
+  if(i!==3){
+    assert(seat.every(x=>x>330000)&&pad.every(x=>x>370000),label)
+    assert(brace.every(x=>x>3600)&&Math.abs(brace[0]-brace[1])<1,label)
+    const width=1000*(edge-front)
+    assert(Math.abs(overlap-width*width*Math.SQRT2)<1,label)
+    const end=(edge+front)*.5*(Math.SQRT2-1)+[.429,.592,.496][i]
+    for(const [piece,axis] of [[L,v=>v[0]],[R,v=>(v[2]-v[0])*Math.SQRT1_2]]){
+      assert(Math.abs(Math.max(...piece.flat().map(axis))-end)<.000006,label)
+    }
   }
-  // The upper one also bears
-  // directly on the radial tie on both sides of the crossing.
-  assert(Math.abs(overlap-width*width*Math.SQRT2)<1,label)
-  assert(seat[0]>35000&&seat[1]>6000&&top.every(v=>v>55000),label)
-  assert(pad.every(v=>Math.abs(v-width*Math.SQRT2*66)<1)&&Math.abs(pad[0]-pad[1])<1,label)
   const plates=groups[first+3]
   assert(plates.length&&plates.every(tri=>tri.some(v=>v[1]>h+lip+.278||v[2]<radii[i]+1.03)),
     'duplicate false cut at projected tip')
@@ -375,16 +387,19 @@ function crossing(i,parts,groups){
     'inner binder contact '+[i,target,areaLeft,areaRight])
   // The bedding must sit above the octagonal slab and stop at its
   // outside edge. Measure the actual triangles before face culling.
-  const finish=h+lip+.260,front=radii[i]+[1.2485,1.2129,1.1945,1.3055][i]
   const bed=groups[first].filter(t=>t.every(([x,y,z])=>z>radii[i]-.17&&
     y>h+.278&&y<finish+.006&&Math.abs(Math.abs(x)-z*(Math.SQRT2-1))<.00001))
   assert.equal(bed.length,12)
   assert(bed.flat().every(([x,y,z])=>y>=h+.29799&&y<=finish+.00001&&z<=front+.00001))
   const base=groups[first-2]
   assert(contact(bed,base,false,h+.298)>6e6)
+  // The mitre turns onto the neighbouring face. Use the two outward
+  // normals; one z coordinate alone would count a tip on the return
+  // as penetrating the slab.
   assert(rim.flat().every(([x,y,z])=>z<edge-.21-.00001||
-    y>=finish-.00001||z>front-.00001))
-  return {seat,overlap,pad,top,heel:[areaLeft,areaRight]}
+    y>=finish-.00001||Math.max(z,(z+Math.abs(x))*Math.SQRT1_2)>front-.00001))
+  return {seat,overlap,pad,top,brace,heel:[areaLeft,areaRight]}
+
 }
 
 // At the inner binder, a diagonally cut foot still needs a slot in
@@ -469,20 +484,22 @@ function verify(i,hi){
   const parts=gallerySamples(i),installed=new Set(Object.values(groups).flat().map(faceKey))
   // The rim shares a draw with the railing. Only the rim's own contact
   // triangles may disappear from the intact tower, in either stream.
-  const {index,attributes:{position:p}}=parts.rim
-  const {mask}=parts.rim.userData.contacts
-  const vertex=k=>[p.getX(k),p.getY(k),p.getZ(k)]
   const contactsOnRim=[]
-  for(let j=0;j<index.count/3;j++){
-    if(!(mask.charCodeAt(j>>3)&(1<<(j&7))))continue
-    contactsOnRim.push(faceKey(Array.from(index.array.subarray(3*j,3*j+3),vertex)))
+  for(const part of [parts.rim,parts.crossTips].filter(Boolean)){
+    const {index,attributes:{position:p}}=part
+    const {mask}=part.userData.contacts
+    const vertex=k=>[p.getX(k),p.getY(k),p.getZ(k)]
+    for(let j=0;j<index.count/3;j++){
+      if(!(mask.charCodeAt(j>>3)&(1<<(j&7))))continue
+      contactsOnRim.push(faceKey(Array.from(index.array.subarray(3*j,3*j+3),vertex)))
+    }
   }
   assert.deepEqual(hiddenRim,contactsOnRim,`L${i+2} ${hi?'detail':'overview'} railing contact mask`)
   const fits=[]
   for(const [key,g] of Object.entries(parts)){
     const label=i+'-'+key
     assert.equal(atob(access[label][0]).length,Math.ceil(g.attributes.position.count/2),label+' lighting')
-    const set=pieces(g,key==='rim')
+    const set=pieces(g,key==='rim'||key==='crossTips')
     for(const piece of set)for(const tri of piece)assert(installed.has(faceKey(tri)),label+' missing from delivered mesh')
     if(key==='oblique'||key==='diagonal'||key==='lower'||key.startsWith('seat')){
       if(key==='seat2'&&i===1){
