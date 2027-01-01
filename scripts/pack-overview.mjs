@@ -1,5 +1,10 @@
-import {gzipSync,deflateRawSync} from 'node:zlib'
+import {readFileSync} from 'node:fs'
+import {gunzipSync,deflateRawSync} from 'node:zlib'
+import {initSync,gzip} from 'libdeflate-wasm'
 import {restoreOverview} from '../src/transport.js'
+
+// Build-time encoder only. The browser still reads an ordinary gzip stream.
+initSync(readFileSync(new URL(import.meta.resolve('libdeflate-wasm/libdeflate.wasm'))))
 
 // A carved edge often has one position and several normals. Intern
 // identical bit patterns without welding a single vertex. Depending on
@@ -36,8 +41,21 @@ function palettes(src,stride,componentType,offer){
     const codes=new Uint16Array(entries)
     const lanes=stride/width
     const order=first.map((_,i)=>i)
-    for(const sorted of [false,true]){
-      if(sorted){
+    // The lexical order of the byte strings starts with the least
+    // significant byte. Also try grouping similar vector components,
+    // once from each end. Decoding is independent of palette order.
+    const numeric=width>4&&entries>12
+    for(const sorted of numeric?[0,1,2,3]:[0,1]){
+      if(sorted>=2){
+        order.sort((a,b)=>{
+          for(let k=0;k<width;k+=unit){
+            const t=sorted===2?k:width-unit-k
+            const cmp=src.readUIntLE(first[a]+t,unit)-src.readUIntLE(first[b]+t,unit)
+            if(cmp)return cmp
+          }
+          return 0
+        })
+      }else if(sorted){
         const keys=Array.from(lookup.keys())
         order.sort((a,b)=>keys[a]<keys[b]?-1:keys[a]>keys[b]?1:0)
       }
@@ -176,10 +194,10 @@ export function packOverview(glb,json){
     table.push(entry)
   }
   const packed=Buffer.concat([file,...table])
-  // Smaller deflate blocks follow the changes of predictor between
-  // attributes better. Only the build is affected, not the wire format.
-  const result=gzipSync(packed,{level:9,memLevel:5})
-  const restored=restoreOverview(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.length))
+  const result=Buffer.from(gzip(packed,11))
+  // Verify the shipping bytes, including compression and the filter table.
+  const decoded=gunzipSync(result)
+  const restored=restoreOverview(decoded.buffer.slice(decoded.byteOffset,decoded.byteOffset+decoded.length))
   if(!Buffer.from(restored,0,glb.length).equals(glb))throw Error('Overview round-trip mismatch')
   return result
 }

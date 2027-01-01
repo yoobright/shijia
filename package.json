@@ -20,5 +20,8 @@
     "fflate": "0.8.2",
     "meshoptimizer": "1.0.1",
     "three": "0.180.0"
+  },
+  "devDependencies": {
+    "libdeflate-wasm": "1.0.0"
   }
 }
