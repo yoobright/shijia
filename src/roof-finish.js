@@ -180,7 +180,7 @@ function tiles(m,roll){
       // the visible part of the dome on the local slope. Direct sunlight
       // is handled separately by the moving shadow map. The same clay
       // must remain visible when the sun is off or the viewer orbits.
-      float washed=0., skyCut=1.;
+      float washed=0., skyCut=1., pocketLight=1.;
       if(p.y<${eaves[0].below}.){
         float tip=clamp(2.*abs(p.x)/${(eaves[1].front*Math.tan(Math.PI/8)).toFixed(5)}-1.,0.,1.);
         float lift=tip*tip*tip*tip;
@@ -449,18 +449,24 @@ function tiles(m,roll){
         float south=smoothstep(-.92,.46,aspect.y);
         float lee=smoothstep(.66,.897,-aspect.y);
         float deposit=.25+.10*channel+.06*porchRun+.06*silt;
-        float crestDry=cover?1.-smoothstep(.48+.055*lee,1.36,abs(vRoll.x)):0.;
+        float crestDry=cover?1.-smoothstep(.48-.25*lee,1.36-.17*lee,abs(vRoll.x)):0.;
         float drySide=smoothstep(.79,.98,aspect.y);
         float mantle=mix(.61,1.58-.47*drySide,south);
         float furrow=mix(.09,1.,south)*(1.-.25*drySide);
-        float lane=cover?mix(-.242,.35,crestDry):-.565;
-        float rinse=cover?mix(-.305,.49+2.67*lee,crestDry):-.285-.603*lee;
         float leach=mix(.49,.826+.14*drySide,south);
-        // Sunlit flanks dry quickly. Moisture persists towards the
-        // middle of the north bank, away from the exposed hip.
-        float bed=mix(leach,.222,lee);
+        // A watercourse stays damp for longer than the rounded cover.
+        // Retain its ash and moisture, but remove the cross-section's
+        // masking from the clay. Both the sun and sky see less of the
+        // trough where the accumulated fines have been washed away.
+        float bed=mix(leach,cover?.365:.222,lee);
+        float lane=cover?mix(-.19,.332,crestDry):-.19;
+        float rinse=cover?mix(-.22-.165*lee,.435+1.945*lee,crestDry):-.19-.17*lee;
         clay*=mix(mantle,bed*(1.-deposit),washed);
         clay*=1.+resolved*(lane*furrow+washed*rinse*(1.-.28*drySide));
+        if(!cover){
+          float recessed=.458*furrow+washed*(.28+.51*lee)*(1.-.28*drySide);
+          pocketLight-=resolved*recessed*(1.-.61*pointing);
+        }
         // A thin, chalky layer has a finite reflectance. Limit the
         // brightest grains without flattening adjacent clay or sunlight.
         vec3 excess=max(clay-vec3(.665),vec3(0.));
@@ -476,7 +482,10 @@ function tiles(m,roll){
       // between neighbouring stations. Recover the contact envelope per
       // fragment so it no longer follows the diagonals of those triangles.
       vec3 ceramicBody=diffuseColor.rgb;
+      diffuseColor.rgb=vec3(1.);
       #include <color_fragment>
+      vec3 bakedContact=diffuseColor.rgb;
+      diffuseColor.rgb=ceramicBody;
       float hipShade=toHip*(.59+.37*stainEdge);
       float atRoot=1.-smoothstep(.0,.58,run+.044*rain);
       float rollBase=smoothstep(.76,.998,abs(rollX));
@@ -489,11 +498,12 @@ function tiles(m,roll){
       // dark and light on opposite vertices of a single long roll.
       float wing=smoothstep(.62,.96,abs(p.x)/(.41421356*p.z));
       float replaceAO=cover?.61+.23*wing:.68+.15*wing;
-      diffuseColor.rgb=mix(diffuseColor.rgb,ceramicBody*contact,
+      vec3 tileContact=mix(bakedContact,vec3(contact),
                            replaceAO*(1.-.48*farView));
       float collarMask=cover?0.:.89*(1.-smoothstep(.165,.26,toLip));
       if(collarMask>0.){
         ${panCollar}
+        tileContact=mix(tileContact,vec3(1.),collarMask);
       }
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -530,7 +540,9 @@ function tiles(m,roll){
       }
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
-      reflectedLight.indirectDiffuse*=skyCut;
+      tileContact*=pocketLight;
+      reflectedLight.directDiffuse*=tileContact;
+      reflectedLight.indirectDiffuse*=skyCut*tileContact;
       reflectedLight.indirectSpecular*=skyCut;
     `)
   }

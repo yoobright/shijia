@@ -301,6 +301,9 @@ const bearing=`
     // The mortise retains its own contact. This belongs in the light
     // integral only, never in the texture colour.
     skyWood.z*=1.+openLip*(.21*outerEnd+.19*rollWear+.12*edge);
+    // The corner joint screens the court return at its foot. Leave the
+    // exposed rolls and the straight bays on their own sky aperture.
+    skyWood.z*=1.-.36*turn*foot;
     float wornNose=outerEnd*(1.-.38*rollWear);
     stockColour*=1.-wornNose*(.17+.24*(.54-burst)+.11*smoothstep(.60,.78,riseWood));
     float wearBand=max(.45*edge,shoulder)*noseBand*openLip;
