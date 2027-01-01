@@ -538,11 +538,15 @@ function tiles(m,roll){
         vec3 collarAxis=cross(vAcross,mat3(viewMatrix)*vec3(0.,1.,0.));
         ${collarNormal}
       }
+    `).replace('#include <lights_physical_fragment>',`
+      #include <lights_physical_fragment>
+      // Scale the diffuse lobe by the exposed fraction of rough clay
+      // before Three evaluates any light. Keep pigments, Fresnel and the
+      // direct-light accumulators untouched. The eave cuts only the sky.
+      material.diffuseColor*=tileContact*pocketLight;
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
-      tileContact*=pocketLight;
-      reflectedLight.directDiffuse*=tileContact;
-      reflectedLight.indirectDiffuse*=skyCut*tileContact;
+      reflectedLight.indirectDiffuse*=skyCut;
       reflectedLight.indirectSpecular*=skyCut;
     `)
   }

@@ -52,6 +52,8 @@ assert.equal(sources.size,groups.length)
 // must still use Three's normal direct-light pass, even with the sun off.
 const tiles=sources.get(materials.get('tile').key)[1]
 assert.doesNotMatch(tiles,/directionalLights\s*\[\s*\d|reflectedLight\.direct(?:Diffuse|Specular)\s*[*+\-/]?=/)
+assert(tiles.includes('material.diffuseColor*=tileContact*pocketLight;'))
+assert(tiles.includes('diffuseColor.rgb=ceramicBody;'))
 assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut;'))
 assert(tiles.includes('reflectedLight.indirectSpecular*=skyCut;'))
 // On either side of a gallery corner the two normals differ by 45 degrees.
