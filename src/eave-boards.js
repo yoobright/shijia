@@ -2,6 +2,7 @@ import {seatHeads} from './flying-seats.js'
 import {BufferAttribute} from 'three'
 import {eaveGrid,bindEaves} from './lip.js'
 import {endWear,paintWear} from './eave-wear.js'
+import {porchSeat,porchNose} from './rafter-layout.js'
 import {fitTips} from './rafter-tips.js'
 
 // Control stations on one side of the octagon in the GLB. Each row gives
@@ -28,6 +29,25 @@ for(const [i,[e,r,cover]] of courses.entries()){
   edgePhotos[id]='e'+i
 }
 const K=Math.tan(Math.PI/8)
+const relief=u=>.013+porchNose(u)*.45
+const tiltOut=u=>porchNose(u)*.47
+// Outer top arris of the porch board. Follow the original angular
+// stations, including the extra 227 mm at the hip. The wing rises
+// in the section and reaches out in plan at the same time.
+const front=[0,0,.09,.50,1.78,5.46,19.29,36.45,63.56,93.07,131.89,165.42,198.56,227]
+const shoulder=stations.map((u,i)=>{
+  const [e,r,cover,lift]=courses[0]
+  const z=r+front[i]*.001+.0245+tiltOut(u)
+  const y=e+lift[i]*.001+cover-.052-relief(u)
+  return [u*K*z,y,z]
+})
+export function dripSeat(x){
+  x=Math.abs(x)
+  let i=1
+  while(i<shoulder.length-1&&shoulder[i][0]<x)i++
+  const [a,b,c]=shoulder[i-1],[d,e,f]=shoulder[i],u=(x-a)/(d-a)
+  return [b+u*(e-b),c+u*(f-c)]
+}
 // Flying-rafter layout in the model, mirrored about the face centre.
 const heads=[52,47,43,41,39,37]
 const pitches=courses.map(([,r],i)=>((heads[i]-1)/(2*(1-.305/(K*r)))).toFixed(6))
@@ -43,7 +63,47 @@ export function fitEaveBoards(g,material){
   seatHeads(g,material,courses)
 }
 
+// The lower end of the roof lining and the backing behind the front
+// boards meet at the same arris. Keep the upper edge at the tile bed.
+function porchEdge(g,backing){
+  const {position:p,normal:n}=g.attributes
+  const [e,r,cover,lift]=courses[0]
+  if(!g.boundingBox)g.computeBoundingBox()
+  if(g.boundingBox.max.z<r-.001||g.boundingBox.min.y>e+.55)return
+  // The first pan runs over the head of the drip. The last
+  // 18 mm of the backing close this clay arris, above the fascia.
+  let changed=false,edge
+  for(let i=0;i<p.count;i++){
+    const z=p.getZ(i)
+    if(z<r-.0001||z>r+.23)continue
+    const u=Math.abs(p.getX(i))/(K*z)
+    const j=stations.findIndex(s=>Math.abs(s-u)<.0001)
+    if(j<0)continue
+    const dy=p.getY(i)-e-lift[j]*.001
+    if(backing&&Math.abs(dy-cover)<.0001){
+      if(!edge){
+        edge=new BufferAttribute(new Uint8Array(p.count),1,true)
+        g.setAttribute('dripFace',edge)
+      }
+      edge.setX(i,1)
+    }
+    if(Math.abs(dy)>.0001)continue
+    p.setY(i,p.getY(i)+porchSeat)
+    if(Math.abs(n.getY(i))>.5){
+      const x=n.getX(i),y=n.getY(i),z=n.getZ(i)-y*porchSeat/.65
+      const a=Math.hypot(x,y,z)
+      n.setXYZ(i,x/a,y/a,z/a)
+    }
+    changed=true
+  }
+  if(changed){
+    g.computeBoundingBox()
+    g.computeBoundingSphere()
+  }
+}
+
 export function fitBoardStock(g,material){
+  if(material===30||material===35||material?.name==='under'||material?.name==='eave')return porchEdge(g,material===35||material?.name==='eave')
   const name=typeof material==='number'?names[material]:material?.name
   if(material===26||name==='timber'){
     if(roundFits.has(g))return
@@ -92,6 +152,7 @@ export function fitBoardStock(g,material){
   const row=courses.find(([e,r])=>min.y<e+1 && max.y>e-.10 && max.z>r-.2 && max.z<r+.65)
   if(!row)return
   const [e,r,cover,lift]=row
+  const seat=row===courses[0]?porchSeat:0
   // The overview drops different stations on the two strips. Allow for
   // the maximum chord error (14.6 mm vertically, 7.1 mm radially) behind
   // the lower edge only. The full rafters keep the close-fitting seat.
@@ -112,10 +173,11 @@ export function fitBoardStock(g,material){
     const top=h>(upper?cover-.10:.015)
     // The wide board closes the variable distance below the tile bed.
     // The 63 mm lower batten stands proud and laps it by 3 mm.
-    const high=upper?cover-.052:.062,low=upper ? .059-(simplified ? .016 : 0) : -.001
+    const contact=seat?relief(ratio):0
+    const high=upper?cover-.052-contact:.062,low=upper ? .059-(simplified ? .016 : 0) : -.001
     const height=top?high:low
-    const depth=z-(upper ? .014 : 0)-(simplified&&!top ? .009 : 0)
-    p.setXYZ(i,ratio*K*depth,datum+height,depth)
+    const depth=z-(upper ? .014 : 0)-(simplified&&!top ? .009 : 0)+(seat?tiltOut(ratio):0)
+    p.setXYZ(i,ratio*K*depth,datum+height+(upper&&top?0:seat),depth)
     const slot=j+stations.length*(Number(x<0)+2*Number(top))
     station[i]=slot
     fronts[slot]=Math.max(fronts[slot],depth)
@@ -136,7 +198,7 @@ export function fitBoardStock(g,material){
     const tx=1.-dot*nx,ty=slope-dot*ny,tz=-dot*nz
     const length=Math.hypot(tx,ty,tz)
     t.setXYZW(i,tx/length,ty/length,tz/length,-1)
-    const paintHeight=upper&&!top ? .059 : height
+    const paintHeight=upper?(top?height-seat:.059):height
     uv.setXY(i,x/scale+e*.27,-Math.sign(nz)*paintHeight*2/scale+e*.53)
     mark.setXYZ(i,Number(top),0,1)
     changed=true
@@ -149,7 +211,8 @@ export function fitBoardStock(g,material){
     mark.setY(i,Math.min(1,inset*8))
     const ny=n.getY(i)
     if(Math.abs(ny)<.65)continue
-    const h=mark.getX(i)?(upper?cover-.052:.062):(upper ? .059 : -.001)
+    const taper=seat?relief(p.getX(i)/(K*p.getZ(i))):0
+    const h=mark.getX(i)?(upper?cover-.052-seat-taper:.062):(upper ? .059 : -.001)
     uv.setY(i,-(h+Math.sign(ny)*inset)*2/scale+e*.53)
   }
   if(!upper&&fitTips(g,mark,courses,false))changed=true
@@ -206,6 +269,18 @@ const cuts=`
     float hood=1.-smoothstep(.348,.482,vMapUv.y+.022*chip+.013*wear);
     float fray=hipFine*smoothstep(.73,1.14,radiusCut+.29*chip)*
       smoothstep(.05,.43,-chip+.32*grain-.27*wear);
+    if(row==0){
+      // Exposed latewood at the rim of the recessed round cuts.
+      // Partial arcs and asymmetric checks survive under the flying
+      // rafter. Filter the narrow rim independently of the darker heart.
+      float radius=radiusCut+.20*chip-.08*grain;
+      float w=clamp(.53*fwidth(radiusCut),.04,.28);
+      float arc=smoothstep(.61-w,.83+w,radius);
+      float broken=smoothstep(-.39,.24,.58*wear+.73*chip+.46*grain);
+      float fibre=arc*(.24+.76*broken)*(1.-.6*hood);
+      vec3 split=vec3(.355,.269,.184)*(1.+.48*grain+.43*chip);
+      endTone=mix(endTone,split,.73*fibre);
+    }
     endTone*=1.-.36*hood-.29*fray;
     diffuseColor.rgb=mix(diffuseColor.rgb,endTone,roundEnd);
     roughnessFactor=mix(roughnessFactor,.884+.063*hood+.04*fray,roundEnd*(.68+.26*core));
@@ -238,6 +313,11 @@ const cuts=`
     vec3 exposedCut=mix(vec3(.202,.128,.090),vec3(.173,.148,.130),weatherGrey);
     exposedCut*=(.27+.73*smoothstep(.12,.65,vColor.g))*(1.+.28*chip+.22*streak+.23*torn);
     vec3 timber=mix(exposedCut,diffuseColor.rgb,.29);
+    if(tier==0){
+      // A broad surviving wash is bounded by individual broken corners.
+      silver*=vec3(1.14,1.085,1.035);
+      coat=max(coat,smoothstep(.11,.69,hold-.7*flake)*(.76+.24*tongue));
+    }
     vec3 cut=mix(timber,silver,.88*coat);
     float seat=1.-smoothstep(.012,.28,1.-tip.y+.035*chip);
     cut*=1.-seat*.39;
@@ -348,7 +428,7 @@ function board(upper){
     // drag one pixel of varnish across the entire thickness of the board.
     float y=vLocalPoint.y;
     int level=eaveLevel(y);
-    const float heights[6]=float[6](${courses.map(([,r,h])=>(h-.111).toFixed(3)).join(',')});
+    const float heights[6]=float[6](${courses.map(([,r,h],i)=>(h-.111-(i===0?porchSeat:0)).toFixed(3)).join(',')});
     float depth=${upper?'heights[level]':'.063'};
     float bend=vEavePart.y*.125*step(.65,abs(vTimberNormal.y));
     vec2 q=vec2(vLocalPoint.x,vEavePart.x*depth+bend*(2.*vEavePart.x-1.));
@@ -407,6 +487,14 @@ function board(upper){
     float fixing=face*visible*smoothstep(-.65,.46,strike);
     wood*=1.-fixing*(.76*hole+.49*trail);
     wornBevel-=.0014*fixing*hole;
+    // The batten below the porch drips wears back to a pale cut.
+    // Do not carry the fascia's red film onto the projecting arris.
+    if(level==0){
+      float worn=smoothstep(-.27,.24,.64*scrape+.34*nick+.52*wash);
+      float clear=face*(.23+.52*worn);
+      float Y=dot(wood,vec3(.24,.67,.09));
+      wood=mix(wood,vec3(1.13,.975,.785)*(.064+.85*Y),clear);
+    }
     wood*=mix(.72,1.,face);
     wood*=1.+face*(.19*chipped-.31*max(0.,foot-chipped));
     // The projecting strip stands 50 mm in front of the flying rafter

@@ -303,7 +303,8 @@ function measure(stock,triangles,label,terminal){
   }
   assert(load>25000,JSON.stringify({label,load}))
   if(terminal){
-    const full=up.filter(f=>Math.abs(f.h-low)<.00001).reduce((a,f)=>a+area(f.plan),0)
+    const toe=/^[012]-seat0-0$/.test(label)?196.9*45:0
+    const full=toe+up.filter(f=>Math.abs(f.h-low)<.00001).reduce((a,f)=>a+area(f.plan),0)
     assert(Math.abs(load-full)<4,JSON.stringify({label,load,full}))
   }
   const point=[mx/load,mz/load]
@@ -358,15 +359,21 @@ function crossing(i,parts,groups){
   const ends=rim.filter(t=>t.every(v=>Math.abs(v[1]-finish)<.00001))
   const neighbor=ends.map(t=>t.map(rotate))
   const lower=pieces(i===3?parts.edge:parts.binder).flat()
-  const hip=joists.filter(t=>t.every(v=>v[0]>3&&v[2]>edge-.2))
+  const hip=joists.filter(t=>t.every(v=>v[0]>3&&(i!==3||v[2]>edge-.2)))
+  const head=pieces(parts.seat0).flat()
   const seat=[contact(L,lower,false,h+.164),contact(R,lower.map(f=>f.map(rotate)),false,h+.164)]
   const overlap=contact(L,R,true,mid)
   const pad=[contact(L,ends,true,finish),contact(R,neighbor,true,finish)]
-  const top=[contact(hip,tie,false,h+lip),contact(hip,ends,true,finish)]
+  const top=[i===3?contact(hip,tie,false,h+lip):
+    contact(hip,head,false),contact(hip,ends,true,finish)]
   const brace=[contact(L,hip,false),contact(R,hip,false)]
   const label=JSON.stringify({floor:i+2,seat,overlap,pad,top,brace})
   assert(top[0]>42000&&top[1]>(i===3?27000:1600),label)
   if(i!==3){
+    // Full-width support on both sides of the step in the radial
+    // billet. The two lateral ears must not be counted as the bed.
+    const sole=contact(hip,head,false,h),toe=contact(hip,head,false,h+lip+.016)
+    assert(Math.abs(sole-196.9*275)<1&&Math.abs(toe-196.9*45)<1,label+' '+[sole,toe])
     assert(seat.every(x=>x>330000)&&pad.every(x=>x>370000),label)
     assert(brace.every(x=>x>3600)&&Math.abs(brace[0]-brace[1])<1,label)
     const width=1000*(edge-front)
@@ -384,9 +391,9 @@ function crossing(i,parts,groups){
   assert(plates.length&&plates.every(tri=>tri.some(v=>v[1]>h+lip+.278||v[2]<radii[i]+1.03)),
     'duplicate false cut at projected tip')
   const heel=pieces(parts.lock).flat()
-  const areaLeft=contact(tie,heel,true,h+.082)
-  const areaRight=contact(tie,heel.map(t=>t.map(rotate)),true,h+.082)
-  const target=(i===3?80:93)*166/Math.cos(Math.PI/8)
+  const areaLeft=contact(i===3?tie:hip,heel,true,h+.082)
+  const areaRight=contact(i===3?tie:hip,heel.map(t=>t.map(rotate)),true,h+.082)
+  const target=(i===3?80:98.45)*166/Math.cos(Math.PI/8)
   assert(Math.abs(areaLeft-target)<1&&Math.abs(areaRight-target)<1,
     'inner binder contact '+[i,target,areaLeft,areaRight])
   // The bedding must sit above the octagonal slab and stop at its
@@ -400,7 +407,10 @@ function crossing(i,parts,groups){
   // The mitre turns onto the neighbouring face. Use the two outward
   // normals; one z coordinate alone would count a tip on the return
   // as penetrating the slab.
+  // The through hip is lower than the slab under its entire run
+  // inside the mitre. The step at its heel keys into the lock below.
   assert(rim.flat().every(([x,y,z])=>z<edge-.21-.00001||
+    i<3&&Math.abs(Math.cos(Math.PI/8)*x-Math.sin(Math.PI/8)*z)<.09846&&y<=h+.16401||
     y>=finish-.00001||Math.max(z,(z+Math.abs(x))*Math.SQRT1_2)>front-.00001))
   return {seat,overlap,pad,top,brace,heel:[areaLeft,areaRight]}
 

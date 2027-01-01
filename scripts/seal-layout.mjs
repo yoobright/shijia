@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import field from './seal-observations.json' with {type:'json'}
 import counts from './eave-observations.json' with {type:'json'}
 import plates from '../src/tile-marks.json' with {type:'json'}
-import grid from '../src/eave-rows.json' with {type:'json'}
+import {runCount} from '../src/eave-grid.js'
 
 function plateID(face){
   const key=face.slice(0,-1)
@@ -15,7 +15,7 @@ function plateID(face){
 // never counted as ordinary rolls. Do not interpolate motifs between anchors.
 export function modelStation(face,position){
   const key=face.slice(0,-1),level=Number(face.at(-1))
-  const from=counts[key][0][level],to=grid.ordinaryPerFace[level]
+  const from=counts[key][0][level],to=runCount(key,level)
   assert(Number.isInteger(position)&&position>=1&&position<=from)
   const x=position*(to+1)/(from+1)
   if(x%1!==.5)return Math.round(x)
@@ -65,7 +65,7 @@ export function registerSeals(){
   }
   const layout={}
   for(const [face,source] of Object.entries(observed)){
-    const n=grid.ordinaryPerFace[Number(face.at(-1))]
+    const n=runCount(face.slice(0,-1),Number(face.at(-1)))
     const row=Array(n).fill('?')
     source.forEach((mark,i)=>{
       const rim=rims.get(face+'-'+(i+1))

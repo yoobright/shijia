@@ -55,8 +55,8 @@ function timber({r,y,i,lip},tag){
           else uv.push(phase+h/2.4,.383+(axis===0?q:w)*.638)
         }else if(tag==='rim'||tag==='crossTips'){
           if(key===31){
-            if(cut)uv.push(.049+w*.302,.984-(h-lip)*.469)
-            else uv.push(.517+(q-1.38)/1.105,flat?.767-w*.445:.824-(h-lip)*.435)
+            if(cut)uv.push([.049,.215,.394,.544][i]+w*.306,.996-h*.396)
+            else uv.push(.517+(q-1.38)/1.105,flat?.767-w*.445:.844-h*.378)
           }else{
             // The far return continues the next bay in reverse.
             const x=key===29?-X-q:X+q
@@ -234,11 +234,13 @@ function radial(layer,kind){
   const {member,finish}=timber(layer,'seat'+kind)
   const hip=kind===0
   const post=kind===1
-  const w=.1535,half=i===3?widths[kind]:.093
+  const w=.1535,half=i===3?widths[kind]:hip?.09845:.093
   const reach=i===3?.812:hip?1.137:1.131
   const mid=hip?reach/C:reach
-  const A=Math.min(mid-w,hip?(back-w*S)/C-.050:back-.05)
-  const B=hip&&i===0?1.373:Math.max(mid+w,hip?(front-half*S)/C+.044:front+.045)
+  const stepped=hip&&i<3
+  const toe=front/C+.044
+  const B=stepped?toe+.045:Math.max(mid+w,hip?(front-half*S)/C+.044:front+.045)
+  const A=stepped?B-.320:Math.min(mid-w,hip?(back-w*S)/C-.050:back-.05)
   const height=Math.min(lip-.005,.081)
   const q=d=>hip?(d-half*S)/C:d
   const end=d=>hip?(d-w*S)/C:d
@@ -247,7 +249,14 @@ function radial(layer,kind){
     const sole=plan(-widths[kind],widths[kind],mid-.095,mid+.095,feet[kind]-y)
     const shoulder=plan(-w,w,A,B,-.026)
     skirt(face,sole,shoulder,[155,186,212,181])
-    face(plan(-half,half,A,B,0),2,1,106)
+    face(plan(-half,half,A,stepped?toe:B,0),2,1,106)
+    if(stepped){
+      // A solid ledge in front of the housing. The new radial end
+      // rests on this bed, above the hollow between the rear ears.
+      const h=lip+.016
+      face(plan(-half,half,toe,B,h),2,1,121)
+      face([[-half,toe,0],[half,toe,0],[half,toe,h],[-half,toe,h]],1,-1,143)
+    }
     for(const sign of [-1,1]){
       const L=sign*w,R=sign*half
       const cut=[[L,A],[R,A],[R,q(back)],[L,end(back)],[L,end(front)],[R,q(front)],[R,B],[L,B]]
@@ -256,10 +265,16 @@ function radial(layer,kind){
       // below the bed instead of intersecting separate ear blocks.
       for(const side of [-1,1]){
         const p=cut.slice(side<0?0:4,side<0?4:8)
-        const bottom=level(p,0),top=level(p,height)
+        const frontEar=stepped&&side===1
+        const bottom=level(p,0),top=level(p,frontEar?lip+.016:height)
         face(top,2,1,175)
         for(let j=0;j<4;j++){
           const k=(j+1)%4
+          if(frontEar&&j===2)continue
+          if(frontEar&&j===1){
+            face([bottom[1],[R,toe,0],[R,toe,lip+.016],top[1]],0,-sign,126)
+            continue
+          }
           face([bottom[j],bottom[k],top[k],top[j]],j%2?0:1,j%2?(j===1?-sign:sign):j===0?-1:1,
             [143,126,side<0?148:216,179][j])
         }
@@ -267,7 +282,11 @@ function radial(layer,kind){
     }
     for(let j=0;j<4;j++){
       const k=(j+1)%4
-      face([shoulder[j],shoulder[k],level([shoulder[k]],0)[0],level([shoulder[j]],0)[0]],
+      // Keep the vertical face a single cut through both ears and
+      // the ledge. A hidden line at the shoulder can cross the face
+      // as a change of UV or occlusion under grazing light.
+      const top=stepped&&j===2?lip+.016:0
+      face([shoulder[j],shoulder[k],level([shoulder[k]],top)[0],level([shoulder[j]],top)[0]],
         1-j%2,j===1||j===2?1:-1,[141,177,213,179][j])
     }
   }
@@ -280,7 +299,7 @@ const rear=[.835,.805,.830,.47478]
 function binder(layer,lock=false){
   const {r,i,pitch,widths,front,back,lip}=layer
   const {member,finish}=timber(layer,lock?'lock':i===3&&front>1?'edge':'binder'),face=member(0,Math.PI/2,4,false,-(back+front)/2,.082)
-  const [h,p,c]=lock&&i===3?[.080]:i===3?widths:[.093,.093,.093]
+  const [h,p,c]=lock&&i===3?[.080]:i===3?widths:[.09845,.093,.093]
   function span(d){
     const end=t*(r+d)
     if(lock)return [-end,-end+h/C,end-h/C,end]
@@ -401,7 +420,7 @@ function outriggers(layer){
     skirt(face,low,high,[128,176,195,163])
     face(high,2,1,120)
   }
-  scribed(layer,member,2)
+  if(i===3)scribed(layer,member,2)
   return finish()
 }
 

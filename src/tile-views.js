@@ -1,4 +1,5 @@
 // Photo picks and projected model centres are stored independently in crop pixels.
+import {runCount} from './eave-grid.js'
 import rows from './eave-rows.json'
 import sealGuide from './seal-guide.json'
 import samples from './tile-marks.json'
@@ -81,12 +82,12 @@ function view(id){
   const [label,left,right,source]=sources[face]
   const credit=id==='so0'?angles.find(a=>a.id==='south').credit:source
   const {size,ends,marks,estimated,observed,model}=samples[id]
-  const count=rows.ordinaryPerFace[level]
+  const count=runCount(({so:'S',ea:'E',we:'W',no:'N'})[face]??face.toUpperCase(),level)
   const diameter=metric(rows.diameterMm[level])
   const pitch=metric(2*Math.tan(Math.PI/8)*rows.eaveRadiusMm[level]/(count+1))
   const [[x0,y0],[x1,y1]]=ends
   const span=x1-x0
-  const caption=`模型同层每面推排 ${count} 枚，角瓦另计。外径约 ${diameter} 厘米，基准中心距约 ${pitch} 厘米。${level===5?"五层各面影像估读差异较大。":""}`
+  const caption=`模型本面推排 ${count} 枚，角瓦另计。外径约 ${diameter} 厘米，基准中心距约 ${pitch} 厘米。${level===5?"五层各面影像估读差异较大。":""}`
   const mid=marks?.[2*Math.floor(observed/2)+1]??(y0+y1)/2
   const spots=[
     [left,x0+.085*span,y0,.31*span,.19*span,notes[id]+' 两枚圆当之间的凹弧为滴水。','left-end'],

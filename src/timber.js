@@ -490,6 +490,10 @@ const eaveCuts=`
     float fray=smoothstep(.64,1.2,radius+.48*fibre);
     float loss=detail*(.26*fibre+.26*pore+.24*fray-.68*max(heart,check));
     vec3 aged=mix(vec3(1.10,.99,.91),vec3(.51,.38,.345),lower);
+    // The porch cuts have a pale, fractured circumference. Apply
+    // the brown core and worn fibres at one scale on the end itself.
+    // Dimming the entire end grain here would also stain those edges.
+    if(vLocalPoint.y<12.)aged=mix(aged,vec3(.91,.82,.75),lower);
     vec3 pigment=mix(vec3(.85,.80,.78),aged,detail);
     // Weather under the lip is correlated across nearby ends. Keep
     // short groups of fresh cuts amongst the darkened old timber.

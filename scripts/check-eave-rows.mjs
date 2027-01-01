@@ -1,3 +1,4 @@
+import {runCount} from '../src/eave-grid.js'
 import {checkRoofTiles} from './check-roof-tiles.mjs'
 // Verify the drawn vertices, not just the number of named nodes. A stamp
 // has one fan, with a split centre and a separate sleeve around the rim.
@@ -10,7 +11,7 @@ import layout from '../src/seal-layout.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
-const {ordinaryPerFace,diameterMm,westPorchShiftMm,cornerDiameterMm,eaveRadiusMm,shoulders,recess}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
+const {ordinaryPerFace,diameterMm,westPorchShiftMm,eastPorchShiftMm,cornerDiameterMm,eaveRadiusMm,shoulders,recess}=JSON.parse(readFileSync(new URL('../src/eave-rows.json',import.meta.url)))
 const bearings=['S','SE','E','NE','N','NW','W','SW']
 
 // Rows contain photographic estimates (count, diameter in mm) for the
@@ -43,7 +44,7 @@ function checkPhotos(){
         :[webp.readUInt16LE(26)&16383,webp.readUInt16LE(28)&16383]
       assert.deepEqual(dimensions,size,'Mismatched photo frame '+id)
     }
-    assert.equal(model.length,ordinaryPerFace[level]*2,'Wrong number of model ticks '+id)
+    assert.equal(model.length,runCount(sector,level)*2,'Wrong number of model ticks '+id)
     for(let i=0;i<model.length;i+=2){
       assert(model[i]>(i?model[i-2]:0) && model[i]<size[0],'Unordered projected marks '+id)
       assert(model[i+1]>=0 && model[i+1]<size[1],'Off-frame projection '+id)
@@ -119,11 +120,11 @@ export function checkEaveRows(doc,attribute,name,drips){
     for(let d=1;d<=12;d++)assert(samePhotoPairs(d,2).different>0)
     assert.equal(layout.SE2.slice(-12),'RRRRRUCCLLRC')
     assert.equal(layout.S4.toUpperCase(),'C'.repeat(36))
-    assert.equal(layout.S3.slice(25,32),'RR?CCRR')
+    assert.equal(layout.S3.slice(24,31),'RR?CCRR')
     assert.equal(layout.SW3.slice(30),'RR?C?CRR')
-    assert.equal(layout.SW2.slice(0,12),'C??CrC?CCC?R')
-    assert.deepEqual([20,21].map(x=>modelStation('W3',x)),[19,20])
-    assert.equal(layout.W3.slice(13,21).toUpperCase(),'RRCRRRCC')
+    assert.equal(layout.SW2.slice(0,13),'C??CrC?CC?C?R')
+    assert.deepEqual([20,21].map(x=>modelStation('W3',x)),[20,21])
+    assert.equal(layout.W3.slice(13,22).toUpperCase(),'RRCRR?RCC')
     assert.deepEqual([5,11,32].map(x=>layout.W2[x-1]),['R','R','R'])
     assert.equal(layout.W4[10],'r')
     assert.equal(layout.S2.slice(4,7),'rRR')
@@ -245,22 +246,23 @@ export function checkEaveRows(doc,attribute,name,drips){
       for(let j=0;j<rotations.length;j+=4){
         const sector=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
         const key=bearings[sector]
-        assert.equal(xs.length,ordinaryPerFace[level],key+' eave '+level)
+        assert.equal(xs.length,runCount(key,level),key+' eave '+level)
         stamps(key,level)
         checkSeams(level,key,xs)
         const size=diameterMm[level]
         const fit=shoulders[key]?.[level]
         const pitch=2*Math.tan(Math.PI/8)*eaveRadiusMm[level]/(xs.length+1)
         const mid=Math.floor(xs.length/2)
-        if(key==='W'&&level===0){
+        if((key==='W'||key==='E')&&level===0){
+          const knots=key==='W'?westPorchShiftMm:eastPorchShiftMm
           // Check each span between photo control points of the central bay.
           // Remove the plan flare before comparing bay widths.
           const station=x=>1000*x*eaveRadiusMm[level]/(1000*centres.get(x).z-162)
-          for(let i=1;i<westPorchShiftMm.length;i++){
-            const [a,u]=westPorchShiftMm[i-1],[b,v]=westPorchShiftMm[i]
+          for(let i=1;i<knots.length;i++){
+            const [a,u]=knots[i-1],[b,v]=knots[i]
             const step=pitch+(v-u)/(b-a)
             for(let k=Math.max(a+1,9);k<=Math.min(b,xs.length-9);k++){
-              assert(Math.abs(station(xs[k])-station(xs[k-1])-step)<.1,'Unexpected west porch spacing')
+              assert(Math.abs(station(xs[k])-station(xs[k-1])-step)<.1,'Unexpected porch spacing '+key)
             }
           }
         }else assert(Math.abs((xs[mid]-xs[mid-1])*1000-pitch)<.1,'Unexpected pitch')

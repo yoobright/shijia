@@ -1,6 +1,6 @@
 # 檐口第一节筒瓦与板瓦叠口
 
-[西三层](https://shijia-ten.vercel.app/#compare/we3) · [南三层](https://shijia-ten.vercel.app/#compare/so3) · [瓦当计数与底片索引](seal-layout.md) · [檐口记录](../scripts/cover-heads.json)
+[副阶的尺寸、光位与复算](porch-light.md) · [西三层](https://shijia-ten.vercel.app/#compare/we3) · [南三层](https://shijia-ten.vercel.app/#compare/so3) · [瓦当计数与底片索引](seal-layout.md) · [檐口记录](../scripts/cover-heads.json)
 
 由檐外面向塔身，普通瓦从左数，角瓦另计。瓦当的纹样、背后露出的细条、露头与瓦背的接触位置分三次判读。瓦垄数有出入时，按两端角瓦独立配准。用 [modelStation](../scripts/seal-layout.mjs) 在同一垄安置纹样及露头。不能从地面相片上的暗点垂直往下找瓦当。
 

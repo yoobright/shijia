@@ -130,6 +130,9 @@ function backdrop(minutes,events,height,grey,night,moon){
 export function bindDaylight(light){
   const date=$('sunDate'),year=$('sunYear'),time=$('sunTime'),cloud=$('cloud')
   const choices=document.querySelectorAll('#lighting button,#lunarEvents button')
+  // The time slider steps in minutes. Keep the photo's seconds in
+  // the solar calculation until the user chooses another time.
+  let seconds=0
   let current='',events,yearStart,inputFrame=0,queuedDay
   // Calendar work includes an entire day of lunar positions. Sample only
   // the last drag position before paint. Buttons and typed dates stay immediate.
@@ -169,11 +172,11 @@ export function bindDaylight(light){
     }
     if(queuedDay&&queuedDay!==current)calendar(queuedDay)
     queuedDay=null
-    const minutes=+time.value,grey=cloud.value/100
+    const minutes=+time.value+seconds/60,grey=cloud.value/100
     const {altitude,azimuth}=solarPosition(current,minutes)
     const moon=lunarPosition(current,minutes)
     const night=1-smoothstep(altitude,-10,0)
-    const text=clock(minutes)
+    const text=clock(+time.value)+(seconds?':'+pad(seconds):'')
     $('clock').value=text
     time.setAttribute('aria-valuetext',text)
     $('sunAngles').textContent='太阳　'+angles(azimuth,altitude)
@@ -190,9 +193,10 @@ export function bindDaylight(light){
     queuedDay=iso(new Date(yearStart+(year.value-1)*day))
     queueInput()
   }
-  time.oninput=cloud.oninput=queueInput
+  time.oninput=()=>{seconds=0;queueInput()}
+  cloud.oninput=queueInput
   $('moonTime').dataset.minute=1260
-  for(const b of choices)b.onclick=()=>{time.value=b.dataset.minute;update()}
+  for(const b of choices)b.onclick=()=>{seconds=0;time.value=b.dataset.minute;update()}
   for(const [name,amount] of Object.entries(weather)){
     const button=document.createElement('button')
     button.textContent=name
@@ -200,14 +204,16 @@ export function bindDaylight(light){
     $('weather').append(button)
   }
   $('sunNow').onclick=()=>{
+    seconds=0
     const now=beijing()
     calendar(iso(now));time.value=now.getUTCHours()*60+now.getUTCMinutes();update()
   }
-  function reset(minutes=600,selectedDate){
+  function reset(minutes=600,selectedDate,cloudCover=0){
     const fallback=beijing().getUTCFullYear()+'-08-16'
     date.value=selectedDate||fallback
     calendar(date.validity.valid?date.value:fallback)
-    time.value=minutes;cloud.value=0;update()
+    seconds=Math.round(minutes*60)%60
+    time.value=Math.floor(minutes);cloud.value=cloudCover;update()
   }
   $('sunReset').onclick=()=>reset()
   paintHills($('sunHills'))

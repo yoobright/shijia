@@ -226,7 +226,10 @@ function reduce(name,prim,forced,refs){
   // A diagonal left by collapsing opposite corners leaves the middle
   // of a bearing above the socket. Keep the original streamed row.
   const housed=prim.material===22&&/^L1_(副阶|明层)·外槽阑额与普拍枋$/.test(name)
-  const e=housed||name.endsWith('·瓦当与滴水')||['lion','beast','dais-steps','ashlar'].includes(surface)?0:tolerance(name,mat)
+  // These narrow boards follow a changing bed-to-drip depth. A
+  // chord between the two swept ends projects through the central pans.
+  const fascia=prim.material===37&&name==='L1_副阶·角梁与檐边'
+  const e=fascia||housed||name.endsWith('·瓦当与滴水')||['lion','beast','dais-steps','ashlar'].includes(surface)?0:tolerance(name,mat)
   let result=ix,err=0
   if(e&&ix.length>=24&&mat!=='trim'){
     const attrs=new Float32Array(pos.length/3*5)
@@ -439,7 +442,8 @@ function merge({rows,material,chunk,underside,variant}){
     const glazed=rows.every(r=>r.glazed)
     const finish=glazed||underside||variant||rows.every(r=>r.finish)
     primitive.extras={sid:finish?null:sid++,chunk,sources:rows.map(r=>r.source)}
-    if(finish)(glazed?glazedMasks:variant?tileVariants:underside?soffits:finishes).push(primitive.extras)
+    if(variant)tileVariants.push([variant,primitive.extras])
+    else if(finish)(glazed?glazedMasks:underside?soffits:finishes).push(primitive.extras)
   }
   for(const key of Object.keys(rows[0].at)){
     const size=key==='TEXCOORD_0'?2:['COLOR_0','TANGENT'].includes(key)?4:3
@@ -477,6 +481,23 @@ function merge({rows,material,chunk,underside,variant}){
       {target:34962,...(cols!==size?{byteStride:cols*2}:{})})
   }
   return primitive
+}
+// Structural part numbers also address the west grille and the mounting
+// points of the plaques. Splitting a run into more directions must not
+// create a new earlier slot for a wall or a tie in that direction.
+// These are the published rotation sets, in slot order, for the two
+// floors where a split introduced a single-face group ahead of the wall.
+const directions=rot=>rot.map(([,y,,w])=>Math.round(8*Math.atan2(y,w)/Math.PI)).join('')
+const structure={
+  L1:'04 123567 0 4 01234567 056 1237 057 124 3 6 046 12 357 0134 267 5 1 7 1234567 2 0246 1357',
+  L3:'01234567 0246 1357 135 7 0 246 026 4 67 12 0345 134 27 56 1 2 6'
+}
+function batchesFor(name,bucket){
+  const saved=structure[name.split('_')[0]]
+  if(!stream||!saved)return bucket
+  const slots=new Map(saved.split(' ').map((key,i)=>[key,i]))
+  const rank=([key])=>slots.get(directions(JSON.parse(key)))??slots.size
+  return [...bucket].sort((a,b)=>rank(a)-rank(b))
 }
 const rotations=new Map()
 for(const parent of g.scenes[0].nodes){
@@ -526,14 +547,17 @@ for(const parent of g.scenes[0].nodes){
       }
       // Keep the roll, stamp and trough on one slope in the same request.
       // Only fetch their other azimuths if those are also visible.
-      const sectors=variant?rot.map(([,y,,w])=>Math.round(8*Math.atan2(y,w)/Math.PI)).join(''):''
-      const file=variant&&chunk?chunk.replace(/-(tiles|ends)$/,'-rows-'+sectors):chunk
+      const sectors=variant?directions(rot):''
+      // The resident clay fillet has no URL but occupies the first
+      // slot of the same run as the five streamed ceramic surfaces.
+      const run=variant&&component(name).replace(/-(tiles|ends)$/,'-rows-'+sectors)
+      const file=run&&chunk?run:chunk
       if(!groups.has(groupKey)||groups.get(groupKey).slot)
-        groups.set(groupKey,{material:p.material,rows:[],chunk:file,variant})
+        groups.set(groupKey,{material:p.material,rows:[],chunk:file,variant:run})
       groups.get(groupKey).rows.push(row)
     }
   }
-  for(const [key,groups] of bucket){
+  for(const [key,groups] of batchesFor(layer.name,bucket)){
     const rot=JSON.parse(key)
     const name=layer.name+'·'+level.children.length
     // Splitting the dou bottoms from the unstreamed 'under' batch
@@ -559,7 +583,26 @@ for(const parent of g.scenes[0].nodes){
     level.children.push(out.nodes.push(node)-1)
   }
 }
-for(const entry of [...finishes,...soffits,...tileVariants,...glazedMasks])entry.sid=sid++
+// A sector formerly sharing its rolls can keep one slot when split.
+// Keep all other chunk URLs byte-identical by appending only new groups.
+const reservedRows=[
+  ['L1-porch','57 1 3 6'],['L1','0134 267 5'],['L2','4 0 56 1 2 3'],
+  ['L3','0 134 27 5'],['L4','026 14 37 5'],['L5','012346 5 7']
+].flatMap(([id,rows])=>rows.split(' ').map(key=>id+'-rows-'+key))
+const groups=new Map()
+for(const [run,entry] of tileVariants){
+  if(!groups.has(run))groups.set(run,[])
+  groups.get(run).push(entry)
+}
+for(const entry of [...finishes,...soffits])entry.sid=sid++
+for(const run of reservedRows){
+  const rows=groups.get(run)
+  if(!rows)continue
+  for(const entry of rows)entry.sid=sid++
+  groups.delete(run)
+}
+for(const entry of glazedMasks)entry.sid=sid++
+for(const rows of groups.values())for(const entry of rows)entry.sid=sid++
 out.buffers=[{byteLength:length}]
 const head=Buffer.from(JSON.stringify(out))
 const padded=(head.length+3)&~3

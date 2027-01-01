@@ -1,3 +1,4 @@
+import {dripSeat} from './eave-boards.js'
 import {BufferAttribute} from 'three'
 import {fitSeals} from './seal-faces.js'
 import {sectionFor} from './tile-sections.js'
@@ -59,21 +60,31 @@ function scallop(g,base,offset,depth,stamp,strength){
 // Stations on each of the four sides of the two folded edges, ordered
 // left to right. Bend before cutting petals so the fold is watertight.
 const tails=[0,3,5,7,9]
+// On the simplified underside only the rear centre (23) survives.
+// The porch return rests on the front edge of the fascia. Its
+// inner rim must be below the last plate so water runs off it.
 const coarse=[[1,2,4,6,8],[10,13,15,17,19],[11,12,14,16,18],[20,22,24,25,27]]
 function bend(g,i,far,fit,weather,wing){
   const {position:p,normal}=g.attributes
   const half=far?2:4
   const sag=(fit.hollow+6*weather)*(wing?.53:1)
   const gauge=fit.thickness-3*weather
+  // The visible ends of the porch watercourses are broader than
+  // a parabola. The raised cheeks curve upwards beside the two
+  // adjacent discs. Keep their original seats and the central level.
+  const cheek=(fit.cheek??0)*(wing?.50:1)
   for(let j=1;j<2*half;j++){
     const x=j/half-1,u=1-x*x
     // Lower the valley and pinch the outer thirds of the return. The
     // four shared seats stay fixed. Raise the buried tail just enough
     // that the pan above laps the head without an exposed timber sliver.
     const rear=i+(far?tails[j]:j)
-    const bearing=(.011+.0002*sag)*u*u
+    const bearing=cheek ? .0018*u : (.011+.0002*sag)*u*u
+    const stock=cheek ? .0375*u : 0
     p.setY(rear,p.getY(rear)+bearing)
-    const fall=sag*u*(1.03-.03*u)
+    const heel=i+(far?23:45+j)
+    if(stock&&(!far||j===half))p.setY(heel,p.getY(heel)+stock)
+    const fall=sag*u*(1.03-.03*u+cheek*x*x*(1.38+.62*x*x))
     const thin=6.75*x*x*x*x*u*fit.relief
     for(let k=0;k<4;k++){
       const id=i+(far?coarse[k][j]:(k+1)*9+j)
@@ -82,13 +93,36 @@ function bend(g,i,far,fit,weather,wing){
       if(k===0||k===3){
         // Tilt the normals of the waterway and underside by the extra
         // fall along the overhang; preserve the hard edge on the die.
-        const slope=(sag*(2.06-.12*u)+(k===3?2*gauge+13.5*x*x*(2-3*x*x)*fit.relief:0))*x/132
+        const side=cheek*(-2.76+3.04*x*x+3.72*x*x*x*x)
+        const slope=(sag*(2.06-.12*u+side)+(k===3?2*gauge+13.5*x*x*(2-3*x*x)*fit.relief:0))*x/132
         const ny=normal.getY(id),nx=normal.getX(id)-ny*slope
-        const nz=normal.getZ(id)+ny*(k===0?(drop+1000*bearing)/189:drop/162)
+        const nz=normal.getZ(id)+ny*(k===0?(drop+1000*bearing)/189:(drop+1000*stock)/162)
         const mag=Math.sqrt(nx*nx+ny*ny+nz*nz)
         normal.setXYZ(id,nx/mag,ny/mag,nz/mag)
       }
     }
+  }
+}
+
+// The projecting return has a shoulder behind the front edge.
+// Solve the inner elevation from that edge and from the board under
+// each individual pan. Only the underside moves. Neither the opening
+// at the front nor the course above it depends on the cut of the die.
+function setSeat(p,i,far,deep){
+  const back=i+(far?23:deep?52:49)
+  const end=i+(far?24:deep?42:40)
+  const next=deep&&!far?end+1:end
+  const x=p.getX(back),z=p.getZ(back)
+  const [y,r]=dripSeat(x)
+  const gauge=.5*(p.getZ(end)+p.getZ(next))-z
+  const drop=.5*(p.getY(end)+p.getY(next))
+  const t=(r-z)/gauge
+  const set=(y-.001-drop*t)/(1-t)
+  const offset=set-p.getY(back)
+  p.setY(back,set)
+  if(!far&&!deep)for(let k=1;k<4;k++){
+    const dy=offset*(1-k*k/16)
+    for(const j of [back-k,back+k])p.setY(j,p.getY(j)+dy)
   }
 }
 
@@ -107,7 +141,7 @@ export function fitDrips(g,m){
   const sleeve=far?16:32,apron=far?22:48,width=far?28:54
   const n=(g.index.count/3-apron)/(sleeve+apron)
   if(!Number.isInteger(n)||n<30||p.count!==n*(far?18:34)+(n+1)*width)return
-  const fit=sectionFor(n)
+  const fit=sectionFor(n,p.getY(0))
   if(!fit)return
   const first=p.count-(n+1)*width
   // On unstamped islands, x encodes the sleeve's two rings (.2–.8)
@@ -154,6 +188,7 @@ export function fitDrips(g,m){
     }else{
       for(let k=0;k<18;k++)stamp.setXYZ(i+18+k,(k%9)/8,Number(k>=9),strength)
     }
+    if(fit.cheek)setSeat(p,i,far,deep)
     // On the *unstamped* waterway Y is free. Mark just the buried
     // rear edge, which intersects the last pan at a variable depth.
     if(far){

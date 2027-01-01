@@ -48,6 +48,17 @@ function curve(v){
   }
 }
 
+// Raise the short outer end only. The east porch photo places the
+// square head 0.95 bay below the antefix centre, the round one 1.32.
+// The latter and the inner bearing were already within the image error.
+// This is an inferred correction in metres, not a measured dimension.
+export const porchSeat=.09
+// Fit the return on the straight run only. Preserve the mitred
+// corners and their pitched seats at the outer control stations.
+export function porchNose(u){
+  const x=Math.max(0,Math.min(1,(Math.abs(u)-.40)/.35))
+  return .045*(1-x*x*(3-2*x))
+}
 const cache=[]
 export function rafterLayout(level,courses){
   if(cache[level])return cache[level]
@@ -133,7 +144,7 @@ export function rafterLayout(level,courses){
         const w=i===0?.093:i===3?.092:.101
         const a=kind?Math.atan2(was[0][0]-was[1][0],was[0][2]-was[1][2]):Math.atan(oldSlope)
         const b=kind?yaw:Math.atan(f)
-        const section={i,station:half-j,x,y:y-h/2,z,X:v[0],Y:v[1]-h/2,Z:v[2],sin:Math.sin(b-a),cos:Math.cos(b-a),
+        const section={i,station:half-j,x,y:y-h/2,z,X:v[0],Y:v[1]-h/2+(!kind&&level===0&&i<2?porchSeat:0),Z:v[2]+(!kind&&level===0&&i<2?porchNose(ratio):0),sin:Math.sin(b-a),cos:Math.cos(b-a),
           radius:kind?.061**2:(h*h+w*w)/4,roll:roll*deg*fan,rake:rake*fan}
         for(let k=Math.floor((x-.078)*5);k<=Math.floor((x+.078)*5);k++)
           (buckets[kind][k]??=[]).push(section)

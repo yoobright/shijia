@@ -23,7 +23,7 @@ export function checkDrips(part,attribute,count,far){
   assert.equal(g.index.count,raw.length)
   assert.deepEqual(p.array.subarray(0,first*3),source.subarray(0,first*3),'Round seal moved')
   const point=k=>new Vector3().fromBufferAttribute(p,k)
-  const fit=sectionFor(count)
+  const fit=sectionFor(count,g.attributes.position.getY(0))
   for(let j=0;j<first;j+=far?18:34){
     const mid=.5*(p.getZ(j)+p.getZ(j+(far?2:1)))
     for(let k=j;k<j+(far?18:34);k++){

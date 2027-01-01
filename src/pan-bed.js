@@ -1,3 +1,4 @@
+import {runCount,sectors,lengths} from './eave-grid.js'
 import {BufferAttribute} from 'three'
 import {eaves} from './roof-tiles.js'
 import rows from './eave-rows.json' with {type:'json'}
@@ -7,6 +8,50 @@ const clamp=x=>Math.max(0,Math.min(1,x))
 function ramp(a,b,x){
   const t=clamp((x-a)/(b-a))
   return t*t*(3-2*t)
+}
+
+// The same 27 source meridians are used in both LODs. Reuse one set
+// of channel sections per count. Combining all phases in one mesh
+// tessellates the hidden half of every pan on eight slopes.
+export function separatePans(root){
+  const extra=[],sources=new Map()
+  root.updateMatrixWorld(true)
+  root.traverse(o=>{
+    if(!o.isMesh||o.material.userData.surface!=='pan')return
+    const g=o.geometry,level=eaves.findIndex(f=>g.attributes.position.getY(0)<f.below)
+    if(lengths[level]?.length===1||g.userData.panRun||g.hasAttribute('panBed'))return
+    if(!sources.has(g))sources.set(g,new Map())
+    const grids=sources.get(g),groups=new Map()
+    const batch=o.isInstancedMesh,axis=o.matrixWorld.clone()
+    for(let i=(batch?o.count:1)-1;i>=0;i--){
+      if(batch){o.getMatrixAt(i,axis);axis.premultiply(o.matrixWorld)}
+      const id=(8+Math.round(4*Math.atan2(axis.elements[8],axis.elements[10])/Math.PI))%8
+      const run=runCount(sectors[id],level)
+      if(run===rows.ordinaryPerFace[level])continue
+      if(!grids.has(run)){
+        const split=g.clone()
+        // Only the original grid owns a stream id. Both paths retain
+        // all the original slope vertices, including the wing shoulders.
+        split.userData={mat:34,panRun:run}
+        grids.set(run,split)
+      }
+      if(!batch){o.geometry=grids.get(run);continue}
+      if(!groups.has(run)){
+        const obj=o.clone()
+        obj.geometry=grids.get(run)
+        obj.count=0
+        obj.name+=' · '+run+' 垄瓦沟'
+        groups.set(run,obj)
+        extra.push([o.parent,obj])
+      }
+      const obj=groups.get(run),buffer=o.instanceMatrix.array
+      obj.instanceMatrix.array.set(buffer.subarray(i*16,i*16+16),16*obj.count++)
+      buffer.copyWithin(i*16,(i+1)*16,16*o.count--)
+      o.instanceMatrix.needsUpdate=obj.instanceMatrix.needsUpdate=true
+      obj.boundingBox=obj.boundingSphere=o.boundingBox=o.boundingSphere=null
+    }
+  })
+  for(const [parent,obj] of extra)parent.add(obj)
 }
 
 // Match the unswept run in roof-finish. Bay integers are cover axes.
@@ -23,11 +68,11 @@ function station(p,id,fit,offset){
 // can be in the open channel on another. Keep all exposed chords and
 // the first supporting point inside each foot, across all rotations.
 // The grid has eight stations per pitch and spans the full roof mouth.
-const grids=[]
-function coveredStations(level){
-  if(grids[level])return grids[level]
-  const count=rows.ordinaryPerFace[level]+1
-  const mm=eaves[level].pitch*1000
+const grids=new Map()
+function coveredStations(level,count,fit){
+  const key=level*100+count
+  if(grids.has(key))return grids.get(key)
+  const mm=fit.pitch*1000
   const grid=new Uint8Array(count*8+1)
   for(let j=0;j<grid.length;j++){
     const x=j/8-count/2
@@ -38,11 +83,12 @@ function coveredStations(level){
     const end=x<0?0:2
     const factor=clamp(along)+.21*ramp(1,2,along)
     for(const side in rows.shoulders){
+      if(runCount(side,level)!==count-1)continue
       const fit=rows.shoulders[side][level]
       const delta=fit[end]+factor*(fit[end+1]-fit[end])
       let at=j/8+Math.sign(x)*delta*(1-ramp(1,7.5,along))/mm
-      if(level===0&&side==='W'){
-        const knots=rows.westPorchShiftMm
+      if(level===0&&(side==='W'||side==='E')){
+        const knots=side==='W'?rows.westPorchShiftMm:rows.eastPorchShiftMm
         const pos=(x+count/2-1)*mm
         for(let n=1;n<knots.length;n++){
           const [a,u]=knots[n-1],[b,v]=knots[n]
@@ -56,7 +102,8 @@ function coveredStations(level){
       }
     }
   }
-  return grids[level]=grid
+  grids.set(key,grid)
+  return grid
 }
 
 // Keep the original slope rings. Only the concave profile needs
@@ -65,7 +112,8 @@ export function fitPanBed(g,material){
   if((material!==34&&material?.userData?.surface!=='pan')||g.hasAttribute('panBed'))return
   const p=g.attributes.position
   const level=eaves.findIndex(f=>p.getY(0)<f.below)
-  const fit=eaves[level],offset=(rows.ordinaryPerFace[level]+1)%2*.5
+  const bays=(g.userData.panRun??rows.ordinaryPerFace[level])+1
+  const fit={...eaves[level],pitch:2*octant*eaves[level].front/bays},offset=bays%2*.5
   const sections=level===5?14:9
   if(p.count!==27*sections){
     g.setAttribute('panBed',new BufferAttribute(new Float32Array(p.count*2),2))
@@ -84,7 +132,7 @@ export function fitPanBed(g,material){
   if(sorted.length!==27||sorted.some(r=>r.length!==sections))throw Error('Unexpected pan stations')
   // Store interpolation records in flat arrays, without allocating a
   // tuple for each sample. Reserve room for all exported breakpoints.
-  const grid=coveredStations(level),start=4*(rows.ordinaryPerFace[level]+1)-8*offset
+  const grid=coveredStations(level,bays,fit),start=4*bays-8*offset
   const size=p.count+sections*grid.length
   const left=new Uint16Array(size),right=new Uint16Array(size)
   const weight=new Float64Array(size),u=new Float64Array(size)

@@ -1,3 +1,4 @@
+import {sectors,runCount} from './eave-grid.js'
 import {claySections} from './tile-sections.js'
 import {mineralField,panCollar,collarNormal} from './roof-patina.js'
 import {flowerFinish} from './flower.js'
@@ -8,19 +9,23 @@ import {weatherField} from './weather.js'
 // views. Ascending sector numbers run S, SE, E, NE, N, NW, W, SW.
 // Count only ordinary ends. The shared hip heads occupy two half bays.
 const {ordinaryPerFace,diameterMm,cornerDiameterMm,shoulders}=eaves
-const sectors=['S','SE','E','NE','N','NW','W','SW']
+// A row with N ordinary discs has N + 1 watercourses. Counts are per
+// bearing, just like the shoulder shifts. Both share the same sector id.
+const bays={value:new Int32Array(sectors.flatMap(key=>ordinaryPerFace.map((_,i)=>runCount(key,i)+1)))}
 // Each fit gives the inwards displacement at the two end rolls, in mm.
 // Use the same taper at the edge of the contact shadow as on the mesh.
 // Keep this indexed table in uniform storage. A dynamic index into a
 // 48-element GLSL constant can produce a chain of selects per fragment.
 const endFit={value:new Float32Array(sectors.flatMap(key=>Array.from({length:6},(_,i)=>
   shoulders[key]?.[i]?.map(x=>+x.toFixed(1))??[0,0,0,0]).flat()))}
-export function bindEaves(shader){shader.uniforms.eaveShift=endFit}
-// At the western porch the rolls spread across the central bay. Invert
+export function bindEaves(shader){
+  shader.uniforms.eaveShift=endFit
+  shader.uniforms.eaveRuns=bays
+}
+// On the east and west porch the rolls vary in pitch. Invert
 // the same piecewise-linear offsets used by the 3D placement, in metres.
-const west=eaves.westPorchShiftMm
-const spread=west.slice(1).map(([j,v],i)=>{
-  const [a,u]=west[i]
+const spread=knots=>knots.slice(1).map(([j,v],i)=>{
+  const [a,u]=knots[i]
   if(v===u)return ''
   return `correction+=${((v-u)*.001).toFixed(3)}*clamp((station-(${a}.0*pitch+${(u*.001).toFixed(3)}))/(${j-a}.0*pitch+${((v-u)*.001).toFixed(3)}),0.,1.);`
 }).join('\n').replaceAll('+-','-')
@@ -35,13 +40,17 @@ const orientation=`
 `
 export const eaveGrid=`
   uniform vec4 eaveShift[48];
-  const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
+  uniform highp ivec4 eaveRuns[12];
+  int baysAt(int level,int side){
+    int k=side*6+level;
+    return eaveRuns[k/4][k%4];
+  }
   int eaveLevel(float h){
     return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
   }
   ${orientation}
   float tileBay(float x,int level,int side,float pitch){
-    float count=float(ordinary[level]+1);
+    float count=float(baysAt(level,side));
     float grid=x/pitch;
     float along=max(.5*count-1.-abs(grid),0.);
     vec4 d=eaveShift[side*6+level];
@@ -50,9 +59,13 @@ export const eaveGrid=`
     shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
     float offset=shoulder*(1.-smoothstep(1.,7.5,along));
     float bay=grid+sign(grid)*offset*.001/pitch+.5*mod(count,2.);
-    if(side==6 && level==0) {
+    if(level==0 && (side==6 || side==2)) {
       float station=x+.5*(count-2.)*pitch,correction=0.;
-      ${spread}
+      if(side==6){
+        ${spread(eaves.westPorchShiftMm)}
+      }else{
+        ${spread(eaves.eastPorchShiftMm)}
+      }
       bay-=correction/pitch;
     }
     return bay;
@@ -62,7 +75,7 @@ export const dripShadow=eaveGrid+`
   float dripContact(vec3 p,vec2 tower,float frontOffset){
     int side=eaveSide(p,tower);
     int level=eaveLevel(p.y);
-    float count=float(ordinary[level]+1);
+    float count=float(baysAt(level,side));
     float pitch=.82842712*(p.z-frontOffset)/count;
     float bay=tileBay(p.x,level,side,pitch);
     float fade=1.-smoothstep(.16,.54,fwidth(bay));
@@ -88,6 +101,7 @@ export function lipFinish(m){
     shader.vertexShader=vary+orientation+'uniform int lipPart;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vLipFacing=normal.z;
+      if(lipPart==2)vDrip.x=dripFace.x;
       vec3 lipAxis=vec3(0.,0.,1.);
       #ifdef USE_INSTANCING
         lipAxis=mat3(instanceMatrix)*lipAxis;
@@ -241,6 +255,21 @@ export function lipFinish(m){
         vec3 closure=vec3(.48,.41,.38)*(1.+.22*wash-.31*dripContact(vLocalPoint,vTowerPoint.xz,0.));
         diffuseColor.rgb*=mix(vec3(1.),closure,smoothstep(.64,.956,vFacing));
       }
+      if(level==0){
+        // Fines catch on the moulding and its folded cheek, not in
+        // the hollows or the collar behind it. The same aged clay runs
+        // past the cut between circular stamp and watercourse.
+        float lime=smoothstep(-.21,.38,.41*wash+.83*chips+.46*fleck);
+        float edge=lipPart==0?dieEdge:(lipPart==1?smoothstep(.006,.09,vDrip.z):0.);
+        vec3 chalk=vec3(.52,.50,.465)*(1.+.47*chips+.22*wash);
+        diffuseColor.rgb=mix(diffuseColor.rgb,chalk,edge*(.12+.42*lime));
+        // Chalk catches the raised beaded band. Avoid a broad white
+        // fill across the die recess or the clay behind the disc.
+        if(lipPart==0){
+          diffuseColor.rgb*=1.+.18*lime-.28*socketDirt+.48*chips+.29*pores;
+          diffuseColor.rgb=mix(diffuseColor.rgb,chalk,dieFocus*.21*(1.-loss)*lime);
+        }
+      }
       // An unglazed clay band runs around both the face and its sleeve.
       // Use the same physical field through their unrelated UV charts.
       float wrapClay=max(.56*dieEdge,.33*sleeve);
@@ -257,8 +286,15 @@ export function lipFinish(m){
     `).replace('#include <color_fragment>',`
       vec3 bareClay=diffuseColor.rgb;
       #include <color_fragment>
-      float collarMask=0.;
-      if(lipPart==1&&vDrip.z>.01){
+      float collarMask=0., waterSky=1.;
+      if(lipPart==2&&level==0&&vDrip.x>.86){
+        // Carry the pan across its exposed cut above the drip. This
+        // plane belongs to the bed, not the apron in front or timber.
+        float collar=smoothstep(.864,.907,vDrip.x+.011*chips);
+        vec3 cut=vec3(.41,.394,.387)*(1.+.28*mineral+.44*chips+.32*pores);
+        diffuseColor.rgb=mix(diffuseColor.rgb,cut,collar);
+        waterSky=mix(1.,.19,collar);
+      }else if(lipPart==1&&vDrip.z>.01){
         // Across an irregular apron, the long diagonal can jump straight
         // from a bright top corner to the occluded base of the next scallop.
         // Hold the two joining edges fixed and ease only the intervening face.
@@ -269,6 +305,17 @@ export function lipFinish(m){
       }else if(lipPart==1){
         collarMask=.89*smoothstep(.32,.77,vDrip.y);
         ${panCollar}
+        if(level==0&&vDrip.x<.05){
+          // The bed continues under the two facing collars up to
+          // the rolled front edge. Deposits remain inside the channel,
+          // not on the stamped vertical edge or the underside.
+          float reach=smoothstep(.001,.018,vDrip.y);
+          float worn=smoothstep(-.25,.29,.52*mineral+chips+.42*pores);
+          vec3 body=vec3(.393,.388,.362)*(1.+.32*chips+.21*mineral+.22*pores+.32*worn);
+          diffuseColor.rgb=mix(diffuseColor.rgb,body,reach);
+          waterSky=mix(1.,.28-.12*vDrip.y,reach);
+          collarMask=.26*reach;
+        }
       }
     `).replace('#include <normal_fragment_maps>',`
       // The die fan's perimeter normals incline slightly inwards. Reverse
@@ -288,10 +335,16 @@ export function lipFinish(m){
       #include <roughnessmap_fragment>
       #ifdef USE_ROUGHNESSMAP
         float recess=diePatina*smoothstep(.802,.891,texelRoughness.g);
+        if(level==0)diffuseColor.rgb*=1.+.52*diePatina-1.025*recess;
         diffuseColor.rgb*=1.+.105*diePatina-.49*recess;
         tooth+=.071*recess;
       #endif
       roughnessFactor=clamp(roughnessFactor+tooth,.71,.98);
+    `)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      reflectedLight.indirectDiffuse*=waterSky;
+      reflectedLight.indirectSpecular*=waterSky;
     `)
     flowerFinish(shader)
   }

@@ -5,6 +5,10 @@ import rows from './eave-rows.json' with {type:'json'}
 // Lift is the swept corner run-in, wing is its additional plan reach.
 // Lap scales are photo estimates against the 5 × 7 clay atlas. The shorter
 // pans below the spire show about 13 / 12 / 11 / 10 courses clear of mortar.
+// The north and west porch both show runs of collars at about 1.05–1.22
+// local pitches. A 357 mm exposed length is a photo fit, not the
+// manufactured tile length. Keep the other exposures independent.
+export const porchCap=.608
 export const eaves=[
   {below:13, lipV: 8.95215, lift:4.70, wing:0.227, depth:6.055, pan:.720, cap:.470, ochre:.12},
   {below:19, lipV: 5.89258, lift:3.44, wing:0.198, depth:4.106, pan:.720, cap:.470, ochre:.28},

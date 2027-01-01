@@ -1,3 +1,4 @@
+import {photoSun,porchLightViews} from './photo-sun.js'
 import {hipStudies} from './roof-tiles.js'
 import {ridgeViews,tileViews,tileGroups,tickGuide} from './tile-views.js'
 import tileRows from './eave-rows.json'
@@ -386,6 +387,24 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('.fo-caption').textContent = caption
     $('.fo-credit').innerHTML = credit || (compare ? '' : '佛宫寺释迦塔 · 模型渲染')
     if (brackets.length || terminals.includes(angle?.id) || angle?.view || angle?.infillView || angle?.jambView || headView || tile?.face==='nw') $('.fo-credit').insertAdjacentHTML('beforeend',' <a class="fo-to-view">三维近观 →</a>')
+    $('.fo-replay')?.remove()
+    const light=compare && photoSun(angle.id)
+    if(light){
+      const key='sun/'+angle.id
+      const credits=$('.fo-credit')
+      const elevation=light.altitude.toFixed(1)+'°'
+      if(Object.hasOwn(porchLightViews,key)){
+        const replay=document.createElement('a')
+        replay.className='fo-replay'
+        replay.href='#'+key
+        replay.textContent=`光位 ${light.time} ↗`
+        replay.title=`${light.date} 北京时间 ${light.time}，太阳高度 ${elevation}。打开三维副阶屋面，在日照面板调整时间`
+        replay.setAttribute('aria-label',replay.title)
+        $('.fo-count').after(replay)
+      }else{
+        credits.append(` · ${light.time} 日照模拟，太阳高度 ${elevation}`)
+      }
+    }
     if (compare) describe()
     choices.forEach((btn, n) => btn.setAttribute('aria-pressed', n === page))
   }
@@ -441,7 +460,7 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
     $('h3').textContent = activeView > 0 ? spot[0] + (values ? '檐口' : '') : angle.title
     const metres = n => (Math.round(n * 100) / 100).toFixed(2)
     $('.fo-caption').textContent = values
-      ? `模型同层每面推排普通瓦当 ${tileRows.ordinaryPerFace[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
+      ? `模型本面推排普通瓦当 ${tile?.count??tileRows.ordinaryPerFace[level]} 枚，外径约 ${tileRows.diameterMm[level] / 10} 厘米，角瓦另计。出挑 ${metres(values[0])} 米，翼角起翘 ${metres(values[1])} 米。均据影像推估。`
       : spot?.[5] || angle.caption
     if (tile?.impressions && ticks && !ticks.hasAttribute('hidden')) {
       const real=tile.impressions[0],seen=real.replaceAll('?','').length

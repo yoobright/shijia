@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import {Vector3,Group,BoxGeometry,Mesh,Raycaster,DoubleSide,MeshBasicMaterial} from 'three'
 import {doc,read,detail,overview} from './bearing-fixtures.mjs'
 import {fitRoof} from '../src/roof-fit.js'
-import grid from '../src/eave-rows.json' with {type:'json'}
+import {sectors,runCount} from '../src/eave-grid.js'
 import counts from './eave-observations.json' with {type:'json'}
 
 const plan=new URL('../src/cover-seats.json',import.meta.url)
@@ -30,7 +30,7 @@ function fitted(side,level){
   assert.equal(discs.length,1)
   assert.equal(rolls.length,2)
   const g=overview(discs[0]),p=g.attributes.position
-  const n=grid.ordinaryPerFace[level],stride=p.count/n
+  const n=runCount(sectors[side],level),stride=p.count/n
   assert.equal(stride,9)
   const faces=[]
   for(let k=0;k<n;k++){

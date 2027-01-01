@@ -1,3 +1,4 @@
+import {lengths} from './eave-grid.js'
 import {fitCoping} from './porch-coping.js'
 import {eaves} from './roof-tiles.js'
 import rows from './eave-rows.json' with {type:'json'}
@@ -5,6 +6,13 @@ import rows from './eave-rows.json' with {type:'json'}
 // The source sections use 249, 263 and 285 parts per thousand of the
 // original pitch for the barrel, flared toe and round end respectively.
 // Work from the fitted end diameters, including on the shifted west runs.
+// The silhouette on the east porch has a narrow round crown and
+// spreads towards the foot. Let the haunch open into the clay fillet,
+// with no change to the last station, bearing width or disc.
+export const porchSpread=.019
+export function clayHaunch(c,d){
+  return porchSpread*c**3*ease((d-.04)/.85)
+}
 const radius=rows.diameterMm.map(mm=>mm/2000)
 export const widening=radius.map(r=>r*(1-249/285))
 const toe=radius.map(r=>r*(1-263/285))
@@ -96,10 +104,10 @@ export function fitRoof(g,m){
   const {position:p,normal:n}=g.attributes
   const level=eaves.findIndex(f=>p.getY(0)<f.below)
   const {front,depth,wing}=eaves[level]
-  const r=radius[level],count=rows.ordinaryPerFace[level]
+  const r=radius[level]
   if(end||sleeve||back){
     // The fascia and the separate hip terminals reuse these materials.
-    if(end?!closeEnds(p,count,r):!fitRings(p,count,r,sleeve))return
+    if(!lengths[level].some(n=>end?closeEnds(p,n,r):fitRings(p,n,r,sleeve)))return
     if(g.boundingBox)g.computeBoundingBox()
     if(g.boundingSphere)g.computeBoundingSphere()
     return
@@ -127,7 +135,8 @@ export function fitRoof(g,m){
       const taper=1-ease((d-.34)/1.96)
       const rise=coverRise[level]*taper*(1-.53*c*c)
       const dh=foot?(mouth?0:-.025):(mouth?-.00128:.016+rise)
-      p.setXY(i,axis+c*r,p.getY(i)+Math.sqrt(1-c*c)*dr+dh)
+      const shoulder=level===0?clayHaunch(c,d):0
+      p.setXY(i,axis+c*r+shoulder,p.getY(i)+Math.sqrt(1-c*c)*dr+dh)
     }
     // Stop the uphill tail on the outer wall plane. The old
     // 137.5 mm of stock under the wall broke through the sill.
@@ -151,7 +160,7 @@ export function fitRoof(g,m){
   // The importer already supplied bounds in the overview. Expand by
   // the maximum displacement instead of traversing the mesh twice.
   // Streamed geometries without bounds are measured after all fits.
-  const spread=cover?widening[level]:0
+  const spread=cover?widening[level]+(level===0?porchSpread:0):0
   if(g.boundingBox){
     g.boundingBox.min.x-=spread
     g.boundingBox.max.x+=spread

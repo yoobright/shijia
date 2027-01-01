@@ -22,7 +22,7 @@ import {fitFanSeat} from './fan-seat.js'
 import {fitRailBearings} from './rail-bearings.js'
 import {recessSouth,fitGalleryBeds,fitBalconySeats,fitDeckBeams,fitSharedSeats} from './balcony-seats.js'
 import {fitPostReturns} from './post-returns.js'
-import {fitPanBed} from './pan-bed.js'
+import {separatePans,fitPanBed} from './pan-bed.js'
 import {fitVestibule} from './vestibule.js'
 import {fitEntryDoors} from './entry-doors.js'
 import {fitBaseDou} from './third-dou.js'
@@ -43,6 +43,7 @@ import {shareVertexLayout} from './shared-programs.js'
 // Offline sky visibility must trace these same fitted meshes. Yield at each
 // primitive so the viewer can still pace work across animation frames.
 export function* assembleTower(root,sectionable=true){
+  separatePans(root)
   separateScreens(root)
   separateWestToe(root)
   recessSouth(root)

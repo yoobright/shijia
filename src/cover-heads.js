@@ -14,7 +14,7 @@ for(const [id,marks] of Object.entries(register.spots))for(const station of mark
 // compaction. The crown with a projecting head needs no second painted dot.
 export const recordedHeads=`
   bool hasShortTrace(int level,int side,float bay){
-    int station=int(floor(bay+.5))+(ordinary[level]+1)/2;
+    int station=int(floor(bay+.5))+baysAt(level,side)/2;
     int index=(level*8+side)*2+(station>>5);
     highp uint bit=1u<<uint(station&31);
     return ${[...codes].map(([id,bits])=>'(index=='+id+' && (bit&'+(bits>>>0)+'u)!=0u)').join(' ||\n           ')};

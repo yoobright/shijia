@@ -3,22 +3,24 @@ import {BufferGeometry,BufferAttribute} from 'three'
 import {fitRoof,widening,spring,chord,coverRise} from '../src/roof-fit.js'
 import {fitPanBed} from '../src/pan-bed.js'
 import {seatSlope} from '../src/spire.js'
+import {sectors,runCount,lengths} from '../src/eave-grid.js'
 import {eaves} from '../src/roof-tiles.js'
 import rows from '../src/eave-rows.json' with {type:'json'}
 
-function checkWestPorch(p,{front,pitch}){
+function checkPorch(p,front,side){
   // In the straight central runs the west lip can move almost a full
   // pitch. Its shifted centres and both feet still need a nearby chord.
-  const knots=rows.westPorchShiftMm,mid=(rows.ordinaryPerFace[0]-1)/2
+  const knots=side==='W'?rows.westPorchShiftMm:rows.eastPorchShiftMm
+  const n=runCount(side,0),mid=(n-1)/2,pitch=2*Math.tan(Math.PI/8)*front/(n+1)
   const lip=[]
   for(let j=0;j<p.count;j++)if(Math.abs(p.getZ(j)-front)<.0001)lip.push(p.getX(j))
-  for(let i=mid-9;i<mid+9;i++){
+  for(let i=Math.ceil(mid-9);i<mid+9;i++){
     const k=knots.findIndex(([at])=>at>i)
     const [a,u]=knots[k-1],[b,v]=knots[k]
     for(const t of [.25,.5,.75]){
       const shift=u+(v-u)*(i+t-a)/(b-a)
       const x=(i+t-mid)*pitch+shift/1000
-      assert(lip.some(s=>Math.abs(s-x)<.069*pitch),'Missing west porch sample at '+(i+t))
+      assert(lip.some(s=>Math.abs(s-x)<.069*pitch),'Missing porch sample at '+(i+t))
     }
   }
 }
@@ -36,19 +38,21 @@ function checkEnds(doc,attribute,detail){
       if(kind<0)continue
       const raw=attribute(part.attributes.POSITION)
       const level=eaves.findIndex(f=>raw[1]<f.below)
-      const n=rows.ordinaryPerFace[level],r=rows.diameterMm[level]/2000
+      const r=rows.diameterMm[level]/2000
+      const stride=[4,detail?16:8,detail?34:18][kind]
+      const tail=[0,8,detail?54:28][kind]
+      const n=(raw.length/3-tail)/(stride+tail)
       const g=new BufferGeometry(),p=new BufferAttribute(raw.slice(),3)
       g.setAttribute('position',p)
       fitRoof(g,detail?mat:doc.materials[part.material])
-      if(p.count<(mat===35?4:8)*n){ // Fascia or separate hip terminal
+      if(p.count<(mat===35?4:8)*Math.min(...lengths[level])){ // Fascia or separate hip terminal
         assert.deepEqual(p.array,raw)
         continue
       }
       totals[level][kind]+=n
       if(mat===35)closures.set(mesh,p)
       const ring=mat===41?back:sleeve
-      const stride=[4,detail?16:8,detail?34:18][kind]
-      const tail=[0,8,detail?54:28][kind]
+      assert(lengths[level].includes(n),'Unexpected end plate count L'+level+' m'+mat+': '+n)
       assert.equal(p.count,stride*n+tail*(n+1))
       assert.deepEqual(p.array.subarray(3*stride*n),raw.subarray(3*stride*n),'Moved drip seat')
       for(let i=0;i<stride*n;i+=stride){
@@ -93,7 +97,11 @@ export function checkPanBed(doc,attribute,name){
   for(const mesh of doc.meshes)for(const part of mesh.primitives){
     const surface=doc.materials[part.material].extras?.surface
     if(surface!=='pan'&&surface!=='roll')continue
+    const grade=eaves.findIndex(f=>attribute(part.attributes.POSITION)[1]<f.below)
+    let perLevel=0
+    for(const run of surface==='pan'?lengths[grade]:[0]){
     const g=new BufferGeometry()
+    if(run!==rows.ordinaryPerFace[grade])g.userData.panRun=run
     for(const [key,semantic,size] of [['position','POSITION',3],['normal','NORMAL',3],['uv','TEXCOORD_0',2],['color','COLOR_0',4],['tangent','TANGENT',4]]){
       const id=part.attributes[semantic]
       if(id!=null){
@@ -115,7 +123,14 @@ export function checkPanBed(doc,attribute,name){
       const move=Math.abs(pos.getX(k)-raw[i])
       const tail=at===0&&Math.abs(raw[i+2]-11.73)<.00001
       if(tail&&surface==='pan')assert.equal(pos.getX(k),Math.fround(raw[i]*11.8675/raw[i+2]))
-      else assert(move<widening[at]+.000005)
+      else if(at===0&&surface==='roll'){
+        const c=chord(g.attributes.normal.getX(k)),d=front-raw[i+2]
+        const t=Math.max(0,Math.min(1,(d-.04)/.85))
+        const flare=.019*c**3*t*t*(3-2*t)
+        const residual=pos.getX(k)-raw[i]-flare
+        assert(Math.abs(residual)<widening[at]+.000005)
+        if(d>=0)assert(Math.abs(residual-c*widening[at])<.000005,'Broken porch haunch')
+      }else assert(move<widening[at]+.000005)
       assert.equal(pos.getZ(k),tail?Math.fround(11.8675):raw[i+2])
       if(tail){
         assert(pos.getY(k)<12.08,'Tile pierced porch wall head')
@@ -165,7 +180,9 @@ export function checkPanBed(doc,attribute,name){
         const a=old.getX(i+j),b=old.getX(i+(j+1)%3)
         if(Math.abs(pos.getZ(a)-pos.getZ(b))>.0001)continue
         const ca=chord(normals.getX(a)),cb=chord(normals.getX(b))
-        const delta=(ca-cb)*rows.diameterMm[at]*.0005
+        const slope=Math.max(0,Math.min(1,(front-pos.getZ(a)-.04)/.85))
+        const fan=at===0?.019*slope*slope*(3-2*slope):0
+        const delta=(ca-cb)*rows.diameterMm[at]*.0005+fan*(ca**3-cb**3)
         assert(Math.abs(pos.getX(a)-pos.getX(b)-delta)<.00003,'Unequal roll and end')
         const rise=height[a]-height[b]
         assert(Math.abs(pos.getY(a)-pos.getY(b)-rise)<.00003,'Flattened roll crown')
@@ -191,10 +208,11 @@ export function checkPanBed(doc,attribute,name){
     // Both paths must retain the source grid and form real channels.
     assert.notEqual(index,old,name+' missing pan profile at level '+level)
     assert(bed.getX(0)>0,name+' missing reference slope')
-    const added=8*(index.count-old.count)/3
-    assert(added<[37000,25000,25000,24000,23000,22100][level],'Excess pan triangles')
+    const sides=sectors.filter(s=>runCount(s,level)===run)
+    const added=sides.length*(index.count-old.count)/3
+    perLevel+=added
     extra+=added
-    if(level===0)checkWestPorch(p,eaves[level])
+    if(level===0)for(const side of sides)if(side==='W'||side==='E')checkPorch(p,front,side)
     for(let j=0;j<index.count;j+=3){
       const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2)
       const area=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-
@@ -204,7 +222,7 @@ export function checkPanBed(doc,attribute,name){
 
     // The shoulders enter the roll feet. The centre falls only up-slope
     // of the drip and the roof still meets the unbroken mortar at the hip.
-    const {pitch}=eaves[level]
+    const pitch=2*Math.tan(Math.PI/8)*front/(run+1)
     let shoulder=0,centre=0,mouth=0
     const phase=new Set()
     for(let j=0;j<p.count;j++){
@@ -213,7 +231,7 @@ export function checkPanBed(doc,attribute,name){
       assert(rise>=-.01601&&rise<=.01301)
       if(Math.abs(x/z-Math.tan(Math.PI/8))<.0001)assert(Math.abs(rise)<.00001)
       if(Math.abs(x)>pitch*1.6)continue
-      const bay=x/pitch+(rows.ordinaryPerFace[level]+1)%2*.5
+      const bay=x/pitch+(run+1)%2*.5
       if(Math.abs(bay-.5)<.0001)phase.add(Math.round(g.attributes.uv.getY(j)*1e4))
       if(z<front-2.5)continue
       const t=Math.abs(bay-Math.round(bay))
@@ -226,7 +244,9 @@ export function checkPanBed(doc,attribute,name){
     assert(shoulder&&centre&&mouth,'Incomplete pan at '+level)
     // A horizontal overlap may never trigger a new mesh subdivision.
     assert.equal(phase.size,level===5?14:9,'Changed slope rings')
-    console.log('Pan',level,'rings',phase.size,'extra triangles',added)
+    console.log('Pan',level,run,'rings',phase.size,'extra triangles',added)
+    }
+    assert(perLevel<[37000,25000,25000,24000,23000,22100][grade],'Excess pan triangles at '+grade+' '+perLevel)
   }
   for(const [mesh,cap] of closures)assert.equal(seams.get(mesh)?.size,cap.count,'Missing contact along closure')
   assert.equal(levels,63)

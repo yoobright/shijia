@@ -19,6 +19,7 @@ import {deviceStats} from './device-stats.js'
 import {sectionPass,filterSun} from './section.js'
 import {sunFrame} from './sun-frame.js'
 import {createStream} from './stream.js'
+import {photoSun,porchLightViews} from './photo-sun.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
 import {moonlight} from './moonlight.js'
 import {bellView,bellCameras,bellLevel,bellMenu,windChimes,bellDaylight,vanePass} from './wind.js'
@@ -593,7 +594,7 @@ const stoneViews={
 }
 const stoneView=key=>Object.hasOwn(stoneViews,key)
 const stoneDetail=key=>stoneView(key)&&key!=='stone'
-const roofView=key=>Object.hasOwn(roofViews,key)
+const roofView=key=>Object.hasOwn(roofViews,key)||Object.hasOwn(porchLightViews,key)
 const roofDetail=key=>roofView(key)&&key!=='tile'
 const materialView=key=>key==='tablet'||Object.hasOwn(paintViews,key)||Object.hasOwn(windowViews,key)||Object.hasOwn(groups.wood,key)||roofView(key)||stoneView(key)||!!inscription(key)
 // Keep the measured detail cameras addressable from the album, notes
@@ -622,9 +623,11 @@ const hipPhotos={
 const hipDetails=Object.fromEntries(Object.entries(hipStudies).map(([id,v])=>[v.key,id]))
 const infillPhotos={'infill-wall':'porch','eave-wall':'e1',backbeam:bracketPhotos.backbeam[0],wall3:'c3',wall4:'wing4',wall5:'e5'}
 const studyPhotos={
+  ...Object.fromEntries(Object.keys(porchLightViews).map(key=>[key,key.slice(4)])),
   kiln0:'no0',kiln1:'so1',kiln2:'so2',kiln3:'so3',kiln4:'so4',kiln:'roofseat',lotus:'roofseat',ironwork:'ironwork',finial:'ironwork',seat5:'e5',tier5:'e5','brick-skirt':'side','brick-gate':'north',corner4:'wing4',corner5:'wing5',...edgePhotos,courses:'so3',rim:'so2',petals:'petals','se-hip':'se2','west-porch':'we0','nw-high':'nw4','ne-tile':'ne2','sw-tile':'sw3','nw-tile':'nw2',frame:'porch',shoulder:'porch',aisle:'porch',beam:'beam',joint:'corner',grain:'corner',rail:'railphoto','east-eave':'e1'}
 const angles={main:[-27,9],south:[0,0],north:[180,0],east:[90,0],west:[-90,0],top:[-30,40],section:[0,0]}
 const details={
+  ...porchLightViews,
   ...bellCameras,
   ...edgeCameras,
   ...Object.fromEntries(Object.values(hipStudies).map(v=>[v.key,v.camera])),
@@ -1517,6 +1520,10 @@ function route(keepOpen=false){
   const hash=location.hash.slice(1)
   const overlay=overlayRoute()
   const solar=hash.match(/^daylight(?:\/(?:(\d{4}-\d\d-\d\d)\/)?([01]\d|2[0-3]):([0-5]\d))?$/)
+  if(Object.hasOwn(porchLightViews,hash)){
+    const exposure=photoSun(studyPhotos[hash])
+    resetSun(exposure.minutes,exposure.date,exposure.cloud)
+  }
   if(solar?.[2])resetSun(Number(solar[2])*60+Number(solar[3]),solar[1])
   const key=overlay?.kind||(solar?'day':null)||({front:'south',brackets:'near',side:'east',layers:'layers',section:'section',wall:'wall-se'})[hash]||hash
   if(!keepOpen&&$('modal').open)$('modal').close()

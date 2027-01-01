@@ -62,9 +62,16 @@ assert(tiles.includes('max(crest,max(arc30,arc60))'))
 assert(tiles.includes('(lapDistance-.5)*cut.x*openEdge'))
 assert(tiles.includes('shoulderCut*(1.-collarMask)'))
 assert(tiles.includes('dot(directLight.direction,downRoof)*lipPitch'))
-assert(tiles.includes('material.diffuseColor*=tileContact*pocketLight;'))
+// The overlying course hides the sky. Its shadow on the direct beam
+// is already accounted for by the slope test above, once per light.
+assert.doesNotMatch(tiles,/material\.diffuseColor\s*\*=.*(?:pocketLight|tileContact)/)
+assert(tiles.includes('vec3 ambientContact=tileContact*pocketLight;'))
 assert(tiles.includes('diffuseColor.rgb=ceramicBody;'))
-assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut;'))
+assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut*ambientContact;'))
+const roofVertex=sources.get(materials.get('tile').key)[0]
+assert(roofVertex.includes('(vMapUv.y-tileSize.z)*gauge'))
+assert(roofVertex.includes('1.52/(7.*gauge)'))
+assert(tiles.includes('float lapLength=vFiredBay.w;'))
 assert(tiles.includes('reflectedLight.indirectSpecular*=skyCut;'))
 // On either side of a gallery corner the two normals differ by 45 degrees.
 // The pigment must follow the same tower position. Only the sun uses the

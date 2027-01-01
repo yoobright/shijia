@@ -51,11 +51,19 @@ export const mineralField=`
 // instead of exposing alternating triangles from two unrelated charts.
 export const panCollar=`
   vec3 dampClay=vec3(.199,.198,.187)*(1.+.37*mineral+.27*chips+.19*pores-.17*stainEdge);
+  if(vLocalPoint.y<13.){
+    // Pale fines follow the raised sides of the pan onto the nose.
+    // Exposed clay survives in the low spots beside the two sockets.
+    float flecks=smoothstep(-.28,.34,.7*chips+.48*mineral+.33*pores);
+    vec3 fines=vec3(.432,.417,.388)*(1.+.33*chips+.21*pores+.23*mineral);
+    dampClay=mix(dampClay,fines,.44+.49*flecks);
+  }
   diffuseColor.rgb=mix(diffuseColor.rgb,dampClay,collarMask);
 `
 export const collarNormal=`
   vec3 collarUp=mat3(viewMatrix)*vec3(0.,1.,0.);
-  vec3 collarN=collarUp+.29*collarAxis+mat3(viewMatrix)*vec3(chips,pores,-chips)*.079;
+  vec3 collarN=collarUp+.29*collarAxis+
+      (chips*collarAxis+pores*cross(collarUp,collarAxis))*.131;
   normal=normalize(mix(normal,faceDirection*collarN,.68*collarMask));
 `
 export const hipFoot=`
@@ -91,6 +99,13 @@ export const lapUV=`
   // A softly arched, weathered leading edge across the trough.
   // Carry the same offset into the colour, roughness and normal maps.
   float curve=(cover?.10:-.082)*acrossLane*acrossLane;
+  if(cover && vLocalPoint.y<13.){
+    // The collar descends around the barrel. A small amount of tilt
+    // and granular loss breaks its edge before independent weathering.
+    float turn=sin(vRoll.x);
+    float coverCut=focused*(1.-toHip)*(.029*turn*laneDrift+.021*chips+.009*mineral);
+    firedUV.y+=coverCut/7.;
+  }
   if(!cover){
     float bend=focused*(1.-edgeBlend)*(1.-toHip);
     // Roofseat. Only the shallow centre of the scooped leading edge
@@ -101,7 +116,7 @@ export const lapUV=`
     firedUV.y+=bow/7.;
   }
   float firedRow=firedUV.y*7.+stagger+curve;
-  float lipWall=0.,lipFoot=0.,rowOffset=0.,lipPitch=0.;
+  float lipWall=0.,lipFoot=0.,rowOffset=0.,lipPitch=0.,lapFront=0.;
   // Intersect the viewing ray with a sloping tile and the short vertical
   // edge of the next course. Solve the sawtooth in one step without a
   // texture search. At a reverse angle, choose the nearer overhanging tile.
@@ -117,7 +132,7 @@ export const lapUV=`
     // Suppress the cut at the buried foot, not at the UV island seam.
     vec3 along=cross(vAcross,n);
     vec3 down=along*inversesqrt(max(.001,dot(along,along)));
-    float lapLength=1.52/(7.*(cover?(storey==5?.468:.47):(southPan?.840:storey==5?.625:.72)));
+    float lapLength=vFiredBay.w;
     float reveal=cover?1.-smoothstep(.64,1.36,abs(vRoll.x)):1.-edgeBlend;
     float rise=(cover?cut.y:cut.x)*focused*reveal*(1.-.90*toHip);
     rise*=1.+.22*laneDrift-.23*cut.w*stainEdge;
@@ -130,9 +145,12 @@ export const lapUV=`
     // Do not blend texture coordinates at the wrap. The height already
     // tends to zero there. Smooth only the coverage of the cut face.
     float span=.5*max(0.,advance);
-    float distanceToWall=abs(fract(start+span+.5)-.5);
+    lapFront=fract(start+span+.5)-.5;
+    float distanceToWall=abs(lapFront);
     lipWall=(1.-smoothstep(span-aa,span+aa,distanceToWall))*smoothstep(.003,.019,advance);
-    lipFoot=1.-wall;
+    // At the leading edge start wraps from 1 to 0. The bottom of
+    // the cut must not jump back to its lit upper face mid-pixel.
+    lipFoot=storey==0?smoothstep(-span-aa,span+aa,lapFront):1.-wall;
     rowOffset=advance*(min(ramp,wall)-.5)-.007*lipWall;
     firedUV.y+=rowOffset/7.;
   }

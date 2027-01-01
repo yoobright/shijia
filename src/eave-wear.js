@@ -49,7 +49,7 @@ export function paintWear(upper){
     float fibre=.46*scrape+.28*nick+.56*longGrain;
     // Runoff follows watercourses, not the axes of the flying rafters.
     // Continue it through the step, with only a few sufficiently wet runs.
-    float tilePitch=.82842712*(vLocalPoint.z-${upper?'.0245':'.0325'})/float(ordinary[level]+1);
+    float tilePitch=.82842712*(vLocalPoint.z-${upper?'.0245':'.0325'})/float(baysAt(level,side));
     float path=tileBay(q.x,level,side,tilePitch);
     float route=stain(vec2(floor(path)+.0,19.)+origin);
     float trace=abs(fract(path)-.5+.061*wash+.034*nick);

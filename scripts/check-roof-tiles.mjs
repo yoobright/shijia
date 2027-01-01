@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {hips} from '../src/roof-patina.js'
+import {runCount} from '../src/eave-grid.js'
 import {eaves} from '../src/roof-tiles.js'
 import rows from '../src/eave-rows.json' with {type:'json'}
 
@@ -10,18 +11,19 @@ function smooth(x){
   const t=clamp(x)
   return t*t*(3-2*t)
 }
-function station(i,side,[x,z]){
-  const {front,lift,wing,pitch}=eaves[i]
+export function station(i,side,[x,z]){
+  const {front,lift,wing}=eaves[i]
+  const n=runCount(side,i),pitch=2*Math.tan(Math.PI/8)*front/(n+1)
   const tip=clamp(2*Math.abs(x)/(Math.tan(Math.PI/8)*z)-1)
   const k=clamp(1-(front-z)/lift)
   x*=1-wing*tip**4*k*k*(1+.78*(1-k))/z
-  const end=(rows.ordinaryPerFace[i]-1)/2
+  const end=(n-1)/2
   const a=Math.max(0,end-Math.abs(x)/pitch)
   const [outer,inner]=rows.shoulders[side][i].slice(x<0?0:2)
   const offset=outer+(inner-outer)*(clamp(a)+.21*smooth(a-1))
   let shift=Math.sign(x)*offset*(1-smooth((a-1)/6.5))
-  if(side==='W'&&i===0){
-    const knots=rows.westPorchShiftMm
+  if(i===0&&(side==='W'||side==='E')){
+    const knots=side==='W'?rows.westPorchShiftMm:rows.eastPorchShiftMm
     const u=1000*(x+end*pitch)
     for(let j=1;j<knots.length;j++){
       const [m,v]=knots[j-1],[n,w]=knots[j]
@@ -65,7 +67,8 @@ export function checkRoofTiles(doc,attribute,name){
     assert(rim.some(([x])=>Math.abs(x)<.001))
   }
   return (i,side,centres)=>{
-    const {pitch,radius}=eaves[i],rim=rims[i]
+    const {radius,front}=eaves[i],rim=rims[i]
+    const pitch=2*Math.tan(Math.PI/8)*front/(runCount(side,i)+1)
     const u=rim.map(v=>station(i,side,v))
     for(const [k,x] of centres.entries()){
       const b=rim.findIndex(([v])=>v>=x)
