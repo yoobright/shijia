@@ -100,4 +100,4 @@ if __name__ == "__main__":
             print("detail" if args else "overview", k, values[-1].round(5))
         records.append(np.array(values))
     assert np.max(np.abs(records[0]-records[1])) < .01
-    print("In mm: crown, hook, neck at rest, min/max neck clearance, negative/positive impact")
+    print("In mm: crown, hook, neck at rest, min/max neck clearance, gap just before negative/positive impact")

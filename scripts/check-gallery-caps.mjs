@@ -476,6 +476,57 @@ function compareFork(groups,hi){
   else assert.deepEqual(faces,ordinaryFork,'third gallery changes seat at close range')
 }
 
+// Follow a plumb line across each joint independently of triangle winding
+// and contact-area integration. Sample a 30 mm square inside the bearing.
+// X, Z and hit elevations are in mm. '+' is the neighbouring octant.
+function checkVerticalSections(i,{stock,rest}){
+  if(i<2)return
+  const faces={...stock,...rest}
+  const at=(name,x,z)=>{
+    if(name.endsWith('+')){
+      ;[x,z]=[(x-z)*Math.SQRT1_2,(x+z)*Math.SQRT1_2]
+      name=name.slice(0,-1)
+    }
+    const hits=[]
+    for(const [a,b,c] of faces[name]){
+      const ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2]
+      const det=ux*vz-uz*vx
+      if(Math.abs(det)<1e-11)continue
+      const dx=x*.001-a[0],dz=z*.001-a[2]
+      const u=(dx*vz-dz*vx)/det,v=(dz*ux-dx*uz)/det
+      if(u< -1e-8||v< -1e-8||u+v>1+1e-8)continue
+      hits.push(1000*(a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])))
+    }
+    assert(hits.length,'missing '+name+' at '+[x,z])
+    return hits.sort((a,b)=>a-b).filter((h,k)=>!k||h-hits[k-1]>.0001)
+  }
+  const points=i===2?[
+    [4209.60,11389.39,'wingB1','445'],
+    [5065.92,11041.11,'wingA1','445+']
+  ]:[
+    [3185.21,10550.18,'rail1+','574'],
+    [5207.82,9712.39,'rail1','574+'],
+    [4357.13,10519.06,'hip1','574']
+  ]
+  const offsets=[-15,0,15]
+  for(const [cx,cz,arm,beam] of points){
+    for(const dx of offsets)for(const dz of offsets){
+      const x=cx+dx,z=cz+dz
+      const top=at(arm,x,z).at(-1),bottom=at(beam,x,z)[0]
+      const seat=at(i===2?'452':'572',x,z).filter(h=>h>=top-.01&&h<=bottom+.01)
+      assert(seat.length>=2&&bottom-top>0&&Math.abs(seat[0]-top)<.01&&
+        Math.abs(seat.at(-1)-bottom)<.01,'bearing on '+arm+' at '+[x,z])
+    }
+  }
+  if(i===3){
+    const s=Math.sin(Math.PI/8),c=Math.cos(Math.PI/8)
+    for(const r of [11955,12065,12170])for(const d of [-80,.75,80]){
+      const x=r*s+d*c,z=r*c-d*s
+      assert(Math.abs(at('574',x,z).at(-1)-at('567',x,z)[0])<.01,'terminal at '+[x,z])
+    }
+  }
+}
+
 function verify(i,hi){
   const {groups,change,saved,hiddenRim}=fixture(i,hi)
   if(i===1)compareFork(groups,hi)
@@ -511,7 +562,9 @@ function verify(i,hi){
     }
   }
   assert.equal(fits.length,i===3?9:i?16:14)
-  const {contacts}=inspectFrame(i,groups,parts,{flat,opposed,faceKey})
+  const frame=inspectFrame(i,groups,parts,{flat,opposed,faceKey})
+  checkVerticalSections(i,frame)
+  const {contacts}=frame
   return {change,fits,saved,contacts,joint:crossing(i,parts,groups)}
 }
 if(process.argv.includes('--stock')){
