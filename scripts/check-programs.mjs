@@ -53,6 +53,13 @@ assert.equal(sources.size,groups.length)
 // must still use Three's normal direct-light pass, even with the sun off.
 const tiles=sources.get(materials.get('tile').key)[1]
 assert.doesNotMatch(tiles,/directionalLights\s*\[\s*\d|reflectedLight\.direct(?:Diffuse|Specular)\s*[*+\-/]?=/)
+// Keep the direct-light loop intact. Resolve a narrow watercourse for
+// one beam at a time, never dim the whole pan by the first light.
+assert(tiles.includes('dot(directLight.direction,vAcross)'))
+assert(tiles.includes('dot(directLight.direction,slopeN)'))
+assert(tiles.includes('directLight.color*=1.-shade;'))
+assert(tiles.includes('max(crest,max(arc30,arc60))'))
+assert(tiles.includes('dot(directLight.direction,downRoof)*lipPitch'))
 assert(tiles.includes('material.diffuseColor*=tileContact*pocketLight;'))
 assert(tiles.includes('diffuseColor.rgb=ceramicBody;'))
 assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut;'))

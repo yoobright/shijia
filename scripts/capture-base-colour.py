@@ -1,4 +1,4 @@
-"""Render both paths from the same seven views. Offline only, requires playwright."""
+"""Render base/lit pairs or check tile shadows. Offline only, requires playwright."""
 import argparse
 import base64
 import json
@@ -18,12 +18,14 @@ SRC = ROOT / "src"
 CAMERAS = json.loads((HERE / "base-colour-cameras.json").read_text())
 
 
-def bundle():
+def bundle(tile_test=False):
     # Use the site's real lighting, textures and geometry. Swap only startup.
     source, entry, _ = (SRC / "catalog.js").read_text().partition("async function start()")
     if not entry:
         raise RuntimeError("Viewer startup changed. Check QA entry point.")
     code = source.replace("\ninject()\n", "\n") + "\n" + (HERE / "base-colour-pass.mjs").read_text()
+    if tile_test:
+        code += "\n" + (HERE / "tile-shadow-pass.mjs").read_text()
     return subprocess.check_output(
         [ROOT / "node_modules/.bin/esbuild", "--bundle", "--loader=js", "--target=es2022", "--minify"],
         input=code.encode(), cwd=SRC,
@@ -31,7 +33,7 @@ def bundle():
 
 
 def capture(args):
-    js = bundle()
+    js = bundle("shade" in (args.mode or ()))
     html = re.sub(r'<link[^>]*>|<img[^>]*>', '', (SRC / "catalog.html").read_text())
 
     # Stream the large GLB directly over loopback. Sending it through
@@ -76,6 +78,15 @@ def capture(args):
             page.goto(f"http://127.0.0.1:{server.server_port}/?{mode}", wait_until="domcontentloaded")
             if not page.evaluate("window.loaded"):
                 raise RuntimeError(errors or "Capture entry did not start")
+            if mode == "shade":
+                results = page.evaluate("window.checkCast()")
+                if errors:
+                    raise RuntimeError(errors)
+                report = json.dumps(results, indent=2)
+                (dest / "comparison.json").write_text(report + "\n")
+                print(report, flush=True)
+                page.close()
+                continue
             for key in args.view or CAMERAS:
                 for side, azimuth in (("west", -75), ("east", 105)):
                     data = page.evaluate("args => window.capture(args)", dict(view=CAMERAS[key], bearing=azimuth))
@@ -93,6 +104,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--chromium", help="system Chromium executable")
-    parser.add_argument("--mode", choices=("base", "lit"), action="append")
+    parser.add_argument("--mode", choices=("base", "lit", "shade"), action="append")
     parser.add_argument("--view", choices=CAMERAS, action="append")
     capture(parser.parse_args())

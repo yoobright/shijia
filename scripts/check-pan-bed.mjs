@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {BufferGeometry,BufferAttribute} from 'three'
-import {fitRoof,widening,spring,chord} from '../src/roof-fit.js'
+import {fitRoof,widening,spring,chord,coverRise} from '../src/roof-fit.js'
 import {fitPanBed} from '../src/pan-bed.js'
 import {seatSlope} from '../src/spire.js'
 import {eaves} from '../src/roof-tiles.js'
@@ -148,7 +148,12 @@ export function checkPanBed(doc,attribute,name){
           }
         }
         const foot=Math.abs(c)===1
-        height[j]=Math.sqrt(1-c*c)*r+(foot?(toe?0:-.025):(toe?-.00128:.016))
+        // The first courses of the short upper slopes sit on a
+        // taller bedding. Check their full arch, including its return
+        // to the measured radius. Foot and sleeve are fixed datums.
+        const t=Math.max(0,Math.min(1,(front-z-.34)/1.96))
+        const haunch=coverRise[at]*(1-t)**2*(1+2*t)*(1-.53*c*c)
+        height[j]=Math.sqrt(1-c*c)*r+(foot?(toe?0:-.025):(toe?-.00128:.016+haunch))
         if(!foot||z<front-.001)continue
         for(let k=0;k<cap.count;k++){
           if(Math.abs(x-cap.getX(k))>.00003||Math.abs(z-cap.getZ(k))>.00003)continue

@@ -1,3 +1,4 @@
+import {installCoverHeads} from './cover-heads.js'
 import {fitBayPacking} from './bay-packing.js'
 import {fitPlaqueTies} from './plaque-ties.js'
 import {installCoping} from './porch-coping.js'
@@ -52,13 +53,14 @@ export function* assembleTower(root,sectionable=true){
   installRoofFrame(root)
   installCoping(root)
   installWindowTie(root)
+  installCoverHeads(root)
   fitBayPacking(root)
   if(sectionable)shareVertexLayout(root)
   const meshes=[]
   root.traverse(node=>{if(node.isMesh)meshes.push(node)})
   const pins=meshes.find(node=>node.material.userData.surface==='windTongue')?.material.userData.pivots
   for(const node of meshes){
-    if(node.geometry.userData.windowTie||node.geometry.userData.roofFrame||fitCompleteEave(node.geometry)){yield node;continue}
+    if(node.geometry.userData.coverHeads||node.geometry.userData.windowTie||node.geometry.userData.roofFrame||fitCompleteEave(node.geometry)){yield node;continue}
     fitPlaqueTies(node.geometry,node.material)
     fitBell(node.geometry,node.material,pins)
     node.material=fitSpire(node.geometry,node.material)

@@ -9,6 +9,10 @@ const radius=rows.diameterMm.map(mm=>mm/2000)
 export const widening=radius.map(r=>r*(1-249/285))
 const toe=radius.map(r=>r*(1-263/285))
 export const spring=[0,0,0,.155,.158,0]
+// Fitted crown offsets at the first exposed course, in metres. Derived
+// from the cover-to-disc heights, not from the length of any one pin.
+// The rear run, the two feet and the sleeve ring remain fixed.
+export const coverRise=[0,0,.037,.044,.059,0]
 const fitted=new WeakSet()
 
 function ease(u){
@@ -120,7 +124,9 @@ export function fitRoof(g,m){
       // The end station extends 9 mm into a sleeve 112 mm from the
       // lip. Back off 16 * 9 / 112 mm to meet its rear crown exactly.
       const foot=Math.abs(c)===1
-      const dh=foot?(mouth?0:-.025):(mouth?-.00128:.016)
+      const taper=1-ease((d-.34)/1.96)
+      const rise=coverRise[level]*taper*(1-.53*c*c)
+      const dh=foot?(mouth?0:-.025):(mouth?-.00128:.016+rise)
       p.setXY(i,axis+c*r,p.getY(i)+Math.sqrt(1-c*c)*dr+dh)
     }
     // Stop the uphill tail on the outer wall plane. The old
@@ -150,7 +156,7 @@ export function fitRoof(g,m){
     g.boundingBox.min.x-=spread
     g.boundingBox.max.x+=spread
     if(cover)g.boundingBox.min.y-=.025
-    g.boundingBox.max.y+=lift+spread+(cover?.016:0)
+    g.boundingBox.max.y+=lift+spread+(cover?.016+coverRise[level]:0)
   }
-  if(g.boundingSphere)g.boundingSphere.radius+=spread+lift+(cover?.025:0)
+  if(g.boundingSphere)g.boundingSphere.radius+=spread+lift+(cover?.025+coverRise[level]:0)
 }
