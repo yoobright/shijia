@@ -1,5 +1,6 @@
 import {annotate} from './structured-data.mjs'
 import {returnTemplates} from './pack-returns.mjs'
+import {frameBoundary} from './instance-frames.mjs'
 import {packOverview} from './pack-overview.mjs'
 import {gunzipSync} from 'node:zlib'
 import {overviewLayouts} from './overview-layouts.mjs'
@@ -31,7 +32,7 @@ const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)))
 const { outputFiles } = await build({
   absWorkingDir: fileURLToPath(new URL('../src/', import.meta.url)),
   entryPoints: ['catalog.js'],
-  plugins: [returnTemplates],
+  plugins: [returnTemplates,frameBoundary],
   bundle: true,
   define: {
     OVERVIEW_LAYOUTS: JSON.stringify(overviewLayouts(manifest)),

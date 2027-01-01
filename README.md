@@ -42,6 +42,8 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 计时从页面导航、点击剖面或手势第一次改变相机开始，至浏览器查询到对应 WebGL 绘制命令完成为止。帧率只统计手势改变视角后完成的绘制，包含异步查询的调度开销。浏览器可能隐藏 GPU 名称。测速数据只在当前页面保留，普通链接不启用测速。
 
+缩放时模型按相机位置重排可见的构件实例。Three.js r180 在绘完阴影后的下一帧可能沿用旧矩阵，导致部分转角铺作短暂消失。构建时采用[上游修正](https://github.com/mrdoob/three.js/issues/35099)，将帧号更新提前至收集可见物体之前。使用 Playwright 和 Chromium 可运行 `python3 scripts/check-instance-frames.py`，以明暗像素逐帧核对六次绘制。整塔另用南立面双指往返缩放复核，尤其观察三、四层左翼角。
+
 ## Vercel 部署
 
 [主域名](https://shijia.zhaoxiang.work/)和[备用域名](https://shijia.zhaoxiang.app/)共用同一份静态页面。规范网址、分享链接和站点地图统一使用 `.work`。首页的 `WebSite.sameAs` 标明备用域名，每个内容页用 `rel="alternate"` 指向 `.app` 的相同路径。两个域名都保留 Google 验证文件。
