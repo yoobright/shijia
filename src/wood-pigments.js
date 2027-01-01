@@ -414,6 +414,20 @@ const posts=`
     float lowerBeam=smoothstep(.012,.084,gap)*(1.-smoothstep(.147,.278,gap));
     stockColour*=1.+.28*lowerBeam*beam;
     timberFilm=outerStock*intact*(.59-.27*rubbed);
+    // EA0. The broad architrave is more fibrous than the plate directly
+    // above it. Long troughs erode along the grain, with short dark lips.
+    if(!capPlateWood && abs(vTowerPoint.x-15.0675)<.001 &&
+       abs(vLocalPoint.z-15.0675)<.001 && gap>.0 && gap<.35){
+      float timberDetail=1.-smoothstep(.009,.027,fwidth(memberHeight));
+      vec2 fibre=vec2(vLocalPoint.x*14.6,gap*39.+.38*flank+.31*agePatch+.21*threads);
+      float rift=stain(fibre)+.087*pit+.23*threads+.22*scuff;
+      float depression=smoothstep(.034,.32,-rift)*timberDetail;
+      float fray=smoothstep(.05,.33,rift)*timberDetail;
+      float weathered=smoothstep(1.07,3.16,vLocalPoint.x);
+      stockColour*=vec3(1.16,1.18,1.20)*(1.+(1.+.282*weathered)*(.249*fray-.376*depression));
+      timberFilm*=1.-.58*fray;
+      grainRough+=.087*fray+.059*depression;
+    }
   }
   // e2 / beam / e5 show an older grey-red layer on the east posts.
   // Shoulders and the beam soffit retain a connected dull film. Expose
@@ -484,6 +498,27 @@ const posts=`
       grainRough+=.092*wear;
     }
   }
+  // The broad horizontal below the third-storey dragon. The worn
+  // upper half continues past the plaque in b3, c3 and e3. Stop
+  // at the column cheeks and leave the adjacent return in its own coat.
+  // Identify the flat face by stock depth. Its vertex normal rolls
+  // towards the underside long before the real lower arris.
+  if(!capPlateWood && abs(vTowerPoint.z-vLocalPoint.z)<.001 && abs(stockDepth-.085)<.001 &&
+     memberHeight>29.51 && memberHeight<29.865){
+    float edge=gap+.061*agePatch+.068*flank+.039*scuff+.052*threads+.053*bloom;
+    float pale=(1.-smoothstep(.142,.256,edge))*
+      smoothstep(.006,.077,gap)*(1.-smoothstep(3.57,4.12,abs(vLocalPoint.x)));
+    float binder=smoothstep(-.44,.47,loss*.38+.48*agePatch+.46*flank+.26*threads);
+    float opened=pale*(.506+.201*binder)*(1.-.129*smoothstep(1.37,2.41,vLocalPoint.x));
+    stockColour*=vec3(.924,1.084,1.047);
+    // A warm light ground over the horizontal wood grain. Residual
+    // paint remains on the lower edge and in recesses of the grain.
+    vec3 grain=vec3(1.52,1.002,.804)*(.100+1.34*valueWood)*(.97+.19*flank+.16*scuff);
+    stockColour=mix(stockColour,grain,opened);
+    timberFilm*=1.-.87*opened;
+    grainRough+=.096*opened;
+    grainAge.b*=1.-.64*opened;
+  }
   // Porch, e2 and beam. The plate under the feet has a worn upper
   // edge and scattered pale runs. Never drag them down the round posts.
   // The splayed fifth-storey end is a continuation of the ledge.
@@ -541,6 +576,8 @@ const posts=`
     // share a dull ground. No bright rectangle over the corner post.
     vec3 umber=valueWood*mix(vec3(1.22,.79,.74),vec3(1.33,1.04,.87),chip);
     stockColour=mix(stockColour,umber,lowPorch*(.64-.23*arris));
+    if(lowPorch>.5 && abs(vTowerPoint.x-vLocalPoint.z)<.001)
+      film*=vec3(.724,.823,1.16);
     stockColour*=mix(vec3(1.),film*(1.-.30*lowerEdge),fascia);
     timberFilm*=1.-max(chip,deposit);
     stockColour=mix(stockColour,vec3(.52,.462,.385)*(.91+.48*pit+.27*scuff),deposit);

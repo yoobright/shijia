@@ -156,6 +156,13 @@ async function verifyMounts(groups){
     assert.equal(p.count,24*rows.length)
     assert.equal(g.index.count,84*rows.length)
     assert(g.userData.coverHeads)
+    // The existing black fittings use RGBA. A missing alpha channel
+    // requests a second program even when the material itself is shared.
+    const tint=g.attributes.color
+    assert.equal(tint.itemSize,4)
+    assert.equal(tint.count,p.count)
+    assert(tint.normalized && tint.array instanceof Uint8Array)
+    assert(tint.array.every(x=>x===255))
     for(const [j,[x,y,z,height,d,code,lean=0]] of rows.entries()){
       const position=code%64,side=Math.floor(code/64)
       const index=(Number(level)*8+side)*2+Math.floor(position/32)

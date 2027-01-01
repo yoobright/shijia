@@ -15,6 +15,10 @@ for(const hand of [-1,1]){
     [291,969,21833.43,11953.99],[307,972.4,21867.72,11956.56]]){
     members.push([sid,[hand*x,y,z],[hand*1200,22627,11867],'timber_wood31'])
   }
+  const upper3=[hand*826,30508,12159],lower3=[hand*826,29635,11213]
+  const arm3=[hand*1844,30783,11498],rail3=[hand*1267,30003,10820]
+  members.push([405,upper3,arm3,'cedar_wood32'],[405,arm3,upper3,'board_wood74'])
+  members.push([405,lower3,rail3,'red'],[405,rail3,lower3,'board_wood74'])
   members.push([543,[hand*900,40050.083,11035.500],
     hand<0?[-1806.975,39498.668,11274.692]:[1855.578,39496.687,11275.551],'board_wood76'])
   members.push([543,[hand*1700,38657,10396.5],
@@ -43,7 +47,7 @@ function section(g,centre,radius,sides=8){
 function mount(mesh,a,b,sid){
   const g=mesh.geometry
   const upper=sid===543?a.y>39:a.y>47
-  const radius=sid<543 ? .013 : upper ? .005 : .0055
+  const radius=sid===405 ? .005 : sid<543 ? .013 : upper ? .005 : .0055
   const fixed=section(g,a,radius),moving=section(g,b,radius)
   if(sid===638&&a.y>47){
     // The upper main tie and its neighbour are separate members.
@@ -103,6 +107,56 @@ function detailed(item){
   return item.high
 }
 
+// Photography only establishes the short line segments and the loop locations.
+// Check the assembled mesh through the actual opening and twice on the
+// forged rim. Follow every edge through the bends, including the side
+// nearest the bracket. A straight centreline alone can miss interference.
+function checkEyes(mesh,start,end,targets){
+  const g=mesh.geometry,matrix=mesh.matrixWorld
+  const diff=end.clone().sub(start),len=diff.length(),axis=diff.clone().normalize()
+  const side=new Vector3(-axis.z,0,axis.x).normalize(),up=side.clone().cross(axis)
+  for(const [t,drop] of (start.x>0?[[.149,.005],[.615,.024]]:[[.184,.033]])){
+    const centre=start.clone().addScaledVector(diff,t).addScaledVector(up,-drop)
+    for(const y of [-.012,0,.012]){
+      const a=centre.clone().addScaledVector(up,y).addScaledVector(side,-.025).applyMatrix4(matrix)
+      const ray=new Raycaster(a,side.clone().transformDirection(matrix),0,.05)
+      const hits=ray.intersectObject(mesh,false)
+      assert(y===0?hits.length===0:hits.length>=2,'closed eye or missing rim')
+    }
+  }
+  const p=g.attributes.position
+  const pts=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i))
+  const along=pts.map(v=>v.clone().sub(start).dot(axis))
+  const inside=pts.map((v,i)=>v.distanceTo(start.clone().addScaledVector(axis,along[i]))<.058&&
+    along[i]>-.001&&along[i]<len+.001)
+  const edges=new Map()
+  const a=g.index.array
+  let volume=0
+  for(let i=0;i<a.length;i+=3){
+    if(!inside[a[i]])continue
+    const [v,w,x]=[a[i],a[i+1],a[i+2]]
+    assert(inside[w]&&inside[x])
+    const cross=pts[w].clone().sub(pts[v]).cross(pts[x].clone().sub(pts[v]))
+    assert(cross.length()>1e-8)
+    volume+=pts[v].clone().sub(start).dot(cross)/6
+    for(const [j,k] of [[v,w],[w,x],[x,v]]){
+      const key=j+','+k
+      assert(!edges.has(key))
+      edges.set(key,k+','+j)
+      // End rings are seated. Only test edges from the first exposed
+      // cross section to the last. The cut faces are tested separately.
+      if(j>k||along[j]<.04||along[k]<.04||along[j]>len-.04||along[k]>len-.04)continue
+      const origin=pts[j].clone().applyMatrix4(matrix)
+      const d=pts[k].clone().applyMatrix4(matrix).sub(origin)
+      const ray=new Raycaster(origin,d.clone().normalize(),.00001,d.length())
+      assert.equal(ray.intersectObjects(targets,false).length,0,'obstructed bend or eye')
+    }
+  }
+  for(const reverse of edges.values())assert(edges.has(reverse),'open seam')
+  assert(volume>0)
+  assert.equal(inside.filter(Boolean).length-edges.size/6,start.x>0?-2:0,'stay topology')
+}
+
 export function checkPlaqueTies(root,source){
   const pieces=scenePieces(root)
   for(const streamed of source==='overview'?[false,true]:[false]){
@@ -122,20 +176,23 @@ export function checkPlaqueTies(root,source){
       })
       assert.equal(candidates.length,1,'rod '+sid)
       const [foot,head]=mount(candidates[0].visible,local,end,sid)
-      const path=new Box3().setFromPoints([foot,...head]).expandByScalar(.04)
+      const path=new Box3().setFromPoints([foot,...head]).expandByScalar(.06)
       const targets=pieces.filter(p=>p!==candidates[0]&&p.box.intersectsBox(path))
         .map(p=>streamed?detailed(p):p.visible)
+      const bent=sid===405&&local.y>30.42
+      if(bent&&local.y<end.y)checkEyes(candidates[0].visible,local,end,targets)
+      // Both ends of each bent stay are straight for at least 66 mm.
       const d=head[0].clone().sub(foot)
-      const span=d.length()
+      const span=d.length(),reach=bent ? .065 : .75*span
       for(const tip of head){
         // From the free shaft follow the centreline and all eight
         // generators of the rod, including the side nearest the soffit.
-        const start=tip.clone().addScaledVector(d,-.75)
-        const ray=new Raycaster(start,d.clone().normalize(),0,.75*span)
+        const start=tip.clone().addScaledVector(d,-reach/span)
+        const ray=new Raycaster(start,d.clone().normalize(),0,reach)
         const hits=ray.intersectObjects(targets,false)
         assert(hits.length>0,'open tie '+sid)
         assert(hits.every(h=>h.object.name===wood),'obstruction '+sid+' '+hits.map(h=>h.object.name))
-        const depth=.75*span-hits[0].distance
+        const depth=reach-hits[0].distance
         assert(depth>.006&&depth<.065,'edge or through bearing '+sid+' '+depth)
         assert(hits.every(h=>Math.abs(h.distance-hits[0].distance)<.0001),'exits support '+sid)
         smallest=Math.min(depth,smallest)

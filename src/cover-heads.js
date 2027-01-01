@@ -1,7 +1,7 @@
 // A dark spot seen on axis may be a head, a stain or a recess. Only
 // projections above the cover in multiple photographs earn geometry here.
 // Each level reuses the existing dark fitting material and one draw.
-import {BufferGeometry,Float32BufferAttribute,Mesh} from 'three'
+import {BufferAttribute,BufferGeometry,Float32BufferAttribute,Mesh} from 'three'
 import register from './cover-seats.json' with {type:'json'}
 
 const codes=new Map()
@@ -54,7 +54,9 @@ function headStock(rows){
   }
   g.setAttribute('position',new Float32BufferAttribute(p,3))
   g.setAttribute('normal',new Float32BufferAttribute(normal,3))
-  g.setAttribute('color',new Float32BufferAttribute(new Float32Array(p.length).fill(1),3))
+  // Match the existing fittings' normalized RGBA. Three otherwise
+  // links a separate RGB program for only these three small draws.
+  g.setAttribute('color',new BufferAttribute(new Uint8Array(p.length/3*4).fill(255),4,true))
   g.setIndex(indices)
   g.userData.coverHeads=true
   g.computeBoundingBox()

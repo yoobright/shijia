@@ -208,6 +208,14 @@ export function infillFinish(m){
         }
         if(vLocalPoint.y<10.){
           base*=vec3(1.14,1.11,1.12);
+          if(vInfill.z>.5){
+            // The east porch carries pale, worn scrolls above a dark
+            // plate. Keep the ink and fleck contrasts of each opening.
+            float reveal=smoothstep(.171,.316,base.g+.035*grain);
+            vec3 pigment=base*mix(vec3(1.28),vec3(1.90,1.993,2.076),reveal);
+            base=clamp(pigment*(1.+.41*grain),vec3(.009),vec3(.912));
+            ash*=1.-.48*reveal;
+          }
           if(vInfill.z<-.5){
             float row=-1.-vInfill.z;
             vec2 st=vec2(vInfill.x,(row+(8.+68.*(1.-rise))/84.)*.25);
@@ -255,6 +263,7 @@ export function infillFinish(m){
       // Attenuate the diffuse sky, leaving pigments and sunlight alone.
       if(vInfill.z>1.5 || vInfill.w>=0.){
         float court=vInfill.z>1.5?.58:mix(.74,.51,smoothstep(.0,1.,vInfill.w));
+        if(vInfill.z>.5 && vInfill.z<1.5 && vLocalPoint.y<10.)court=mix(.98,.72,smoothstep(.0,1.,vInfill.w));
         reflectedLight.indirectDiffuse*=court;
         reflectedLight.indirectSpecular*=court;
       }

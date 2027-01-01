@@ -374,6 +374,10 @@ function crossing(i,parts,groups){
     const end=(edge+front)*.5*(Math.SQRT2-1)+[.429,.592,.496][i]
     for(const [piece,axis] of [[L,v=>v[0]],[R,v=>(v[2]-v[0])*Math.SQRT1_2]]){
       assert(Math.abs(Math.max(...piece.flat().map(axis))-end)<.000006,label)
+      const tip=piece.flat().filter(v=>Math.abs(axis(v)-end)<.000006)
+      const across=tip.map(v=>piece===L?v[2]:(v[0]+v[2])*Math.SQRT1_2)
+      const span=1000*(Math.max(...across)-Math.min(...across))
+      assert(Math.abs(span-[156.88,236.18,126.2][i])<.01,'tip width '+[i,span])
     }
   }
   const plates=groups[first+3]

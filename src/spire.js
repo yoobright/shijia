@@ -30,6 +30,7 @@ export function spireFinish(m){
     shader.fragmentShader='uniform bool strapAge;\nuniform vec3 oxide;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 p=vTowerPoint;
+      bool sideStay=p.y>29.58 && p.y<30.80 && p.z>10.79 && abs(p.x)<1.86;
       float relief=0.;
       float weathering=0.;
       // The chain anchors start at 48.60 m. Lower iron hangers are sheltered.
@@ -62,6 +63,15 @@ export function spireFinish(m){
         vec3 base=mix(iron,grey*vec3(1.07,1.,.98),.36);
         diffuseColor.rgb=mix(base,oxide,weathering*.48)*(1.+.25*run+.21*casting+.095*pits);
         `}
+      }else if(sideStay){
+        // Only the short side stays on the third southern plaque.
+        // The top rods show a lighter, worn surface. The lower pair
+        // is brown against the architrave, even in the reverse view.
+        float upper=step(30.42,p.y);
+        float rub=.33*stain(p.xy*33.+p.z*14.);
+        vec3 metal=mix(vec3(.183,.121,.096),vec3(.181,.158,.133),upper);
+        diffuseColor.rgb=mix(diffuseColor.rgb,metal*(1.+rub),.82);
+        weathering=.79-.63*upper;
       }else if(strapAge){
         // Sheltered iron on the SE posts. Wear follows the lower rolled
         // edge. The narrow tension line has much less oxide-coloured paint.
@@ -96,6 +106,10 @@ export function spireFinish(m){
           reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*
             (.005+.018*sky+.037*rim)*(1.-.79*weathering);
           reflectedLight.indirectSpecular*=.11+.89*mouth;
+        }else if(sideStay){
+          vec3 ray=reflect(-normalize(vViewPosition),normal);
+          float upper=smoothstep(-.38,.72,dot(ray,hemisphereLights[0].direction));
+          reflectedLight.indirectSpecular+=hemisphereLights[0].skyColor*mix(.021,.006+.022*upper,step(30.42,p.y));
         }else if(p.y>48.){
           // Broad, view-dependent sky reflection on the worn convex castings.
           vec3 eye=normalize(vViewPosition);

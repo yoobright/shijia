@@ -51,6 +51,18 @@ def layer(r,edge,over,lip,pitch,w,lock,start,shoulder):
         end=(d+rear)/2*T+over
         A=block(left,end,rear,d,164,lip+260)
         A+=prism([(d*math.sqrt(2)-rear,rear),(end,rear),(end,d),(d*T,d)],lip+48,164)
+        # Keep both shoulders and the existing 126.2 mm fitted lap.
+        # Outside the last housing the free end keeps the wider section.
+        # These widths fit different sets of observed end faces on 2 and 3.
+        exposed={429:156.88,592:236.18}.get(over,d-rear)
+        if over in (429,592):
+            rise=(exposed-(d-rear))*.5
+            lo,hi=rear-rise,d+rise
+            # Move the shoulder clear of the adjoining mitre. The
+            # setback is inferred, the contact at the crossing fixed.
+            face=hi*math.sqrt(2)+60
+            extension=prism([(face-lo,lo),(end,lo),(end,hi),(face-hi,hi)],lip+48,lip+260)
+            A+=extension
         B=A.mirror((C,-S,0))
         below,above=A.split_by_plane((0,0,-1),-mid)
         cutA,cutB=A-(B^above),B-below

@@ -99,7 +99,7 @@ function boards(surface,{start,r,X,bay}){
 // The positive end is let down and the opposite end let up. At the
 // station z, the adjacent sill occupies |x-X+z| <= sqrt(2)*half.
 // Its two shoulders travel in opposite directions at the two hips.
-function sill(surface,{r,X,start,extension}){
+function sill(surface,{r,X,start,extension,sillHalf:half}){
   const width=half*Math.SQRT2,x=X+extension,a=X-width,b=X+width
   const H=.122,m=H/2
   // x, height, shoulder skew
@@ -275,15 +275,19 @@ export function fitBalustrade(g,m){
   if(!course)return
   const {deck:h,bay,edge,r,extension}=course
   fitted.add(g)
-  const p=g.attributes.position,frame={r,bay,extension,start:h-.120,X:r*slope}
+  // The outward faces of the second and third gallery sills show
+  // the broad dimension of the same stock as the short balusters.
+  // Sockets, floor and both crossing shoulders follow the actual width.
+  const sillHalf=h<30 ? post : half
+  const p=g.attributes.position,frame={r,bay,extension,start:h-.120,X:r*slope,sillHalf}
   if(mat===57){
     // The former floor covered the crossed ends. Meet the inner side
     // of the sill on top of the existing supporting member.
     for(let j=0;j<p.count;j++){
       if(!near(p.getZ(j),edge))continue
       const x=p.getX(j)
-      p.setZ(j,r-half)
-      if(near(Math.abs(x),edge*slope))p.setX(j,Math.sign(x)*(r-half)*slope)
+      p.setZ(j,r-sillHalf)
+      if(near(Math.abs(x),edge*slope))p.setX(j,Math.sign(x)*(r-sillHalf)*slope)
     }
     p.needsUpdate=true
     g.computeBoundingBox()

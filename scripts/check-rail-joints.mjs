@@ -71,6 +71,7 @@ function cut(rows,[h,r,pitch,extension],section){
   const [deck,sill,rail,posts]=[57,58,59,60].map(m=>surface(rows.get(m),h,m))
   const slab=surface(rows.get(56),h,56)
   const [inner,line,front,base,fascia,width,reach]=section
+  const X=Math.tan(Math.PI/8)*r,half=h<30 ? .11809 : .07844
   for(const i of [-1,0,1]){
     const x=i*pitch,back=i?line+.350:inner
     const z=front-.093,probe=x+.0197
@@ -80,7 +81,10 @@ function cut(rows,[h,r,pitch,extension],section){
     match(slab(1,probe,0,z),[],'clear housing')
     for(const sign of [-1,1]){
       match(slab(1,x+sign*.101,0,z),[base,base+.134],'full shoulder')
-      match(sill(1,x+sign*(width/2+.006),0,fascia+.037),[],'narrower exposed end')
+      const at=x+sign*(width/2+.006)
+      const overhang=r+half>fascia+.037 ? [h-.12,h+.002] : []
+      match(sill(1,at,0,fascia+.037),overhang,'sill over exposed end')
+      match(sill(1,at,0,r+half+.006),[],'narrower exposed end')
     }
     match(sill(1,x,0,r+reach*.83),[h-.38,h-.12],'solid projecting end')
   }
@@ -94,8 +98,12 @@ function cut(rows,[h,r,pitch,extension],section){
     match(sill(1,x,0,front+.07).filter(y=>y<=h-.1199),[base,h-.12],'fascia height')
     match(sill(2,x,h-.218,0),[front,fascia],'fascia span')
   }
-  const X=Math.tan(Math.PI/8)*r,half=.07844
   match([deck(2,.51,h-.046,0).at(-1)],[r-half],'floor against sill')
+  // Full end faces, including the first free section beyond the lap.
+  for(const sign of [-1,1]){
+    const tip=sign*(X+extension-.003)
+    match(sill(2,tip,h-.061,0),[r-half,r+half],'exposed sill width')
+  }
   // A full depth timber on one diagonal must meet the corresponding
   // half-depth seat on the other. Neither side may be solid through.
   for(const s of [-1,1]){
@@ -132,7 +140,7 @@ function cut(rows,[h,r,pitch,extension],section){
   const cheek=posts(0,0,h+.25,r+.011)
   match(cheek.filter(x=>Math.abs(x)<pitch+.15),cores,'three solid cores')
   match([cheek[1],cheek.at(-3)],[-X+.2008,X-.2008],'corner grooves')
-  match(sill(2,.38,h+.47,0),[r-half,r+half],'lip')
+  match(sill(2,.38,h+.47,0),[r-.07844,r+.07844],'lip')
 }
 
 // Section cuts include hidden contact triangles. Probe the actual visible
@@ -170,7 +178,8 @@ function visibleRail(obj,g,[h,r,pitch]){
       }
       // The 3.5 m repeat continues across the centre of every upright.
       for(const x of [-pitch,0,pitch])for(const y of [-.059,.483]){
-        const span=probe(x+.003,y,.07844)-probe(x-.003,y,.07844)
+        const cheek=h<30&&y<0 ? .11809 : .07844
+        const span=probe(x+.003,y,cheek)-probe(x-.003,y,cheek)
         assert(near(span,.006/3.5),'discontinuous rail grain '+[h,side,tilt,x,y])
       }
     }

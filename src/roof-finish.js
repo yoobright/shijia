@@ -99,8 +99,11 @@ const channelLight=ShaderChunk.lights_fragment_begin.replace(directional,`
       float crest=(size.x+lift)*k;
       float arc30=(.8660254*size.x+.8675*lift)*k+.5*size.x*up;
       float arc60=(.5*size.x+.6025*lift)*k+.8660254*size.x*up;
-      float gap=toAxis*up-(.008+valley)*k-max(crest,max(arc30,arc60));
-      shade=max(shade,shoulderCut*(1.-smoothstep(-penumbra,penumbra,gap)));
+      // The receiving pan falls one step at the curved lap.
+      // Damp mortar bridges the change before the separate drip.
+      float receiver=(lapDistance-.5)*cut.x*openEdge;
+      float gap=toAxis*up-(.008+valley-receiver)*k-max(crest,max(arc30,arc60));
+      shade=max(shade,shoulderCut*(1.-collarMask)*(1.-smoothstep(-penumbra,penumbra,gap)));
     }
     directLight.color*=1.-shade;
   }

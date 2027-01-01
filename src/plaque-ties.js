@@ -1,10 +1,11 @@
-import {Quaternion,Vector3} from 'three'
+import {BufferAttribute,BufferGeometry,Quaternion,Vector3} from 'three'
+import {remove,replaceStock} from './paired-seats.js'
 
 // A strap is an octagonal rod with separate vertices for the end, faces
 // and UV seams. In the packed model several plaques can share the same
 // iron primitive. Find the two actual rings before touching a vertex.
 const fitted=new WeakSet()
-function seat(g,oldEnd,newEnd,setback=0){
+function seat(g,oldEnd,newEnd,setback=0,otherEnd=null){
   const {position:p,normal:n}=g.attributes
   const v=new Vector3(),indices=g.index.array
   const near=(i,c)=>v.fromBufferAttribute(p,i).distanceToSquared(c)<.03**2
@@ -32,17 +33,90 @@ function seat(g,oldEnd,newEnd,setback=0){
     const direction=fixed.clone().sub(oldEnd).normalize()
     newEnd=oldEnd.clone().addScaledVector(direction,setback)
   }
+  const from=otherEnd??fixed
   const rotation=new Quaternion().setFromUnitVectors(
-    oldEnd.clone().sub(fixed).normalize(),newEnd.clone().sub(fixed).normalize())
+    oldEnd.clone().sub(fixed).normalize(),newEnd.clone().sub(from).normalize())
   for(let i=0;i<p.count;i++){
     const moving=near(i,oldEnd)
     if(!moving&&!near(i,fixed))continue
-    v.sub(moving?oldEnd:fixed).applyQuaternion(rotation).add(moving?newEnd:fixed)
+    v.sub(moving?oldEnd:fixed).applyQuaternion(rotation).add(moving?newEnd:from)
     p.setXYZ(i,v.x,v.y,v.z)
     v.fromBufferAttribute(n,i).applyQuaternion(rotation)
     n.setXYZ(i,v.x,v.y,v.z)
   }
   return true
+}
+
+// b3 and c3 show a slight change of direction and an open eye in the
+// right stay. e3 resolves only the loop by the left edge of the sign.
+// Keep one closed rod on each side, sharing the original iron batch.
+// Eye radii and the unseen backs are estimates at the image resolution.
+function upperStay(hand){
+  const start=new Vector3(hand*.826,30.508,12.159)
+  const axis=new Vector3(hand*1.844,30.783,11.498).sub(start)
+  const len=axis.length()
+  axis.normalize()
+  const side=new Vector3(-axis.z,0,axis.x).normalize()
+  const up=side.clone().cross(axis)
+  const pos=[],faces=[],uv=[],color=[]
+  const radius=.005
+  let last
+  // Each section consists of the upper and lower halves of the same
+  // octagon. At the eye they separate, with a real transverse hole.
+  function row(s,bent=0,half=radius,opening=0){
+    const tip=start.clone().addScaledVector(axis,s).addScaledVector(up,-bent)
+    const section=[]
+    for(let i=0;i<10;i++){
+      if(!opening&&(i===5||i===9)){section.push(section[i===5?4:0]);continue}
+      const theta=(i<5?i:i-1)*Math.PI/4
+      const y=half*Math.sin(theta)+(i<5?opening:-opening)
+      const p=tip.clone().addScaledVector(up,y).addScaledVector(side,radius*Math.cos(theta))
+      section.push(pos.length/3)
+      pos.push(p.x,p.y,p.z)
+      uv.push(s,(i<5?i:i-1)*.125)
+      const v=Math.round(177+32*Math.sin(theta))
+      color.push(v,v,v,255)
+    }
+    if(last){
+      const join=(i,j,inside=false)=>{
+        const a=last[i],b=section[i],c=section[j],d=last[j]
+        if(inside&&a===last[9-i]&&b===section[9-i])return
+        faces.push(a,b,c,a,c,d)
+      }
+      for(let i=0;i<4;i++){join(i,i+1);join(5+i,6+i)}
+      join(4,0,true)
+      join(9,5,true)
+    }else{
+      const r=[...section.slice(0,5),...section.slice(6,9)]
+      for(let i=1;i<7;i++)faces.push(r[0],r[i],r[i+1])
+    }
+    last=section
+  }
+  function eye(f,drop,run,lift){
+    const s=f*len
+    row(s-run-.013,drop)
+    row(s-run,drop,.009)
+    for(const t of [-.66,0,.66])row(s+t*run,drop,.0085,lift*Math.sqrt(1-t*t))
+    row(s+run,drop,.009)
+    row(s+run+.013,drop)
+  }
+  row(0)
+  row(.066)
+  if(hand>0){
+    eye(.149,.005,.013,.008)
+    eye(.615,.024,.014,.009)
+  }else eye(.184,.033,.017,.011)
+  row(len-.086)
+  row(len)
+  const end=[...last.slice(0,5),...last.slice(6,9)]
+  for(let i=1;i<7;i++)faces.push(end[0],end[i+1],end[i])
+  const g=new BufferGeometry()
+  g.setAttribute('position',new BufferAttribute(new Float32Array(pos),3))
+  g.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2))
+  g.setAttribute('color',new BufferAttribute(new Uint8Array(color),4,true))
+  g.setIndex(faces)
+  g.computeVertexNormals()
+  return g
 }
 
 export function fitPlaqueTies(g,material){
@@ -64,6 +138,25 @@ export function fitPlaqueTies(g,material){
   // The second storey needs the rising end of the bracket on each
   // side, not the opening between the two tips.
   tie(1.120,22.562,11.867,1.200,22.627,11.867)
+  // Third storey, south. In b3 and c3 the upper side stays rise to
+  // the second arm. In e3 the lower pair end at the edge below the
+  // mural. Keep both pairs distinct from the two vertical hangers.
+  const upper=[]
+  if(min.y<30.37&&max.y>29.58)for(const hand of [-1,1]){
+    const point=(x,y,z)=>new Vector3(hand*x,y,z)
+    const a=point(.842,30.3661,11.9833),b=point(1.648,29.950,10.8235)
+    const vertex=new Vector3()
+    if(remove(g,(x,y,z)=>{
+      vertex.set(x,y,z)
+      return vertex.distanceToSquared(a)<.009**2||vertex.distanceToSquared(b)<.009**2
+    })){
+      upper.push(upperStay(hand))
+      changed=true
+    }
+    if(seat(g,point(1.420,29.813,10.7295),point(1.267,30.003,10.820),
+            0,point(.826,29.635,11.213)))changed=true
+  }
+  if(upper.length)replaceStock(g,...upper)
   // Fifth storey south. Seat the lower side ties in the backboard.
   // Their former ends passed through the lettering face.
   tie(2.067526,46.551322,10.064695,1.849596,46.458628,9.913077)
