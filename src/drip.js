@@ -1,4 +1,5 @@
 import {BufferAttribute} from 'three'
+import {fitSeals} from './seal-faces.js'
 import {sectionFor} from './tile-sections.js'
 
 // One detail lip has three separate strips (pan, face and folded return).
@@ -94,7 +95,9 @@ function bend(g,i,far,fit,weather,wing){
 // Only the circular sleeves and the drips use this particular row layout.
 // Secondary ridge sleeves share the same material but have no drip apron.
 export function fitDrips(g,m){
-  if(!(m===42||m?.name==='cap2_ceramic42')||g.hasAttribute('dripFace'))return
+  if(g.hasAttribute('dripFace'))return
+  if(m===43||m?.name==='trim')return fitSeals(g)
+  if(!(m===42||m?.name==='cap2_ceramic42'))return
   const p=g.attributes.position
   const stamp=new BufferAttribute(new Uint8Array(p.count*3),3,true)
   g.setAttribute('dripFace',stamp)

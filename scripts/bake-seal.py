@@ -40,17 +40,32 @@ def stroke(path):
 
 
 def lines(kind):
-    # Four traces: two close-set returned strokes, the broader diagonal
-    # relief at the angle, and the flatter rounded return on the hip cap.
+    # Two distinguishable families on ordinary faces. These splines
+    # describe raised clay, not the darkness of a photographic shadow.
     if kind == 0:
-        # South eave, second storey. The raised centre is continuous. Follow
-        # both hooks back towards the heart, leaving narrow open counters.
-        paths = [
-            [(-.47,-.14,.038),(-.39,-.34,.070),(-.21,-.478,.073),(.04,-.48,.066),(.25,-.505,.042)],
-            [(-.20,-.246,.048),(-.067,-.29,.075),(.146,-.25,.074),(.314,-.291,.069),(.404,-.403,.034)],
-            [(-.57,.07,.042),(-.36,-.015,.079),(-.11,-.036,.084),(.154,-.006,.08),(.346,-.051,.061),(.459,-.144,.042)]]
-        paths += [[(-u,-v,w) for u,v,w in p] for p in paths[:2]]
-        paths.append([(-.436,.148,.05),(-.337,.042,.073),(-.08,-.008,.071),(.17,.031,.065),(.43,-.024,.054),(.536,-.116,.032)])
+        # 12-54-46 SE2 nos. 7, 8, 15 and 16, checked against (6) 29–33.
+        # The two returns turn back inside their own outline. The narrow
+        # gap under each terminal and the common diagonal are important:
+        # separate parallel waves do not produce this silhouette.
+        top = [
+            (-.338,-.456,.038),(-.242,-.450,.046),(-.116,-.479,.052),
+            (.065,-.494,.052),(.144,-.435,.045),(.145,-.344,.044)]
+        tab = [
+            (-.414,-.174,.048),(-.306,-.311,.064),(-.14,-.278,.071),
+            (.037,-.251,.072),(.193,-.253,.071),(.259,-.294,.072),
+            (.290,-.402,.076),(.373,-.366,.046)]
+        bar = [
+            (-.547,.096,.039),(-.421,.045,.068),(-.227,.002,.084),(-.057,-.026,.086),
+            (.124,-.02,.090),(.306,-.019,.079),(.419,-.046,.065),(.458,-.128,.042)]
+        spur = [
+            (-.417,-.155,.044),(-.328,-.082,.057),(-.19,-.042,.051)]
+        bend = [
+            (.13,-.015,.073),(.234,.079,.072),(.332,.143,.068),(.370,.224,.039)]
+        loop = [
+            (.198,.158,.039),(.06,.193,.067),(-.109,.185,.063),(-.272,.213,.072),
+            (-.311,.297,.079),(-.233,.404,.092),(-.059,.448,.094),
+            (.129,.409,.092),(.268,.321,.079),(.321,.230,.048)]
+        paths = [top,tab,bar,spur,bend,loop]
     elif kind == 2:
         paths = [
             [(-.45,-.25,.07),(-.37,-.44,.089),(-.16,-.5,.10),(.03,-.43,.06)],
@@ -59,23 +74,34 @@ def lines(kind):
             [(-.51,.24,.05),(-.28,.31,.08),(-.02,.24,.09),(.23,.28,.081),(.46,.22,.04)],
             [(-.32,.48,.05),(-.13,.44,.078),(.14,.47,.082),(.31,.38,.054)]]
     else:
-        paths = [
-            [(-.63,-.24,.06),(-.45,.025,.118),(-.25,.14,.12),(.01,.13,.126),(.33,.003,.1),(.5,-.03,.066)],
-            [(-.42,-.36,.06),(-.31,-.5,.076),(-.09,-.51,.082),(.06,-.39,.079),(.28,-.43,.055)],
-            [(-.38,-.15,.04),(-.27,-.26,.082),(-.17,-.08,.055)],
-            [(-.09,-.38,.05),(-.02,-.25,.096),(.16,-.19,.08),(.26,-.3,.053)],
-            [(.35,-.43,.045),(.43,-.27,.072),(.59,-.19,.038)],
-            [(-.52,.2,.051),(-.32,.31,.084),(-.13,.37,.088),(.13,.31,.06),(.35,.37,.083),(.49,.28,.05)],
-            [(-.29,.54,.04),(-.02,.47,.062),(.17,.55,.039)],
-            [(.10,.16,.038),(.32,.155,.076),(.48,.09,.037)]]
-        # The smaller curls and notches survive on only part of the ring.
-        for angle in np.linspace(.18, 2*np.pi+.18, 12, endpoint=False):
-            ca,sa=np.cos(angle),np.sin(angle)
-            paths.append([((.546+u)*ca-v*sa,(.546+u)*sa+v*ca,w) for u,v,w in
-                [(-.101,-.030,.022),(-.050,-.109,.034),(.041,-.105,.037),
-                 (.073,-.011,.038),(.022,.038,.035),(-.022,.006,.025),(-.003,-.031,.019)]])
-        for u in np.linspace(-.22,.22,7):
-            paths.append([(u,.187,.017),(u*1.04,.217,.022),(u*1.07,.248,.016)])
+        # (6), E2 nos. 1, 3 and 5. A broad sweep lies in front of the
+        # upper group, with smaller relief below. No repeated rosettes
+        # inside the rim. At worn stations the same profile is shallower.
+        body = stroke([
+            (-.591,-.141,.040),(-.536,.073,.082),(-.461,.210,.129),
+            (-.287,.204,.153),(-.091,.112,.144),(.119,-.013,.128),
+            (.265,-.113,.109),(.373,-.136,.085),(.486,-.049,.04)])
+        head = [
+            [(-.573,-.148,.042),(-.495,-.34,.076),(-.36,-.455,.084),
+             (-.317,-.378,.095),(-.228,-.277,.073),(-.063,-.291,.055)],
+            [(-.474,-.076,.035),(-.375,-.128,.095),(-.263,-.083,.074),(-.199,.047,.039)],
+            [(-.223,-.182,.058),(-.101,-.108,.074),(.015,-.122,.086),
+             (.097,-.229,.087),(.142,-.302,.091),(.21,-.263,.032)],
+            [(-.201,-.507,.044),(-.05,-.494,.067),(.091,-.423,.088),
+             (.251,-.423,.056),(.326,-.339,.033)],
+            [(.319,-.259,.04),(.388,-.324,.075),(.496,-.20,.074),(.561,-.07,.038)]]
+        foot = [
+            [(-.449,.291,.038),(-.387,.395,.061),(-.208,.45,.089),(-.078,.412,.054)],
+            [(-.194,.528,.028),(-.047,.547,.067),(.103,.507,.06),(.182,.516,.051)],
+            [(-.142,.333,.04),(.045,.303,.06),(.174,.366,.066),(.28,.438,.034)],
+            [(.051,.201,.027),(.194,.101,.047),(.371,.175,.062),(.453,.139,.039)],
+            [(.336,.277,.037),(.432,.221,.070),(.534,.074,.072),(.524,-.033,.043)]]
+        ridge = np.maximum.reduce([stroke(p) for p in head])
+        base = np.maximum.reduce([stroke(p) for p in foot])
+        # The broad central sweep is legible after the smaller marks
+        # have begun to wear away. The lower two short ridges should
+        # not read as a second parallel band.
+        return np.maximum.reduce((1.46*body, .82*ridge, .65*base))
     return np.maximum.reduce([stroke(p) for p in paths])
 
 
@@ -114,9 +140,28 @@ def bake(kind, source, centre, u, v):
     rim = np.exp(-((rho-.937)/.039)**2)+.91*np.exp(-((rho-.69)/.031)**2)
     bed = smooth((rho-.63)/.09)*smooth((1.01-rho)/.065)
     groove = np.exp(-((rho-.65)/.021)**2)
-    trace = (6.8,6.,6.9,4.5)[kind]*marks + (4.4,3.25,1.55,3.15)[kind]*bead
+    trace = (6.8,6.,6.9,4.5)[kind]*marks + (4.4,3.85,1.55,2.8)[kind]*bead
     trace += rim*2.05 + 1.84*bed - .52*groove
+    # The small intervals on the returned die are dark and triangular
+    # in the (6) exposure. Separate a narrow pocket from the raised
+    # lands that flank it. Where only a partial ring survives on the
+    # coiled face, abrade the outer bead row in larger patches.
+    socket = np.zeros_like(r)
+    if kind == 0:
+        s = np.abs((angle/step)%1-.5)*step*.816
+        w = .030 + .039*smooth((rho-.754)/.118)
+        socket = np.exp(-((rho-.816)/.074)**4 - (s/w)**2)
+        trace += .42*bead + .57*bed - 3.24*socket
+    elif kind in (1,3):
+        trace -= (1.45 if kind==1 else 2.15)*bead*smooth((clay+.32*erosion+.96)/1.1)
+        trace += .54*rim - .42*age*bed
+    # Local variation in release and wear breaks up the bead row, without
+    # engraving the same high-frequency photograph twice around the body.
     relief = trace*(1-.44*age) + .80*signal + .15*flake + .06*fine - .32*pit
+    if kind != 2:
+        crests = (1.62,1.64,0.,.36)[kind]*marks
+        relief += crests + .80*bead - .47*signal - .07*flake
+        relief += (.31*clay-.29*erosion)*smooth((.75-r)/.54)
     # Scale gradients by physical texel pitch. Use the same height profile
     # for broad cavity darkening and the view-dependent highlights.
     dy,dx = np.gradient(blur(relief,.73),84./(.46*N))
@@ -125,8 +170,15 @@ def bake(kind, source, centre, u, v):
     occlusion = np.clip(blur(relief,4.1)-relief,0,2.2)
     grey = 143+4.1*clay+4.2*flake+4*fine+6*signal+1.7*relief-17*occlusion-7*pit
     grey += (4.,-3.,1.,3.)[kind]-8*groove
+    if kind != 2:
+        # Hold the matrix near the clay of the barrel. Narrow hollows
+        # collect dirt. A raking highlight is supplied by the normal map.
+        grey += 1.46*clay - 1.95*fine - 3.4*signal - 2.9*occlusion
+        grey -= (2.4,10.8,0.,6.3)[kind]*smooth((.9-r)/.22)
+        grey -= 14*socket*(1.-.6*age)
+        grey += (5.2,1.6,0.,.2)[kind]*bed
     color = np.stack([grey+2+clay,grey+.4,grey-1.8-1.2*clay],axis=2)
-    rough = np.clip(.87-.015*trace+.038*age+.026*fine,.68,.97)
+    rough = np.clip(.86-.013*trace+.038*age+.026*fine+.02*socket,.68,.97)
     mr = np.stack([np.ones_like(x),rough,np.zeros_like(x)],axis=2)
     return color,normal*127.5+127.5,mr*255
 

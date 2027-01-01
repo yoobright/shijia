@@ -25,18 +25,21 @@ const spread=west.slice(1).map(([j,v],i)=>{
   return `correction+=${((v-u)*.001).toFixed(3)}*clamp((station-(${a}.0*pitch+${(u*.001).toFixed(3)}))/(${j-a}.0*pitch+${((v-u)*.001).toFixed(3)}),0.,1.);`
 }).join('\n').replaceAll('+-','-')
 const radii=values=>values.map(mm=>(mm*.0005).toFixed(5)).join(',')
-export const eaveGrid=`
-  uniform vec4 eaveShift[48];
-  const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
-  int eaveLevel(float h){
-    return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
-  }
+const orientation=`
   int eaveSide(vec3 p,vec2 tower){
     vec2 rot=vec2(dot(p.xz,tower),dot(vec2(p.z,-p.x),tower))/dot(p.xz,p.xz);
     return abs(rot.y)<.38?(rot.x>0.?0:4):
       abs(rot.x)<.38?(rot.y>0.?2:6):
       rot.y>0.?(rot.x>0.?1:3):(rot.x>0.?7:5);
   }
+`
+export const eaveGrid=`
+  uniform vec4 eaveShift[48];
+  const int ordinary[6]=int[6](${ordinaryPerFace.join(',')});
+  int eaveLevel(float h){
+    return h<12.?0:h<18.?1:h<28.?2:h<37.?3:h<44.?4:5;
+  }
+  ${orientation}
   float tileBay(float x,int level,int side,float pitch){
     float count=float(ordinary[level]+1);
     float grid=x/pitch;
@@ -74,8 +77,7 @@ export function lipFinish(m){
   if(!m.map||!m.vertexColors)return
   const kind=['trim','cap2_ceramic42','eave','cap_ceramic41'].indexOf(m.name)
   if(kind<0)return
-  // Only the folded drip has a die chart. Give every other lip a zero
-  // stamp weight without allocating or streaming an extra vertex buffer.
+  // The two stamp charts share one binding. Sleeves and hip caps use zero.
   m.defaultAttributeValues={...m.defaultAttributeValues,dripFace:[0,0,0]}
   m.customProgramCacheKey=()=> 'ceramic-lip'
   m.onBeforeCompile=shader=>{
@@ -83,7 +85,7 @@ export function lipFinish(m){
     bindEaves(shader)
     shader.uniforms.lipPart={value:kind}
     const vary='varying float vLipFacing;\nvarying vec3 vLipAxis;\n'
-    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=vary+orientation+'uniform int lipPart;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vLipFacing=normal.z;
       vec3 lipAxis=vec3(0.,0.,1.);
@@ -91,6 +93,30 @@ export function lipFinish(m){
         lipAxis=mat3(instanceMatrix)*lipAxis;
       #endif
       vLipAxis=normalize(normalMatrix*lipAxis);
+      // A rotated but otherwise undistorted chart per disc. Translate all
+      // PBR channels together. Keep the source fan's tangent frame, rim and
+      // UV derivatives, including under changes of LOD or instance order.
+      if(lipPart==0 && dripFace.x>.5 && length(uv-.5)>.108){
+        int side=eaveSide(vec3(0.,0.,1.),(mat3(modelMatrix)*lipAxis).xz);
+        int die=((int(dripFace.x)-1)>>(3*side))&7;
+        // On disc fans vDrip.z stays zero. Only the outer ring is
+        // shallower, independently of surface colour or illumination.
+        vDrip.x=die==3?.94:die>=4?.72:0.;
+        vDrip.y=die==5?1.:die==6?-1.:0.;
+        // Unknown stations use the less distinct, worn coil as a proxy.
+        vec2 cell=vec2((die==1||die==3)?0.:1.,die==0?1.:0.);
+        vec2 offset=.5*(cell-floor(uv*2.));
+        vMapUv+=offset;
+        #ifdef USE_NORMALMAP
+          vNormalMapUv+=offset;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv+=offset;
+        #endif
+        #ifdef USE_METALNESSMAP
+          vMetalnessMapUv+=offset;
+        #endif
+      }
     `)
     shader.fragmentShader=vary+dripShadow+'uniform int lipPart;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -133,11 +159,17 @@ export function lipFinish(m){
         float firing=mix(stain(centre*vec2(4.93,1.5)+turn),wash*.5,dieEdge);
         float rim=smoothstep(.76,1.,radius+.094*fleck+.07*wash);
         float groove=dieFocus*(1.-smoothstep(.01,.061,abs(radius-.617)));
+        vec3 clayRim=vec3(.279,.27,.254)*(1.+.38*wash+.14*fleck);
+        // On SE2 34 the upper arc survives. On 37 and 38 the lower
+        // arc is stronger. Follow the disc's local axes through orbit.
+        float survivor=smoothstep(.05,.48,vDrip.y*(disc.y+.105*chips));
+        float shallowRing=vDrip.x*(1.-.92*survivor)*smoothstep(.53,.738,radius);
+        loss=mix(loss,1.,shallowRing);
         // Raise the worn inner lip of the recessed ring. Its two flanks
         // have opposite slopes and the same footprint as the colour cut.
         shallow=(radius-.617)*groove*(1.-.51*loss);
         float bead=smoothstep(.61,.72,radius)*(1.-smoothstep(.85,.93,radius));
-        polishLoss=bead*loss*dieFocus;
+        polishLoss=max(bead*loss,shallowRing)*dieFocus;
         // The SE detail shows dark sockets between the beads. Recover
         // the recesses from the actual die roughness (bake-seal.py), so
         // they follow the different impressions and the missing beads.
@@ -157,6 +189,8 @@ export function lipFinish(m){
         diffuseColor.rgb*=1.+.36*arris*(1.-loss)-.38*groove*socketDirt
                               -.36*socketDirt*stainLine-.21*dieEdge;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.335,.314,.268),.49*polishLoss);
+        // Reduce the cavities in the same places as the normal relief.
+        diffuseColor.rgb=mix(diffuseColor.rgb,clayRim,.69*shallowRing*dieFocus);
         // Worn lower rim and broken, paler ceramic above it. The upper
         // and lower edges are in the face chart, independent of slope.
         float nick=dieFocus*rim*smoothstep(.29,.56,-fleck-.47*chips+.30*stainLine);

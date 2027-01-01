@@ -68,10 +68,11 @@ function earthenware(){
   return die
 }
 export function flowerFinish(shader){
-  shader.uniforms.earthenDie={value:earthenware()}
+  // Source-only checks and prelink need the declaration, not a rasterised die.
+  shader.uniforms.earthenDie={get value(){return earthenware()}}
   const varying='varying vec3 vDrip;\n'
   shader.vertexShader='attribute vec3 dripFace;\n'+varying+shader.vertexShader.replace(
-    '#include <begin_vertex>','#include <begin_vertex>\nvDrip=dripFace;')
+    '#include <begin_vertex>','#include <begin_vertex>\nvDrip=lipPart==1?dripFace:vec3(0.);')
   shader.fragmentShader='uniform sampler2D earthenDie;\n'+varying+shader.fragmentShader.replace(
     '#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>

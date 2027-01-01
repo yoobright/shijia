@@ -208,6 +208,7 @@ const profiles=new Map([
   ['turned',[`
     // Nominal aperture, its weight, and court transfer below the overhang.
     vec3 skyWood=vec3(0.,0.,1.);
+    bool sharedReturn=false;
     float timberFilm=0.;
     if(bracketWood){
       silver=smoothstep(.04,.54,loss);

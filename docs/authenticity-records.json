@@ -12324,5 +12324,518 @@
         }
       ]
     }
+  },
+  {
+    "name": "阴影更新后缩放漏绘，三向复核旧版 71d4f7b",
+    "scores": {
+      "A1": 9.5,
+      "A2": 9.5,
+      "A3": 6.5,
+      "S1": 7.5,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8,
+      "P2": 5,
+      "P3": 5,
+      "P4": 4,
+      "M1": 3.5,
+      "M2": 2,
+      "M3": 1
+    },
+    "range": [
+      80.5,
+      93.5
+    ],
+    "deductions": [
+      {
+        "cause": "阴影与下一帧共享帧号，实例矩阵未及时上传",
+        "view": "390 × 844 双指放大第 4 步，南偏西与正南",
+        "evidence": "南偏西多跨墙和瓦面暂时透空。正南三、四明局部与停稳参照差异超过 35 级的像素分别为 384、326。用同一批实例和相机复现。",
+        "impact": "外观误读为剖切。同一根因合并，替代单向初评的 3.5 分。几何仍在，静止即恢复。",
+        "amount": "12",
+        "veto": false
+      }
+    ],
+    "pending": [
+      "西一明窗上小隙的独立斜视",
+      "塔刹垂链连接背面",
+      "二平斜斗侧余量与五平梁头截面",
+      "北面固定太阳转动机位与移动设备复测",
+      "放大时部分外墙和铺作短时消失"
+    ],
+    "expected": [
+      87,
+      "12",
+      "75",
+      [
+        "68.5",
+        "81.5"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "南、北、南偏西，390 × 844，退出再进入",
+          "finding": "全塔收分和轮廓稳定，珠纹与土壁不能只凭整塔图辨认。",
+          "counterexample": "主视图停稳画面相同，无法排除缩放中途的变化。"
+        },
+        "oblique": {
+          "view": "侧面、北大实景东南北与俯看、e0、ea0、nw3",
+          "finding": "柱头与铺作前后遮挡基本吻合。深檐下的灰褐面偏平，相邻筒瓦端部黑点偏齐。",
+          "counterexample": "实景模型各向光色不一，三维实景精度不足以确认瓦当纹样。"
+        },
+        "zoom": {
+          "view": "南、北、南偏西分别实录 13 个缩放和停稳状态",
+          "finding": "两处三四明出跳暂失，南偏西同时漏掉多跨外壁。",
+          "counterexample": "相邻步及停稳后均可见，装配中构件齐备。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂 正南第 4 步角部铺作短时缺绘，停稳可见。",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端 正南第 4 步角部铺作短时缺绘，停稳可见。",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面 斜斗侧余量需沿榫槽再验。",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "两侧角托面实接，36 条竖线落在上下构件，暗隙在两托之间",
+          "view": "e3",
+          "independent": "e4、we3、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "斜托及中央露头连续，72 条竖线贴合。板面分色偏齐",
+          "view": "e4",
+          "independent": "ea4、no4、we4、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "翼角、瓦口和挂铃均有装配依据。近照中可辨的瓦当连续纹样与模型错排。",
+          "view": "nw5、wing4",
+          "independent": "petals、b3、b4 与两档装配检查",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "两组补片位置稳定，锈蚀随受光显隐。连接垂链的背扣仍无实测。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat、bowl 换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "南偏西进退时外壁连续遮住内部",
+          "observed": "放大第 4 步误透空。",
+          "view": "南偏西放大第 4 步",
+          "independent": "同位第 3、5 步与缩回，完整几何对照",
+          "state": "误剔除",
+          "cause": "阴影与下一帧共享帧号，实例矩阵未及时上传",
+          "bearing": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "提前更新实例帧号，三向复核 19589d7",
+    "scores": {
+      "A1": 9.5,
+      "A2": 9.5,
+      "A3": 6.5,
+      "S1": 7.5,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8,
+      "P2": 5,
+      "P3": 5,
+      "P4": 4,
+      "M1": 3.5,
+      "M2": 2,
+      "M3": 2.5
+    },
+    "range": [
+      82,
+      95
+    ],
+    "deductions": [],
+    "pending": [
+      "西一明窗上小隙的独立斜视",
+      "塔刹垂链连接背面",
+      "二平斜斗侧余量与五平梁头截面",
+      "北面固定太阳转动机位与移动设备复测"
+    ],
+    "expected": [
+      88.5,
+      "0",
+      "88.5",
+      [
+        "82",
+        "95"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "南、北、南偏西，390 × 844，退出再进入",
+          "finding": "全塔收分和轮廓稳定，珠纹与土壁不能只凭整塔图辨认。",
+          "counterexample": "主视图停稳画面相同，无法排除缩放中途的变化。"
+        },
+        "oblique": {
+          "view": "侧面、北大实景东南北与俯看、e0、ea0、nw3",
+          "finding": "柱头与铺作前后遮挡基本吻合。深檐下的灰褐面偏平，相邻筒瓦端部黑点偏齐。",
+          "counterexample": "实景模型各向光色不一，三维实景精度不足以确认瓦当纹样。"
+        },
+        "zoom": {
+          "view": "南、北、南偏西分别实录 13 个缩放和停稳状态",
+          "finding": "三向均未重现整件暂失。正南第 4 步两窗与停稳参照强差异由 710 像素降至 0。",
+          "counterexample": "北向回程有小幅像素差。软件渲染与有限采样无法覆盖所有机型。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂 正南第 4 步与停稳参照一致。",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端 正南第 4 步与停稳参照一致。",
+          "view": "e4、wing4",
+          "independent": "c4、crest4",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面 斜斗侧余量需沿榫槽再验。",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "两侧角托面实接，36 条竖线落在上下构件，暗隙在两托之间",
+          "view": "e3",
+          "independent": "e4、we3、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "斜托及中央露头连续，72 条竖线贴合。板面分色偏齐",
+          "view": "e4",
+          "independent": "ea4、no4、we4、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "翼角、瓦口和挂铃均有装配依据。近照中可辨的瓦当连续纹样与模型错排。",
+          "view": "nw5、wing4",
+          "independent": "petals、b3、b4 与两档装配检查",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "两组补片位置稳定，锈蚀随受光显隐。连接垂链的背扣仍无实测。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat、bowl 换光",
+          "state": "实见"
+        }
+      ]
+    }
+  },
+  {
+    "name": "按实景复排瓦当，校正上檐横栱与转角入斗处的回光",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.5,
+      "A3": 6.5,
+      "S1": 7.5,
+      "S2": 9.5,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8,
+      "P2": 5,
+      "P3": 5,
+      "P4": 4,
+      "M1": 3.5,
+      "M2": 2,
+      "M3": 2.5
+    },
+    "range": [
+      84,
+      95
+    ],
+    "deductions": [],
+    "pending": [
+      "西一明窗上小隙及刹顶背扣的独立斜视",
+      "斜斗承托偏心、角梁内搭余截面",
+      "共同太阳下北面移机与同一机位换光",
+      "木胎、漆皮与灰层的分界和入斗暗部",
+      "首节筒瓦暗迹的形态，未摄瓦当及斜视估数"
+    ],
+    "expected": [
+      89.5,
+      "0",
+      "89.5",
+      [
+        "84",
+        "95"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "沿用提前更新帧号版的全塔、南、北、南偏西。新增不同仰角六道檐。",
+          "finding": "远观收分与檐口轻重相近。近看上两道横栱卷面转折更清楚，暗处仍见较齐的亮边。",
+          "counterexample": "四明正视中斗座与折面反差仍弱。三向进退未用这次版本全程重录。"
+        },
+        "oblique": {
+          "view": "e2、c2 同角互证，b2 另角。先核十九组实拍与多套匿名渲染，后看三四明十组盲对照，包括四种翼角视图。",
+          "finding": "二明卷面两机位八组显示灰阶差的平均绝对误差从 27.25 降到 17.25。四明短折面与挑头、斗座的对比误差从 20.7 降到 10.3。正视折面重新暗于斗座，侧面留亮。",
+          "counterexample": "三明 e3 的后排收暗，c3 后壁已有的偏暗反而加重。四明偏后看折面略暗。只检验相对明暗。旧静态图布光不同，改前取同样流程重绘。"
+        },
+        "zoom": {
+          "view": "普通瓦当两档逐顶点。整面打散 72 枚，再遮外圈另排 72 枚。",
+          "finding": "两次均可辨内纹。18 张照片 353 个可辨位置对应 351 个模型位置，其中旧版 112 处纹类不符。",
+          "counterexample": "两轮有重合。无证据的垄数和当面仍有推拟。不能由盲读正确率推算全塔准确率。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "叠台、外阶及墙基孔",
+          "observed": "阶沿和下部砖石可循",
+          "view": "air",
+          "independent": "side",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "柱、门、角部交枋、受雨坡",
+          "observed": "柱间色差在换光下连续，遮雨边界和明暗沟槽可分。",
+          "view": "porch、air",
+          "independent": "ea0、八面换光",
+          "state": "实见"
+        },
+        {
+          "zone": "floor1",
+          "expected": "斜出角铺作、短托及填档",
+          "observed": "缩图隐藏的右后壁小斗在近景可辨",
+          "view": "e1",
+          "independent": "ea1、se1",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "斗上短板、双斜栱和中立木",
+          "observed": "北面分组、东和东南面较密。两档各查 261 点，背后接法推定。 e2、c2 互看卷头和入斗暗部，b2 补看对角。",
+          "view": "no2、ea2",
+          "independent": "se2、ne2、n2-pg152-l",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "层间通道、角后横枋和斗耳",
+          "observed": "侧看暗口可辨横棂 正南第 4 步与停稳参照一致。 e3 前后分明，c3 后壁偏暗。",
+          "view": "c3",
+          "independent": "nw3",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "匾下挑头、后伸栱与双铎",
+          "observed": "斜视可辨上托斗和角梁端 正南第 4 步与停稳参照一致。 角上三种仰角下折段暗于斗座，侧看明暗相近。",
+          "view": "e4、wing4",
+          "independent": "c4、crest4、wing4b、wing4s",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "挑头、翼角和牵链",
+          "observed": "链和椽头可追，瓦当密度有偏差 南、东南普通瓦当实拍分别估 30、29 枚，模型各 31 枚。",
+          "view": "ea5",
+          "independent": "roofseat、ne5",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "承枋、面板、寻杖与斜木",
+          "observed": "扶手连通，斜木方向另查东南面 斜斗侧余量需沿榫槽再验。",
+          "view": "ea1",
+          "independent": "se1",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "角托、上交木、下交木",
+          "observed": "望柱落到地袱，低仰角露窗偏少",
+          "view": "ea2",
+          "independent": "no2、ne2",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "角接、栏板、立柱和扶手",
+          "observed": "两侧角托面实接，36 条竖线落在上下构件，暗隙在两托之间",
+          "view": "e3",
+          "independent": "e4、we3、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "斜向下木、承枋与楼板",
+          "observed": "斜托及中央露头连续，72 条竖线贴合。板面分色偏齐",
+          "view": "e4",
+          "independent": "ea4、no4、we4、装配截线",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐飞子、檐椽及角铎",
+          "observed": "角瓦和封头单列。15 段普通瓦当按照片换算，可辨纹类在两档一致。其余 1537 处未证实。",
+          "view": "nw5、wing4",
+          "independent": "编号 61、74、217 三张覆盖二层东南，52、69 交叉检查南二。另核 82、90 西南角。",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "刹座、覆钵、五轮、圆光及钵腹补片",
+          "observed": "两组补片位置稳定，锈蚀随受光显隐。连接垂链的背扣仍无实测。",
+          "view": "ironwork",
+          "independent": "s5-125、roofseat、bowl 换光",
+          "state": "实见"
+        }
+      ]
+    }
   }
 ]

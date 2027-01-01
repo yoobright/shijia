@@ -2,6 +2,10 @@ import {checkRoofTiles} from './check-roof-tiles.mjs'
 // Verify the drawn vertices, not just the number of named nodes. A stamp
 // has one fan, with a split centre and a separate sleeve around the rim.
 import {checkDrips} from './check-drips.mjs'
+import {registerSeals,samePhotoPairs} from './seal-layout.mjs'
+import {fitDrips} from '../src/drip.js'
+import {BufferAttribute,BufferGeometry} from 'three'
+import layout from '../src/seal-layout.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 
@@ -57,9 +61,66 @@ function checkPhotos(){
   }
 }
 
+// Exercise the CPU attachment on real primitives. Reconstruct station IDs
+// independently from the fan centres, in particular after mesh packing.
+function checkSeals(points,index,uv,centres,hip,far){
+  const g=new BufferGeometry()
+  g.setIndex(new BufferAttribute(index,1))
+  g.setAttribute('position',new BufferAttribute(points,3))
+  fitDrips(g,far?43:{name:'trim'})
+  const chart=g.attributes.dripFace
+  if(hip){
+    assert(!chart,'A hip cap cannot receive an ordinary station')
+    return
+  }
+  assert(chart&&!chart.normalized&&chart.itemSize===1)
+  const slots=[...centres].sort(([x],[y])=>x-y)
+  const order=new Map(slots.map(([x],i)=>[x,i]))
+  const fan=far?9:17
+  assert.equal(chart.count,slots.length*fan)
+  for(let j=0;j<index.length;j+=3){
+    const tri=[index[j],index[j+1],index[j+2]]
+    const c=tri.find(i=>order.has(points[3*i]))
+    assert(c!==undefined)
+    const station=order.get(points[c*3])
+    for(const v of tri){
+      assert.equal(Math.floor(v/fan),station,'Reordered seal vertex')
+      const inset=Math.hypot(uv[2*v]-.5,uv[2*v+1]-.5)<=.108
+      assert.equal(inset,slots[station][1].inset,'Recess crosses the chart seam')
+    }
+  }
+  return (key,level)=>{
+    const side=bearings.indexOf(key)
+    for(let i=0;i<chart.count;i++){
+      const station=Math.floor(i/fan)
+      const ref=layout[key+level]?.[station]??'?'
+      const word=chart.getX(i)
+      assert(word>0)
+      assert.equal('?RCrcLU'[((word-1)>>(3*side))&7],ref,key+level+' seal '+(station+1))
+    }
+  }
+}
+
 export function checkEaveRows(doc,attribute,name,drips){
   const checkSeams=checkRoofTiles(doc,attribute,name)
-  if(name==='overview.glb')checkPhotos()
+  if(name==='overview.glb'){
+    checkPhotos()
+    const survey=registerSeals()
+    assert.deepEqual(survey.layout,layout)
+    assert.deepEqual(samePhotoPairs(1),{lag:1,CC:183,RR:21,CR:21,RC:21,total:246,different:42})
+    assert.equal(samePhotoPairs(1,2).total,80)
+    assert.equal(samePhotoPairs(1,2).different,21)
+    for(let d=1;d<=12;d++)assert(samePhotoPairs(d,2).different>0)
+    assert.equal(layout.SE2.slice(-12),'RRRRRUCCLLRC')
+    assert.equal(layout.S4.toUpperCase(),'C'.repeat(36))
+    assert.equal(layout.S3.slice(25,32),'RR?CCRR')
+    assert.equal(layout.SW3.slice(30),'RR?C?CRR')
+    assert.equal(layout.SW2.slice(0,12),'C??CrC?CCC?R')
+    assert.equal(layout.S2.slice(4,7),'rRR')
+    assert.equal(layout.S2.slice(-4),'rRCC')
+    assert.equal(layout.E2.slice(0,3),'cCc')
+    console.log('Impressions from photos',survey.photo,'independent overlaps',survey.overlap)
+  }
   const seen=new Set(),hips=new Set(),seals=new Set()
   // A smaller round seal closes the fifth roof's upper roll. Only the
   // outer disc, a metre further along the hip, meets the two drip tiles.
@@ -118,6 +179,7 @@ export function checkEaveRows(doc,attribute,name,drips){
           assert(Math.abs(mm-count.mm)<.05,'Uneven rim')
         }
       }
+      const stamps=checkSeals(points,index,uv,centres,hip,far)
       if(hip){
         for(const [x,{level,n,mm,y,z}] of centres){
           const seal=sealAt(x,y,z)&&level===5
@@ -174,6 +236,7 @@ export function checkEaveRows(doc,attribute,name,drips){
         const sector=Math.round(Math.atan2(rotations[j+1],rotations[j+3])*8/Math.PI)
         const key=bearings[sector]
         assert.equal(xs.length,ordinaryPerFace[level],key+' eave '+level)
+        stamps(key,level)
         checkSeams(level,key,xs)
         const size=diameterMm[level]
         const fit=shoulders[key]?.[level]

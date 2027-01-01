@@ -22,6 +22,7 @@ const groups=[
   ['photo_s3','photo_s4','photo_s5','photo_e5','photo_n5','photo_inner_dado'],
   ['wall','mud'],
   ['tile','cap','cap2'],
+  ['trim','cap2_ceramic42','eave','cap_ceramic41'],
   ['paving','stone','stone2','stone3']
 ]
 const selected=new Set(groups.flat())

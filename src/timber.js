@@ -348,6 +348,20 @@ const sample=`
       float shield=eavePieces.x*(1.-.58*bottomLit);
       float openEdge=smoothstep(.48,.71,bay.y)*(1.-shield*1.4);
       well*=1.+mix(.022,.073,fourth)*straight*exchange*blend*(openEdge+.44*skyWindow*upper);
+      // At the third eave the inner faces stand at 10.71–10.74 m.
+      // The next beam projects to 11.488 m at 31.25 m and shelters
+      // both the wall line and its own face under the upper members.
+      // Only narrow the court aperture behind each overhang. Keep
+      // the open undersides, reflected tile light at the nose and the
+      // sun's shadow separate from the wood colour.
+      if(band==5){
+        float stepOut=smoothstep(31.08,31.25,p.y);
+        float depth=10.74+.748*stepOut-face;
+        float back=smoothstep(-.30,.01,depth)*smoothstep(30.42,30.90,p.y);
+        float cheek=1.-smoothstep(.21,.72,abs(n.y));
+        float slot=1.-smoothstep(31.54,31.76,p.y);
+        well*=1.-.31*back*slot*cheek*blend*(1.-.38*diffuseSky);
+      }
       // At the fourth eave the lower cross arms are screened by the
       // tier above. Only the front roll projects toward the bright slope.
       if(band==7){
@@ -359,6 +373,17 @@ const sample=`
         float reflectance=mix(relief,.479,cheek)+.176*smoothstep(.21,.62,access);
         well=mix(well,cornerWell*reflectance,deepArm);
         upperSky*=1.-deepArm;
+        // The first diagonal arm folds back toward the bearing below
+        // it. On the 178 mm stock the inner underside sees the dark
+        // block and the two crossing arms, not the same patch of roof
+        // as the free roll at +659.5 mm. Use the diagonal seat, not
+        // the two wall planes, so the flanking bright lips stay clear.
+        float run=dot(vec2(abs(p.x),p.z),vec2(.38268343,.92387953))-10.2255/.92387953;
+        float fold=1.-smoothstep(.446,.616,run);
+        float axis=1.-smoothstep(.066,.110,abs(ridge));
+        float seat=1.-smoothstep(.030,.090,abs(p.y-38.955));
+        float undercut=smoothstep(.50,.93,-n.y)*smoothstep(.250,.322,run);
+        well*=1.-.56*fold*axis*seat*undercut*blend;
       }
     }
     return min(room,mix(1.,ambient,blend));
@@ -630,12 +655,14 @@ export function timberFinish(m){
         }`:''}
         openSky*=well;
         ${turned?`
-        // The gallery return and the sky probe both see the projecting
-        // arm ends. Soften their combined peak but keep recessed ends
-        // and the direct shadow untouched.
+        // At the porch and galleries, the probes and the court both
+        // illuminate open stock. On the eaves the outer cheek still sees
+        // some of that court. Fade their overlap as the face rolls under
+        // the arm and sees only the roof below. Keep the direct shadow.
         if(bracketWood){
+          float overlap=sharedReturn?1.:.68*(1.-smoothstep(.18,.81,-vTimberNormal.y));
           float excess=max(0.,openSky-.43);
-          openSky-=(.41*excess)*smoothstep(.43,.93,openSky);
+          openSky-=overlap*(.41*excess)*smoothstep(.43,.93,openSky);
         }`:''}
         vec3 bounced=openSky*mix(vec3(.78,1.,1.32),vec3(1.),min(1.,openSky));
         #if NUM_HEMI_LIGHTS>0

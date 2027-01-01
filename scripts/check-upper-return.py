@@ -119,12 +119,64 @@ def second_eave(args):
         raise SystemExit("Check the rolled ends and bevels at the second eave")
 
 
+# The central folded return at the fourth hip and the two free lips at
+# the second hip are different surfaces. Read the same three pieces in
+# each image: diagonal arm, underside next to the socket, bearing face.
+# Each pair of triples gives the registration in the original and model.
+FOLDS = {
+    "wing4":  ([(779, 691), (781, 765), (785, 815)], [(782, 680), (782, 748), (782, 804)]),
+    "wing4f": ([(405, 284), (406, 331), (403, 373)], [(402, 273), (402, 323), (404, 368)]),
+    "wing4b": ([(502, 347), (494, 397), (484, 435)], [(494, 328), (492, 389), (483, 431)]),
+    "wing4s": ([(474, 290), (467, 319), (457, 360)], [(471, 306), (464, 333), (441, 366)]),
+}
+
+
+def fold_contrast(image, points):
+    # A 10 px window, shifted by ±4 px to check the sign away from
+    # a single texture feature. Keep the oblique view as a counterexample.
+    trials = []
+    rgb = image.convert("RGB")
+    for dx in (-4, 0, 4):
+        for dy in (-4, 0, 4):
+            samples = []
+            for x, y in points:
+                x, y = x + dx, y + dy
+                if not (5 <= x <= rgb.width - 5 and 5 <= y <= rgb.height - 5):
+                    raise ValueError(f"Outside plate: {x}, {y}")
+                box = rgb.crop((x - 5, y - 5, x + 5, y + 5))
+                samples.append(median(.2126 * r + .7152 * g + .0722 * b
+                                      for r, g, b in zip(*[c.tobytes() for c in box.split()])))
+            front, fold, seat = samples
+            trials.append((fold - front, fold - seat))
+    return tuple(map(median, zip(*trials)))
+
+
+def fourth_hip(args):
+    errors = []
+    reversed_pairs = []
+    for name, (photo, model) in FOLDS.items():
+        with Image.open(args.photos / f"{name}-real.webp") as im:
+            real = fold_contrast(im, photo)
+        with Image.open(args.models / f"{name}-model.webp") as im:
+            trial = fold_contrast(im, model)
+        print(f"{name}  fold−front, fold−seat  {real[0]:+.1f}, {real[1]:+.1f}"
+              f" → {trial[0]:+.1f}, {trial[1]:+.1f}")
+        for a, b in zip(real, trial):
+            errors.append(abs(a - b))
+            if a < -15 and b >= 0:
+                reversed_pairs.append(name)
+    print(f"Fourth hip mean absolute contrast error {mean(errors):.1f}")
+    if reversed_pairs or mean(errors) > 16:
+        raise SystemExit(f"Check the shadow at the fourth hip. Reversals: {reversed_pairs}")
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path, nargs="?", default=PLATES)
     parser.add_argument("--photos", type=Path, default=PLATES)
     args = parser.parse_args()
     second_eave(args)
+    fourth_hip(args)
     losses = []
     inversions = pairs = 0
     for name, (yc, yr) in CRESTS.items():

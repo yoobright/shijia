@@ -234,7 +234,8 @@ https://creativecommons.org/licenses/by-sa/3.0/
 © ScareCriterion12, 2020. CC BY-SA 4.0
 https://commons.wikimedia.org/wiki/File:应县木塔2020_(6).jpg
 https://creativecommons.org/licenses/by-sa/4.0/
-Four seal designs were rectified and normalized. A second impression
+The atlas contains two ordinary motif families, a subdued proxy for
+unresolved stations, and a separate hip terminal. A second impression
 from 12-54-46 at (1465, 2424) informs the worn bead ring. Restored lines,
 rims and beads contribute to the color, normal and roughness maps. These
 adapted textures and their mipmaps are provided under CC BY-SA 4.0.
@@ -306,12 +307,16 @@ assets/plates/no0 through no5, -real.webp and -model.webp
 https://commons.wikimedia.org/wiki/File:20250604_Ying_Xian_Muta_(081622).jpg
 CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
-South seal placement reference (no image distributed in this set)
+Additional south seal placement reference (no image distributed in this set)
 © Zhangzhugang, 2013. CC BY-SA 3.0
 https://commons.wikimedia.org/wiki/File:Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_12-44-29.jpg
 https://creativecommons.org/licenses/by-sa/3.0/
-Visible impressions on the second and third eaves are associated with
-the nearest model stations. The texture sources are credited above.
+The separate photographic register in scripts/seal-observations.json
+lists image titles, dates, dimensions and landmarks for 18 photographs
+by 林高志 (2008), Zhangzhugang (2013) and ScareCriterion12 (2020).
+See docs/seal-layout.md for source links and the limits of identification.
+Only measurements and observations are added to this register. Texture
+source photographs and the licenses for their adaptations are given above.
 
 Eave bell photographs in the six-level viewer
 Local files are cropped from photographs hosted by Wikimedia Commons.

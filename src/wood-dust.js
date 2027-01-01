@@ -85,6 +85,7 @@ const bearing=`
   // e1, e3, e4, e5. The four balcony axes differ from the axes of
   // the clear storeys. Leave the support behind the wall arms to seatFinish.
   bool balcony=down>1.;
+  sharedReturn=balcony||memberHeight<11.;
   float setback=balcony?(memberHeight<21.?.212:memberHeight<30.?.104:
     memberHeight<38.?.0325:.0744):0.;
   float reach=stockDepth-setback;
