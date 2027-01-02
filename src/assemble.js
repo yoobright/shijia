@@ -1,3 +1,4 @@
+import {fitPorchLaps} from './porch-laps.js'
 import {installCoverHeads} from './cover-heads.js'
 import {fitBayPacking} from './bay-packing.js'
 import {fitPlaqueTies} from './plaque-ties.js'
@@ -66,6 +67,7 @@ export function* assembleTower(root,sectionable=true){
     fitBell(node.geometry,node.material,pins)
     node.material=fitSpire(node.geometry,node.material)
     fitRoof(node.geometry,node.material)
+    fitPorchLaps(node.geometry,node.material,node)
     fitSleeve(node.geometry,node.material)
     fitRidgeCreature(node.geometry,node.material)
     fitPanBed(node.geometry,node.material)

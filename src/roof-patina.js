@@ -99,13 +99,6 @@ export const lapUV=`
   // A softly arched, weathered leading edge across the trough.
   // Carry the same offset into the colour, roughness and normal maps.
   float curve=(cover?.10:-.082)*acrossLane*acrossLane;
-  if(cover && vLocalPoint.y<13.){
-    // The collar descends around the barrel. A small amount of tilt
-    // and granular loss breaks its edge before independent weathering.
-    float turn=sin(vRoll.x);
-    float coverCut=focused*(1.-toHip)*(.029*turn*laneDrift+.021*chips+.009*mineral);
-    firedUV.y+=coverCut/7.;
-  }
   if(!cover){
     float bend=focused*(1.-edgeBlend)*(1.-toHip);
     // Roofseat. Only the shallow centre of the scooped leading edge
@@ -115,6 +108,11 @@ export const lapUV=`
                   .26*laneDrift)*acrossLane+.012*chips+.018*mineral);
     firedUV.y+=bow/7.;
   }
+  // Cancel the phase baked into each lane on the porch. Put the
+  // atlas seam, roughness, lip and shadow on the same ring.
+  bool seated=cover && vLocalPoint.y<13.;
+  bool rolledLip=vFiredBay.w<0. && vMapUv.y*7.>58.5;
+  if(seated)firedUV.y=vMapUv.y-(stagger+curve)/7.;
   float firedRow=firedUV.y*7.+stagger+curve;
   float lipWall=0.,lipFoot=0.,rowOffset=0.,lipPitch=0.,lapFront=0.;
   // Intersect the viewing ray with a sloping tile and the short vertical
@@ -132,13 +130,16 @@ export const lapUV=`
     // Suppress the cut at the buried foot, not at the UV island seam.
     vec3 along=cross(vAcross,n);
     vec3 down=along*inversesqrt(max(.001,dot(along,along)));
-    float lapLength=vFiredBay.w;
-    float reveal=cover?1.-smoothstep(.64,1.36,abs(vRoll.x)):1.-edgeBlend;
+    float lapLength=abs(vFiredBay.w);
+    // A foreshortened, exposed shoulder can show more of the lip
+    // than the top of the next tile, especially just above the drip.
+    float reveal=cover?1.-smoothstep(storey==0?.93:.64,storey==0?1.52:1.36,abs(vRoll.x)):1.-edgeBlend;
     float rise=(cover?cut.y:cut.x)*focused*reveal*(1.-.90*toHip);
     rise*=1.+.22*laneDrift-.23*cut.w*stainEdge;
     if(storey==5)rise*=smoothstep(2.61,3.53,vLocalPoint.z);
     lipPitch=rise/lapLength;
-    float advance=clamp(dot(down,viewRay)*rise/(max(.21,dot(n,viewRay))*lapLength),-.21,.21);
+    float cosine=max(storey==0?.034:.21,dot(n,viewRay));
+    float advance=rolledLip?0.:clamp(dot(down,viewRay)*lipPitch/cosine,-.21,storey==0?.82:.21);
     float start=fract(firedRow-.5*advance);
     float ramp=(start+(start < -advance ? 1.:0.))/(1.-advance);
     float wall=clamp((1.-start)/max(.0001,advance),0.,1.);
@@ -151,6 +152,10 @@ export const lapUV=`
     // At the leading edge start wraps from 1 to 0. The bottom of
     // the cut must not jump back to its lit upper face mid-pixel.
     lipFoot=storey==0?smoothstep(-span-aa,span+aa,lapFront):1.-wall;
+    if(rolledLip){
+      lipFoot=smoothstep(-.011,.011,lapFront);
+      lipWall=(1.-smoothstep(max(0.,.011-aa),.011+aa,distanceToWall))*min(1.,.018/aa);
+    }
     rowOffset=advance*(min(ramp,wall)-.5)-.007*lipWall;
     firedUV.y+=rowOffset/7.;
   }

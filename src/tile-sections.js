@@ -6,7 +6,7 @@ import {eaves} from './roof-tiles.js'
 // Hollow below the old lip, centre thickness correction, shoulder relief,
 // exposed steps of pan and cover, wash at sockets and wear on fired rims.
 export const sections=[
-  {hollow:55,thickness: 5,relief: 4,cheek:.77,pan:18,roll:11,wash:.94,wear:.58},
+  {hollow:50,thickness: 7,relief: 2,cheek:.68,pan:18,roll:11,wash:.94,wear:.58},
   {hollow:29,thickness: 3,relief:11,pan:16,roll:10,wash:.70,wear:.46},
   {hollow:32,thickness: 1,relief:15,pan:15,roll:12,wash:.77,wear:.71},
   {hollow:26,thickness:-2,relief:12,pan:13,roll: 8,wash:.54,wear:.64},

@@ -291,9 +291,9 @@ export function lipFinish(m){
         // Carry the pan across its exposed cut above the drip. This
         // plane belongs to the bed, not the apron in front or timber.
         float collar=smoothstep(.864,.907,vDrip.x+.011*chips);
-        vec3 cut=vec3(.41,.394,.387)*(1.+.28*mineral+.44*chips+.32*pores);
+        vec3 cut=vec3(.372,.363,.343)*(1.+.28*mineral+.41*chips+.31*pores);
         diffuseColor.rgb=mix(diffuseColor.rgb,cut,collar);
-        waterSky=mix(1.,.19,collar);
+        waterSky=mix(.72,.168,collar);
       }else if(lipPart==1&&vDrip.z>.01){
         // Across an irregular apron, the long diagonal can jump straight
         // from a bright top corner to the occluded base of the next scallop.
@@ -301,6 +301,7 @@ export function lipFinish(m){
         float bowl=clamp(4.*vDrip.y*(1.-vDrip.y),0.,1.);
         float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
         float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
+        if(level==0)bedShade+=.10*bowl*(1.-cheeks);
         diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
       }else if(lipPart==1){
         collarMask=.89*smoothstep(.32,.77,vDrip.y);
@@ -313,7 +314,7 @@ export function lipFinish(m){
           float worn=smoothstep(-.25,.29,.52*mineral+chips+.42*pores);
           vec3 body=vec3(.393,.388,.362)*(1.+.32*chips+.21*mineral+.22*pores+.32*worn);
           diffuseColor.rgb=mix(diffuseColor.rgb,body,reach);
-          waterSky=mix(1.,.28-.12*vDrip.y,reach);
+          waterSky=mix(1.,.32-.176*vDrip.y,reach);
           collarMask=.26*reach;
         }
       }
@@ -335,7 +336,23 @@ export function lipFinish(m){
       #include <roughnessmap_fragment>
       #ifdef USE_ROUGHNESSMAP
         float recess=diePatina*smoothstep(.802,.891,texelRoughness.g);
-        if(level==0)diffuseColor.rgb*=1.+.52*diePatina-1.025*recess;
+        if(level==0){
+          // A broken skin on the raised relief. Keep wear in the low
+          // points of the same die. Use the maps on each piece, so the
+          // surface does not move when the light or camera changes.
+          float pad=smoothstep(-.211,.241,.31*wash+.82*chips+.33*pores);
+          float incised=smoothstep(.811,.894,texelRoughness.g);
+          float relief=lipPart==0?1.:0.;
+          vec3 fines=vec3(.524,.51,.472)*(1.+.31*chips+.25*pores+.14*wash);
+          vec2 yaw=vTowerPoint.xz;
+          float east=dot(yaw,vec2(vLocalPoint.z,-vLocalPoint.x))/dot(yaw,yaw);
+          float dry=smoothstep(-1.,-.384,east);
+          float deposit=relief*(.458+.32*pad-.196*socketDirt)*(1.-.888*incised);
+          float stamp=lipPart==1?smoothstep(.011,.12,vDrip.z):0.;
+          float weathered=deposit+stamp*pad*(.102+.44*max(0.,east));
+          diffuseColor.rgb=mix(diffuseColor.rgb,fines,weathered*mix(.31,0.95,dry));
+          diffuseColor.rgb*=1.+.65*diePatina-1.12*recess;
+        }
         diffuseColor.rgb*=1.+.105*diePatina-.49*recess;
         tooth+=.071*recess;
       #endif

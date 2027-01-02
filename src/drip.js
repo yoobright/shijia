@@ -76,10 +76,10 @@ function bend(g,i,far,fit,weather,wing){
   for(let j=1;j<2*half;j++){
     const x=j/half-1,u=1-x*x
     // Lower the valley and pinch the outer thirds of the return. The
-    // four shared seats stay fixed. Raise the buried tail just enough
-    // that the pan above laps the head without an exposed timber sliver.
+    // four shared seats stay fixed. Set the tail into the pan above.
+    // A swept wing needs a little more lift than a straight run.
     const rear=i+(far?tails[j]:j)
-    const bearing=cheek ? .0018*u : (.011+.0002*sag)*u*u
+    const bearing=cheek ? (wing?.0016:-.00032)*u : (.011+.0002*sag)*u*u
     const stock=cheek ? .0375*u : 0
     p.setY(rear,p.getY(rear)+bearing)
     const heel=i+(far?23:45+j)

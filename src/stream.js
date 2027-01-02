@@ -1,3 +1,4 @@
+import {fitPorchLaps} from './porch-laps.js'
 import {fitCasing} from './casing.js'
 import {fitCompleteEave,fitHipCrossing} from './eave-joints.js'
 import {hasPlanes,horizontal,sortHorizontals} from './horizontal.js'
@@ -44,6 +45,7 @@ export function fitStreamPart(geom,base,sid){
   fitBell(geom,mat,base)
   seatSlope(geom,mat)
   fitRoof(geom,mat)
+  fitPorchLaps(geom,mat,base)
   fitSleeve(geom,mat)
   fitRidgeCreature(geom,mat)
   fitPanBed(geom,mat)

@@ -3,7 +3,7 @@ import {coverRise,porchSpread} from './roof-fit.js'
 import {recordedHeads} from './cover-heads.js'
 import {mineralField,hipFoot,lapUV,panCollar,collarNormal} from './roof-patina.js'
 import {eaveGrid,bindEaves} from './lip.js'
-import {eaves,slope,tileRegistration,porchCap} from './roof-tiles.js'
+import {eaves,slope,tileRegistration} from './roof-tiles.js'
 import {weatherField} from './weather.js'
 
 // Refit the shared section to the measured shift of each side. Shadow,
@@ -153,18 +153,6 @@ function tiles(m,roll){
       // Facade 24 = pair (third roof, south). The two airborne
       // registrations and ground plate 55 agree on shorter pan laps.
       if(level==3 && side==0)exposure.y=.840;
-      // #22, north porch. Numbered from the left, excluding the hip.
-      // Short runs occur at 15–18, 20–22 and 27. In particular, 24 and
-      // 25 do not establish the same spacing. Keep the default elsewhere.
-      if(tileCover && level==0){
-        float rank=floor(bay+.5)+floor(.5*count);
-        bool shortRun=(rank>=15. && rank<=18.) || (rank>=20. && rank<=22.) || rank==27.;
-        // The high west view and the lower June views agree on a
-        // short group either side of W24. Gaps in a specular trace
-        // are not evidence for a change of stock tile at every bay.
-        bool west=side==6 && rank>=22. && rank<=26.;
-        if(west || (side==4 && shortRun))exposure.x=${porchCap};
-      }
       // One gauge for UVs, cut faces and the shadow receiver.
       float gauge=tileCover?exposure.x:exposure.y;
       vFiredBay=vec4(bay,float(8*level+side),tileSize.w+sweep-position.z,1.52/(7.*gauge));
@@ -174,10 +162,15 @@ function tiles(m,roll){
       // The exposed joint descends the flanks at a right angle to
       // the slope. A single V for the full ring stretched that lip
       // into an upright streak down the mortar haunch in oblique views.
-      if(tileCover){
+      if(tileCover && level!=0){
         float crown=cos(rollArc);
         float height=tileSize.y*(1.-crown)+smoothstep(.88,1.,chord)*.035;
         vMapUv.y+=.124*height;
+      }
+      if(tileCover && level==0){
+        // Arc length from the terminal, shared with the collar mesh.
+        vFiredBay.w=panBed.y;
+        vMapUv.y=panBed.x/7.;
       }
       #ifdef USE_NORMALMAP
         vNormalMapUv=vMapUv;
@@ -331,13 +324,19 @@ function tiles(m,roll){
       float rimClay,trough,frost,pocks,lapRise;
       float deposits=0.;
       float pointing=0.;
-      float grit=stain((q+p.y*vec2(-.43,.56))*380.);
-      float haunch=0.;
+      // On a cheek only a few millimetres separate the upright
+      // haunch from the body in plan. Measure the worn face along
+      // its arc. Keep the same filtered sample and the same run ID.
+      bool rollBed=storey==0 && cover;
+      vec2 developed=vec2(toLip+.042*vRoll.x,.084*vRoll.x+.083*sign(vRoll.x)*steep);
+      vec2 firing=developed*vec2(19.57,105.)+kilnKey+vec2(.53*chips,.77*mineral);
+      float grit=stain(rollBed?firing:(q+p.y*vec2(-.43,.56))*380.);
+      float haunch=0.,limeSpot;
       {
         float warm=vRoll.w;
         float chip=chips;
         float pore=pores;
-        float limeSpot=stain(q*6.5);
+        limeSpot=stain(rollBed?developed*vec2(8.36,46.9)+kilnKey.yx:q*6.5);
         float phase=fract(row+.5+mix(.38,1.,float(cover))*(.028*chip+.013*pore+.048*limeSpot))-.5;
         float toBed=step(45.,p.y)*(1.-smoothstep(.44,1.29,run+.12*patina+.14*ash));
         float resolve=focused*(1.-.85*toBed)*(1.-farView)*(cover?1.:1.-edgeBlend)*(1.-.52*toHip);
@@ -580,6 +579,9 @@ function tiles(m,roll){
       float wash=(.56+.44*dry)*(1.-.66*silt)*(1.-.82*trough)*(1.-.56*pocks);
       wash*=1.-.34*step(45.,p.y);
       clay+=wash*vec3(.044,.047,.049)*(cover?1.:.73);
+      // The open part of the southwest apron has less pale
+      // material in its channels. Keep the high, protected strip.
+      bool southwest=abs(vFiredBay.y-7.)<.5;
       if(p.y<13.){
         // One fired body beneath all eight aspects. The camera and
         // sun never select its colour. Only the damp channels of the
@@ -597,7 +599,10 @@ function tiles(m,roll){
         clay=mix(clay,stone,min(1.,flake+scale+collar)*(1.-.78*pointing));
         clay*=mix(vec3(1.),vec3(.64,.73,.58),green);
         clay*=1.-washed*foot*(.08+.10*stainEdge);
-        if(!cover)pocketLight*=1.-(.07+.18*washed)*(1.-.78*pointing);
+        if(!cover){
+          if(southwest)pocketLight*=1.-(.07+.18*washed)*(1.-.78*pointing);
+          else pocketLight=mix(pocketLight,1.,washed*(.27+.34*dampSide));
+        }
         // Windblown fines lie thickest on the dry crowns. The sides
         // of a cover drain onto the bed below it. Use the roll section
         // to vary the extent of the light deposit, not a change of
@@ -612,7 +617,7 @@ function tiles(m,roll){
         // edge of several rolls. The southwest flight shows a darker
         // line at these same contacts on the other slope.
         float eastSeat=smoothstep(.54,1.,bay.y);
-        float bedTint=.16+.074*fines+.044*porchRun+.151*southDry;
+        float bedTint=.16+.074*fines+.044*porchRun+.243*southDry+.138*eastSeat;
         float track=.18*porchRun+.127*rain+.098*mineral+.046*chips;
         float sediment=mix(.551,.704,fines);
         float film=bedTint;
@@ -623,6 +628,7 @@ function tiles(m,roll){
           sediment=1.396+.080*fines-.102*smoothstep(.49,1.26,sideAngle);
           film=mix(1.229,.243+.036*dampSide+.34*southDry,strip)+.097*(fines-.5);
         }
+        if(southwest)film*=cover?1.-.62*foot-.22:.32;
         clay*=mix(1.,mix(sediment,film,washed),amount);
         // A light patch on the first few laps persists on W19–21 in
         // three photos. It crosses joints. Its composition is unknown.
@@ -662,16 +668,35 @@ function tiles(m,roll){
         // varies with the lime washed out of the nearest contacts.
         float skirt=1.-smoothstep(1.29,2.61,toLip+.92*track+.74*ash);
         float cheek=cover?smoothstep(.18,.85,sideAngle+.14*rain+.36*track):0.;
-        float present=smoothstep(-.134,.13,.21*porchRun+.69*mineral+.55*track+rain*.44+.56*chips);
+        float present=smoothstep(-.32,.23,.11*porchRun+.20*mineral+.09*track+rain*.13+.63*grit+.14*chips+.97*limeSpot);
         float heel=washed*max(fillet*.61,cheek*skirt)*smoothstep(.003,.099,toLip);
         float capLip=mix(.5,1.,smoothstep(.13,.61,sideAngle));
-        float body=heel*(.56+.37*present)*(.05+.95*eastSeat+.08*southDry);
-        vec3 backing=vec3(.46,.464,.454)*(.67+.62*present+.24*chips+.33*track-.18*stainEdge-.32*dampSide);
-        float collarSkin=cover?(1.-smoothstep(.40,.83,sideAngle))*.40:0.;
+        float body=heel*(.66+.29*present)*(.11+.89*eastSeat+.09*southDry);
+        body=max(body,fillet*(.07+.84*eastSeat)*(.88+.10*present));
+        vec3 backing=vec3(.51,.505,.494)*max(.145,.672+.725*present+.912*grit+.20*track-.18*stainEdge-.22*dampSide);
+        float collarSkin=cover?(1.-smoothstep(.40,.83,sideAngle))*(.41+.37*present):0.;
         clay=mix(clay,stone,collarSkin*eastSeat*washed);
         clay=mix(clay,backing,body);
-        float rimJoint=.24*trough+.10*lipWall-.27*rimClay;
-        clay*=1.+eastSeat*capLip*(.17-rimJoint)*washed*skirt;
+        float rimJoint=(.19*trough+.12*lipWall-.19*rimClay)*(1.-.67*fillet);
+        clay*=1.+eastSeat*capLip*(.217-rimJoint)*washed*skirt;
+        if(!cover){
+          float washedPan=southwest?0.:washed*(.86+.14*skirt);
+          // Runoff darkens the flats. Mineral residue catches on the
+          // exposed arris. Preserve the small sheltered part below it.
+          float exposed=washedPan*smoothstep(-.47,.41,bay.y-bay.x);
+          float collarBand=max(ledge*.87,rimClay);
+          float below=max(underset,trough);
+          float chalk=mix(.16*washedPan+.70*exposed,1.,eastSeat)*(.84+.16*fines);
+          float seam=clamp(trough*.55+lipWall*.42,0.,1.);
+          float rim=exposed*focused*(.75+.45*scaly)*(.75*collarBand-.64*below);
+          clay=mix(clay,stone*(1.+rim),chalk*(1.-.57*seam));
+          float room=dampSide*focused*washedPan;
+          float hollow=smoothstep(.082,.178,abs(lapFront+.015));
+          clay*=1.+room*(.32+.64*ledge-.67*below+.24*hollow);
+          lapShelter*=1.-.28*exposed;
+        }
+        float chalkEdge=lipWall*(1.-.55*lipFoot)*(.41+.39*scaly);
+        clay=mix(clay,stone*(1.+.12*grit),chalkEdge*eastSeat);
         lapRise*=1.-body;
         lapShelter*=1.-.67*body;
         // Keep the colour of overlapping mineral deposits finite.
@@ -718,6 +743,7 @@ function tiles(m,roll){
         vec2 edges=max((.5+vec2(-1.,1.)*acrossLane)*vRoll.z-.034,vec2(.022));
         vec2 rays=edges*inversesqrt(edges*edges+barrier*barrier);
         sight=.25+.375*(rays.x+rays.y);
+        if(storey==0&&!southwest)sight+=.49*(1.-sight)*washed;
       }
       skyCut*=sight;
       // Three exposed chords on the neighbouring cover, measured
@@ -768,6 +794,10 @@ function tiles(m,roll){
       vec3 tooth=alongRim*(pores+.32*chips)+downRoof*(grit-.29*chips);
       float micro=focused*(1.-.78*grazing)*(1.-.52*pointing);
       normal=normalize(normal+downRoof*lapRise+.220*tooth*micro);
+      // A geometric collar presents its cut face to a grazing view.
+      // Take derivatives before branching so the whole quad participates.
+      vec3 faceSlope=cross(dFdx(vViewPosition),dFdy(vViewPosition));
+      if(rolledLip&&lipWall>0.)normal=normalize(mix(normal,normalize(faceSlope),.58*lipWall));
       normal=normalize(mix(normal,roundN+.138*tooth,.86*haunch));
       float across=dot(normal,vAcross);
       normal=normalize(normal-vAcross*(across*.80*farView));

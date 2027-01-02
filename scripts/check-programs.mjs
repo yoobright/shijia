@@ -71,7 +71,9 @@ assert(tiles.includes('reflectedLight.indirectDiffuse*=skyCut*ambientContact;'))
 const roofVertex=sources.get(materials.get('tile').key)[0]
 assert(roofVertex.includes('(vMapUv.y-tileSize.z)*gauge'))
 assert(roofVertex.includes('1.52/(7.*gauge)'))
-assert(tiles.includes('float lapLength=vFiredBay.w;'))
+assert(roofVertex.includes('vFiredBay.w=panBed.y;'))
+assert(tiles.includes('float lapLength=abs(vFiredBay.w);'))
+assert(tiles.includes('bool rolledLip=vFiredBay.w<0.'))
 assert(tiles.includes('reflectedLight.indirectSpecular*=skyCut;'))
 // On either side of a gallery corner the two normals differ by 45 degrees.
 // The pigment must follow the same tower position. Only the sun uses the
