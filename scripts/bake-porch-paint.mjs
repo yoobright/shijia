@@ -1,6 +1,6 @@
 // Rebuild the close-view pigment strip, offline. Requires ImageMagick 7.
 // Yumeto, Wikimedia Commons, CC BY-SA 4.0. See THIRD_PARTY_NOTICES.txt.
-// No RGB from the four oblique plates survives. Keep only local contrast
+// No RGB from the oblique plates survives. Keep only local contrast
 // on visible lime, with the brackets, lettering, cross and cables masked.
 import {execFileSync} from 'node:child_process'
 import {writeFileSync} from 'node:fs'
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 
 const W=1536,H=84
 const asset=s=>fileURLToPath(new URL('../assets/'+s,import.meta.url))
-const read=(name,...region)=>execFileSync('magick',[asset(name),...region,'-depth','8','rgba:-'],{maxBuffer:3<<20})
+const read=(path,...region)=>execFileSync('magick',[path,...region,'-depth','8','rgba:-'],{maxBuffer:3<<20})
 const strips=[]
 // Survey stations split the image into six fields. Values are the
 // station, upper seam and sill in cropped plate pixels, left to right.
@@ -51,6 +51,31 @@ const photos=[
   ]]
 ]
 
+// Both receding returns can be read in the uncropped 3072 x 4096
+// western view, 20250604_Ying_Xian_Muta_(081824).jpg. The south end
+// of the SW face is obscured by the plaque. Leave it unpainted.
+// Crop-relative coordinates. Pack two half-width strips into one row.
+const returns=[
+  ['nw',0,2976,760,295,[[52,227,279],[133,197,248],[228,163,215],[344,122,176],[474,76,133],[589,37,94],[700,0,58]],[
+    [90,221,118,209,130,215,121,248,77,262,77,249],
+    [159,194,184,184,195,204,207,207,201,225,149,238,147,225],
+    [275,153,296,145,303,166,322,173,315,193,268,208,261,201,270,192],
+    [389,115,408,107,421,120,436,125,445,143,372,176,376,149],
+    [516,64,571,45,575,68,566,100,500,124,500,104,512,89],
+    [614,22,627,27,635,38,677,36,675,50,645,56,635,84,604,91,600,72]
+  ]],
+  ['sw',2437,2980,635,325,[[32,47,111],[184,100,163],[311,142,205],[435,186,244],[538,222,279],[631,254,307],[713,282,336]],[
+    [83,67,143,88,153,116,169,156,92,128,89,112,74,110,73,80],
+    [251,133,266,139,279,180,269,189,221,174,226,152,245,145],
+    [377,175,398,178,410,217,415,230,353,217,344,198,376,185],
+    [475,229,492,221,499,227,497,254,467,248]
+  ]]
+]
+const index=process.argv.indexOf('--west')
+const checking=process.argv.includes('--check')
+const west=index<0?null:process.argv[index+1]
+if(!checking&&!west)throw Error('Pass --west and the original western photograph (081824)')
+
 function margin(points,x,y){
   let inside=false,d2=1000
   for(let j=points.length-2,k=0;k<points.length;j=k,k+=2){
@@ -63,9 +88,8 @@ function margin(points,x,y){
 }
 
 const lerp=(a,b,t)=>a+(b-a)*t
-for(const [k,left,top,posts,polys] of photos){
-  const width=1960,height=144
-  const pixels=read('plates/'+k+'-real.webp','-crop',width+'x'+height+'+'+left+'+'+top,'+repage')
+function extract(path,left,top,posts,polys,width=1960,height=144,span=W){
+  const pixels=read(path,'-crop',width+'x'+height+'+'+left+'+'+top,'+repage')
   assert.equal(pixels.length,4*width*height)
   // Work on log luminance. Estimate the broad exposure from neighbouring
   // plaster only, never from black lettering, timber or a cast shadow.
@@ -79,9 +103,9 @@ for(const [k,left,top,posts,polys] of photos){
       luma[s]=Math.log(8+.21*pixels[a]+.72*pixels[a+1]+.07*pixels[a+2])
     }
   }
-  const strip=Buffer.alloc(W*H,128)
-  for(let i=0;i<W;i++){
-    const x=bound*(2*(i+.5)/W-1)
+  const strip=Buffer.alloc(span*H,128)
+  for(let i=0;i<span;i++){
+    const x=bound*(2*(i+.5)/span-1)
     let j=0
     while(x>stations[j+1])j++
     const t=(x-stations[j])/(stations[j+1]-stations[j])
@@ -89,11 +113,12 @@ for(const [k,left,top,posts,polys] of photos){
     if(u<1||u>=width-1)continue
     for(let r=8;r<H-8;r++){
       const v=lerp(y0,y1,(r-8+.5)/(H-16))
+      if(v<1||v>=height-1)continue
       const ix=Math.floor(u),iy=Math.floor(v)
       const s=ix+width*iy
       const w=weights[s]
       if(!w)continue
-      const d=r*W+i
+      const d=r*span+i
       let light=0,count=0
       for(let b=Math.max(0,iy-14);b<=Math.min(height-1,iy+14);b+=2){
         for(let a=Math.max(0,ix-22);a<=Math.min(width-1,ix+22);a+=2){
@@ -105,25 +130,51 @@ for(const [k,left,top,posts,polys] of photos){
       if(count<8)continue
       const a=lerp(luma[s],luma[s+1],u-ix)
       const b=lerp(luma[s+width],luma[s+width+1],u-ix)
-      const signal=lerp(a,b,v-iy)-light/count
+      let ground=light/count
+      if(span<W){
+        // Oblique crops are narrow. Avoid a dark, foreshortened
+        // outline raising the surrounding plaster. Centre on a
+        // robust local midtone within each mask before unwarping.
+        const values=[]
+        for(let yy=Math.max(0,iy-11);yy<Math.min(height,iy+12);yy+=2){
+          for(let xx=Math.max(0,ix-13);xx<Math.min(width,ix+14);xx+=2){
+            const n=xx+width*yy
+            if(weights[n]>.5)values.push(luma[n])
+          }
+        }
+        if(values.length>8){
+          values.sort((a,b)=>a-b)
+          ground=lerp(ground,values[values.length>>1],.82)
+        }
+      }
+      const signal=lerp(a,b,v-iy)-ground
       // Fade continuously into neutral grey at cut edges. Each row
       // encodes a logarithmic residual, not a lit colour or decal.
       strip[d]=Math.round(128+w*Math.max(-120,Math.min(120,441*signal)))
     }
   }
-  strips.push(strip)
+  return strip
+}
+for(const [k,...region] of photos)strips.push(extract(asset('plates/'+k+'-real.webp'),...region))
+if(west){
+  const back=Buffer.alloc(W*H,128)
+  for(const [j,[,left,top,w,h,posts,polys]] of returns.entries()){
+    const half=extract(west,left,top,posts,polys,w,h,W/2)
+    for(let y=0;y<H;y++)half.copy(back,(2*y+j)*W/2,y*W/2,(y+1)*W/2)
+  }
+  strips.push(back)
 }
 const name='murals/porch-wash.webp'
 const raw=Buffer.concat(strips)
-if(!process.argv.includes('--check')){
+if(!checking){
   const data=execFileSync('magick',['-size',W+'x'+(strips.length*H),'-depth','8','gray:-',
     '-define','webp:method=6','-quality','84','webp:-'],{input:raw})
   writeFileSync(asset(name),data)
-  console.log('Four porch pigment fields,',data.length,'bytes')
+  console.log('Six porch pigment fields,',data.length,'bytes')
 }
 // Allow for minor differences between versions of the WebP codec.
-const decoded=read(name)
-assert.equal(decoded.length,4*raw.length)
+const decoded=read(asset(name))
+assert.equal(decoded.length,4*W*H*5)
 for(let j=0;j<strips.length;j++){
   let energy=0,error=0,edges=0
   for(let i=0;i<W*H;i++){
@@ -133,5 +184,16 @@ for(let j=0;j<strips.length;j++){
     if(i<3*W||i>=W*(H-3))edges+=Math.abs(v-128)
     assert.equal(decoded[4*n+3],255)
   }
-  assert(energy>W*H*8**2&&error<energy*.045&&edges<6*W*3,photos[j][0])
+  assert(energy>W*H*8**2&&error<energy*.045&&edges<6*W*3,photos[j]?.[0]??'western returns')
+}
+
+// Also check each half when the caller has only the published WebP.
+for(const side of [0,1]){
+  let energy=0
+  for(let y=0;y<H;y++)for(let x=0;x<W/2;x++){
+    const v=decoded[4*((4*H+y)*W+side*W/2+x)]
+    energy+=(v-128)**2
+    if(y<3||y>=H-3||x<3||x>=W/2-3||side===1&&x>W*.39)assert(Math.abs(v-128)<=5)
+  }
+  assert(energy>W/2*H*8**2)
 }

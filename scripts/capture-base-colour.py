@@ -1,4 +1,4 @@
-"""Render base/lit pairs, reproduce registered plates, or check tile shadows. Offline only, requires playwright."""
+"""Render base/lit pairs, reproduce registered plates, or check tile shadows and streamed plaster. Offline only, requires playwright."""
 import argparse
 import base64
 import json
@@ -19,7 +19,7 @@ SURVEY = json.loads((HERE / "survey-cameras.json").read_text())
 CAMERAS = json.loads((HERE / "base-colour-cameras.json").read_text())
 
 
-def bundle(tile_test=False):
+def bundle(tile_test=False, transition_test=False):
     # Use the site's real lighting, textures and geometry. Swap only startup.
     source, entry, _ = (SRC / "catalog.js").read_text().partition("async function start()")
     if not entry:
@@ -27,6 +27,8 @@ def bundle(tile_test=False):
     code = source.replace("\ninject()\n", "\n") + "\n" + (HERE / "base-colour-pass.mjs").read_text()
     if tile_test:
         code += "\n" + (HERE / "tile-shadow-pass.mjs").read_text()
+    if transition_test:
+        code += "\n" + (HERE / "porch-transition.mjs").read_text()
     return subprocess.check_output(
         [ROOT / "node_modules/.bin/esbuild", "--bundle", "--loader=js", "--target=es2022", "--minify"],
         input=code.encode(), cwd=SRC,
@@ -34,7 +36,13 @@ def bundle(tile_test=False):
 
 
 def capture(args):
-    js = bundle("shade" in (args.mode or ()))
+    def revision():
+        return subprocess.check_output(
+            ["node", HERE / "check-visual-submission.mjs", "--revision"], text=True, cwd=ROOT,
+        ).strip()
+
+    snapshot = revision() if "transition" in (args.mode or ()) else None
+    js = bundle("shade" in (args.mode or ()), "transition" in (args.mode or ()))
     html = re.sub(r'<link[^>]*>|<img[^>]*>', '', (SRC / "catalog.html").read_text())
 
     # Stream the large GLB directly over loopback. Sending it through
@@ -79,13 +87,22 @@ def capture(args):
             page.goto(f"http://127.0.0.1:{server.server_port}/?{mode}", wait_until="domcontentloaded")
             if not page.evaluate("window.loaded"):
                 raise RuntimeError(errors or "Capture entry did not start")
-            if mode == "shade":
-                results = page.evaluate("window.checkCast()")
+            if mode in ("shade", "transition"):
+                results = page.evaluate("window.checkCast()" if mode == "shade" else "window.checkPorchTransition()")
                 if errors:
                     raise RuntimeError(errors)
+                if mode == "transition":
+                    if revision() != snapshot:
+                        raise RuntimeError("Candidate changed during capture")
+                    results["revision"] = snapshot
                 report = json.dumps(results, indent=2)
                 (dest / "comparison.json").write_text(report + "\n")
-                print(report, flush=True)
+                if mode == "transition":
+                    print(json.dumps(results["summary"], ensure_ascii=False), flush=True)
+                    if results["failures"]:
+                        raise RuntimeError(results["failures"])
+                else:
+                    print(report, flush=True)
                 page.close()
                 continue
             if mode == "survey":
@@ -121,7 +138,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--chromium", help="system Chromium executable")
-    parser.add_argument("--mode", choices=("base", "lit", "shade", "survey"), action="append")
+    parser.add_argument("--mode", choices=("base", "lit", "shade", "survey", "transition"), action="append")
     parser.add_argument("--view", choices=sorted(set(CAMERAS) | set(SURVEY)), action="append")
     options = parser.parse_args()
     for mode in options.mode or ("base", "lit"):

@@ -50,7 +50,7 @@
 - 柱网与层高参照 [Shi 等，表 1、表 2](https://doi.org/10.3390/buildings14051472)。副阶次间用蜀柱的依据见肖旻《应县木塔的尺度设计逻辑（下）》，《建筑史学刊》2026 年第 1 期，第 3.3.2 节。另参照[梁思成对木塔的调查](https://www.aisixiang.com/data/98146.html)与[外檐交木记录](eave-joints.md)。
 - [Wang 等研究模型](https://doi.org/10.3390/buildings14082464)中 106–109、30333–30335、31505 等对象用于比对短柱、两侧低卷头和枋，33366–33367 对照二明承座。轮廓和相邻承面按当前柱网重新放样。这些对象是复核参照，不等同于现状逐件实测。
 - 方位差异用多角度实拍及同段视频交叉检查。可回看视频约 00:12、00:16、00:36、00:53、01:00 一带的檐下遮挡。相邻帧不算多份独立证据。实拍优先用于确定前后关系、痕迹位置和范围。缺少色卡和摄影曝光记录，不能直接把视频帧的 RGB 当作材料本色。
-- 东南、东北、北、西四面副阶的残彩只取可见灰面内的局部反差，遮去斗、匾和投影边界。四条灰度图带共用[一张按需载入的图](../assets/murals/porch-wash.webp)。原片、改编说明与 CC BY-SA 4.0 许可见[摄影署名](../THIRD_PARTY_NOTICES.txt)。
+- 东南、东北、北、西、西北和西南六面副阶的残彩只取可见灰面内的局部反差，遮去斗、匾和投影边界。西北和西南各占末行一半，合计五条灰度图带共用[一张按需载入的图](../assets/murals/porch-wash.webp)。西侧原片两旁的斜视分别保留六格和四格残纹，西南匾后两格未据此补绘。另将这六面和东面的残纹缩入总览。原片、改编说明与 CC BY-SA 4.0 许可见[摄影署名](../THIRD_PARTY_NOTICES.txt)。
 - 复核结构用 `npm run check:parts`、`node scripts/check-infill.mjs`、`node scripts/check-balcony-seats.mjs`、`python scripts/check-gallery-solids.py` 和 `python scripts/check-eave-joints.py --graph`。几何检查可以发现断面错误，不能证明古塔的实际承重安全。
 - 运行 `npm run check:appearance` 复核五组图像测试，需要 Python 3 与 Pillow。单独运行 `python scripts/check-porch-weather.py` 可查两组柱色及三处瓦面。可传入同机位的候选图目录，保留仓库里的实拍作为参照。测量结果和[综合盲评](authenticity-review.md)分开记录。
 - 全柱网另拍八张白光图。正交相机朝向每面的中心，视野宽 14 米、高 4.8 米，中心高 5.8 米，每米 81 像素。纯白半球光强度 2.65，关掉直射光与辅助灯。按南、东南、东、东北、北、西北、西、西南命名为 `post{so,se,ea,ne,no,nw,we,sw}lit-model.webp`。用 `--ring 目录` 报告三个高度的相邻色度差。只计从左数前三根，最右角柱归到下一面。此项提供位置诊断，不按单一色差判最终得分。

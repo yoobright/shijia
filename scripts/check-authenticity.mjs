@@ -55,3 +55,38 @@ for(const [i,entry] of records.entries()){
   if(veto)assert.equal(status,'未通过')
   console.log(entry.name,groups,base,'−',deducted,'=',net,range,status)
 }
+
+// Reproduce the three defects which a flattering fixed close-up missed.
+// The checker must read individual samples even if the summary says "OK".
+import {checkSubmission} from './check-visual-submission.mjs'
+const names=['overview','close','detailed','return','repeat']
+const frame=()=>Array.from({length:6},()=>({Y:125,rb:16,spread:12}))
+const samples=Array.from({length:8},()=>Object.fromEntries(names.map(s=>[s,frame()])))
+for(const {detailed} of samples)for(const p of detailed)p.spread=36
+const submission={revision:'a',reviewer:'独立复核',scope:'测试件',overview:'整塔',
+  orbit:'八角',stream:'放大缩回',light:'换光',holdout:'留出面',counterexample:'反证',
+  blockers:[],verdict:'同意阶段提交'}
+const run=(rows,changes={})=>checkSubmission({revision:'a',samples:rows},{...submission,...changes},'a')
+assert.equal(run(samples).panels,48)
+assert.throws(()=>run(samples.slice(1)),/八角/)
+assert.throws(()=>run(samples,{revision:'b'}),/当前候选/)
+assert.throws(()=>run(samples,{counterexample:''}),/独立复核/)
+assert.throws(()=>run(samples,{blockers:['异色']}),/阻断/)
+assert.throws(()=>run(samples,{verdict:'待评'}),/放行/)
+const whole={verdict:'整塔达标'}
+assert.throws(()=>run(samples,whole),/整塔评审/)
+const overall={scores:rubric,deductions:[],audit:{impressions,parts}}
+assert.equal(run(samples,{...whole,overall}).panels,48)
+assert.throws(()=>run(samples,{...whole,overall:{...overall,scores:review.scores}}),/整塔评审/)
+assert.throws(()=>run(samples,{...whole,overall:{...overall,
+  audit:{impressions,parts:missing},deductions:[fault('承托缺失','1',true)]}}),/整塔评审/)
+for(const alter of [
+  s=>{for(const phase of names)for(const p of s[2][phase].slice(0,3))p.Y+=24},
+  s=>{s[1].detailed[4].Y+=20},
+  s=>{s[1].return[4].rb+=15},
+  s=>{for(const k of s)k.detailed=k.close}
+]){
+  const next=structuredClone(samples)
+  alter(next)
+  assert.throws(()=>run(next),/未通过/)
+}

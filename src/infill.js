@@ -1,19 +1,27 @@
 import {courses,porchWall,pitchOf} from './infill-geometry.js'
 import {weatherField} from './weather.js'
 const halfWidth=(porchWall.r+porchWall.front)*(Math.SQRT2-1)
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RedFormat,SRGBColorSpace,Texture} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RGFormat,SRGBColorSpace,Texture} from 'three'
 import {eastPigment} from './east-pigment.js'
+import {porchPigment} from './porch-pigment.js'
 
-// One 64 x 40 single-channel survey of the visible ochre. Shared with
-// the overview, with no separate photo download or draw per panel.
+// R holds the original 64 x 40 ochre mask centred in 128 x 80.
+// G carries a 128 x 6 reduction of each porch survey with gutters.
+// Both sample at the original physical scale on the same texture unit.
 function pigmentMap(){
-  const packed=atob(eastPigment),samples=new Uint8Array(packed.length*2)
-  for(let i=0;i<packed.length;i++){
-    const pair=packed.charCodeAt(i)
-    samples[2*i]=(pair>>4)*17
-    samples[2*i+1]=(pair&15)*17
+  const samples=new Uint8Array(128*80*2)
+  const unpack=s=>{
+    const bytes=atob(s)
+    return i=>(bytes.charCodeAt(i>>1)>>(i%2?0:4))&15
   }
-  const map=new DataTexture(samples,64,40,RedFormat)
+  const ochre=unpack(eastPigment),porch=unpack(porchPigment)
+  for(let y=0;y<80;y++)for(let x=0;x<128;x++){
+    const i=(128*y+x)*2
+    if(y>=20&&y<60&&x>=32&&x<96)samples[i]=ochre(64*(y-20)+x-32)*17
+    const row=Math.floor((y-5)/10),v=y-5-row*10-2
+    samples[i+1]=row>=0&&row<7&&v>=0&&v<6?porch((row*6+v)*128+x)*16:128
+  }
+  const map=new DataTexture(samples,128,80,RGFormat)
   map.minFilter=LinearMipmapLinearFilter
   map.magFilter=LinearFilter
   map.generateMipmaps=true
@@ -23,19 +31,19 @@ function pigmentMap(){
 const ochreMap=pigmentMap()
 
 // A separate detail slot leaves the painted atlas and its UV swaps intact.
-// An empty Three texture binds the transparent placeholder in the overview.
+// The transparent placeholder leaves the overview fields visible until upload.
 export const eastPaint={value:new Texture()}
 eastPaint.value.flipY=false
 eastPaint.value.colorSpace=SRGBColorSpace
 eastPaint.value.anisotropy=4
 export const eastURL='assets/murals/east-porch.webp?v=1'
 
-// SE, NE, N, W. Neutral is 128. Only relative pigment on the visible
+// SE, NE, N, W, then NW and SW at half width. Neutral is 128. Only relative pigment on the visible
 // lime is registered. Keep RGB, relief and illumination on the model.
 export const porchWash={value:new Texture()}
 porchWash.value.flipY=false
 porchWash.value.anisotropy=4
-export const washURL='assets/murals/porch-wash.webp?v=1'
+export const washURL='assets/murals/porch-wash.webp?v=2'
 
 // Project the distance to the timber lips before the atlas UVs change
 // between the overview and the close-up. On the painted front the last
@@ -80,6 +88,7 @@ export function infillFinish(m){
         if(face.x>.70)strip=face.z>0.?-1.:-2.;
         else if(face.z<-.98)strip=-3.;
         else if(face.x<-.98)strip=-4.;
+        else if(face.x<-.70)strip=face.z<0.?-5.:-6.;
       }
       bool beam=position.y>46. && face.x>.98;
       vInfill=vec4((.5+position.x/${2*halfWidth}),
@@ -88,6 +97,13 @@ export function infillFinish(m){
     `)
     shader.fragmentShader=vary+'uniform sampler2D eastPaint,ochreMap,porchWash;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
+      vec3 paintRatio=vec3(1.);
+      float imprintLow=0.;
+      if(vInfill.w>=0. && vLocalPoint.y<10. && abs(vInfill.z)>.5 && vInfill.z<1.5){
+        float sheet=vInfill.z>.5?6.:-1.-vInfill.z;
+        vec2 mini=vec2(vInfill.x,(7.+10.*sheet+6.*(1.-vInfill.w))/80.);
+        imprintLow=1.10*(texture2D(ochreMap,mini).g-128./255.);
+      }
       float infillRough=0.;
       vec2 infillSlope=vec2(0.);
       if(vInfill.z>1.5){
@@ -155,12 +171,20 @@ export function infillFinish(m){
         infillSlope=vec2(grit-fines,plasterWear+fines)*(.039+.074*dust)*(1.-.73*red);
       }else if(vInfill.z>.5){
         vec4 motif=texture2D(eastPaint,vInfill.xy);
-        vec3 paint=max(vec3(.06),1.24*motif.rgb-.066);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*paint,.98*motif.a);
+        // The registered strip contains pigment on a light ground.
+        // Its opacity says where that pattern survives. Keep the
+        // ground of the underlying wall when the strip is absent or
+        // its marks are smaller than the footprint of a pixel.
+        float span=abs(dFdx(vLocalPoint.x))+abs(dFdy(vLocalPoint.x));
+        float detail=1.-smoothstep(0.010,0.018,span);
+        vec3 traces=motif.rgb-vec3(0.339,0.294,0.242);
+        vec3 pigment=mix(traces,vec3(traces.g),0.52);
+        vec3 colour=clamp(3.685*pigment,vec3(-.68),vec3(.74));
+        paintRatio=1.+mix(imprintLow*vec3(.74,1.,1.26),colour,detail*motif.a);
       }else if(abs(vInfill.z+1.)<.1 && vInfill.x<.16){
         // The return has a faint ochre curl. Bring up the surviving
         // pigment from this bay without reflecting the south motif.
-        float faded=1.-smoothstep(.09,.16,vInfill.x);
+        float faded=0.145*(1.-smoothstep(.09,.16,vInfill.x));
         vec3 ink=diffuse*max(vec3(.065),2.16*sampledDiffuseColor.rgb-.41);
         diffuseColor.rgb=mix(diffuseColor.rgb,ink,faded);
       }
@@ -207,25 +231,50 @@ export function infillFinish(m){
           base=mix(base,vec3(.285,.248,.188)*(1.+.54*grain+.31*edge),wear*(.24+.45*turn));
         }
         if(vLocalPoint.y<10.){
-          base*=vec3(1.14,1.11,1.12);
-          if(vInfill.z>.5){
-            // The east porch carries pale, worn scrolls above a dark
-            // plate. Keep the ink and fleck contrasts of each opening.
-            float reveal=smoothstep(.171,.316,base.g+.035*grain);
-            vec3 pigment=base*mix(vec3(1.28),vec3(1.90,1.993,2.076),reveal);
-            base=clamp(pigment*(1.+.41*grain),vec3(.009),vec3(.912));
-            ash*=1.-.48*reveal;
-          }
+          // One sheltered lime ground on the whole octagon.
+          // Ageing and the surviving designs vary above that layer.
+          base*=vec3(1.49,1.65,1.88)*(1.+0.087*grain);
+          // Dust softens the dense parts of the old dark ground.
+          float veil=1.-smoothstep(0.480,0.660,base.g);
+          base+=0.921*veil*powder*exposed;
+          // Powdered patches follow the actual face of each bay.
+          vec2 patchPoint=vec2(vLocalPoint.x+.68*vTowerPoint.x+.36*vTowerPoint.z,vLocalPoint.y);
+          float chalkPatch=stain(patchPoint*vec2(7.6,13.));
+          base*=1.+0.130*chalkPatch;
+          base*=paintRatio;
           if(vInfill.z<-.5){
+            // The two returns preserve mostly pale scrolls. Reduce the
+            // dark stock motif under them before restoring the fragments.
             float row=-1.-vInfill.z;
-            vec2 st=vec2(vInfill.x,(row+(8.+68.*(1.-rise))/84.)*.25);
-            // Eight blank texels separate the fields. Resolve the curls
+            float fadedGround=row>4.5?.39:row>3.5?.78:0.;
+            vec3 lime=vec3(0.762,0.680,0.598)*(1.+0.130*grain);
+            base=mix(base,lime,fadedGround*exposed);
+            // The west-facing central pair retains a muted grey-green
+            // left scroll and a brighter ochre one to its right. This
+            // ordering persists in the 2011, 2024 and 2025 photographs.
+            if(abs(row-3.)<.25){
+              float x=vLocalPoint.x;
+              float mid=1.-smoothstep(1.82,2.18,abs(x));
+              float ochre=mid*smoothstep(-.18,.18,x);
+              float patina=mid-ochre;
+              float end=1.-smoothstep(-4.44,-4.11,x);
+              float grey=dot(base,vec3(.21,.72,.07));
+              vec3 trace=mix(base,vec3(1.07,1.,.92)*grey,0.530*(end+patina));
+              float chalked=0.640*end+0.400*patina+0.244*ochre;
+              vec3 slip=vec3(.64,.58,.50)*(1.+.28*chalkPatch+.14*grain);
+              base=mix(trace,slip,chalked*exposed);
+              base*=1.+(vec3(.196,.181,.17)*ochre-vec3(.137,.113,.089)*patina);
+            }
+            // The foreshortened returns share the last row. Never stretch
+            // a surviving piece of scroll into the next opening.
+            float u=row>3.5?.5*(vInfill.x+row-4.):vInfill.x;
+            vec2 st=vec2(u,(min(row,4.)+(8.+68.*(1.-rise))/84.)*.20);
+            // Eight blank texels on each side separate the fields. Resolve the curls
             // only above the wall-detail threshold, including on zoom out.
             float detail=1.-smoothstep(.010,.022,abs(dFdx(vLocalPoint.x))+abs(dFdy(vLocalPoint.x)));
             vec4 imprint=texture2D(porchWash,st);
-            float contrast=imprint.a*(imprint.r-128./255.);
-            vec3 pigment=vec3(1.35,1.44,1.51)*contrast;
-            base*=1.+detail*pigment;
+            vec3 pigment=vec3(1.35,1.44,1.51)*(imprint.r-128./255.);
+            base*=1.+mix(imprintLow*vec3(.74,1.,1.26),pigment,detail*imprint.a);
           }
         }else if(vLocalPoint.y>45. && vInfill.z>.12){
           // The fifth east panel has warm remnants near its head, but
@@ -236,7 +285,7 @@ export function infillFinish(m){
           // Zero border and a feather keep it off adjacent panels even
           // at the last mip. The mask carries neither light nor relief.
           vec2 panel=vec2((vLocalPoint.x+3.364)/.958,(47.2181-vLocalPoint.y)/.674);
-          float veil=texture2D(ochreMap,panel).r;
+          float veil=texture2D(ochreMap,.25+.5*panel).r;
           float margin=max(abs(panel.x-.5),abs(panel.y-.5));
           float pigment=veil*(1.-smoothstep(.44,.51,margin))*(.94+.25*grain);
           base*=mix(vec3(1.),vec3(1.145,.719,.581),pigment);
@@ -263,7 +312,6 @@ export function infillFinish(m){
       // Attenuate the diffuse sky, leaving pigments and sunlight alone.
       if(vInfill.z>1.5 || vInfill.w>=0.){
         float court=vInfill.z>1.5?.58:mix(.74,.51,smoothstep(.0,1.,vInfill.w));
-        if(vInfill.z>.5 && vInfill.z<1.5 && vLocalPoint.y<10.)court=mix(.98,.72,smoothstep(.0,1.,vInfill.w));
         reflectedLight.indirectDiffuse*=court;
         reflectedLight.indirectSpecular*=court;
       }

@@ -696,7 +696,7 @@ export function createStream(root,renderer,unpack,redraw){
         if(row.east&&v.transform.elements[8]>.98)include(row.east,priority+1)
         if(row.porchWash){
           const {8:x,10:z}=v.transform.elements
-          if((x>.70&&x<.98)||z<-.98||x<-.98)include(row.porchWash,priority+1)
+          if((x>.70&&x<.98)||z<-.98||x<-.70)include(row.porchWash,priority+1)
         }
         if(row.jambs&&v.transform.elements[10]>.98&&scale/depth>78)include(row.jambs,priority+1)
         for(const file of files){
