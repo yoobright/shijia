@@ -1,5 +1,6 @@
 // Entry point appended to the viewer by capture-base-colour.py, never bundled
 // into the site. All camera bases map camera axes to east, north, up.
+import {surveySun} from '../scripts/survey-sun.mjs'
 import {inspectBaseColour} from '../scripts/inspect-base-colour.mjs'
 import {southJambs,jambURL} from './facade.js'
 import {eastPaint,eastURL,porchWash,washURL} from './infill.js'
@@ -26,9 +27,14 @@ window.loaded=(async()=>{
   return true
 })()
 
-window.capture=({view,bearing})=>{
+window.capture=({view,bearing,plate})=>{
   const {width:w,height:h,focal:f,principal:[x,y],ortho,location:pos,basis:b}=view
-  setSun([bearing,25,100,2])
+  if(plate){
+    const {azimuth,altitude,cloud}=photoSun(plate)
+    setSun([180-azimuth,altitude,100,cloud])
+    fitSun(null,Infinity,sun.target.position)
+    renderer.shadowMap.needsUpdate=true
+  }else setSun([bearing,25,100,2])
   sun.castShadow=true
   fill.position.set(1,-3,5)
   const camera=ortho?new T.OrthographicCamera(-x/f,(w-x)/f,y/f,(y-h)/f,.1,2000)
@@ -44,6 +50,22 @@ window.capture=({view,bearing})=>{
   world.background=new T.Color(ortho?0xffffff:0xf8f7f2)
   renderer.setSize(w,h,false)
   chamber.expose(camera,false,true)
+  let revert
+  if(plate){
+    const {shadow}=sun,lens=shadow.camera
+    const {left,right,top,bottom}=lens
+    const {bias,normalBias}=shadow
+    revert=()=>{
+      Object.assign(lens,{left,right,top,bottom})
+      Object.assign(shadow,{bias,normalBias})
+      lens.updateProjectionMatrix()
+      renderer.shadowMap.needsUpdate=true
+    }
+    // Leave the full-height north and aerial images in the broad frame.
+    window.lightBounds=['air','side','north'].includes(plate)
+      ? [lens.left,lens.right,lens.bottom,lens.top]
+      : surveySun(renderer,world,camera,sun,w,h)
+  }
   // Same mesh transforms. Pre-fill the Z buffer for opaque stationary
   // geometry to avoid shading the unseen inner walls on software GL.
   const hidden=[],masked=[]
@@ -65,5 +87,9 @@ window.capture=({view,bearing})=>{
   renderer.autoClearDepth=false
   renderer.render(world,camera)
   renderer.autoClearDepth=true
+  if(plate){
+    revert()
+    return ui.canvas.toDataURL('image/webp',.947).split(',')[1]
+  }
   return ui.canvas.toDataURL('image/png').split(',')[1]
 }

@@ -1,4 +1,4 @@
-"""Render base/lit pairs or check tile shadows. Offline only, requires playwright."""
+"""Render base/lit pairs, reproduce registered plates, or check tile shadows. Offline only, requires playwright."""
 import argparse
 import base64
 import json
@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SRC = ROOT / "src"
+SURVEY = json.loads((HERE / "survey-cameras.json").read_text())
 CAMERAS = json.loads((HERE / "base-colour-cameras.json").read_text())
 
 
@@ -87,6 +88,22 @@ def capture(args):
                 print(report, flush=True)
                 page.close()
                 continue
+            if mode == "survey":
+                crops = {}
+                for key in args.view or SURVEY:
+                    data = page.evaluate("args => window.capture(args)", dict(view=SURVEY[key], plate=key))
+                    if errors:
+                        raise RuntimeError(errors)
+                    webp = base64.b64decode(data, validate=True)
+                    if webp[8:12] != b"WEBP":
+                        raise RuntimeError(f"Missing or invalid WebP for {key}")
+                    path = dest / f"{key}-model.webp"
+                    path.write_bytes(webp)
+                    crops[key] = page.evaluate("window.lightBounds")
+                    print(key, len(webp), [round(x, 2) for x in crops[key]], flush=True)
+                (dest / "light-bounds.json").write_text(json.dumps(crops, indent=2) + "\n")
+                page.close()
+                continue
             for key in args.view or CAMERAS:
                 for side, azimuth in (("west", -75), ("east", 105)):
                     data = page.evaluate("args => window.capture(args)", dict(view=CAMERAS[key], bearing=azimuth))
@@ -104,6 +121,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--chromium", help="system Chromium executable")
-    parser.add_argument("--mode", choices=("base", "lit", "shade"), action="append")
-    parser.add_argument("--view", choices=CAMERAS, action="append")
-    capture(parser.parse_args())
+    parser.add_argument("--mode", choices=("base", "lit", "shade", "survey"), action="append")
+    parser.add_argument("--view", choices=sorted(set(CAMERAS) | set(SURVEY)), action="append")
+    options = parser.parse_args()
+    for mode in options.mode or ("base", "lit"):
+        allowed = SURVEY if mode == "survey" else CAMERAS
+        for key in options.view or ():
+            if mode != "shade" and key not in allowed:
+                parser.error(f"Unknown {mode} view {key}")
+    capture(options)
