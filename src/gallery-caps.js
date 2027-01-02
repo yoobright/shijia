@@ -120,8 +120,13 @@ function skirt(face,low,high,light){
   }
 }
 
-// Outer diagonal arms. Foot follows the 45-degree arm. The two upper
-// cheeks run parallel to the pierced binder, not to the foot.
+// At the outer end, scribe the two sides of the roll to the binder,
+// parallel to the cheeks above it. In the arm coordinates [u,q] the
+// two limits are q+u = (back+front)/sqrt(2) ± 98.45 mm. The lower
+// contacts, not the upper housings, differ from 3DM 1915 and 4510.
+function parallelShift(layer,tip){
+  return (layer.back+layer.front)*s+.09845-tip
+}
 function diagonal(layer){
   const {y,i,X,front,back,lip,widths,feet}=layer
   const height=Math.min(.081,lip-.005)
@@ -139,6 +144,10 @@ function diagonal(layer){
     // including the cut planes on the far side of the hip.
     const face=member(X,flip?Math.PI/2:-Math.PI/4,3+k,!!flip,w)
     const sole=plan(w-a0,w+a0,q0-.09845,q0+.09845,feet[0]-delta-y)
+    if(i<3&&!inner){
+      const shift=parallelShift(layer,edges[1])
+      for(const p of sole)p[1]+=shift-p[0]
+    }
     const rear=i===0&&!inner?-.1495:-.1695
     const heel=i===3?[[-.0728,-.1788],[.415,-.1635]]:[[-.1695-rear,rear],[.1695-rear,rear]]
     const toe=i===3?[[-.415,.1635],[.0728,.1788]]:[[-.339,.1695],[0,.1695]]
@@ -549,7 +558,24 @@ function assembly(layer,tag){
     }
     const h=b+(low+high)*.5e-6
     const face=member(x,angle,key,false,offset,h,layer.r,{renderHeight:field?(high-low)*1e-6:0})
-    putSolid(face,v,f,angle,mirror,false,false,b,roll)
+    let emit=face
+    // Third run only. Classify end grain on the uncut arc before the
+    // mitre, then keep the same stock coordinates through the cut.
+    if(i<3&&roll&&angle===along&&key===25){
+      const edge=roll[0],shift=parallelShift(layer,edge-layer.X)
+      if(i===0){
+        // Flip one internal diagonal of the side face. With the old
+        // split (0,33,3), (3,33,19), one triangle turns inside out.
+        if(f[30]!==0||f[31]!==33||f[32]!==3||f[48]!==3||f[49]!==33||f[50]!==19)
+          throw Error('gallery side split')
+        f=f.slice()
+        f[31]=19;f[48]=0
+      }
+      const scribe=([u,q,h])=>[u,q+Math.sign(q)*(shift+u),h]
+      const map=p=>Math.abs(p[1])>edge-.10002?scribe(p):p
+      emit=([a,b,c],...args)=>face([map(a),map(b),map(c)],...args)
+    }
+    putSolid(emit,v,f,angle,mirror,false,false,b,roll)
   }
   // Tag only the solid between the two mitred beams. The lower
   // apron, sill, end blocks and the dark ventilation slots stay separate.

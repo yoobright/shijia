@@ -118,11 +118,12 @@ export const lapUV=`
   // Intersect the viewing ray with a sloping tile and the short vertical
   // edge of the next course. Solve the sawtooth in one step without a
   // texture search. At a reverse angle, choose the nearer overhanging tile.
-  float aa=clamp(.72*fwidth(firedRow),.002,.062);
   ${claySections}
   int storey=int(floor(vFiredBay.y*.125+.01));
   bool southPan=!cover && abs(vFiredBay.y-24.)<.25;
   vec4 cut=sections[storey];
+  bool highPan=storey==5&&!cover;
+  float aa=clamp(.72*fwidth(firedRow),.002,highPan?.183:.062);
   {
     vec3 n=normalize(vNormal);
     vec3 viewRay=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
@@ -138,8 +139,8 @@ export const lapUV=`
     rise*=1.+.22*laneDrift-.23*cut.w*stainEdge;
     if(storey==5)rise*=smoothstep(2.61,3.53,vLocalPoint.z);
     lipPitch=rise/lapLength;
-    float cosine=max(storey==0?.034:.21,dot(n,viewRay));
-    float advance=rolledLip?0.:clamp(dot(down,viewRay)*lipPitch/cosine,-.21,storey==0?.82:.21);
+    float cosine=max(highPan?.086:storey==0?.034:.21,dot(n,viewRay));
+    float advance=rolledLip?0.:clamp(dot(down,viewRay)*lipPitch/cosine,-.21,highPan?.48:storey==0?.82:.21);
     float start=fract(firedRow-.5*advance);
     float ramp=(start+(start < -advance ? 1.:0.))/(1.-advance);
     float wall=clamp((1.-start)/max(.0001,advance),0.,1.);
@@ -151,7 +152,7 @@ export const lapUV=`
     lipWall=(1.-smoothstep(span-aa,span+aa,distanceToWall))*smoothstep(.003,.019,advance);
     // At the leading edge start wraps from 1 to 0. The bottom of
     // the cut must not jump back to its lit upper face mid-pixel.
-    lipFoot=storey==0?smoothstep(-span-aa,span+aa,lapFront):1.-wall;
+    lipFoot=(storey==0||highPan)?smoothstep(-span-aa,span+aa,lapFront):1.-wall;
     if(rolledLip){
       lipFoot=smoothstep(-.011,.011,lapFront);
       lipWall=(1.-smoothstep(max(0.,.011-aa),.011+aa,distanceToWall))*min(1.,.018/aa);

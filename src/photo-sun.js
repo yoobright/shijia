@@ -5,6 +5,9 @@ import {solarPosition} from './solar.js'
 // oblique by Felix Filnkoessl. Each crop shares its source's direction.
 // Cloud is a simulation choice, not weather metadata.
 const shots={
+  // Zhangzhugang, telephoto from the south. The GPS clock differs
+  // from DateTimeOriginal by six seconds on the original frame.
+  roofseat:['2013-08-30','12:43:06',8],
   // Zhangzhugang, looking up at the ironwork from the south-west.
   ironwork:['2013-08-30','13:02:15',4],
   se:['2025-06-04','08:08:26'],ea:['2025-06-04','08:12:47'],
@@ -48,6 +51,8 @@ function lookAt(eye){
 export const porchLightViews={
   ...Object.fromEntries(Object.entries(stations).map(([id,eye])=>['sun/'+id,lookAt(eye)])),
   'sun/porch':lookAt(stations.ea0),
+  // Average of the central pan runs and alternating discs on the fifth eave.
+  'sun/roofseat':camera([-.746,1.421,186.028],[-.048,50.207,7.67],6.76,15.08),
   // Preserve the stations but frame enough of the slope to see the
   // boundary between the open and protected lengths in both views.
   'sun/air':camera([-92.691,38.762,81.680],[-11.27,9.94,11.27],6.3,10.5),

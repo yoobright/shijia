@@ -365,10 +365,28 @@ def infill(k):
         path += [(b+85,floor),(b+212,floor+89),(b+212,floor+117),
                  (b+61,floor+height)] +back
         nose=section(path,v)
-        overlap=cross^nose
-        low=box(-600,600,0,1500,0,floor+105)
-        cross=cross-(overlap-low)
-        nose=nose-(overlap^low)
+        if k==5:
+            # A vertical half-lap. Cutting only the shared volume would
+            # enclose the shuatou under a 56–64 mm bridge, trapping its two
+            # shoulders on opposite sides of the linggong. Keep the same
+            # envelope and seat plane. The upper wood now runs with the nose.
+            lower=box(-v/2,v/2,b-t/2,b+t/2,floor-1,floor+105)
+            upper=box(-v/2,v/2,b-t/2,b+t/2,floor+105,floor+243)
+            cross=cross-upper
+            nose=(nose-lower)+upper
+            # These prisms contain the two pieces' entire common
+            # footprint. No cap can be left in the path above the bed.
+            assert (cross^upper).volume()<.01
+            assert (upper-nose).volume()<.01
+            assert (nose^lower).volume()<.01
+            assert (cross^nose.translate((0,0,.1))).volume()<.01
+            bite=(cross^nose.translate((0,0,-.1))).volume()
+            assert abs(bite-.1*v*t)<.01
+        else:
+            overlap=cross^nose
+            low=box(-600,600,0,1500,0,floor+105)
+            cross=cross-(overlap-low)
+            nose=nose-(overlap^low)
         seat=seat-nose
         store('midNose',nose)
     store('midJoint',seat-cross)

@@ -619,6 +619,9 @@ export function timberFinish(m){
             // Fade out this directional correction under a cloudy sky.
             float highReturn=direct*smoothstep(29.,47.,p.y);
             lightGain*=1.+highReturn*(.31-.75*smoothstep(.04,.58,f));
+            // The top soffit receives a broad return from the fourth
+            // roof. In bright sun it softens the joins between boards.
+            if(roof.x>44.)lightGain*=1.08-.419*smoothstep(1.72,2.86,directionalLights[0].color.g);
             #endif
             weight=min(1.,weight*lightGain);
             jointShade=mix(1.,max(.041,shade*1.31),weight);

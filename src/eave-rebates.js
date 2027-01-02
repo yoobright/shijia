@@ -50,7 +50,7 @@ function frame(level,coarse,course,stops,sign){
       station+=Math.abs(values[0])
       const t=station/1e5,i=Math.floor(t)
       const q=t===i?edges[i].slice():mix(edges[i],edges[i+1],t-i)
-      q[6]=values[0]>0||(!t&&level!==0)
+      q[6]=values[0]>0||(!t&&level!==0&&level!==5)
       q[4]=(values[j]-(coarse?values[j+2]:0))*.01
       q[1]+=q[4]*.001
       return q

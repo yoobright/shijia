@@ -138,7 +138,7 @@ def slots(level, flights, rails):
 
     for run in flights:
         for code, p in run.items():
-            if code < (192 if level else 193):
+            if code < (193 if level in (0, 5) else 192):
                 continue
             footprint = sh.convex_hull(sh.multipoints(p.reshape(-1, 3)[:, [0, 2]]))
             pts, j = sh.get_coordinates(sh.intersection(footprint, plan(q)), return_index=True)
@@ -169,7 +169,7 @@ def heights(level, run, dense, rails, t, slots):
     p = np.vstack(top)
     assert (normal(p)[:, 1] > 0).all()
     p[p[:, :, 0].mean(1) < 0, :, 0] *= -1
-    if level:
+    if level not in (0, 5):
         centre = run[192][start:start+4]
         if dense:
             centre = np.vstack([centre, run[192][:2]])

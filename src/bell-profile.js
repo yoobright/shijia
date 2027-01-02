@@ -15,11 +15,16 @@ const profiles=[
   [[.82,-.54,.021],[1.005,-.42,.023]],
   [[.84,-.29,0],[1,-.05,0]]
 ]
+// Drop the entire outer fitting to meet the lower of the two assembled
+// soffits, within 0.25 mm. The fourth outer eye takes up 13 of its 21 mm
+// of extra link instead, keeping the photographed shell and its pivot.
+const eyeDrop=[.007,.009,.0075,.010,.013,.0075]
+const bodyDrop=(level,side)=>level===4||side?0:eyeDrop[level]
 export const bellScales=profiles.flat().map(v=>v[0])
 export function bellPivots(pins){
   return pins.map((pair,l)=>pair.map(([x,y,z,a],j)=>{
     const [,yaw,link]=profiles[l][j]
-    return [x,y-link,z,a+yaw]
+    return [x,y-link-bodyDrop(l,j),z,a+yaw]
   }))
 }
 
@@ -82,7 +87,10 @@ export function fitBell(g,material,source){
     const u=p.getX(i)-x,v=p.getZ(i)-z
     const h=.096+(y-p.getY(i))/size
     if(id===ids.windMount){
-      // Keep the pin and upper eye fixed. Lengthen only the free link.
+      // Translate each fixed eye with its pin. On the fourth outer
+      // fitting only, keep the lower collar and pad seated on the cap.
+      const short=level===4&&!j
+      let drop=j||short&&h>.063?0:eyeDrop[level]
       let shift=-link*clamp((h-.03)/.035)
       // The two crown rings interlock. The lower eye uses the 21 mm
       // half-length chart, the upper eye the 18 mm chart. Their shared
@@ -92,10 +100,16 @@ export function fitBell(g,material,source){
         const t=(uv.getX(i)-(level*3%8)/8-.24)*.71*12/(Math.PI*2*.021)
         const k=Math.round(t)
         if(V>.21&&V<.33&&k>=-1&&k<12&&Math.abs(k-t)<.001&&(k%6!==0||h>.04)){
+          if(short){
+            // Keep both bearing arcs rigid. Only shorten the two free
+            // sides, with half the displacement at their midpoints.
+            const station=(k+12)%12
+            drop=eyeDrop[level]*(station%6===0?.5:station<6?1:0)
+          }
           shift+=size*(level===4?(j?.002525:.00264):.00153)
         }
       }
-      if(shift)p.setY(i,p.getY(i)+shift)
+      if(shift||drop)p.setY(i,p.getY(i)+shift-drop)
       continue
     }
     let radius=1,lower=0,shade=1,turn=yaw
@@ -207,18 +221,19 @@ export function fitBell(g,material,source){
       }
     }
     const cs=Math.cos(turn),sn=Math.sin(turn)
+    const fall=link+bodyDrop(level,j)
     if(rigid){
       rigid[3*i]=x+u*cs+v*sn
-      rigid[3*i+1]=p.getY(i)-link
+      rigid[3*i+1]=p.getY(i)-fall
       rigid[3*i+2]=z+v*cs-u*sn
     }
-    p.setXYZ(i,x+radius*(u*cs+v*sn),p.getY(i)-link-lower*size,z+radius*(v*cs-u*sn))
+    p.setXYZ(i,x+radius*(u*cs+v*sn),p.getY(i)-fall-lower*size,z+radius*(v*cs-u*sn))
     if(reshape&&level!==4&&h>.34){
       const uv=g.attributes.uv
       const U=uv.getX(i)-(level*3%8)/8,V=uv.getY(i)
       const [linkDrop,vaneDrop]=vaneSeat[2*level+j]
       if(U>.22&&U<.4&&V>.22&&V<.29&&h<.396){
-        fitLink(p,i,x,y-size*linkDrop*.001,z,axis+yaw-Math.PI/4-bellTurns[2*level+j],size,U,V)
+        fitLink(p,i,x,y-fall-size*linkDrop*.001,z,axis+yaw-Math.PI/4-bellTurns[2*level+j],size,U,V)
       }else if(U>.62)p.setY(i,p.getY(i)-size*(linkDrop+vaneDrop)*.001)
     }
     for(const a of [n,t]){
@@ -236,7 +251,7 @@ export function fitBell(g,material,source){
       const i=rolled[k],corner=rolled[k+1],j=corner>>2
       if(ends&(1<<corner))continue
       const [x,y,z]=pair[j],[size,,link]=profiles[level][j]
-      p.setXYZ(i,x+(p.getX(i)-x)*120/122,y-link-size*(foot-.096),z+(p.getZ(i)-z)*120/122)
+      p.setXYZ(i,x+(p.getX(i)-x)*120/122,y-link-bodyDrop(level,j)-size*(foot-.096),z+(p.getZ(i)-z)*120/122)
     }
     g.computeVertexNormals()
     // The shoulder has no horizontal crease at the old lid seam.

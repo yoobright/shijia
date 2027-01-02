@@ -310,13 +310,27 @@ function measure(stock,triangles,label,terminal){
   const point=[mx/load,mz/load]
   const margin=clearance(foot.map(f=>f.plan),point)
   assert(margin>1.7,JSON.stringify({label,margin}))
-  // The small residual on the second gallery is present in the reference
-  // (1915 against 4510). Centring the slot by eye would reverse this fit.
-  // Compare the projected area centroid, not a resultant force.
-  if(/^0-diagonal-[01]$/.test(label)){
-    assert(Math.abs(margin-1.854)<.1,JSON.stringify({label,margin}))
-    assert(Math.abs(size-179*196.9)<1,label+' oblique foot')
+  // The 3DM 1915/4510 reference has a 1.85 mm margin. The exposed
+  // arris in the photos is parallel to the binder. Check both hands
+  // of the new foot, while keeping the same housing and footprint area.
+  if(/^[012]-diagonal-[01]$/.test(label)){
+    const width=[179,160.5,178][Number(label[0])]
+    const n=label.endsWith('-0')?[0,1]:[Math.SQRT1_2,Math.SQRT1_2]
+    const half=98.45*Math.SQRT1_2
+    const corners=foot.flatMap(f=>f.plan)
+    for(const [x,z] of corners){
+      const d=(x-point[0])*n[0]+(z-point[1])*n[1]
+      assert(Math.abs(Math.abs(d)-half)<.02,label+' binder-parallel foot')
+    }
+    const [a,b]=foot.map(f=>moments(f.plan))
+    const offset=Math.hypot((a[1]+b[1])/size-point[0],(a[2]+b[2])/size-point[1])
+    assert(offset<.02&&Math.abs(margin-half)<.02,JSON.stringify({label,offset,margin}))
+    assert(Math.abs(size-width*196.9)<1,label+' oblique foot')
     assert(Math.abs(load-42836.935)<60,label+' binder contact')
+    let common=0
+    for(const f of up)for(const p of opposed(stock,f))for(const b of foot)
+      common+=area(overlap(p,b.plan))
+    assert(common>.90*size&&common<=size+.01,JSON.stringify({label,common,size}))
   }
   return {label,size,actual,load,point,margin,foot:foot.map(f=>f.plan),height:low}
 }

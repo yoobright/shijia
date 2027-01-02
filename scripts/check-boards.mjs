@@ -102,7 +102,7 @@ export function checkBoards(doc,attribute,name,joints){
     const mat=part.extras?.mat??part.material
     if(![26,28,37,38].includes(mat))continue
     const {POSITION,NORMAL,TANGENT,TEXCOORD_0,COLOR_0}=part.attributes
-    const points=attribute(POSITION)
+    let points=attribute(POSITION)
     const g=new BufferGeometry()
     g.setAttribute('position',new BufferAttribute(points.slice(),3))
     g.setAttribute('normal',new BufferAttribute(attribute(NORMAL).slice(),3))
@@ -120,6 +120,24 @@ export function checkBoards(doc,attribute,name,joints){
     assert.deepEqual(g.attributes.position.array,copy,name+' refitted a shared mesh')
     const {position:p,normal:n,uv,tangent,eavePart:mark}=g.attributes
     const indices=g.index.array
+    let normals=mat===38?attribute(NORMAL):null
+    // Recover the pre-compaction positions independently of triangle
+    // and UV order. Each removed axial section must have the expected
+    // circular or square span. Never exempt a moved side from this test.
+    if((mat===26||mat===38)&&p.count!==points.length/3){
+      const keep=[]
+      for(let i=0;i<points.length;i+=3){
+        const x=points[i],y=points[i+1],z=points[i+2]
+        if(y>47&&Math.abs(x)<.085&&z>(mat===38?11.5:1.2)&&z<12.5){
+          assert(Math.abs(x)<.062&&y<53.5,'Non-axial piece removed')
+          continue
+        }
+        keep.push(i,i+1,i+2)
+      }
+      assert.equal(keep.length,p.count*3,'Mismatched fifth-storey removal')
+      if(normals)normals=new Float32Array(keep.map(i=>normals[i]))
+      points=new Float32Array(keep.map(i=>points[i]))
+    }
     if(mat===28||mat===37){
       // A duplicated station at the front-to-soffit fold must have one
       // paint coordinate, even if it has two different face normals.
@@ -156,7 +174,6 @@ export function checkBoards(doc,attribute,name,joints){
         assert(face(points,j).dot(face(p.array,j))>0,name+' folded rafter or board '+mat)
       }
     }
-    const normals=mat===38?attribute(NORMAL):null
     for(let i=0;i<p.count;i++){
       const xyz=[p.getX(i),p.getY(i),p.getZ(i)]
       const row=rows[heights.findIndex(e=>Math.abs(e-xyz[1])<1)]
@@ -256,7 +273,7 @@ export function checkBoards(doc,attribute,name,joints){
     }
   }
   assert.equal(cutRows,6,name+' expected one installed row on each eave')
-  const counts=[52,47,43,41,39,37],wings=[11,11,11,12,9,8]
+  const counts=[52,47,43,41,39,36],wings=[11,11,11,12,9,8]
   // Sample both polylines at every break, even if only one retains it.
   function sample(edge,u){
     if(edge.has(u))return edge.get(u)
@@ -347,5 +364,5 @@ export function checkBoards(doc,attribute,name,joints){
     }
   }
   assert(returns>0)
-  console.log(name,'verified six edge profiles, 12 closed boards, 308 paired contacts and 259 paired rafter cuts, aligned returns',returns)
+  console.log(name,'verified six edge profiles, 12 closed boards, 308 paired contacts and 258 paired rafter cuts, aligned returns',returns)
 }

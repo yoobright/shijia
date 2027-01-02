@@ -52,9 +52,17 @@ export const eaveGrid=`
   float tileBay(float x,int level,int side,float pitch){
     float count=float(baysAt(level,side));
     float grid=x/pitch;
-    float along=max(.5*count-1.-abs(grid),0.);
+    float along=.5*count-1.-abs(grid);
     vec4 d=eaveShift[side*6+level];
     vec2 offsets=x<0.?d.xy:d.zw;
+    // Match wingRun. Both sides of the first interval meet at run 1.
+    if(level==5){
+      vec2 shifted=offsets*(.001/pitch);
+      float end=along-shifted.y;
+      along=end<1.?(along-shifted.x)/(1.+shifted.y-shifted.x)
+                  :along-shifted.y*(1.-smoothstep(1.,7.5,end));
+    }
+    along=max(0.,along);
     float shoulder=mix(offsets.x,offsets.y,min(along,1.));
     shoulder-=.21*(offsets.x-offsets.y)*smoothstep(1.,2.,along);
     float offset=shoulder*(1.-smoothstep(1.,7.5,along));

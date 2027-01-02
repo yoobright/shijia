@@ -101,6 +101,9 @@ const channelLight=ShaderChunk.lights_fragment_begin.replace(directional,`
     float width=n*aa;
     float hit=max(0.,min(reach*1.5,reach+width-lapDistance*n));
     float shade=openEdge*min(1.,hit/(2.*width));
+    // Directional light patches narrow on a tilted shoulder. The broad
+    // part of the sky can be visible through a wider angle than the sun.
+    float solarPatch=smoothstep(-.11,.15,dot(directLight.direction,roundN));
     if(!cover){
       float acrossSun=dot(directLight.direction,vAcross);
       float up=max(0.,dot(directLight.direction,slopeN));
@@ -110,13 +113,28 @@ const channelLight=ShaderChunk.lights_fragment_begin.replace(directional,`
       float k=abs(acrossSun)*max(0.,dot(slopeN,mat3(viewMatrix)[1]));
       float crest=(size.x+lift)*k;
       float arc30=(.8660254*size.x+.8675*lift)*k+.5*size.x*up;
-      float shoulder=storey==0?.649519*${porchSpread}*smoothstep(.04,.89,vFiredBay.z):0.;
+      // The upper roof has a wider mortar foot. Trace to its exposed
+      // shoulder and lift the receiver where it climbs out of the trough.
+      float shoulder=storey==0?.649519*${porchSpread}*smoothstep(.04,.89,vFiredBay.z)
+                   :storey==5?.033*smoothstep(.08,.35,vFiredBay.z):0.;
       float arc60=(.5*size.x+.6025*lift)*k+(.8660254*size.x+shoulder)*up;
       // The receiving pan falls one step at the curved lap.
       // Damp mortar bridges the change before the separate drip.
       float receiver=(lapDistance-.5)*cut.x*openEdge;
+      if(highPan)receiver+=haunch*.024;
       float gap=toAxis*up-(.008+valley-receiver)*k-max(crest,max(arc30,arc60));
+      solarPatch*=smoothstep(-.042,.042,gap);
       shade=max(shade,shoulderCut*(1.-collarMask)*(1.-smoothstep(-penumbra,penumbra,gap)));
+    }
+    float skyBeam=smoothstep(.02,.22,dot(directLight.direction,mat3(viewMatrix)[1]))
+                *smoothstep(.03,1.36,directLight.color.g);
+    skyWindow=max(skyWindow,skyBeam*vec2(solarPatch,1.));
+    if(highPan){
+      // Across the rolls the shoulder occludes the same sky as the
+      // short edge. Do not charge twice for a shadow on the same pan.
+      float cutOff=min(1.,1.43*lipWall)*(1.-0.720*pointing)*lipResolve;
+      float crossLight=smoothstep(.08,.22,abs(dot(directLight.direction,vAcross)));
+      shade=max(shade,cutOff*mix(.2,1.,smoothstep(5.23,7.25,run+.43*rain))*(1.-crossLight));
     }
     directLight.color*=1.-shade;
   }
@@ -243,7 +261,8 @@ function tiles(m,roll){
       // the mortar seat. Leave the centre open all the way to the drip.
       float channel=cover?0.:focused*(1.-edgeBlend);
       float channelDepth=.013+.016*smoothstep(0.,.32,limits.y-limits.x-run-.21);
-      float channelSlope=-2.*vRoll.y*channelDepth*acrossLane/vRoll.z*channel*
+      // Rolls use vRoll.z as a 0/1 nail mark. Only pans carry a pitch.
+      float channelSlope=cover?0.:-2.*vRoll.y*channelDepth*acrossLane/vRoll.z*channel*
         (1.-smoothstep(.248,.333,abs(acrossLane)))*(1.-.76*toHip);
       if(p.y>45.)channelSlope*=smoothstep(2.61,3.53,p.z);
       float silt=smoothstep(.03,.42,runoff+.36*patina+.26*ash);
@@ -332,6 +351,8 @@ function tiles(m,roll){
       vec2 firing=developed*vec2(19.57,105.)+kilnKey+vec2(.53*chips,.77*mineral);
       float grit=stain(rollBed?firing:(q+p.y*vec2(-.43,.56))*380.);
       float haunch=0.,limeSpot;
+      // Fade the bevel when the lap occupies fewer than 4–8 pixels.
+      float lipResolve=1.-smoothstep(.086,.178,aa);
       {
         float warm=vRoll.w;
         float chip=chips;
@@ -474,13 +495,28 @@ function tiles(m,roll){
         // A washed section can cross several laps, but exposed clay
         // retains the colour of its own firing from shoulder to rim.
         float lot=lapMask*(.44+.56*upper)*(1.-farView);
-        float openClay=lot*(1.-.72*loess);
+        // The exposed upper courses already carry the firing in
+        // kilnSkin. Applying the same furnace value again after
+        // weathering turns successive laps into a checkerboard.
+        // Keep the porch correction under its separate dust layer.
+        float openClay=storey==0?lot*(1.-.72*loess):0.;
         clay*=1.+openClay*((cover?.26:.37)*fire-.25*charcoal)+cluster*(.16*ash+.36*chips);
         clay*=1.+.19*loess-.09*lot*trough;
         clay=mix(clay,vec3(.588,.531,.428)*(1.+.42*chips+.41*grit+.23*mineral),lipFill);
         lapRise*=1.-max(.78*cluster,.97*lipFill);
         pointing=max(pointing,max(loess,lipFill));
         float rubbedClay=upper*resolve*(.33+.67*group)*(1.-.84*charcoal);
+        if(storey==5){
+          // Porous pale pointing survives in clusters over the crown.
+          // Part of the lip is exposed beneath the soft feathered edge.
+          float saltRim=resolve*(cover?1.:.61)*(1.-.86*toBed)*(.5+.5*wearEdge);
+          float limeBand=smoothstep(-.02,.28,limeSpot+.36*ash+.35*mineral+.24*patina);
+          float chalk=saltRim*limeBand*max(rimClay,cover?.40:.16);
+          vec3 powder=vec3(.666,.642,.573)*(1.+.46*chip+.29*pores+.19*mineral);
+          clay=mix(clay,powder,clamp(chalk+0.41*saltRim*limeBand,0.,.96));
+          lapRise*=1.-0.19*chalk;
+          rubbedClay*=.67;
+        }
         clay*=1.+rubbedClay*vec3(.29,.099,-.156);
         clay*=1.-(cover?.061:.214)*trough*(1.-pointing)*(1.-.59*group);
         // The pale flecks cluster around the hip. Reuse
@@ -518,10 +554,26 @@ function tiles(m,roll){
           if(storey==5){
             float openLip=(1.-toBed)*(1.-.87*plugged)*(1.-.87*toHip);
             float underStep=max(trough*1.04,lipWall*(.84+.15*lipFoot)*resolve);
-            float hollow=openLip*(.727+.496*drainage+.09*wearEdge)*underStep;
-            lapShelter=max(lapShelter,hollow);
+            float hollow=openLip*(0.77-0.166*drainage+.11*wearEdge)*underStep;
+            lapShelter=hollow+.43*max(0.,lapShelter-hollow);
+            lapShelter*=1.-0.41*cluster*drainage;
+            clay*=1.+0.32*openLip*resolve*(1.-underStep);
             pointing*=1.-.81*openLip*underStep;
-            lapRise+=(.37+.59*drainage)*openLip*lipWall*resolve;
+            lapRise+=(.37+.24*drainage)*openLip*lipWall*resolve;
+            lapRise*=0.478+.25*drainage;
+            // Measure the pointing from the edge of the 172 mm cover.
+            // Thin at the drip. Its width changes with the mineral field,
+            // unlike a line drawn across every channel in the atlas.
+            float bead=(.5-abs(acrossLane))*vRoll.z-${eaves[5].radius}-.021*scatter-.015*ash;
+            haunch=resolve*smoothstep(.06,.41,toLip)*(1.-smoothstep(0.010,0.028,bead));
+            vec3 paste=vec3(.532,.534,.537)*(1.+.45*chip+.43*pore-.17*stainEdge+.28*grit+.17*mineral);
+            clay=mix(clay,paste,.91*haunch);
+            // Resolve the face normal once. The recess already integrates
+            // over the pixel footprint through trough and lipWall.
+            lapRise*=(1.-haunch)*lipResolve;
+            lapShelter*=1.-.9*haunch;
+            pointing=max(pointing,haunch);
+            deposits+=haunch;
           }
           deposits+=catchment;
         }
@@ -731,21 +783,6 @@ function tiles(m,roll){
       float replaceAO=cover?.61+.23*wing:.68+.15*wing;
       vec3 tileContact=mix(bakedContact,vec3(contact),
                            replaceAO*(1.-.48*farView));
-      // Sky seen through the two neighbouring rolls. The roof direction
-      // is open. Integrate the projected sky between both shoulders in
-      // the section normal to the run. Use the height of the porch barrel in its own course.
-      float middle=step(19.,p.y)*(1.-step(45.,p.y))*(1.-toHip)*(1.-farView);
-      float rake=storey==0?smoothstep(.15,.38,toLip)*(1.-farView)*(1.-toHip):0.;
-      float barrier=(.112+.040*toeSet)*middle+.110*rake;
-      float sight=mix(1.,.82-.40*steep,middle*shoulder);
-      sight*=1.-.149*rake*smoothstep(.64,1.39,sideAngle);
-      if(!cover){
-        vec2 edges=max((.5+vec2(-1.,1.)*acrossLane)*vRoll.z-.034,vec2(.022));
-        vec2 rays=edges*inversesqrt(edges*edges+barrier*barrier);
-        sight=.25+.375*(rays.x+rays.y);
-        if(storey==0&&!southwest)sight+=.49*(1.-sight)*washed;
-      }
-      skyCut*=sight;
       // Three exposed chords on the neighbouring cover, measured
       // from the bottom of this pan. The feet are tucked under it.
       // Use the same 30 degree stations and taper as fitRoof().
@@ -754,7 +791,28 @@ function tiles(m,roll){
       float lift=size.y*(1.-smoothstep(.34,2.30,vFiredBay.z));
       float valley=channelDepth*max(0.,1.-vRoll.y*acrossLane*acrossLane);
       float beamFill=(1.-farView)*(1.-toHip);
-      float shoulderCut=beamFill*(.43+.23*middle+.405*rake);
+      // All six roofs have a raised roll on either side of each pan.
+      // Along the centre runs the first and top crests stand about 112 mm
+      // above the pan in the slope normal. Use the existing crown taper,
+      // valley and local pitch, fading into the lime at the hip and finial.
+      float rake=storey==0?smoothstep(.15,.38,toLip)*beamFill:0.;
+      float openRun=storey==0?0.:beamFill;
+      if(storey==5)openRun*=smoothstep(2.61,3.53,p.z);
+      float sight=mix(1.,.82-.40*steep,openRun*shoulder);
+      sight*=1.-.149*rake*smoothstep(.64,1.39,sideAngle);
+      if(!cover&&storey==0){
+        float barrier=.110*rake;
+        vec2 edges=max((.5+vec2(-1.,1.)*acrossLane)*vRoll.z-.034,vec2(.022));
+        vec2 rays=edges*inversesqrt(edges*edges+barrier*barrier);
+        sight=.25+.375*(rays.x+rays.y);
+        if(!southwest)sight+=.49*(1.-sight)*washed;
+      }
+      skyCut*=sight;
+      float shoulderCut=beamFill*(.43+.405*(rake+openRun));
+      if(storey==5){
+        if(cover)skyCut*=1.-0.091*openRun;
+        else shoulderCut*=1.-0.62*haunch;
+      }
       float lapDistance=fract(row);
       float openEdge=.82*focused*beamFill*(1.-pointing)*(1.-lipWall);
       float penumbra=clamp(.37*fwidth(vFiredBay.x)*vRoll.z,.0016,.009);
@@ -780,6 +838,20 @@ function tiles(m,roll){
       vec3 slopeN=normalize(meshN-dot(meshN,vAcross)*vAcross);
       vec3 roundN=cover ? slopeN*cos(shoulderArc)+vAcross*(rollX*faceDirection)
                         : normalize(meshN+vAcross*channelSlope*faceDirection);
+      // Project the local sky aperture to the normal of the pan.
+      // Each side sees the nearer horizon of the 30 and 60 degree
+      // chords. Leave a quarter for diffuse return from the clay.
+      if(!cover&&storey>0){
+        vec2 axes=(.5+vec2(-1.,1.)*acrossLane)*vRoll.z;
+        vec2 d30=max(axes-.5*size.x,vec2(.001));
+        vec2 d60=max(axes-.8660254*size.x,vec2(.001));
+        float upSlope=max(0.,dot(slopeN,mat3(viewMatrix)[1]));
+        float h30=upSlope*(.8660254*size.x+.8675*lift+.008+valley);
+        float h60=upSlope*(.5*size.x+.6025*lift+.008+valley);
+        vec2 rays=min(d30*inversesqrt(d30*d30+h30*h30),
+                      d60*inversesqrt(d60*d60+h60*h60));
+        skyCut*=mix(1.,.25+.375*(rays.x+rays.y),openRun);
+      }
       // Keep the fine clay detail. Damp its crosswise component where
       // the derivatives turn nearly edge-on to the camera.
       float grazing=1.-smoothstep(.04,.31,abs(dot(meshN,eye)));
@@ -798,7 +870,12 @@ function tiles(m,roll){
       // Take derivatives before branching so the whole quad participates.
       vec3 faceSlope=cross(dFdx(vViewPosition),dFdy(vViewPosition));
       if(rolledLip&&lipWall>0.)normal=normalize(mix(normal,normalize(faceSlope),.58*lipWall));
-      normal=normalize(mix(normal,roundN+.138*tooth,.86*haunch));
+      if(highPan){
+        float lip=lipWall*(1.-0.720*pointing)*lipResolve;
+        vec3 bevel=downRoof+.086*slopeN;
+        vec3 cove=slopeN-.3*sign(acrossLane)*vAcross+.156*tooth;
+        normal=normalize(mix(mix(normal,bevel,0.126*lip),cove,haunch));
+      }else normal=normalize(mix(normal,roundN+.138*tooth,.86*haunch));
       float across=dot(normal,vAcross);
       normal=normalize(normal-vAcross*(across*.80*farView));
       if(collarMask>0.){
@@ -812,6 +889,7 @@ function tiles(m,roll){
       // the occluded sky, not the reflectance of the fired body.
       vec3 ambientContact=tileContact*pocketLight;
       float sunAcross=0.;
+      vec2 skyWindow=vec2(0.);
     `).replace('#include <lights_fragment_begin>',channelLight)
       .replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
@@ -819,8 +897,16 @@ function tiles(m,roll){
       // Retain a directional part of the diffuse sky on the flanks.
       // The opposite sides sum to the original hemispheric irradiance.
       float sunSide=clamp(sunAcross,-1.,1.)*dot(normal,vAcross);
-      float skySide=storey==0?.32+.172*(1.-smoothstep(.63,1.,skyCut)):.0;
+      // A tall shoulder subtends more of the opposite clay. Keep a
+      // larger diffuse return near a lifted apron, tapering continuously
+      // with the crown profile used for the neighbouring horizon.
+      float opening=size.x/(size.x+lift);
+      float skySide=storey==0?.32+.172*(1.-smoothstep(.63,1.,skyCut)):.68*opening;
       ambientContact*=1.+sunSide*skySide*(1.-farView);
+      // Move part of the sky into its bright patch. An open sunward
+      // pan gains the same fraction the shaded shoulder loses.
+      skyCut+=.59*opening*openRun*(1.-collarMask)*(skyWindow.x-skyWindow.y*skyCut);
+      if(highPan)skyCut=mix(skyCut,1.,0.62*haunch*openRun);
       reflectedLight.indirectDiffuse*=skyCut*ambientContact;
       reflectedLight.indirectSpecular*=skyCut;
     `)

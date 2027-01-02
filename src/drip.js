@@ -1,8 +1,8 @@
 import {porchSocket,turnEar,settleEar} from './porch-sockets.js'
-import {dripSeat} from './eave-boards.js'
+import {dripSeat,heelHeight} from './eave-boards.js'
 import {BufferAttribute} from 'three'
 import {fitSeals} from './seal-faces.js'
-import {sectionFor} from './tile-sections.js'
+import {sectionFor,sections} from './tile-sections.js'
 
 // One detail lip has three separate strips (pan, face and folded return).
 // Spend the original 48 triangles on the visible contour. Keep the seats at
@@ -112,13 +112,46 @@ function bend(g,i,far,fit,weather,wing,socket,slot){
   }
 }
 
+// Each return has its own 8, 18 or 19 vertices. Refit only this island.
+// Normalize the face contributions so a wide rear triangle does not
+// flatten the narrow cuts below the petals, then reproject the tangents.
+const sum=new Float32Array(3*19)
+function returnNormals(g,first,start,end){
+  const {position,normal,tangent}=g.attributes
+  const p=position.array,index=g.index.array
+  sum.fill(0)
+  for(let j=start;j<end;j+=3){
+    const a=3*index[j],b=3*index[j+1],c=3*index[j+2]
+    const ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2]
+    const vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2]
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx
+    const w=1/Math.sqrt(x*x+y*y+z*z)
+    for(let k=j;k<j+3;k++){
+      const i=3*(index[k]-first)
+      sum[i]+=x*w;sum[i+1]+=y*w;sum[i+2]+=z*w
+    }
+  }
+  for(let k=0;k<sum.length;k+=3){
+    const a=sum[k],b=sum[k+1],c=sum[k+2]
+    if(!(a||b||c))break
+    const i=first+k/3,w=1/Math.sqrt(a*a+b*b+c*c)
+    const x=a*w,y=b*w,z=c*w
+    normal.setXYZ(i,x,y,z)
+    if(!tangent)continue
+    const u=tangent.getX(i),v=tangent.getY(i),r=tangent.getZ(i)
+    const d=x*u+y*v+z*r,tx=u-d*x,ty=v-d*y,tz=r-d*z
+    const m=1/Math.sqrt(tx*tx+ty*ty+tz*tz)
+    tangent.setXYZ(i,tx*m,ty*m,tz*m)
+  }
+}
+
 const seat=[0,0]
 
 // The projecting return has a shoulder behind the front edge.
 // Solve the inner elevation from that edge and from the board under
 // each individual pan. Only the underside moves. Neither the opening
 // at the front nor the course above it depends on the cut of the die.
-function setSeat(p,i,far,deep){
+function porchHeel(p,i,far,deep){
   const back=i+(far?23:deep?52:49)
   const end=i+(far?24:deep?42:40)
   const next=deep&&!far?end+1:end
@@ -135,24 +168,42 @@ function setSeat(p,i,far,deep){
     const dy=offset*(1-k*k/16)
     for(const j of [back-k,back+k])p.setY(j,p.getY(j)+dy)
   }
-  // A centre bearing alone misses the ribs beside it, especially
-  // across the hip. For each edge from a buried heel to a fixed lip
-  // cap the overlap at the board arris to 3 mm of bedding.
+}
+
+// Work along the actual edges from each hidden heel to its visible lip.
+// Preserve both the waterway and the outer fold. Let only the central
+// heel drop if there is daylight, keeping the raised shoulders intact.
+function setSeat(p,i,far,deep,level){
+  if(!level)porchHeel(p,i,far,deep)
+  const middle=far?23:deep?52:49
   function lift(k,lo,hi,step=1){
-    const j=i+k
-    dripSeat(p.getX(j),seat)
-    const a=seat[0]-.0029,d=seat[1]-p.getZ(j)
-    let h=p.getY(j)
+    const j=i+k,x=p.getX(j),z=p.getZ(j)
+    dripSeat(x,seat,level)
+    const r=seat[1],a=seat[0]-.0029
+    let h=level?heelHeight(x,z,level)-.001:p.getY(j)
+    if(k!==middle)h=Math.max(h,p.getY(j))
     for(let q=i+lo;q<=i+hi;q+=step){
-      dripSeat(p.getX(q),seat)
-      h=Math.max(h,a+(seat[0]-.0029-p.getY(q))*d/(p.getZ(q)-seat[1]))
+      if(q===j)continue
+      dripSeat(p.getX(q),seat,level)
+      if(!level){
+        h=Math.max(h,a+(seat[0]-.0029-p.getY(q))*(r-z)/(p.getZ(q)-seat[1]))
+        continue
+      }
+      // Intersect the edge in plan. At a kink in the sweeping board
+      // refine the station before solving for a 1 mm bedding allowance.
+      const dx=p.getX(q)-x,dz=p.getZ(q)-z
+      let t=(r-z)/(r+dz-seat[1])
+      dripSeat(x+t*dx,seat,level)
+      t=(seat[1]-z)/dz
+      if(t<=0)continue
+      dripSeat(x+t*dx,seat,level)
+      h=Math.max(h,(seat[0]-.001-t*p.getY(q))/(1-t))
     }
     p.setY(j,h)
   }
   if(far){
     lift(21,20,22,2)
-    lift(23,22,24,2)
-    lift(23,25,25)
+    lift(23,22,25)
     lift(26,25,27,2)
   }else if(deep){
     lift(51,35,37)
@@ -175,9 +226,10 @@ export function fitDrips(g,m){
   // order comes from disks() in scripts/build-overview.mjs (22 triangles).
   const sleeve=far?16:32,apron=far?22:48,width=far?28:54
   const n=(g.index.count/3-apron)/(sleeve+apron)
-  if(!Number.isInteger(n)||n<30||p.count!==n*(far?18:34)+(n+1)*width)return
+  if(!Number.isInteger(n)||n<1||p.count!==n*(far?18:34)+(n+1)*width)return
   const fit=sectionFor(n,p.getY(0))
   if(!fit)return
+  const level=sections.indexOf(fit)
   const first=p.count-(n+1)*width
   const socket=porchSocket(p,n,first)
   const tmp=socket?new Float32Array(3*width):null
@@ -225,7 +277,11 @@ export function fitDrips(g,m){
     }else{
       for(let k=0;k<18;k++)stamp.setXYZ(i+18+k,(k%9)/8,Number(k>=9),strength)
     }
-    if(fit.cheek)setSeat(p,i,far,deep)
+    setSeat(p,i,far,deep,level)
+    if(level){
+      const end=3*(sleeve*n+apron*(j+1))
+      returnNormals(g,i+(far?20:deep?35:36),end-(far?18:deep?51:48),end)
+    }
     if(socket&&slot>0&&slot<n)settleEar(g,3*(sleeve*n+apron*j),i,tmp,apron)
     // On the *unstamped* waterway Y is free. Mark just the buried
     // rear edge, which intersects the last pan at a variable depth.

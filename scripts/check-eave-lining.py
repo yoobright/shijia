@@ -79,7 +79,7 @@ def verify(row, expected, near):
 
 
 data = json.loads(subprocess.check_output(["node", HERE/"flying-stock.mjs", "--lining"]))
-for level, (count, pair) in enumerate(zip([52, 47, 43, 41, 39, 37], data, strict=True)):
+for level, (count, pair) in enumerate(zip([52, 47, 43, 41, 39, 36], data, strict=True)):
     assert len(pair) == 2
     for lod, row in enumerate(pair):
         n, high, lo, hi = verify(row, count, lod == 0)

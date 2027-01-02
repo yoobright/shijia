@@ -13,19 +13,17 @@ export function fingerprint(){
   function add(path){
     const file=resolve(root,path)
     if(statSync(file).isDirectory()){
-      for(const f of readdirSync(file).sort())add(path+'/'+f)
+      for(const f of readdirSync(file).sort()){
+        if(f==='__pycache__'||f.endsWith('.pyc'))continue
+        add(path+'/'+f)
+      }
     }else{
       h.update(path+'\0').update(createHash('sha256').update(readFileSync(file)).digest())
     }
   }
-  // Hash the actual list of image checks as well as their implementation.
-  // Replacing a threshold or omitting a check invalidates the old approval.
-  const {scripts}=JSON.parse(readFileSync(resolve(root,'package.json'),'utf8'))
-  const checks=scripts['check:appearance'].match(/scripts\/[\w-]+\.py/g)
-  for(const p of ['src','catalog.js','index.html','assets','package.json',...checks,
-    'scripts/check-authenticity.mjs','scripts/capture-base-colour.py',
-    'scripts/base-colour-pass.mjs','scripts/porch-transition.mjs','scripts/porch-shifts.mjs',
-    'scripts/check-visual-submission.mjs','scripts/authenticity-score.mjs','scripts/survey-cameras.json'])add(p)
+  // Include the installed-geometry checks, their helpers and their
+  // measured inputs. A plate alone cannot detect a trapped tenon.
+  for(const p of ['src','catalog.js','index.html','assets','package.json','scripts'])add(p)
   return h.digest('hex')
 }
 
@@ -50,10 +48,9 @@ export function checkSubmission(shot,review,revision){
   return summary
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [file,record]=process.argv.slice(2)
+  const [file='docs/porch-transition.json',record='docs/visual-submission.json']=process.argv.slice(2)
   if(file==='--revision')console.log(fingerprint())
   else{
-    if(!file||!record)throw Error('请提供本轮的 transition/comparison.json 和独立复核记录 JSON')
     const parse=p=>JSON.parse(readFileSync(p))
     const note=parse(record)
     const history=JSON.parse(readFileSync(new URL('../docs/authenticity-records.json',import.meta.url)))

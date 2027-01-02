@@ -1,8 +1,9 @@
+import {append} from './upper-corners.js'
 import rebates from './eave-rebates.json' with {type:'json'}
 import {fitLining} from './eave-lining.js'
 import {rebateBoards,rebateRail,rebated} from './eave-rebates.js'
 import {seatHeads} from './flying-seats.js'
-import {BufferAttribute} from 'three'
+import {BufferAttribute,BufferGeometry} from 'three'
 import {eaveGrid,bindEaves} from './lip.js'
 import {endWear,paintWear} from './eave-wear.js'
 import {porchSeat,porchNose} from './rafter-layout.js'
@@ -35,14 +36,20 @@ for(const [i,[e,r,cover]] of courses.entries()){
 const K=Math.tan(Math.PI/8)
 const relief=u=>.013+porchNose(u)*.45
 // The drips seat on the installed upper board, 8 mm inside the
-// lower one. Use exactly its 14 radius offsets on each half-eave.
-const shoulder=stations.map((u,i)=>{
-  const [e,r,cover,lift]=courses[0]
-  const z=r+rebates[0][0][i]*1e-5-.008
-  const y=e+lift[i]*.001+cover-.052-relief(u)
-  return [u*K*z,y,z]
+// lower one. Use its actual radius offsets and top arrises.
+const shoulders=courses.map(([e,r,cover,lift],level)=>{
+  // Keep only the vertices actually used by the front top edge in
+  // rebateBoards. On the fifth roof the last two segments are one.
+  const t=level===5?11:12
+  return stations.flatMap((u,i)=>{
+    if(i>t&&i<13)return []
+    const z=r+rebates[level][0][i]*1e-5-.008
+    const y=e+lift[i]*.001+cover-.052-(level?0:relief(u))
+    return [[u*K*z,y,z,u*K,z+.008-(i<t?89:rebates[level][1])*.001]]
+  })
 })
-export function dripSeat(x,out=[]){
+export function dripSeat(x,out=[],level=0){
+  const shoulder=shoulders[level]
   x=Math.abs(x)
   let i=1
   while(i<shoulder.length-1&&shoulder[i][0]<x)i++
@@ -51,8 +58,20 @@ export function dripSeat(x,out=[]){
   out[1]=a[2]+u*(b[2]-a[2])
   return out
 }
+// On the return, heights increase towards the hips across both
+// triangles of the board. The front bearing alone misses the heel.
+export function heelHeight(x,z,level){
+  x=Math.abs(x)
+  const edge=shoulders[level]
+  let i=1
+  while(i<edge.length-1&&edge[i][3]*z<x)i++
+  const a=edge[i-1],b=edge[i],span=b[3]-a[3]
+  const u=(x-a[3]*z)/(b[2]*span)
+  const v=1-(b[3]*z-x)/(a[4]*span)
+  return a[1]+Math.max(u,v)*(b[1]-a[1])
+}
 // Flying-rafter layout in the model, mirrored about the face centre.
-const heads=[52,47,43,41,39,37]
+const heads=[52,47,43,41,39,36]
 const pitches=courses.map(([,r],i)=>((heads[i]-1)/(2*(1-.305/(K*r)))).toFixed(6))
 const names={28:'cedar',37:'eave_red37',38:'end'}
 const parts=new Set(Object.values(names))
@@ -66,6 +85,75 @@ export function fitEaveBoards(g,material){
   markBoardStock(g,material)
   rebateBoards(g,material,courses,stations,seatHeads)
   fitLining(g,material,courses,innerFascia)
+}
+
+// Mortar behind the barrel ends. A sloping run leaves a narrow open
+// throat between the two pan cheeks and the top of the apron. Terminate
+// on the apron plane; leave the recessed opening below the seal clear.
+// Radial offsets of the existing apron at outer stations 6–13, in 0.01 mm.
+const depths=[[1929,3645,6356,9307,13189,16542,19856,22700],
+  [475,1102,2376,4820,8771,12501,16439,19800],
+  [2163,3966,6983,10794,16222,21265,26459,30900],
+  [2112,3508,5760,8657,12792,16640,20607,24000],
+  [1409,2392,4111,7063,11194,14163,16921,19300],
+  [1352,2610,4701,7135,10608,14054,17694,20800]]
+const topEdges=courses.map(([y,z,h,rise],k)=>stations.slice(6).map((t,i)=>{
+  const d=z+depths[k][i]*1e-5
+  return [K*t*d,y+h+.001*rise[i+6],d]
+}))
+function coverThroat(g){
+  const {position:p,uv,color}=g.attributes,n=p.count/4
+  if(g.userData.clayBed||!Number.isInteger(n)||n<29||n>51||g.index?.count!==n*6)return
+  const k=courses.findIndex(([y,z,h])=>p.getY(0)>y&&p.getY(0)<y+h+.53&&p.getZ(0)>=z)
+  if(k<0)return
+  const edge=topEdges[k],hip=edge.at(-1)[0]+.02448
+  const coords=[],map=[],colour=[],faces=[]
+  const centre=i=>i<0?-hip:i>=n?hip:.5*(p.getX(i*4)+p.getX(i*4+2))
+  for(const i of [0,1,2,n-3,n-2,n-1]){
+    const x=centre(i),left=centre(i-1),right=centre(i+1)
+    if(x<=left||x>=right)continue
+    let j=4*i
+    for(let a=4*i+1;a<4*i+4;a++)if(p.getZ(a)<p.getZ(j))j=a
+    const y=p.getY(j),d=p.getZ(j)
+    // The two cheek planes stand at 5.8% of the respective pitches.
+    // Stay 0.025 mm inside them to allow for the two packed precisions.
+    const sign=Math.sign(x),u=sign*x
+    const lo=u-.058*Math.abs(x-(sign<0?right:left))+.000025
+    const hi=u+.058*Math.abs(x-(sign<0?left:right))-.000025
+    for(let m=1;m<edge.length;m++){
+      const a=edge[m-1],b=edge[m]
+      let w=Math.max(a[0],lo),v=Math.min(b[0],hi)
+      if(v<=w)continue
+      const at=(r,l)=>a[l]+(b[l]-a[l])*(r-a[0])/(b[0]-a[0])
+      // Trim on the actual sloping arris, including a station break
+      // inside the joint. There is no strip if the apron already closes.
+      const z=d-.00008
+      if(at(w,2)>=z)continue
+      if(at(v,2)>z)v=a[0]+(z-a[2])*(b[0]-a[0])/(b[2]-a[2])
+      if(v-w<.00016||d-at(w,2)<.00025)continue
+      const start=coords.length/3
+      for(const r of (sign<0?[v,w]:[w,v])){
+        const q=sign*r,h=Math.min(y,at(r,1))-.00045
+        coords.push(q,y,d,q,h,at(r,2))
+        for(const down of [0,1]){
+          map.push(uv.getX(j)+(q-x)*.4,uv.getY(j)+(d-at(r,2))*.4*down)
+          colour.push(color.getX(j),color.getY(j),color.getZ(j),1)
+        }
+      }
+      for(const o of [0,1,3,3,2,0])faces.push(start+o)
+    }
+  }
+  if(!faces.length)return
+  const patch=new BufferGeometry()
+  patch.setAttribute('position',new BufferAttribute(new Float32Array(coords),3))
+  patch.setAttribute('uv',new BufferAttribute(new Float32Array(map),2))
+  patch.setAttribute('color',new BufferAttribute(new Float32Array(colour),4))
+  patch.setAttribute('dripFace',new BufferAttribute(new Uint8Array(coords.length/3),1,true))
+  patch.setIndex(faces)
+  patch.computeVertexNormals()
+  patch.computeTangents()
+  append(g,patch)
+  g.userData.clayBed=n
 }
 
 // The lower end of the roof lining and the backing behind the front
@@ -92,6 +180,7 @@ function closeApron(g){
     }
   }
   if(mark)g.setAttribute('dripFace',mark)
+  else coverThroat(g)
   g.computeBoundingBox()
   if(g.boundingSphere)g.computeBoundingSphere()
 }
@@ -518,6 +607,14 @@ function board(upper){
     // A few recessed fastening marks centre on the flying rafters.
     const float stations[6]=float[6](${pitches.join(',')});
     float post=vLocalPoint.x/(.41421356*vLocalPoint.z)*stations[level]+(level==0?.5:0.);
+    if(level==5){
+      // Half-spacing at the centre. Invert the wing layout twice to
+      // keep each mark over the timber as the spacing increases.
+      float x=abs(vLocalPoint.x);
+      float d=max(x-2.5175,0.),t=min(d/2.3265,1.);
+      for(int i=0;i<2;i++)t=(d+.10*t*t*t*t*(1.-t))/(2.259+.0675*t);
+      post=.5+sign(vLocalPoint.x)*(min(x,2.5175)/.265+8.*t);
+    }
     float strike=sin(2.46*floor(post+.5)+.39*seed.x+y*3.12);
     float pitch=.41421356*vLocalPoint.z/stations[level];
     vec2 pin=vec2(pitch*(fract(post+.5)-.5)-.005*strike,q.y-.034-.009*strike);

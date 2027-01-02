@@ -90,6 +90,11 @@ assert.throws(()=>run(samples,{...whole,overall:{...overall,
   audit:{impressions,parts:missing},deductions:[fault('承托缺失','1',true)]}}),/整塔评审/)
 for(const alter of [
   s=>{for(const phase of names)for(const p of s[2][phase].slice(0,3))p.Y+=24},
+  // One bay is wrong in every state. No transition or median changes.
+  s=>{for(const phase of names)s[2][phase][3].Y+=21},
+  s=>{for(const phase of names)s[6][phase][5].Y+=22},
+  s=>{for(const phase of names)s[7][phase][2].rb+=13},
+  s=>{for(const phase of names)s[3][phase][1].rb-=24},
   s=>{s[1].detailed[4].Y+=20},
   s=>{s[1].return[4].rb+=15},
   s=>{for(const k of s)k.detailed=k.close}

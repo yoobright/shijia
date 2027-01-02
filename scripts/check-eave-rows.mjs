@@ -1,3 +1,4 @@
+import {checkFifth} from './check-fifth-courses.mjs'
 import {runCount} from '../src/eave-grid.js'
 import {checkRoofTiles} from './check-roof-tiles.mjs'
 // Verify the drawn vertices, not just the number of named nodes. A stamp
@@ -288,6 +289,7 @@ export function checkEaveRows(doc,attribute,name,drips){
         assert.equal(xs.length,runCount(key,level),key+' eave '+level)
         stamps(key,level)
         checkSeams(level,key,xs)
+        if(level===5)checkFifth(key,xs,centres)
         if(key==='NE'&&level===0)checkNortheast(xs,centres)
         const size=diameterMm[level]
         const fit=shoulders[key]?.[level]

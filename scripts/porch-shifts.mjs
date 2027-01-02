@@ -20,6 +20,14 @@ export function porchShifts(samples){
         const face=a=>median(a.map(p=>p[key]))
         record('corner_'+key,Math.abs(face(panels.slice(0,3))-face(panels.slice(3))),
           key==='Y'?16:10,[k,name])
+        // A single anomalous bay cannot move a three-bay median. In
+        // order along the eaves, the actual corner falls between 2 and 3.
+        record('edge_'+key,Math.abs(panels[2][key]-panels[3][key]),
+          key==='Y'?16:10,[k,name])
+        // Surviving paint changes the hue within a panel run. Apply a
+        // separate tolerance there under the same neutral illumination.
+        for(const j of [0,1,3,4])record('neighbour_'+key,
+          Math.abs(panels[j][key]-panels[j+1][key]),key==='Y'?16:20,[k,name,j])
       }
     }
     for(const [from,to,limit] of [['close','detailed',10],['overview','return',7],

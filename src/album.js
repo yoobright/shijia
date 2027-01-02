@@ -398,7 +398,8 @@ export function openAlbum(kind, cameraId = 'porch', onCamera, {previous, ...stat
         replay.className='fo-replay'
         replay.href='#'+key
         replay.textContent=`光位 ${light.time} ↗`
-        replay.title=`${light.date} 北京时间 ${light.time}，太阳高度 ${elevation}。打开三维副阶屋面，在日照面板调整时间`
+        const slope=angle.id==='roofseat'?'五层南坡':'副阶屋面'
+        replay.title=`${light.date} 北京时间 ${light.time}，太阳高度 ${elevation}。打开三维${slope}，在日照面板调整时间`
         replay.setAttribute('aria-label',replay.title)
         $('.fo-count').after(replay)
       }else{

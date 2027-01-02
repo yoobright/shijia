@@ -2912,7 +2912,10 @@ def templates(l, hi, lo):
 
         def spec(source, target):
             a = target[n]
-            return [len(source[n]["ix"]) // 3, *strips(a)]
+            # fitHipCrossing matches the original stream before fitEaveBoards
+            # retires the extra central rafter on the fifth roof.
+            count = source[n]["before"] if n == 598 else len(source[n]["ix"]) // 3
+            return [count, *strips(a)]
 
         near, far = spec(hi, high), spec(lo, low)
         stock = mesh(hi[n])[high[n]]

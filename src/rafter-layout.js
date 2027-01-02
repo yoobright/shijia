@@ -35,7 +35,7 @@ const rows=[
   [43,11,21.26,22.12,.232,12, 0],
   [41,12,20.39,21.53,.358,12,-15],
   [39, 9,20.92,22.09,.350,12.83,10],
-  [37, 8,21.29,22.25,.308,13,14]
+  [36, 8,21.29,22.25,.308,13,14]
 ]
 function curve(v){
   const s=v.slice(1).map((y,i)=>(y-v[i])/(stops[i+1]-stops[i]))
@@ -64,13 +64,17 @@ export function rafterLayout(level,courses){
   if(cache[level])return cache[level]
   const [,R,,profile]=courses[level],lift=curve(sample.map(i=>profile[i])),lip=curve(flare[level])
   const [count,wing,square,round,rake,roll,pitch]=rows[level],half=(count-1)/2
+  // The supplied fifth slope includes a central pair. Keep its 18
+  // source intervals for matching the two GLBs. The visible row has
+  // 18 pairs on each side, centred either side of the axis.
+  const sourceHalf=level===5?18:half
   const width=R*K-.305
   const [fly,timber]=cuts[level],buckets=[[],[]]
   const tail=timber.at(-1)[0],height=[.097,.104,.106,.016]
   // The radius test below matches a complete wire section even when
   // the decimator removed a side face or split its UV coordinates.
   for(let j=0;j<=half;j++){
-    const ratio=1-j/half,fan=Math.max(0,1-j/wing)
+    const ratio=1-j/sourceHalf,fan=Math.max(0,1-j/wing)
     const oldSlope=ratio*(.30+.70*ratio**.52)*K
     function position([d,y,fall],base){
       const u=base/((R-d)*K),z=R-d+outward[level]*fall*lip(u)
@@ -88,15 +92,18 @@ export function rafterLayout(level,courses){
       return [x,v[1],v[2]]
     }
     const old=original(fly[0])
-    // Ease the outer spacing back into the straight run. No change to
-    // the centre, hip, stock width or number of rafters.
+    // Ease the outer spacing back into the straight run.
     // Thirteen measured centres in e2 constrain a broader middle
     // interval. Smooth both ends so the next bay has no spacing jump.
     const offset=level===2?fan*fan*(.045*(3-2*fan)+.96*(1-fan)**2):-pitch*.001*j*fan*fan
-    // At the last roof Wang et al. record 21 straight pairs at
-    // 250 mm centres. The graded outer eight meet the existing hip.
+    // Twenty central heads and eight on each wing. At the corner
+    // the rolled end centre is 8.5 mm outside the top edge on plan.
+    // Photo observations and survey limits in docs/fifth-eave.md.
     const station=half-j
-    const top=station<=10 ? .250*station : 2.5+fan*(2.281+.063*fan*fan)
+    // Spread the last two heads slightly to clear the section at
+    // radius 10.55 m. Hold both the straight row and the end point.
+    const ease=.10*fan**4*(1-fan)
+    const top=fan?2.5175+fan*(2.259+.0675*fan)-ease:.265*station
     const start=atX(fly[0],level===5?top:old[0]+offset)
     function along(q,origin,slope){
       let z=original(q)[2],p
@@ -123,7 +130,7 @@ export function rafterLayout(level,courses){
       const x=ratio*width-oldSlope*(R-radius)
       // Beyond the first bearing the old hip cuts fix the other end.
       // Interpolate the lateral correction over the intervening purlins.
-      const stop=Math.max(1.4,x/K+.155/Math.sin(Math.PI/8))
+      const stop=Math.max(1.4,x/K+.155/Math.sin(Math.PI/8)+.08)
       const landing={x:source[0],dx:X-source[0],stop,centre:x}
       const bearings=buckets.bearings??=[]
       for(let k=Math.floor((landing.x-.072)*5);k<=Math.floor((landing.x+.072)*5);k++)

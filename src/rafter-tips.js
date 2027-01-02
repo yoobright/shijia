@@ -1,4 +1,5 @@
-import {Vector3} from 'three'
+import {Vector3,BufferAttribute} from 'three'
+import {replaceStock} from './paired-seats.js'
 import {rafterLayout,purlinRise} from './rafter-layout.js'
 
 // Three materials share the same ring transforms. In an overview primitive
@@ -6,18 +7,25 @@ import {rafterLayout,purlinRise} from './rafter-layout.js'
 // across storeys. Match physical sections, independent of vertex ordering.
 export function fitTips(g,mark,courses,end,round=false){
   const {position:p,normal:n,tangent:t}=g.attributes
-  let changed=false,level=-1,layout
+  let changed=false,level=-1,layout,axial
   const touched=round?null:new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     if(!end&&!round&&mark.getZ(i))continue
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    // Only in the unmodified stock is there a complete rafter on the
+    // centreline. Record it before moving either neighbour half a bay.
+    if(y>47&&y<54&&Math.abs(x)<.064&&z>(round?1.25:11.3)&&z<12.4){
+      axial??=new Uint8Array(p.count)
+      axial[i]=1
+      continue
+    }
     if(round&&y>48.85&&y<51.83&&z>3.4&&z<7.8){
       const r=Math.abs(z-7.65735)<.056?7.65735:
               Math.abs(z-5.66265)<.056?5.66265:
               Math.abs(z-3.52355)<.056?3.52355:0
       const seats=r&&rafterLayout(5,courses).bearings[Math.floor(Math.abs(x)*5)]
       if(seats)for(const m of seats){
-        if(Math.abs(Math.abs(x)-m.centre)>.068||r-m.stop<.20)continue
+        if(Math.abs(Math.abs(x)-m.centre)>.068||r-m.stop<.35)continue
         const u=(r-m.stop)/(9.63655-m.stop)
         p.setX(i,x+Math.sign(x)*u*m.dx)
         changed=true
@@ -91,7 +99,30 @@ export function fitTips(g,mark,courses,end,round=false){
     }
   }
   if(changed&&!round)refitFaces(g,touched,end,mark)
+  // The source axial pair lies between the two through rafters.
+  // Remove it in all three materials, including the separately
+  // streamed cut surfaces. Never match a piece by a packed row id.
+  if(changed&&axial)dropCentre(g,axial,end||round)
   return changed
+}
+
+function dropCentre(g,axial,compact){
+  const ix=g.index.array
+  let out,n=0
+  for(let j=0;j<ix.length;j+=3){
+    if(axial[ix[j]]&&axial[ix[j+1]]&&axial[ix[j+2]]){
+      out??=ix.slice()
+    }else{
+      if(out){
+        out[n]=ix[j];out[n+1]=ix[j+1];out[n+2]=ix[j+2]
+      }
+      n+=3
+    }
+  }
+  if(!out)return
+  g.setIndex(new BufferAttribute(out.subarray(0,n),1))
+  // The square shaft is already compacted along with the new fascia.
+  if(compact)replaceStock(g)
 }
 
 // Preserve the hard seams and UV charts. Refresh only faces meeting a

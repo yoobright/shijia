@@ -169,7 +169,11 @@ export function checkBells(doc,attribute,name,full){
         assert(Math.abs(t.length()-1)<.001&&Math.abs(t.dot(N))<.002,'invalid bell tangent')
       }
       if(surface==='windMount'&&before[j+1]>pinsOfRecord[tier][0][1]+.075){
-        assert.equal(position[j+1],before[j+1],'mount moved above the link')
+        const pin=pinsOfRecord[tier][0],inner=before[j+2]<(pin[2]+pinsOfRecord[tier][1][2])*.5
+        const drop=inner?0:[7,9,7.5,10,13,7.5][tier]*.001
+        assert.equal(position[j+1],Math.fround(before[j+1]-drop),'outer link or embedded head')
+        assert.equal(position[j],before[j],'hanger drift across the beam')
+        assert.equal(position[j+2],before[j+2],'hanger drift along the beam')
       }
     }
     original+=count*indices.length/3

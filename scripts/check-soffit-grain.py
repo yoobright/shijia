@@ -16,6 +16,11 @@ PLATES = Path(__file__).resolve().parents[1] / "assets/plates"
 # Full-size photo and render. y start, y stop, centres of the visible bays.
 # The second set includes three shaded west views. Keep these even though
 # the western boards retain more variation than the photographs.
+# With 36 round rafters on the top storey the centre line runs inside
+# a gap. Project the round timber from each of the five cameras and
+# centre each five-pixel probe on an open strip. Of the consecutive
+# runs of the same length, use the one closest to the photo in x.
+# Keep all photo locations, y intervals and acceptance limits fixed.
 SITES = {
     "no3": (
         (376, 401, [601, 628, 654, 679, 706, 732, 757, 782]),
@@ -23,7 +28,7 @@ SITES = {
     ),
     "no5": (
         (155, 198, [405, 425, 447, 468, 489, 509, 529, 550]),
-        (166, 209, [401, 423, 444, 466, 486, 509, 530, 550]),
+        (166, 209, [415, 435, 456, 477, 498, 518, 539, 559]),
     ),
     "ea3": (
         (328, 350, [531, 554, 577, 600, 624, 648, 673, 697]),
@@ -35,7 +40,7 @@ SITES = {
     ),
     "e5": (
         (31, 58, [619, 663, 710, 756, 801]),
-        (33, 60, [596, 642, 685, 731, 775]),
+        (33, 60, [620, 665, 709, 754, 795]),
     ),
     "ne2": (
         (396, 423, [690, 716, 742, 770, 798, 825, 850]),
@@ -59,13 +64,13 @@ SITES = {
     ),
     "we5": (
         (254, 294, [380, 398, 417, 434, 452, 467]),
-        (257, 297, [375, 393, 410, 427, 444, 461]),
+        (257, 297, [383, 401, 419, 437, 454, 472]),
     ),
 }
 EXTRA = {
     "ea5": (
         (255, 282, [357, 375, 394, 412, 430, 448, 466, 483]),
-        (261, 286, [366, 383, 401, 419, 437, 454, 472, 490]),
+        (261, 286, [355, 373, 391, 410, 428, 446, 465, 483]),
     ),
     "ne4": (
         (283, 318, [435, 455, 476, 497, 517, 537, 557, 578, 598]),
@@ -73,7 +78,7 @@ EXTRA = {
     ),
     "ne5": (
         (263, 305, [399, 417, 435, 452, 470, 488, 507, 524]),
-        (272, 311, [392, 410, 428, 447, 465, 483, 502, 520]),
+        (272, 311, [399, 418, 437, 456, 475, 494, 513, 532]),
     ),
     "we2": (
         (365, 389, [651, 676, 701, 724, 751, 777, 803, 829]),

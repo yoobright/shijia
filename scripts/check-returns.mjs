@@ -5,6 +5,7 @@ import {Vector3} from 'three'
 import {packReturns} from './pack-returns.mjs'
 import {decodeReturns} from '../src/return-codec.js'
 import {packReturnFaces} from '../src/return-seats.js'
+import {roofStock} from '../src/roof-frame.js'
 import masks from '../src/return-mask.json' with {type:'json'}
 import {prepareReturn,rows} from './return-fixtures.mjs'
 import light from '../src/return-access.json' with {type:'json'}
@@ -25,6 +26,27 @@ for(let axis=0;axis<8;axis++){
   const specimen=[axis,0,points,limits.flatMap(n=>[0,n,0])]
   const packed=JSON.parse(JSON.stringify(packReturns(specimen)))
   assert.deepEqual(decodeReturns(packed),specimen)
+}
+// Infill V must open upward before the tie is installed. A closed bridge
+// over the projecting nose gave the same assembled outline, bed contacts
+// and volume. Test which piece owns the head, after codec round-tripping.
+// Local coordinates are in 0.01 mm, with height in the third component.
+function topArea([,p,index],h){
+  let area=0
+  for(let i=0;i<index.length;i+=3){
+    const a=3*index[i],b=3*index[i+1],c=3*index[i+2]
+    if(p[a+2]!==h||p[b+2]!==h||p[c+2]!==h)continue
+    area+=(p[b]-p[a])*(p[c+1]-p[a+1])-(p[b+1]-p[a+1])*(p[c]-p[a])
+  }
+  return area/2
+}
+{
+  const {midCross,midNose}=models[5].middle
+  const bed=17290*15540
+  assert.equal(topArea(midNose,138950),bed,'fifth nose must reach the tie')
+  assert.equal(topArea(midCross,138950),104260*15540-bed,'bridge over fifth nose')
+  assert.equal(topArea(midNose,125150),-bed)
+  assert.equal(topArea(midCross,125150),bed)
 }
 const shapes=new Map()
 const c=Math.cos(Math.PI/8),s=Math.sin(Math.PI/8)
@@ -201,6 +223,18 @@ for(const detail of [false,true]){
         }
       }
       if(!hip&&x>0&&bays[k])pair(0,false,bays[k])
+      // Fifth infill, in both LODs. The lower 105 mm of the cross arm
+      // supports the 172.9 × 155.4 mm nose. Its head reaches the rail.
+      if(!hip&&x>0&&k===5){
+        checkContact(tris,frame,0,false,678.6,1251.5,[detail,'nose',k],84,75)
+        const {attic:g}=roofStock()
+        const rail=tris.slice()
+        for(let j=0;j<g.index.count;j+=3){
+          const q=[0,1,2].map(v=>new Vector3().fromBufferAttribute(g.attributes.position,g.index.getX(j+v)))
+          if(q.every(v=>Math.abs(v.y-(frame.y+1389.5)/1000)<.000016))rail.push(q)
+        }
+        checkContact(rail,frame,0,false,678.6,1389.5,[detail,'nose-top',k],84,75)
+      }
       if(!hip&&!k)pair(Math.sign(x)*4215.9774,false,[461.55,643.601,707.225,845,870.826,945])
     }
     if(k){

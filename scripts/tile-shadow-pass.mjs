@@ -2,6 +2,7 @@
 // the live tile program. The reference is a ray test on the installed mesh,
 // independent of the shader's three-chord approximation.
 import {eaves as roofBands} from './roof-tiles.js'
+import {runCount as roofRunCount} from './eave-grid.js'
 
 const point=()=>new T.Vector3()
 const sampleBox=new T.Box3(point().set(-3.1,31.01,11.5),point().set(1.7,34.81,14.4))
@@ -15,7 +16,8 @@ function tileSample(mesh,faces){
     if(mesh.isInstancedMesh)mesh.getMatrixAt(j,mat)
     mat.premultiply(mesh.matrixWorld)
     if(mat.elements[0]<.99||!sampleBox.intersectsBox(g.boundingBox.clone().applyMatrix4(mat)))continue
-    const {position,panBed}=g.attributes,{front,pitch}=roofBands[3]
+    const {position,panBed}=g.attributes,{front}=roofBands[3]
+    const bays=roofRunCount('S',3)+1,pitch=2*Math.tan(Math.PI/8)*front/bays
     const seen=new Map()
     function vertex(i){
       const id=g.index.getX(i)
@@ -24,7 +26,8 @@ function tileSample(mesh,faces){
         // This small crop has straight, equally spaced courses. Reapply
         // the pan vertex pass before tracing the actual triangle facets.
         if(isPan&&panBed.getX(id)>0){
-          const x=v.x/pitch,d=x-Math.round(x)
+          // A central roll on an odd run puts the trough half a pitch off axis.
+          const x=v.x/pitch+.5*(bays%2),d=x-Math.floor(x)-.5
           const depth=.013+.016*T.MathUtils.smoothstep(front-v.z,0,.32)
           v.y=panBed.getX(id)+.013-depth*(1-Math.min(1,16*d*d))
         }

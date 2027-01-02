@@ -62,6 +62,10 @@ def read_layer(loaded, hi, layer):
         spec = info[sid]
         a = spec["near" if hi else "far"]
         original = a[0] - sum(a[2::2])
+        if sid == 598:
+            # The axial round shaft was part of the retained GLB stock,
+            # ahead of the re-cut child hip. Its cap uses material 38.
+            original -= 154 if hi else 88
         if original:
             for k, ix, t in pieces(sid, {**g, "ix": g["ix"][: original * 3]}):
                 add(k + "*", t, True)

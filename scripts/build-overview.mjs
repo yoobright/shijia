@@ -485,12 +485,15 @@ function merge({rows,material,chunk,underside,variant}){
 // Structural part numbers also address the west grille and the mounting
 // points of the plaques. Splitting a run into more directions must not
 // create a new earlier slot for a wall or a tie in that direction.
-// These are the published rotation sets, in slot order, for the two
+// These are the published rotation sets, in slot order, for the
 // floors where a split introduced a single-face group ahead of the wall.
 const directions=rot=>rot.map(([,y,,w])=>Math.round(8*Math.atan2(y,w)/Math.PI)).join('')
 const structure={
   L1:'04 123567 0 4 01234567 056 1237 057 124 3 6 046 12 357 0134 267 5 1 7 1234567 2 0246 1357',
-  L3:'01234567 0246 1357 135 7 0 246 026 4 67 12 0345 134 27 56 1 2 6'
+  L3:'01234567 0246 1357 135 7 0 246 026 4 67 12 0345 134 27 56 1 2 6',
+  // Keep the masks before all four plaques. The first new tile-only
+  // direction occupies the batch formerly shared by six slopes.
+  L5:'01234567 1357 0246 0123 46 57 012346 1 5 7 023457 16 0 2 4 6'
 }
 function batchesFor(name,bucket){
   const saved=structure[name.split('_')[0]]
@@ -587,7 +590,7 @@ for(const parent of g.scenes[0].nodes){
 // Keep all other chunk URLs byte-identical by appending only new groups.
 const reservedRows=[
   ['L1-porch','57 1 3 6'],['L1','0134 267 5'],['L2','4 0 56 1 2 3'],
-  ['L3','0 134 27 5'],['L4','026 14 37 5'],['L5','012346 5 7']
+  ['L3','0 134 27 5'],['L4','026 14 37 5'],['L5','012346 0 5 7']
 ].flatMap(([id,rows])=>rows.split(' ').map(key=>id+'-rows-'+key))
 const groups=new Map()
 for(const [run,entry] of tileVariants){

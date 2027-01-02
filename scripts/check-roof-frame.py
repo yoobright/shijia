@@ -139,7 +139,7 @@ def check_fan(sticks):
     yaw = np.degrees(np.arctan2(outer[0] - inner[0], 950))
     for x, r in (outer, inner):
         # Up to 0.5 mm of quantisation / polygon asymmetry in the overview.
-        assert np.max(abs(np.diff(x[8:-8]) - 250)) < 0.6
+        assert np.max(abs(np.diff(x[8:-8]) - 265)) < 0.6
         assert np.max(abs(x + x[::-1])) < 0.6
         assert np.min(np.diff(x) - r[1:] - r[:-1]) > 60
     assert np.max(abs(yaw[8:-8])) < 0.04
@@ -308,7 +308,7 @@ def validate(d):
     assert sum(bed(t["spire660"], t["spire657"])) > 9999
     # Line contacts on the bevels. Probe one tenth mm into the seat.
     # Two pairs of very short tails are supported at the hip instead.
-    assert len(rafters) == 37
+    assert len(rafters) == 36
     check_fan([v.to_mesh() for v in rafters])
     hits = []
     for i in range(5):
@@ -316,7 +316,7 @@ def validate(d):
         sticks = [v for v in rafters if v.bounding_box()[1] < ring.bounding_box()[4]]
         assert all((v ^ ring).volume() < 0.2 for v in sticks)
         hits.append(sum((v.translate([0, 0, -0.1]) ^ ring).volume() > 0.5 for v in sticks))
-    assert hits == [37, 29, 21, 11, 3], hits
+    assert hits == [36, 28, 20, 10, 2], hits
     # Covered triangles of the new, non-instanced frame must stay covered
     # after both the old rectangular ceiling and the radial roof have gone.
     ref = np.vstack(list(t.values()))

@@ -12,7 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "src/fillet-beds.json"
-COUNTS = [52, 47, 43, 41, 39, 37]
+COUNTS = [52, 47, 43, 41, 39, 36]
 
 
 def installed(stock=False):

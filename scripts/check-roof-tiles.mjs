@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {hips} from '../src/roof-patina.js'
-import {runCount} from '../src/eave-grid.js'
+import {runCount,wingRun} from '../src/eave-grid.js'
 import {eaves} from '../src/roof-tiles.js'
 import rows from '../src/eave-rows.json' with {type:'json'}
 
@@ -18,8 +18,8 @@ export function station(i,side,[x,z]){
   const k=clamp(1-(front-z)/lift)
   x*=1-wing*tip**4*k*k*(1+.78*(1-k))/z
   const end=(n-1)/2
-  const a=Math.max(0,end-Math.abs(x)/pitch)
   const [outer,inner]=rows.shoulders[side][i].slice(x<0?0:2)
+  const a=wingRun(i,end-Math.abs(x)/pitch,1000*pitch,outer,inner)
   const offset=outer+(inner-outer)*(clamp(a)+.21*smooth(a-1))
   let shift=Math.sign(x)*offset*(1-smooth((a-1)/6.5))
   if(i===0&&(side==='W'||side==='E')){

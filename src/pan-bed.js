@@ -1,4 +1,4 @@
-import {runCount,sectors,lengths} from './eave-grid.js'
+import {runCount,sectors,lengths,wingRun} from './eave-grid.js'
 import {BufferAttribute} from 'three'
 import {eaves} from './roof-tiles.js'
 import rows from './eave-rows.json' with {type:'json'}
@@ -79,12 +79,13 @@ function coveredStations(level,count,fit){
     // Middle runs above the porch already share a full hidden span.
     // Preserve the original contacts there instead of adding new ones.
     if(level!==0&&Math.abs(x)<=.32*count&&Math.abs(x+count/2-Math.round(x+count/2))<.25)continue
-    const along=Math.max(0,count/2-1-Math.abs(x))
+    const raw=count/2-1-Math.abs(x)
     const end=x<0?0:2
-    const factor=clamp(along)+.21*ramp(1,2,along)
     for(const side in rows.shoulders){
       if(runCount(side,level)!==count-1)continue
       const fit=rows.shoulders[side][level]
+      const along=wingRun(level,raw,mm,fit[end],fit[end+1])
+      const factor=clamp(along)+.21*ramp(1,2,along)
       const delta=fit[end]+factor*(fit[end+1]-fit[end])
       let at=j/8+Math.sign(x)*delta*(1-ramp(1,7.5,along))/mm
       if(level===0&&(side==='W'||side==='E')){
@@ -148,7 +149,10 @@ export function fitPanBed(g,material){
       if(k===sorted.length-1)continue
       const b=sorted[k+1][j],ub=station(p,b,fit,offset)
       for(let s=Math.ceil((ua+.006)*8);s/8<ub-.006;s++){
-        if(!grid[s+start])continue
+        // On the top slope keep all lip samples under the outermost seals.
+        // Adjacent shoulder shifts otherwise interpolate across the seal.
+        const rim=level===5&&j===sections-1&&Math.abs(s/8-offset)>bays/2-1.5
+        if(!grid[s+start]&&!rim)continue
         const us=s/8
         // At the toe of the plaster coping the last two hidden
         // wing channels need only the existing quarter-pitch chords.

@@ -132,7 +132,11 @@ function run(high){
     // These four batches also contain the 12-triangle underlay.
     // Its replacement follows the untouched eave patch in the index.
     const deck=({216:204,321:180,445:180,565:180})[sid]||0
-    const delta=deck?deck-12:0
+    // The fifth-storey hip is cut in the 37-stick source. Fitting the
+    // 36-stick run then removes the entire axial cylinder, in addition
+    // to the independent replaced triangles at the corner.
+    const centre=sid===598?(high?154:88):0
+    const delta=(deck?deck-12:0)-centre
     assert.equal(count(g),keep+(patch?count(patch):0)+delta,'missing cut '+sid)
     if(patch)assert(compare(g,patch,deck),'replaced a different face '+sid)
     if(g.userData.fullEave){
