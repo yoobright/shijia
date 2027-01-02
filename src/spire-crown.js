@@ -1,6 +1,7 @@
 // The upper work is split across four source primitives and shares two
 // material batches with the canopy in the two streamed resolutions.
 import {BufferAttribute,Vector3} from 'three'
+import {hangingChain} from './return-chain.js'
 const tau=2*Math.PI,degree=tau/360
 const origin=62.495
 // Unit east and south offsets per metre of rise above the eight stays.
@@ -83,7 +84,14 @@ function mill(g,merged){
       prev=start
     }
   }
-  function finish(){
+  function finish(hub){
+    if(hub){
+      // The hanging ironwork is fixed below the lean of the spindle.
+      // Reuse the iron draw and leave the eight instanced stays alone.
+      upper=false
+      g.userData.returnStart=I.length
+      hangingChain({push,face,quad},hub)
+    }
     for(const key of Object.keys(g.attributes))g.deleteAttribute(key)
     for(const [key,values,size] of [['position',P,3],['normal',N,3],['uv',U,2]])
       g.setAttribute(key,new BufferAttribute(new Float32Array(values),size))
@@ -306,6 +314,6 @@ export function fitCrown(g,id,merged){
   const stock=mill(g,merged)
   if(wheel)halo(stock,iron,lite)
   if(upper)ornaments(stock,iron,lite)
-  stock.finish()
+  stock.finish(upper&&iron?(lite?10:20):0)
   return true
 }

@@ -5,6 +5,8 @@ import {solarPosition} from './solar.js'
 // oblique by Felix Filnkoessl. Each crop shares its source's direction.
 // Cloud is a simulation choice, not weather metadata.
 const shots={
+  // Zhangzhugang, looking up at the ironwork from the south-west.
+  ironwork:['2013-08-30','13:02:15',4],
   se:['2025-06-04','08:08:26'],ea:['2025-06-04','08:12:47'],
   ne:['2025-06-04','08:13:25'],no:['2025-06-04','08:16:22'],
   we:['2025-06-04','08:18:24'],

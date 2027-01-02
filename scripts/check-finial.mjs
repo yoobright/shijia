@@ -61,22 +61,43 @@ function crossings(loop,wire){
 // A wire can run through the correct hole and still cut into its rim.
 // Check the facets after Float32 quantisation. Work in millimetres near
 // the contact so the segment and face tests resolve the sub-mm clearance.
-function checkWireClearance(g,p,label){
+function checkWireClearance(g,p,label,extra,shells){
   const index=g.index.array
   const groups=[]
+  const facet=(pos,ids,i)=>{
+    const corners=[0,1,2].map(j=>pos[ids[i+j]].clone().sub(p[0]).multiplyScalar(1000))
+    const triangle=new Triangle(...corners)
+    return {triangle,corners,bounds:new Box3().setFromPoints(corners).expandByScalar(.18)}
+  }
   function stock(start,count){
     const faces=[]
     for(let i=3*start;i<3*(start+count);i+=3){
-      const corners=[0,1,2].map(j=>p[index[i+j]].clone().sub(p[0]).multiplyScalar(1000))
-      const triangle=new Triangle(...corners)
-      faces.push({triangle,corners,bounds:new Box3().setFromPoints(corners).expandByScalar(.18)})
+      faces.push(facet(p,index,i))
     }
     groups.push(faces)
   }
-  stock(0,40)
-  for(let i=0;i<96;i++)stock(40+48*i,48)
-  stock(40+48*96,44)
-  assert.equal(index.length,3*(40+48*96+44))
+  const pairs=[]
+  if(extra){
+    let offset=g.userData.returnStart/3
+    for(let i=0;i<77;i++){
+      stock(offset,48)
+      if(i)pairs.push([i-1,i])
+      offset+=48
+    }
+    for(const [i,link] of [0,76,21,31,44].entries()){
+      const count=i<2?44:36
+      stock(offset,count)
+      pairs.push([link,77+i])
+      offset+=count
+    }
+    assert.equal(index.length,3*offset,label+' unexpected return chain geometry')
+  }else{
+    stock(0,40)
+    for(let i=0;i<96;i++)stock(40+48*i,48)
+    stock(40+48*96,44)
+    assert.equal(index.length,3*(40+48*96+44))
+    for(let k=1;k<groups.length;k++)pairs.push([k-1,k])
+  }
   const ray=new Ray(),hit=new Vector3(),foot=new Vector3()
   function edges(a,b,best){
     const t=b.triangle
@@ -96,9 +117,9 @@ function checkWireClearance(g,p,label){
     return best
   }
   const gaps=[]
-  for(let k=1;k<groups.length;k++){
+  for(const [i,k] of pairs){
     let best=Infinity
-    for(const a of groups[k-1])for(const b of groups[k]){
+    for(const a of groups[i])for(const b of groups[k]){
       if(!a.bounds.intersectsBox(b.bounds))continue
       best=edges(a,b,best)
       best=edges(b,a,best)
@@ -107,7 +128,77 @@ function checkWireClearance(g,p,label){
     assert(gap>.02&&gap<.35,label+' stay clearance '+k+' = '+gap+' mm')
     gaps.push(gap)
   }
+  if(extra){
+    const bounds=groups.map(faces=>faces.reduce((box,f)=>box.union(f.bounds),new Box3()))
+    const extent=bounds.reduce((box,b)=>box.union(b),new Box3())
+    const body=[]
+    for(const {g,count} of shells){
+      const pos=vertices(g)
+      for(let i=0;i<count;i+=3){
+        const face=facet(pos,g.index.array,i)
+        if(face.bounds.intersectsBox(extent))body.push(face)
+      }
+    }
+    const loose=body.map(f=>f.triangle)
+    // All ten ends including the two upper hangers bear on the
+    // actual fitted shell. Probe the four corners and the centre.
+    for(let i=77;i<groups.length;i++){
+      for(const side of [5,i<79?11:9]){
+        const [a,b]=groups[i].slice(2*side,2*side+2)
+        for(const v of [...a.corners,...b.corners,a.corners[0].clone().lerp(a.corners[2],.5)]){
+          assert(loose.some(t=>t.closestPointToPoint(v,hit).distanceTo(v)<.002),
+            label+' unseated fastener '+i+' side '+side)
+        }
+      }
+    }
+    for(let i=0;i<77;i++){
+      const near=body.filter(f=>bounds[i].intersectsBox(f.bounds))
+      const clear=(faces,part)=>{
+        for(const a of groups[i])for(const b of faces){
+          if(!a.bounds.intersectsBox(b.bounds))continue
+          assert(Math.min(edges(a,b,Infinity),edges(b,a,Infinity))>.02**2,
+            label+' link '+i+' intersects '+part)
+        }
+      }
+      clear(near,'shell')
+      for(let k=i+1;k<groups.length;k++){
+        if(bounds[i].intersectsBox(bounds[k])&&!pairs.some(([u,v])=>u===i&&v===k))clear(groups[k],k)
+      }
+    }
+  }
   console.log(label,'wire clearances (mm)',gaps.length,Math.min(...gaps).toFixed(3),Math.max(...gaps).toFixed(3))
+}
+
+// Verify the wire after assembly. A staple can be within a small
+// clearance of a link while sitting entirely outside its opening.
+function returnSeat(g,label,shells){
+  const p=vertices(g),start=g.index.getX(g.userData.returnStart)
+  checkWireClearance(g,p,label,true,shells)
+  const links=[]
+  for(let i=0;i<77;i++){
+    const loop=[]
+    for(let j=0;j<8;j++){
+      const k=start+24*i+3*j
+      loop.push(p[k].clone().add(p[k+1]).add(p[k+2]).multiplyScalar(1/3))
+    }
+    if(i)assert.equal(crossings(loop,[...links[i-1],links[i-1][0]]),1,label+' open link '+i)
+    links.push(loop)
+  }
+  let offset=g.userData.returnStart+77*48*3
+  for(const [j,id] of [0,76,21,31,44].entries()){
+    // Trace the full U, including both legs. A guide can thread
+    // the link along a leg instead of through the crossbar.
+    const mid=(k,l)=>p[g.index.getX(offset+6*k)].clone()
+      .lerp(p[g.index.getX(offset+6*l+2)],.5)
+    const other=j<2?[10,9,8,7,6,5]:[8,7,7,6,6,5]
+    const span=other.map((k,i)=>mid(i,k))
+    assert.equal(crossings(links[id],span),1,label+' loose fastener '+id)
+    offset+=3*(j<2?44:36)
+  }
+  const bottom=Math.min(...links.flat().map(q=>q.y))
+  assert(bottom>56.80&&bottom<56.99,label+' unexpected return height')
+  const reach=Math.max(...links.flat().map(q=>Math.hypot(q.x,q.z)))
+  assert(reach>1.23&&reach<1.35,label+' not following bowl')
 }
 
 function chainSeat(g,mat,label,lite){
@@ -184,7 +275,7 @@ function checkRepairs(g,mat,label){
 const counts={}
 function check(g,mat,label,chain){
   const level=label.split(' ')[0]
-  const tally=counts[level]??={original:0,fitted:0,vertices:0}
+  const tally=counts[level]??={original:0,fitted:0,vertices:0,shells:[]}
   const snapshot=()=>[g.index,...Object.values(g.attributes)].map(a=>a.array.slice())
   const original=chain&&snapshot()
   g.computeBoundingBox()
@@ -197,7 +288,15 @@ function check(g,mat,label,chain){
   }
   assert.equal(typeof role,'string',label)
   const {position:p}=g.attributes,idx=g.index.array
-  tally.fitted+=idx.length/3
+  const shell=g.userData.returnStart??idx.length
+  tally.fitted+=shell/3
+  tally.shells.push({g,count:shell})
+  if(shell<idx.length){
+    assert.equal(mat,52)
+    assert.equal(idx.length-shell,3892*3)
+    tally.returnChains=(tally.returnChains??0)+1
+    tally.hanging={g,label}
+  }
   tally.vertices+=p.count
   assert(idx.length>0&&idx.length%3===0&&idx.every(i=>i<p.count),label)
   for(const attr of Object.values(g.attributes)){
@@ -209,7 +308,7 @@ function check(g,mat,label,chain){
   for(let k=0;k<idx.length;k+=3){
     const [a,b,c]=[0,1,2].map(i=>new Vector3().fromBufferAttribute(p,idx[k+i]))
     const y0=Math.min(a.y,b.y,c.y),y1=Math.max(a.y,b.y,c.y)
-    low=Math.min(low,y0)
+    if(k<shell)low=Math.min(low,y0)
     high=Math.max(high,y1)
     if(mat===53||mat===68||y0>60.70)assert(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()>1e-18,label+' degenerate triangle')
     if(mat!==53)continue
@@ -308,6 +407,8 @@ for(const chunk of ['L6-spire','L6-chains']){
 }
 for(const [level,tally] of Object.entries(counts)){
   assert(tally.fitted<=(level==='overview'?10600:19900),level+' finial budget')
-  console.log(level,'ironwork triangles',tally.original,'→',tally.fitted,'vertices',tally.vertices)
+  assert.equal(tally.returnChains,1,level+' hanging chain count')
+  returnSeat(tally.hanging.g,tally.hanging.label,tally.shells)
+  console.log(level,'ironwork triangles',tally.original,'→',tally.fitted,'plus 3892 on the hanging return, vertices',tally.vertices)
 }
 console.log('Verified the vessel, five separated wheels, three halo sectors, four upturned leaves, four beads, six parasol spokes, and chain seats at both resolutions')

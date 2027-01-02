@@ -41,7 +41,7 @@ export const angles = [
   {
     id:'ironwork', label:'相轮', title:'塔刹 · 覆钵与五重相轮', view:'ironwork',
     size:[850,1010], full:'全貌',
-    caption:'从下往上看，覆钵的竖肋在腰箍处相交，五道相轮向上收分。逆光下，镂孔间可见背面的铁片。花样、构件尺寸和锈色均据照片推拟。',
+    caption:'从下往上看，覆钵的竖肋在腰箍处相交，五道相轮向上收分。侧面有链条沿覆钵垂下折回。透过镂孔可见背面的铁片。花样、尺寸、锈色、链环数及挂点为推拟。',
     credit:photo('Zhangzhugang','Yingxian_Fogong_Si_Shijia_Ta_2013.08.30_13-02-15.jpg','by-sa','3.0',true),
     spots:[
       ['轮花',462,198,498,296,'上两道相轮可见轮花，下面几道混有卷草和成排的小孔。模型依可辨的花样分段排布。','flower'],

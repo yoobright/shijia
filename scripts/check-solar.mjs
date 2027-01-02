@@ -46,6 +46,7 @@ console.log('Verified USNO positions and times, 731 Beijing days and 24:00 rollo
 // In particular both afternoon stations see a western sun.
 for(const [key,date,time,az,alt] of [
   ['porch','2025-06-04','08:12:47',88,34.36],
+  ['ironwork','2013-08-30','13:02:15',196.34,58.43],
   ['air','2019-09-28','17:07:15',256.98,12.27],
   ['side','2018-08-02','16:46:41',267.44,31.61],
 ]){
