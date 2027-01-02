@@ -6,10 +6,20 @@ const frames={
   timber:{span:5.2,radius:9.5,normal:.005,bias:-.000015},
   stone:{span:4.2,radius:6.65,normal:.0026,bias:-.000009},
   bell:{span:1.72,radius:3.85,normal:.0026,bias:-.000009},
+  statue:{span:2.45,radius:5.3,normal:.0032,bias:-.000009},
   facade:{span:8.5,radius:14,normal:.009,bias:-.000024}
 }
 const {lerp,smoothstep}=MathUtils
 const full={radius:40,height:50.5,y:2.5,normal:.042,bias:-.000094}
+
+// The fingertip shadows must resolve at hand scale. Ease back out to the
+// whole tower when a free pan leaves the first-storey sculpture. The
+// projected half-span controls resolution for either camera projection.
+export function statueShadowSpan(half,{x,y,z}){
+  const t=Math.max(smoothstep(x*x+z*z,3.4**2,5**2),
+    1-smoothstep(y,2.5,3.8),smoothstep(y,14,15.5))
+  return Math.max(half,frames.statue.span*(1+t))
+}
 
 // Use one depth map throughout a zoom. Keep the sampling grid anchored in
 // light space when panning. A shift by whole texels preserves the samples

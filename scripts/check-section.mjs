@@ -5,7 +5,7 @@ import {BoxGeometry,DirectionalLight,DoubleSide,FrontSide,LessEqualCompare,Linea
   PerspectiveCamera,Plane,ShaderLib,Vector3} from 'three'
 import {shareVertexLayout} from '../src/shared-programs.js'
 import {sectionPass,filterSun} from '../src/section.js'
-import {sunFrame} from '../src/sun-frame.js'
+import {statueShadowSpan,sunFrame} from '../src/sun-frame.js'
 
 const mesh=new Mesh(),original=new MeshStandardMaterial(),plaster=new MeshStandardMaterial()
 const crop=new Plane(new Vector3(0,0,-1),0)
@@ -62,7 +62,7 @@ map.dispose()
   sun.target.position.set(0,31,0)
   const values=()=>[lens.left,lens.right,lens.bottom,lens.top,sun.shadow.normalBias,sun.shadow.bias]
   const wide=[-40,40,-48,53,.042,-.000094]
-  for(const [kind,span,radius] of [['timber',5.2,9.5],['stone',4.2,6.65],['bell',1.72,3.85],['facade',8.5,14]]){
+  for(const [kind,span,radius] of [['timber',5.2,9.5],['stone',4.2,6.65],['bell',1.72,3.85],['statue',2.45,5.3],['facade',8.5,14]]){
     for(const dir of [[1,.08,0],[.02,1,-.22],[-1,.14,.15]]){
       sun.position.set(...dir).normalize().multiplyScalar(118).add(sun.target.position)
       const position=sun.position.clone()
@@ -98,6 +98,22 @@ map.dispose()
       assert.equal(fit(null,Infinity,target),false)
       assert.deepEqual(values(),wide)
     }
+  }
+}
+// In a cut, panning away from the hand must not leave a cropped sun map.
+// The other end of the transition is exactly one octave above the close-up.
+{
+  const hand=new Vector3(-1.22,8.83,1.67)
+  assert.equal(statueShadowSpan(1.34,hand),2.45)
+  assert.equal(statueShadowSpan(7,hand),7)
+  for(const to of [new Vector3(0,9,6),new Vector3(0,16,1),new Vector3(0,2,0)]){
+    let prior=2.45
+    for(let j=0;j<=256;j++){
+      const value=statueShadowSpan(1.34,hand.clone().lerp(to,j/256))
+      assert(value>=prior&&value-prior<.11)
+      prior=value
+    }
+    assert.equal(prior,4.9)
   }
 }
 const depth={}

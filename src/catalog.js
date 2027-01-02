@@ -17,7 +17,7 @@ import inscriptions from './inscription-views.json'
 import * as T from 'three'
 import {deviceStats} from './device-stats.js'
 import {sectionPass,filterSun} from './section.js'
-import {sunFrame} from './sun-frame.js'
+import {statueShadowSpan,sunFrame} from './sun-frame.js'
 import {createStream} from './stream.js'
 import {photoSun,porchLightViews} from './photo-sun.js'
 import {bindDaylight,positionMoon,moonViewport} from './daylight.js'
@@ -338,6 +338,7 @@ const buddhaViews={
   buddha:[[0,7.1,0,0,-14.38,12.35,8.85,79.42,1],'南面 · 释迦坐像'],
   'buddha-face':[[0,12.6,-.48,0,-16,3.85,3.5,44,1],'近看 · 面部与双耳'],
   'buddha-side':[[0,9.62,-.12,48,-15,9.59,7.25,89.7,1],'斜侧 · 手势与衣纹'],
+  'buddha-hand':[[-1.22,8.83,1.67,71,3,2.67,1.94,35,1],'右手 · 掌指与帛带'],
   'buddha-back':[[0,7.4,0,180,-16.5,12.95,8.85,81.56,1],'北面 · 袈裟与莲座']
 }
 const buddhaView=key=>Object.hasOwn(buddhaViews,key)
@@ -372,7 +373,8 @@ let buddha,buddhaTask,buddhaScene,buddhaRetry=0
 function loadBuddha(background=false){
   if(buddhaTask)return buddhaTask
   const loader=new GLTFLoader(),imagesReady=embeddedJPEG(loader)
-  return buddhaTask=fetch('assets/buddha.glb?v=25',{priority:background?'low':'auto'})
+  const url=typeof BUDDHA_URL==='string'?BUDDHA_URL:'assets/buddha.glb'
+  return buddhaTask=fetch(url,{priority:background?'low':'auto'})
     .then(res=>{
       if(!res.ok)throw Error('无法读取佛像 '+res.status)
       return res.arrayBuffer()
@@ -1119,6 +1121,10 @@ function detailShadows(){
   const facade=preset==='gate'||preset==='balcony'||Object.hasOwn(windowViews,preset)
   const span=cam===persp
     ?controls.getDistance()*Math.tan(rad(cam.fov/2))*Math.max(1,cam.aspect):Infinity
+  if(!spread&&(section||buddhaView(preset))){
+    const half=cam===ortho ? Math.max(cam.right-cam.left,cam.top-cam.bottom)/(2*cam.zoom) : span
+    return fitSun('statue',statueShadowSpan(half,controls.target),controls.target)
+  }
   const kind=timber?'timber':masonry?'stone':bellView(preset)?'bell':facade?'facade':null
   return fitSun(kind,span,controls.target)
 }

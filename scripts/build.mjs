@@ -36,6 +36,7 @@ const { outputFiles } = await build({
   bundle: true,
   define: {
     OVERVIEW_LAYOUTS: JSON.stringify(overviewLayouts(manifest)),
+    BUDDHA_URL: JSON.stringify(assetURL('assets/buddha.glb')),
     SHELTER_URL: JSON.stringify(fieldURL),
     RENDER_REVISION: JSON.stringify(plates.digest('hex').slice(0, 12))
   },
