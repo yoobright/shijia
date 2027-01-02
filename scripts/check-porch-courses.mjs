@@ -42,7 +42,7 @@ function boardEdge(g){
   const {position:p,eavePart:mark}=g.attributes
   const row=new Map()
   for(let i=0;i<p.count;i++){
-    if(!mark.getZ(i)||!mark.getX(i))continue
+    if(!mark.getZ(i)||mark.getX(i)!==1)continue
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
     const key=Math.round(1000*x/(oct*z))
     if(!row.has(key)||row.get(key)[2]<z)row.set(key,[x,y,z])
@@ -72,6 +72,33 @@ function pointOnStrip(g,offset,count,x,z){
   assert.fail('Open drip at '+x+','+z)
 }
 
+// Intersect actual triangle edges with the entire swept front arris.
+// A check at the valley centre misses a heel buried behind either ear.
+function bedding(g,start,end,line){
+  const p=g.attributes.position
+  let worst=-Infinity
+  for(let i=start;i<end;i+=3){
+    let hits=0
+    for(let k=0;k<3;k++){
+      const a=g.index.getX(i+k),b=g.index.getX(i+(k+1)%3)
+      const x=p.getX(a),z=p.getZ(a),dx=p.getX(b)-x,dz=p.getZ(b)-z
+      for(let j=1;j<line.length;j++){
+        const [u,h,r]=line[j-1],[v,H,R]=line[j]
+        if(Math.max(x,x+dx)<u||Math.min(x,x+dx)>v)continue
+        const m=(R-r)/(v-u),t=(r-z+(x-u)*m)/(dz-dx*m)
+        const s=(x+dx*t-u)/(v-u)
+        if(!(t>=0&&t<=1&&s>=0&&s<=1))continue
+        const y=p.getY(a)+t*(p.getY(b)-p.getY(a))
+        worst=Math.max(worst,h+s*(H-h)-y)
+        hits++
+        break
+      }
+    }
+    assert.equal(hits,2,'Drip does not straddle the arris')
+  }
+  return worst
+}
+
 async function inspect(file){
   const root=await untextured(file)
   for(const o of assembleTower(root))o.updateMatrix()
@@ -94,7 +121,7 @@ async function inspect(file){
       octagon[slot][key]=g
     }
   })
-  const falls=[],beds=[]
+  const falls=[],beds=[],seats=[]
   for(const [i,{pan,board,drip}] of octagon.entries()){
     const side=sectors[i],n=runCount(side,0),far=file==='overview'
     const edge=panEdge(pan,side),beam=boardEdge(board)
@@ -120,11 +147,14 @@ async function inspect(file){
       assert(r>z&&surface(r)<h&&surface(r)>under+.021,tag+' broken run-off')
       assert(rise>.001&&rise<.022,tag+' reverse or excessive step '+rise)
       assert(insert>=-.00025&&insert<=.005,tag+' seat not engaged '+insert)
+      const depth=bedding(drip,end-bottom,end,beam)
+      assert(depth>.0003&&depth<.003,tag+' heel off bearing '+depth)
+      seats.push(depth)
       falls.push(rise)
       beds.push(insert)
     }
   }
   const mm=a=>[Math.min(...a),Math.max(...a)].map(x=>(1000*x).toFixed(2)).join('–')
-  console.log(file,falls.length,'porch channels, fall',mm(falls),'mm, seat',mm(beds),'mm')
+  console.log(file,falls.length,'porch channels, fall',mm(falls),'mm, seat',mm(beds),'mm, heel',mm(seats),'mm')
 }
 for(const name of ['overview','yingxian'])await inspect(name)

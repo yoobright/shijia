@@ -233,6 +233,7 @@ export function lipFinish(m){
         // Pockets behind the discs are darker than the open, washed
         // centre of the SE drip. Follow the actual fold on the return.
         float inner=stampFocus*socket*(.46+.54*faceLip);
+        if(level==0)inner*=0.065;
         diffuseColor.rgb*=1.-inner*(.53+.18*stainEdge);
         tooth+=.054*socket*faceLip;
         diffuseColor.rgb*=mix(vec3(.99,1.03,1.075),vec3(1.145,1.16,1.14),faceLip)
@@ -293,20 +294,32 @@ export function lipFinish(m){
         float collar=smoothstep(.864,.907,vDrip.x+.011*chips);
         vec3 cut=vec3(.372,.363,.343)*(1.+.28*mineral+.41*chips+.31*pores);
         diffuseColor.rgb=mix(diffuseColor.rgb,cut,collar);
-        waterSky=mix(.72,.168,collar);
+        waterSky=mix(.72,.58,collar);
       }else if(lipPart==1&&vDrip.z>.01){
         // Across an irregular apron, the long diagonal can jump straight
         // from a bright top corner to the occluded base of the next scallop.
         // Hold the two joining edges fixed and ease only the intervening face.
         float bowl=clamp(4.*vDrip.y*(1.-vDrip.y),0.,1.);
-        float cheeks=smoothstep(.20,.50,abs(vDrip.x-.50));
+        float cheeks=smoothstep(.2,.5,abs(vDrip.x-.5));
         float bedShade=mix(.85,.53,vDrip.y)*(1.-.24*cheeks);
-        if(level==0)bedShade+=.10*bowl*(1.-cheeks);
+        if(level==0){
+          bedShade+=.1*bowl*(1.-cheeks);
+          // Traces of bedding material continue down the cheeks.
+          // Preserve the actual impressed flowers on the central face.
+          float side=smoothstep(.105,.4,abs(vDrip.x-.5));
+          vec3 sand=vec3(.622,.592,.525)*(1.+.21*mineral+.29*chips+.17*pores+.092*wash);
+          float powder=smoothstep(-.45,.24,.76*mineral+.4*chips+.55*pores);
+          float clay=.78*(.51+.49*powder)*side;
+          diffuseColor.rgb=mix(diffuseColor.rgb,sand,clay);
+          bareClay=mix(bareClay,sand,clay);
+          bedShade+=.47*side;
+          waterSky+=.4*side;
+        }
         diffuseColor.rgb=mix(diffuseColor.rgb,bedShade*bareClay,.61*bowl);
       }else if(lipPart==1){
         collarMask=.89*smoothstep(.32,.77,vDrip.y);
         ${panCollar}
-        if(level==0&&vDrip.x<.05){
+        if(level==0&&vDrip.x<.107){
           // The bed continues under the two facing collars up to
           // the rolled front edge. Deposits remain inside the channel,
           // not on the stamped vertical edge or the underside.
@@ -314,7 +327,7 @@ export function lipFinish(m){
           float worn=smoothstep(-.25,.29,.52*mineral+chips+.42*pores);
           vec3 body=vec3(.393,.388,.362)*(1.+.32*chips+.21*mineral+.22*pores+.32*worn);
           diffuseColor.rgb=mix(diffuseColor.rgb,body,reach);
-          waterSky=mix(1.,.32-.176*vDrip.y,reach);
+          waterSky=mix(1.,.79-.21*vDrip.y,reach);
           collarMask=.26*reach;
         }
       }
@@ -327,7 +340,7 @@ export function lipFinish(m){
       // worn nearly flush and catches less of the stamped map's relief.
       normal=mix(normal,nonPerturbedNormal,.32*sleeve+.46*(1.-stampFocus)*dieEdge+.74*polishLoss);
       normal=normalize(normal+radiusDir*((3.9*dieEdge+101.*shallow)*smoothstep(.98,.995,vFacing))
-                      +vLipAxis*(.115*sleeve*faceDirection));
+                      +vLipAxis*(.017*sleeve*faceDirection));
       if(collarMask>0.){
         vec3 collarAxis=vLipAxis;
         ${collarNormal}
@@ -345,12 +358,17 @@ export function lipFinish(m){
           float relief=lipPart==0?1.:0.;
           vec3 fines=vec3(.524,.51,.472)*(1.+.31*chips+.25*pores+.14*wash);
           vec2 yaw=vTowerPoint.xz;
-          float east=dot(yaw,vec2(vLocalPoint.z,-vLocalPoint.x))/dot(yaw,yaw);
+          float east=dot(yaw,vec2(vLocalPoint.z,-vLocalPoint.x))/max(.01,dot(yaw,yaw));
           float dry=smoothstep(-1.,-.384,east);
           float deposit=relief*(.458+.32*pad-.196*socketDirt)*(1.-.888*incised);
           float stamp=lipPart==1?smoothstep(.011,.12,vDrip.z):0.;
           float weathered=deposit+stamp*pad*(.102+.44*max(0.,east));
-          diffuseColor.rgb=mix(diffuseColor.rgb,fines,weathered*mix(.31,0.95,dry));
+          float turn=smoothstep(.58,.69,east)*sleeve;
+          float cheek=smoothstep(-.05,.395,vFacing);
+          float area=turn*cheek;
+          vec3 limeBed=vec3(.531,.52,.491)*1.16*(.752+.417*pad+.26*chips+.27*mineral+.16*pores+.067*wash);
+          diffuseColor.rgb=mix(diffuseColor.rgb,limeBed,area*.95);
+          diffuseColor.rgb=mix(diffuseColor.rgb,fines,weathered*mix(.31,.95,dry));
           diffuseColor.rgb*=1.+.65*diePatina-1.12*recess;
         }
         diffuseColor.rgb*=1.+.105*diePatina-.49*recess;
@@ -360,8 +378,40 @@ export function lipFinish(m){
     `)
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
-      reflectedLight.indirectDiffuse*=waterSky;
-      reflectedLight.indirectSpecular*=waterSky;
+      if(level==0){
+        if(lipPart==0)waterSky*=.76;
+        if(lipPart==1)waterSky*=1.-.49*sleeve;
+      }
+      #if NUM_DIR_LIGHTS>0
+      if(level==0&&lipPart==1){
+        vec3 ray=directionalLights[0].direction;
+        vec3 up=mat3(viewMatrix)[1];
+        vec3 horz=cross(up,vLipAxis);
+        float slope=dot(ray,up);
+        float outSun=dot(ray,vLipAxis);
+        float crossSun=dot(ray,horz);
+        float sideSun=crossSun*dot(normal,horz);
+        if(vDrip.x<.107 && vDrip.z<.001){
+          // Directional occlusion from the up-sun cover on the channel.
+          // Measure from its centre, accounting for the falling bed and
+          // finite end. The radius (83 mm) softens over one edge width.
+          // The low 25 byte values span the pan from -156 to +156 mm.
+          float inset=vDrip.y;
+          float x=(vDrip.x*21.25-1.)*.156;
+          float across=abs(crossSun);
+          float gap=.14-x*sign(crossSun);
+          float left=(.022+.191*inset)*across-max(0.,gap-.082)*outSun;
+          float levelDiff=.105-.109*inset-.064*abs(x/.156);
+          float clear=(gap*slope-levelDiff*across)-.083*length(vec2(slope,across));
+          float shadow=smoothstep(-.007,.017,left)*(1.-smoothstep(-.018,.012,clear))*smoothstep(.01,.12,across);
+          reflectedLight.directDiffuse *= 1.-shadow;
+          waterSky *= 1.-.51*smoothstep(.24,.57,across)*smoothstep(.05,.4,outSun);
+        }
+        waterSky*=1.+.86*sleeve*sideSun;
+      }
+      #endif
+      reflectedLight.indirectSpecular *= waterSky;
+      reflectedLight.indirectDiffuse *= waterSky;
     `)
     flowerFinish(shader)
   }

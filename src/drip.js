@@ -1,3 +1,4 @@
+import {porchSocket,turnEar,settleEar} from './porch-sockets.js'
 import {dripSeat} from './eave-boards.js'
 import {BufferAttribute} from 'three'
 import {fitSeals} from './seal-faces.js'
@@ -64,9 +65,14 @@ const tails=[0,3,5,7,9]
 // The porch return rests on the front edge of the fascia. Its
 // inner rim must be below the last plate so water runs off it.
 const coarse=[[1,2,4,6,8],[10,13,15,17,19],[11,12,14,16,18],[20,22,24,25,27]]
-function bend(g,i,far,fit,weather,wing){
+function bend(g,i,far,fit,weather,wing,socket,slot){
   const {position:p,normal}=g.attributes
   const half=far?2:4
+  // Width of the individual apron in metres per nominal mm. The
+  // offset between adjacent circular ends grows towards a swept hip.
+  const width=socket?(p.getX(i+(far?19:26))-p.getX(i+(far?10:18)))/267:0
+  const step=far?18:34,tip=far?2:1
+  const flare=socket&&!wing?p.getZ(step*slot+tip)-p.getZ(step*(slot-1)+tip):0
   const sag=(fit.hollow+6*weather)*(wing?.53:1)
   const gauge=fit.thickness-3*weather
   // The visible ends of the porch watercourses are broader than
@@ -90,7 +96,9 @@ function bend(g,i,far,fit,weather,wing){
       const id=i+(far?coarse[k][j]:(k+1)*9+j)
       const drop=k<2?fall:fall+gauge*u-thin
       p.setY(id,p.getY(id)-drop*.001)
-      if(k===0||k===3){
+      if(socket&&!wing){
+        turnEar(socket,slot,p,id,x,k>=2,width,flare)
+      }else if(k===0||k===3){
         // Tilt the normals of the waterway and underside by the extra
         // fall along the overhang; preserve the hard edge on the die.
         const side=cheek*(-2.76+3.04*x*x+3.72*x*x*x*x)
@@ -104,6 +112,8 @@ function bend(g,i,far,fit,weather,wing){
   }
 }
 
+const seat=[0,0]
+
 // The projecting return has a shoulder behind the front edge.
 // Solve the inner elevation from that edge and from the board under
 // each individual pan. Only the underside moves. Neither the opening
@@ -113,7 +123,8 @@ function setSeat(p,i,far,deep){
   const end=i+(far?24:deep?42:40)
   const next=deep&&!far?end+1:end
   const x=p.getX(back),z=p.getZ(back)
-  const [y,r]=dripSeat(x)
+  dripSeat(x,seat)
+  const y=seat[0],r=seat[1]
   const gauge=.5*(p.getZ(end)+p.getZ(next))-z
   const drop=.5*(p.getY(end)+p.getY(next))
   const t=(r-z)/gauge
@@ -124,6 +135,30 @@ function setSeat(p,i,far,deep){
     const dy=offset*(1-k*k/16)
     for(const j of [back-k,back+k])p.setY(j,p.getY(j)+dy)
   }
+  // A centre bearing alone misses the ribs beside it, especially
+  // across the hip. For each edge from a buried heel to a fixed lip
+  // cap the overlap at the board arris to 3 mm of bedding.
+  function lift(k,lo,hi,step=1){
+    const j=i+k
+    dripSeat(p.getX(j),seat)
+    const a=seat[0]-.0029,d=seat[1]-p.getZ(j)
+    let h=p.getY(j)
+    for(let q=i+lo;q<=i+hi;q+=step){
+      dripSeat(p.getX(q),seat)
+      h=Math.max(h,a+(seat[0]-.0029-p.getY(q))*d/(p.getZ(q)-seat[1]))
+    }
+    p.setY(j,h)
+  }
+  if(far){
+    lift(21,20,22,2)
+    lift(23,22,24,2)
+    lift(23,25,25)
+    lift(26,25,27,2)
+  }else if(deep){
+    lift(51,35,37)
+    lift(52,37,48)
+    lift(53,48,50)
+  }else for(let j=0;j<=8;j++)lift(45+j,Math.max(36,35+j),36+j)
 }
 
 // Only the circular sleeves and the drips use this particular row layout.
@@ -144,6 +179,8 @@ export function fitDrips(g,m){
   const fit=sectionFor(n,p.getY(0))
   if(!fit)return
   const first=p.count-(n+1)*width
+  const socket=porchSocket(p,n,first)
+  const tmp=socket?new Float32Array(3*width):null
   // On unstamped islands, x encodes the sleeve's two rings (.2–.8)
   // and the folded underside (1). No extra buffer or normal heuristic.
   // The exporter interleaves the rings identically on every sleeve.
@@ -170,7 +207,7 @@ export function fitDrips(g,m){
     const deep=clear||(!faint&&wear>.69)
     const strength=clear ? 1 : faint ? .46 : deep ? .81+.18*wear : .33+.61*wear
     const depth=clear?1:.75+.24*wear
-    bend(g,i,far,fit,wear-.5,slot===0||slot===n)
+    bend(g,i,far,fit,wear-.5,slot===0||slot===n,socket,slot)
     if(far){
       // Packed order: five pairs on the face, five on the return.
       for(let k=0;k<5;k++){
@@ -189,12 +226,20 @@ export function fitDrips(g,m){
       for(let k=0;k<18;k++)stamp.setXYZ(i+18+k,(k%9)/8,Number(k>=9),strength)
     }
     if(fit.cheek)setSeat(p,i,far,deep)
+    if(socket&&slot>0&&slot<n)settleEar(g,3*(sleeve*n+apron*j),i,tmp,apron)
     // On the *unstamped* waterway Y is free. Mark just the buried
     // rear edge, which intersects the last pan at a variable depth.
     if(far){
       for(const k of tails)stamp.setY(i+k,1)
     }else{
       for(let k=0;k<(deep?5:9);k++)stamp.setY(i+k,1)
+    }
+    // On the valley, reserve 0..24 in the first byte for the lateral
+    // position. No overlap with sleeves (51..204) or return (255).
+    if(p.getY(i)<12){
+      const x0=p.getX(i),x1=p.getX(i+(far?9:deep?4:8))
+      for(let k=0;k<(far?10:deep?12:18);k++)
+        stamp.array[3*(i+k)]=Math.max(0,Math.min(24,Math.round(12+12*(p.getX(i+k)-.5*(x0+x1))/.156)))
     }
     for(let k=far?20:deep?35:36;k<width;k++)stamp.array[(i+k)*3]=255
   }

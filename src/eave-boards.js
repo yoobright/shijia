@@ -1,3 +1,6 @@
+import rebates from './eave-rebates.json' with {type:'json'}
+import {fitLining} from './eave-lining.js'
+import {rebateBoards,rebateRail,rebated} from './eave-rebates.js'
 import {seatHeads} from './flying-seats.js'
 import {BufferAttribute} from 'three'
 import {eaveGrid,bindEaves} from './lip.js'
@@ -8,6 +11,7 @@ import {fitTips} from './rafter-tips.js'
 // Control stations on one side of the octagon in the GLB. Each row gives
 // eave elevation, apothem, cover depth (m) and the rise at each station (mm).
 const stations=[0,.2,.4,.5,.6,.68,.75,.8,.85,.89,.93,.957,.98,1]
+export const innerFascia=(level,coarse)=>rebateRail(level,coarse,courses,stations)
 export const courses=[
   [9.035,17.785,0.294,[0.0,1.99,7.0,14.38,29.0,55.26,93.0,134.71,195.0,265.67,353.0,416.02,473.41,523.0]],
   [13.824,15.475,0.216,[0.0,0.92,3.0,4.86,8.0,12.44,19.0,27.71,44.0,81.02,144.0,207.34,276.29,335.0]],
@@ -30,23 +34,22 @@ for(const [i,[e,r,cover]] of courses.entries()){
 }
 const K=Math.tan(Math.PI/8)
 const relief=u=>.013+porchNose(u)*.45
-const tiltOut=u=>porchNose(u)*.47
-// Outer top arris of the porch board. Follow the original angular
-// stations, including the extra 227 mm at the hip. The wing rises
-// in the section and reaches out in plan at the same time.
-const front=[0,0,.09,.50,1.78,5.46,19.29,36.45,63.56,93.07,131.89,165.42,198.56,227]
+// The drips seat on the installed upper board, 8 mm inside the
+// lower one. Use exactly its 14 radius offsets on each half-eave.
 const shoulder=stations.map((u,i)=>{
   const [e,r,cover,lift]=courses[0]
-  const z=r+front[i]*.001+.0245+tiltOut(u)
+  const z=r+rebates[0][0][i]*1e-5-.008
   const y=e+lift[i]*.001+cover-.052-relief(u)
   return [u*K*z,y,z]
 })
-export function dripSeat(x){
+export function dripSeat(x,out=[]){
   x=Math.abs(x)
   let i=1
   while(i<shoulder.length-1&&shoulder[i][0]<x)i++
-  const [a,b,c]=shoulder[i-1],[d,e,f]=shoulder[i],u=(x-a)/(d-a)
-  return [b+u*(e-b),c+u*(f-c)]
+  const a=shoulder[i-1],b=shoulder[i],u=(x-a[0])/(b[0]-a[0])
+  out[0]=a[1]+u*(b[1]-a[1])
+  out[1]=a[2]+u*(b[2]-a[2])
+  return out
 }
 // Flying-rafter layout in the model, mirrored about the face centre.
 const heads=[52,47,43,41,39,37]
@@ -59,20 +62,46 @@ const roundFits=new WeakSet()
 // the flying rafters and the hip beam, whose grain runs inwards instead.
 // Both LODs retain the station positions, even when their faces are merged.
 export function fitEaveBoards(g,material){
-  fitBoardStock(g,material)
-  seatHeads(g,material,courses)
+  if(rebated(g))return
+  markBoardStock(g,material)
+  rebateBoards(g,material,courses,stations,seatHeads)
+  fitLining(g,material,courses,innerFascia)
 }
 
 // The lower end of the roof lining and the backing behind the front
-// boards meet at the same arris. Keep the upper edge at the tile bed.
-function porchEdge(g,backing){
+// boards meet at the same arris.
+// Keep the upper edge at the tile bed. Stop the vertical lining on
+// the top of the fascia, including the raised shoulders of the hips.
+function closeApron(g){
+  const {position:p}=g.attributes
+  let mark
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i),z=p.getZ(i),u=p.getX(i)/(K*z)
+    const j=stations.findIndex(t=>Math.abs(t-Math.abs(u))<.0001)
+    if(j<0)continue
+    for(const [e,r,h,lift] of courses){
+      if(z<r-.001||z>r+.32)continue
+      const offset=y-e-lift[j]*.001
+      if(e<10&&Math.abs(offset-h)<.0001){
+        mark??=new BufferAttribute(new Uint8Array(p.count),1,true)
+        mark.setX(i,1)
+      }
+      if(Math.abs(offset)>.0001)continue
+      const up=h-.052-(e<10?relief(u):0)
+      p.setY(i,y+up)
+    }
+  }
+  if(mark)g.setAttribute('dripFace',mark)
+  g.computeBoundingBox()
+  if(g.boundingSphere)g.computeBoundingSphere()
+}
+function porchEdge(g){
   const {position:p,normal:n}=g.attributes
-  const [e,r,cover,lift]=courses[0]
+  const [e,r,,lift]=courses[0]
   if(!g.boundingBox)g.computeBoundingBox()
   if(g.boundingBox.max.z<r-.001||g.boundingBox.min.y>e+.55)return
-  // The first pan runs over the head of the drip. The last
-  // 18 mm of the backing close this clay arris, above the fascia.
-  let changed=false,edge
+  // The other side of the porch lining follows the raised seat.
+  let changed=false
   for(let i=0;i<p.count;i++){
     const z=p.getZ(i)
     if(z<r-.0001||z>r+.23)continue
@@ -80,13 +109,6 @@ function porchEdge(g,backing){
     const j=stations.findIndex(s=>Math.abs(s-u)<.0001)
     if(j<0)continue
     const dy=p.getY(i)-e-lift[j]*.001
-    if(backing&&Math.abs(dy-cover)<.0001){
-      if(!edge){
-        edge=new BufferAttribute(new Uint8Array(p.count),1,true)
-        g.setAttribute('dripFace',edge)
-      }
-      edge.setX(i,1)
-    }
     if(Math.abs(dy)>.0001)continue
     p.setY(i,p.getY(i)+porchSeat)
     if(Math.abs(n.getY(i))>.5){
@@ -102,8 +124,9 @@ function porchEdge(g,backing){
   }
 }
 
-export function fitBoardStock(g,material){
-  if(material===30||material===35||material?.name==='under'||material?.name==='eave')return porchEdge(g,material===35||material?.name==='eave')
+export function markBoardStock(g,material){
+  if(material===35||material?.name==='eave')return closeApron(g)
+  if(material===30||material?.name==='under')return porchEdge(g)
   const name=typeof material==='number'?names[material]:material?.name
   if(material===26||name==='timber'){
     if(roundFits.has(g))return
@@ -146,77 +169,24 @@ export function fitBoardStock(g,material){
     }
     return
   }
-  const upper=name==='eave_red37',scale=upper?2.58:2.26
+  const upper=name==='eave_red37'
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=g.boundingBox
   const row=courses.find(([e,r])=>min.y<e+1 && max.y>e-.10 && max.z>r-.2 && max.z<r+.65)
   if(!row)return
-  const [e,r,cover,lift]=row
-  const seat=row===courses[0]?porchSeat:0
-  // The overview drops different stations on the two strips. Allow for
-  // the maximum chord error (14.6 mm vertically, 7.1 mm radially) behind
-  // the lower edge only. The full rafters keep the close-fitting seat.
-  const simplified=upper&&g.userData.sid!=null
-  // At a swept corner the outer edge can be 20 cm beyond the middle
-  // of the face. Measure the return at its own station, on each LOD.
-  const fronts=new Float32Array(stations.length*4)
-  const station=new Uint8Array(p.count)
-  let changed=false
+  const [e,r,,lift]=row
+  // Identify the source faces before splicing in the rebated stock.
+  // The flying heads and child hip sharing this material must survive.
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    const z=p.getZ(i)
     if(z<r-.2||(!upper&&t.getX(i)<.82))continue
-    const ratio=x/(K*z)
-    const j=stations.findIndex(s=>Math.abs(s-Math.abs(ratio))<.0001)
+    const ratio=Math.abs(p.getX(i)/(K*z))
+    const j=stations.findIndex(s=>Math.abs(s-ratio)<.0001)
     if(j<0)continue
-    const datum=e+lift[j]*.001,h=y-datum
-    if(!upper&&(h<-.024||h>.056))continue
-    const top=h>(upper?cover-.10:.015)
-    // The wide board closes the variable distance below the tile bed.
-    // The 63 mm lower batten stands proud and laps it by 3 mm.
-    const contact=seat?relief(ratio):0
-    const high=upper?cover-.052-contact:.062,low=upper ? .059-(simplified ? .016 : 0) : -.001
-    const height=top?high:low
-    const depth=z-(upper ? .014 : 0)-(simplified&&!top ? .009 : 0)+(seat?tiltOut(ratio):0)
-    p.setXYZ(i,ratio*K*depth,datum+height+(upper&&top?0:seat),depth)
-    const slot=j+stations.length*(Number(x<0)+2*Number(top))
-    station[i]=slot
-    fronts[slot]=Math.max(fronts[slot],depth)
-    const a=Math.max(0,j-1),b=Math.min(stations.length-1,j+1)
-    const slope=Math.sign(x)*(lift[b]-lift[a])*.001/((stations[b]-stations[a])*K*z)
-    // Rebuild the tangent frame along the swept board for all PBR maps.
-    // Average the pitch at the station on horizontal returns only.
-    // Keep the vertical arris, and don't average over an octagon corner.
-    let nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i)
-    if(Math.abs(ny)>.65){
-      const crossSlope=-ratio*K*slope
-      ny=Math.sign(ny)/Math.hypot(1,slope,crossSlope)
-      nx=-slope*ny
-      nz=-crossSlope*ny
-      n.setXYZ(i,nx,ny,nz)
-    }
-    const dot=nx+slope*ny
-    const tx=1.-dot*nx,ty=slope-dot*ny,tz=-dot*nz
-    const length=Math.hypot(tx,ty,tz)
-    t.setXYZW(i,tx/length,ty/length,tz/length,-1)
-    const paintHeight=upper?(top?height-seat:.059):height
-    uv.setXY(i,x/scale+e*.27,-Math.sign(nz)*paintHeight*2/scale+e*.53)
-    mark.setXYZ(i,Number(top),0,1)
-    changed=true
+    const h=p.getY(i)-e-lift[j]*.001
+    if(upper||(h>=-.024&&h<=.056))mark.setZ(i,1)
   }
-  for(let i=0;changed&&i<p.count;i++){
-    if(!mark.getZ(i))continue
-    const inset=Math.max(0,fronts[station[i]]-p.getZ(i))
-    // Store 0..125 mm in the existing byte. Both maps now share the
-    // bend, including the shortened apron on the coarse mesh.
-    mark.setY(i,Math.min(1,inset*8))
-    const ny=n.getY(i)
-    if(Math.abs(ny)<.65)continue
-    const taper=seat?relief(p.getX(i)/(K*p.getZ(i))):0
-    const h=mark.getX(i)?(upper?cover-.052-seat-taper:.062):(upper ? .059 : -.001)
-    uv.setY(i,-(h+Math.sign(ny)*inset)*2/scale+e*.53)
-  }
-  if(!upper&&fitTips(g,mark,courses,false))changed=true
-  if(changed){
+  if(!upper&&fitTips(g,mark,courses,false)){
     g.computeBoundingBox()
     g.computeBoundingSphere()
   }
@@ -282,6 +252,17 @@ const cuts=`
       endTone=mix(endTone,split,.73*fibre);
     }
     endTone*=1.-.36*hood-.29*fray;
+    if(row==0&&roundEnd>.5){
+      // Ochre at the open rim turns back with surviving brown pigment.
+      // Preserve the individual heart offsets and the sunken checks.
+      float radius=radiusCut+.12*grain+.24*chip;
+      float edge=smoothstep(.37,.97,radius);
+      float worn=smoothstep(.15,.63,.41*wear+.76*chip+.34*grain+.37*edge-.06);
+      vec3 face=mix(vec3(.493,.276,.153),vec3(.692,.544,.302),worn);
+      float fibre=(1.+.18*grain+.26*chip+.16*wear-.18*core);
+      endTone=mix(endTone,face*fibre*(1.-.10*hood)*1.0,.86);
+      wornBevel-=.0006*worn*hipFine;
+    }
     diffuseColor.rgb=mix(diffuseColor.rgb,endTone,roundEnd);
     roughnessFactor=mix(roughnessFactor,.884+.063*hood+.04*fray,roundEnd*(.68+.26*core));
     wornBevel-=.00046*roundEnd*fray;
@@ -349,6 +330,37 @@ const cuts=`
     // On some ends the coating turns onto the bevel. Keep the worn
     // timber visible on others instead of outlining every square.
     float rimCoat=smoothstep(-.38,.73,-peel+.66*wearCut+.75*woodPatch);
+    if(tier==0){
+      vec3 pale=vec3(.383,.274,.212)*(1.+.20*wearCut+.17*chip+.26*streak+.16*torn);
+      float soak=1.-.33*seat-.16*rim;
+      float skin=1.-smoothstep(.41,.82,.31*streak+.34*torn+.27*grain+.46*rim+.26*woodPatch);
+      cut=mix(cut,pale*soak,.73*skin+.13);
+      cut=mix(cut,vec3(.425,.344,.280)*(1.+.34*chip+.19*wearCut+.31*streak+.13*torn-.23*seat),.32);
+      cut*=1.+.22*torn+.22*chip+.16*grain-.19*rim;
+      // Codes start at 188 on the split F0 in the east porch sequence.
+      // The F16 cut has a pale boundary and a dark core in three views.
+      // F0, F8 and F9 have splits from the upper arris.
+      float id=floor(vEavePart.z*255.+.5)-188.;
+      bool east=eaveSide(vLocalPoint,vTowerPoint.xz)==2;
+      if(east&&id==16.){
+        float washed=smoothstep(.0,.19,min(edge.x,edge.y)+.065*chip+.067*torn+.15*streak);
+        cut*=1.-0.677*(.45+.55*washed);
+      }
+      if(east&&(id==8.||id==9.||id==0.)){
+        float fork=id==8.?1.:-1.;
+        float v=tip.y+.072*chip+.051*streak;
+        float u=tip.x-.5+.137*fork*(1.-v)+.071*torn+.052*streak;
+        float high=id==8.?.53:id==0.?.23:.19;
+        float split=id==0.?1.:0.;
+        u+=.077*fork*(v-.47)+.19*split*(v-.5);
+        float hair=1.-smoothstep(.0,.024,abs(u+.17+.13*(v-.55)+.034*chip));
+        float radius=.008+.142*smoothstep(high,1.,v)+.021*split+.024*torn;
+        float slit=1.-smoothstep(radius-.029,radius+.025+px,abs(u));
+        float cleft=slit*smoothstep(high-.17,high+.04,v)*detail;
+        cut*=max(.06,1.-.89*cleft-.65*split*hair*detail);
+        wornBevel-=.0031*cleft;
+      }
+    }
     diffuseColor.rgb=mix(cut,foldWood,turn*(.86-.77*rimCoat));
     roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
   }
@@ -417,6 +429,28 @@ const cheeks=`
   float sheltered=low*(1.-.74*turn);
   bare*=1.-sheltered*(.37+.36*old+.125*repair);
   bare*=1.-(.225+.206*old)*(1.-low)*(1.-turn);
+  if(tier==0){
+    // The underside has patches of pale ochre where the red layer
+    // has broken away. Preserve long fibres across the changes.
+    float x=vLocalPoint.x;
+    float band=low*(1.-turn)*smoothstep(17.05,17.28,vLocalPoint.z);
+    exposed=max(exposed,band);
+    float rate=.39-.24*vEavePart.y;
+    int slot=int(floor(5.+x/.27693));
+    if(eaveSide(vLocalPoint,vTowerPoint.xz)==2&&slot>=0&&slot<16){
+      const float exposure[16]=float[16](.41,.53,.65,.85,.18,.29,.91,.74,.41,.29,.66,.82,.65,.54,.63,.66);
+      rate=exposure[slot];
+    }
+    float burr=smoothstep(.57,.88,rate+.52*agePatch+.35*scuff+.61*flank+.23*pit+.17*threads);
+    float axis=fract(x/.27693)-.5;
+    float edgeLift=smoothstep(.11,.19,abs(axis)+.026*flank+.027*scuff);
+    burr=max(burr,.65*edgeLift*smoothstep(.25,.69,rate+flank+.33*threads+.16*pit));
+    vec3 dust=mix(vec3(.318,.177,.123),vec3(.613,.455,.257),burr);
+    float worn=(.77+.26*vColor.g+.19*scuff+.21*flank+.29*threads+.16*pit+.13*foldGrain);
+    float alongS=smoothstep(17.13,17.27,vLocalPoint.z);
+    vec3 coat=dust*worn*(.91+.09*alongS)*1.5;
+    bare=mix(bare,coat,.875*band);
+  }
   diffuseColor.rgb=mix(wood,bare,exposed);
   roughnessFactor=clamp(roughnessFactor+exposed*(.065*ribbon-.064*rub),.59,.995);
   roughnessFactor=mix(roughnessFactor,.83+.11*foldLoss,turn);
@@ -429,7 +463,8 @@ function board(upper){
     float y=vLocalPoint.y;
     int level=eaveLevel(y);
     const float heights[6]=float[6](${courses.map(([,r,h],i)=>(h-.111-(i===0?porchSeat:0)).toFixed(3)).join(',')});
-    float depth=${upper?'heights[level]':'.063'};
+    float depth=${upper?'heights[level]-.003':'.063'};
+    ${upper?'if(level==0)depth-=.013+.02025*(1.-smoothstep(.40,.75,abs(vLocalPoint.x)/(.41421356*vLocalPoint.z)));':''}
     float bend=vEavePart.y*.125*step(.65,abs(vTimberNormal.y));
     vec2 q=vec2(vLocalPoint.x,vEavePart.x*depth+bend*(2.*vEavePart.x-1.));
     float fromTop=depth-q.y;
@@ -446,10 +481,15 @@ function board(upper){
     // Keep the scarf plane across the bend. A seed depending on height
     // or a modulo on the width would shear it at steep viewing angles.
     float segment=q.x+.047*(seed.x-vLocalPoint.y)+${upper?'1.14':'1.89'}+float(level)*.416;
-    float scarf=segment+.035*q.y+.0015*nick;
+    ${upper?`if(level==0&&eaveSide(vLocalPoint,vTowerPoint.xz)==2){
+      segment=1.365+q.x+.152+.1578*min(0.,q.x+.152);
+    }
+    `:`if(level==0&&eaveSide(vLocalPoint,vTowerPoint.xz)==2)segment=q.x+.501;
+    `}float scarf=segment+.035*q.y+.0015*nick;
     float seam=abs(mod(scarf,2.73)-1.365);
     float width=max(.0001,fwidth(scarf));
     float splice=(1.-smoothstep(.0005,.0026+width*.26,seam))*min(1.,.003/width);
+    if(level==0)splice*=${upper?'.26+.74*(1.-smoothstep(.07,.17,abs(q.x+.152)))':'.30'};
     float worn=smoothstep(.06,.58,rub+foot*.32);
     float face=max(smoothstep(.51,.91,vTimberNormal.z),
         abs(vTimberNormal.y)*(1.-smoothstep(.0,.014+.007*wash,bend)));
@@ -467,7 +507,7 @@ function board(upper){
     float ledge=fromTop-.087+.002*rub;
     float groove=1.-smoothstep(.0008,.0048+px*.25,abs(ledge));
     float rim=1.-smoothstep(.0,.004+px*.25,abs(ledge-.004));
-    wood*=1.-.49*shelter-.58*foot-.24*head;
+    wood*=level==0?1.-.12*shelter-.22*foot-.13*head:1.-.49*shelter-.58*foot-.24*head;
     wood*=1.+tall*visible*(.34*rim-.70*groove);
     wood*=1.+.16*scrape+.23*scab;
     wood*=1.+.21*wash+.28*nick+.24*pore;
@@ -506,7 +546,42 @@ function board(upper){
     roughnessFactor=mix(roughnessFactor,.96,pad);
     `}
     ${paintWear(upper)}
-    wood*=1.-.65*splice*visible;
+    ${upper?`if(level==0){
+      float bloom=smoothstep(-.16,.33,.09+.27*h+.67*broad+.48*wash+.25*nick+.16*pore-.41*wet);
+      float clay=.53+.45*bloom;
+      float ash=(1.+.35*wash+.34*nick+.24*pore+.25*fibre+.17*broad)*(1.-.31*foot-.24*head-.17*streak);
+      vec3 crust=vec3(.218,.171,.149)*.93*ash;
+      wood=mix(wood,crust,face*clay);
+      roughnessFactor=mix(roughnessFactor,.955,face*clay);
+      float x=fract(path)-.5;
+      float lipWear=stain(q*vec2(15.,176.)+vTowerPoint.xz);
+      float roll=4.*x*x;
+      float worn=side==2?1.-smoothstep(.09,.23,abs(q.x+.781)):0.;
+      float lift=.025*(1.-roll)*(1.-.92*worn);
+      lift+=.012*(longGrain*.26+.48*lipWear+.33*wash+.45*nick);
+      float edge=fromTop-lift+.002+.009*wash+.004*nick+.003*pore;
+      // East E25. A broken edge of the bed persists above the join
+      // in both the near view and an independent, oblique view.
+      if(side==2)edge+=.013*(1.-smoothstep(-.154,-.151,q.x));
+      float chip=smoothstep(-.25,.22,broad+.42*nick+.51*wash-.32*pore);
+      float coat=(.47+.49*chip)*(1.-smoothstep(.003,.018,abs(edge)));
+      if(side==2)coat*=.19+.81*smoothstep(.071,.206,abs(q.x+.48));
+      vec3 chalk=vec3(.399,.288,.183)*1.28*(1.+.28*broad+.37*wash+.43*nick+.29*pore+.19*longGrain);
+      float bed=(1.-smoothstep(-.006,.003,edge));
+      wood*=1.-.35*bed;
+      wood=mix(wood,chalk,coat*face*(.45+.55*visible));
+      roughnessFactor=mix(roughnessFactor,.96,coat*face);
+      wornBevel+=visible*face*(.00087*bloom+.00043*scab+.0026*coat+.001*bed);
+    }
+    `:`if(level==0){
+      float underside=smoothstep(.42,.83,-vTimberNormal.y);
+      wood*=mix(1.,1.56,face);
+      float cut=face*(.58+.16*bare);
+      wood=mix(wood,vec3(.332,.221,.181)*(1.+.23*wash+.13*nick+.28*broad+.16*scrape+.27*longGrain-.29*head-.23*foot),cut);
+      vec3 oak=vec3(.283,.169,.114)*(1.+.25*scrape+.17*fibre+.21*wash+.17*broad-.35*pad);
+      wood=mix(wood,oak,.75*underside);
+    }
+    `}wood*=1.-.65*splice*visible;
     diffuseColor.rgb=wood;
   `
 }
@@ -552,13 +627,60 @@ export function eaveBoardFinish(m){
       ${stock?`
       // Stock tags are 0 for flying rafter surfaces, 64 for the
       // transverse rail, and 255 for the fascia. All are constant per face.
+      if(eavePieces.x>.5&&vLocalPoint.y<11.&&vLocalPoint.z>16.2){
+        float r=smoothstep(16.2,17.09,vLocalPoint.z)*smoothstep(.32,.86,-vTimberNormal.y);
+        vec3 stock=vec3(.224,.127,.094)*1.45*(1.+.19*flank+.15*pit+.34*threads+.23*agePatch+.13*scuff);
+        diffuseColor.rgb=mix(diffuseColor.rgb,stock,.85*r);
+        jointShade=mix(jointShade,1.,.77*r);
+      }
       bool crossRail=vEavePart.z>.15&&vEavePart.z<.4;
       float rootFace=0.;
       if(crossRail){
         // The rail is made from the same aged stock as the rafters.
         // Keep residual earth red on the open face and a cooler underside.
         rootFace=smoothstep(.35,.87,normalize(vTimberNormal).z);
-        diffuseColor.rgb*=mix(vec3(2.47,2.22,1.96),vec3(2.72,2.21,1.82),rootFace);
+        if(vLocalPoint.y<11.){
+          float index=floor(vEavePart.y*255.+.5)-54.;
+          float face=step(.003,vEavePart.y);
+          bool east=eaveSide(vLocalPoint,vTowerPoint.xz)==2;
+          float pale=smoothstep(-.51,.16,.16+flank+.63*agePatch+.31*scuff+.22*pit);
+          // Surviving pigment, ordered by F on the east face only.
+          // A low value darkens the exposed wood, never the whole gap.
+          if(east&&face>.5&&index>=-5.&&index<=13.){
+            const float loss[19]=float[19](.51,.30,.46,.83,.98,1.,.83,.61,.86,.07,.76,.74,.90,.02,0.,.63,.03,.53,.66);
+            pale=clamp(loss[int(index)+5]+.17*flank+.13*scuff+.11*pit,0.,1.);
+          }
+          vec3 tint=mix(vec3(.132,.054,.031),vec3(.467,.306,.147),pale);
+          float pitch=.27694;
+          float bay=vLocalPoint.x/pitch;
+          float outside=smoothstep(2.7,4.98,abs(vLocalPoint.x));
+          float cheek=abs(fract(bay+.5)-.5);
+          float corner=smoothstep(.245,.34,cheek+.029*pit+.012*flank);
+          float contact=(1.-outside)*rootFace*face*corner;
+          float shade=(1.-smoothstep(.0,.11,abs(vColor.g-.42)))*rootFace*face;
+          float streak=stain(vLocalPoint.xy*vec2(7.3,298.)+vLocalPoint.z);
+          float ring=.857+.18*scuff+.15*flank+.22*pit+.24*threads+.37*streak;
+          ring*=1.-.64*contact-.24*shade;
+          ring*=1.+.19*agePatch+.11*pit+.17*streak;
+
+          float coat=(.60+.40*rootFace)*(.60+.8*vColor.g)*ring;
+          if(east&&face<.5){
+            float seam=vLocalPoint.x+.004*scuff;
+            float exposed=smoothstep(-.048,.018,seam+.081)*(1.-smoothstep(.017,.12,seam-.08));
+            coat*=1.-.35*exposed;
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.18,1.24,1.08),1.68*tint*coat,.86);
+          roughnessFactor=mix(roughnessFactor,.92,.7);
+        }else{
+          diffuseColor.rgb*=mix(vec3(2.47,2.22,1.96),vec3(2.72,2.21,1.82),rootFace);
+          // Two dark faces remain visible behind the fifth-east heads
+          // in both survey years. Keep their bearing and side faces.
+          if(vLocalPoint.y>46.&&vEavePart.y>.03){
+            float tooth=floor(vEavePart.y*255.+.5);
+            if((tooth==44.||tooth==46.)&&eaveSide(vLocalPoint,vTowerPoint.xz)==2)
+              diffuseColor.rgb*=.19;
+          }
+        }
       }`:''}
       {
         ${stock?'if(doorSill){'+detail+'}':detail}

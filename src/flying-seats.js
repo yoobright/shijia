@@ -34,6 +34,15 @@ export function headFrames(level,courses){
   return list
 }
 
+// Preserve the interior bearing and head cut. Over the porch the
+// break above the round head meets the upper plane of the short tail.
+// Ease toward the hip to keep a rising outer wing at the corner beam.
+function shoulderRise(level,head){
+  if(level)return 0
+  const t=Math.min(1,Math.max(0,(head.station-14.5)/11))
+  return .03165-.01565*t*t
+}
+
 function planes(level,courses,coarse){
   const id=level*2+Number(coarse)
   if(bank[id])return bank[id]
@@ -61,6 +70,25 @@ function planes(level,courses,coarse){
     const relief=coarse&&b.length>7?b.slice(7):null
     return {...item,pos,heel,tail,pitchY,relief,front:slice(-.006),back:slice(.054)}
   })
+}
+
+export function topRows(level,courses,far){
+  const tips=[...new Set(rafterLayout(level,courses)[0].flat())].filter(Boolean)
+  const upper=[],saddle=[],foot=[]
+  for(const {head,forward,pos,c,tail,heel} of planes(level,courses,far)){
+    const sg=Math.sign(c.x)||1
+    const m=tips.find(m=>m.i===(far?0:1)&&m.station===head.station)
+    const t=tips.find(m=>!m.i&&m.station===head.station)
+    const a=Math.atan2(t.X-head.X,t.Z-head.Z)
+    const front=new Vector3(sg*m.X,m.Y+(far?.0485:.052)+(level<2?.006:0),m.Z)
+    const across=new Vector3(Math.cos(a)*Math.cos(m.roll),sg*Math.sin(m.roll),-sg*Math.sin(a)*Math.cos(m.roll))
+    for(const side of [-1,1]){
+      upper.push(front.clone().addScaledVector(across,side*(far?.0465:.0505)))
+      saddle.push(pos(side*.0505,head.Y+.162+shoulderRise(level,head)-c.y,forward))
+      foot.push(pos(side*.046,heel+.013,tail))
+    }
+  }
+  return {upper,saddle,foot}
 }
 
 function faces(rail=false){
@@ -125,14 +153,37 @@ function dressedSeat(face,unit){
   for(let j=0;j<rear.length;j++)face([centre,rear[j],rear[(j+1)%rear.length]],v,u,104)
 }
 
-function rail(list){
+function rail(list,level,courses,coarse){
+  const tops=topRows(level,courses,coarse)
+  // Between the square heads, leave a full tooth of stock. The top
+  // follows the actual head slope, with a little relief near the hips.
+  // The terminal cheeks finish below the child hip without a tooth.
+  function tooth(unit,k,side,z){
+    const {u,v,c}=unit
+    const t=tops.saddle[k],a=tops.upper[k]
+    const start=t.clone().sub(c).dot(v),len=t.clone().sub(a).dot(v)
+    const head=t.clone().lerp(a,(start-z+0.047)/len)
+    head.addScaledVector(u,side*0.003)
+    head.y-=0.00125+.0025*Math.min(1,Math.max(0,(Math.abs(head.x)-3.8)*.42))
+    if(level>0)head.y-=.0017*Math.max(0,Math.min(1,(Math.abs(head.x)*2.41421/head.z-.66)/.17))
+    return head
+  }
   const {face,finish}=faces(true)
   let last
-  function span(pair){
+  function span(pair,i){
     if(last){
       const [a,b,c,d]=last,[e,f,g,h]=pair
       face([a,e,g,c],down,along,104)
-      face([b,f,h,d],up,along,86)
+      if(i){
+        const j=2*i
+        const L=tooth(list[i-1],j-1,1,-.006),R=tooth(list[i],j,-1,-.006)
+        const A=tooth(list[i-1],j-1,1,.054),B=tooth(list[i],j,-1,.054)
+        face([L,R,B,A],up,along,70)
+        face([b,f,R,L],new Vector3(0,0,1),along,[124,124,104,104],32+i)
+        face([d,h,B,A],new Vector3(0,0,-1),along,91)
+        face([b,d,A,L],new Vector3(-1,0,0),list[i-1].v,72)
+        face([f,h,B,R],along,list[i].v,72)
+      }else face([b,f,h,d],up,along,86)
       face([a,e,f,b],new Vector3(0,0,1),along,124)
       face([c,g,h,d],new Vector3(0,0,-1),along,105)
     }
@@ -152,7 +203,7 @@ function rail(list){
   stop(list[0],-1)
   for(let i=0;i<list.length;i++){
     const {front:f,back:r,u,v}=list[i]
-    if(i)span([f[0],f[3],r[0],r[3]])
+    if(i)span([f[0],f[3],r[0],r[3]],i)
     face([f[3],f[4],r[4],r[3]],up,u,83)
     if(list[i].relief)dressedSeat(face,list[i])
     else for(let j=0;j<2;j++)face([f[j],f[j+1],r[j+1],r[j]],down,u,97)
@@ -210,7 +261,7 @@ function flight(g,list,level,coarse){
     }
     // An upper break over the round head and a flat part of the soffit
     // form a single scribed bearing. Reuse the two side edges.
-    const top=pair(forward,.0505,head.Y+.162-c.y)
+    const top=pair(forward,.0505,head.Y+.162+shoulderRise(level,head)-c.y)
     const f=pair(-.006,.0505,.033-.006*pitchY)
     const b=pair(.054,.0505,.033+.054*pitchY)
     const sole=[...pair(tail,.046,heel+.013),...pair(tail,.046,heel)]
@@ -232,7 +283,7 @@ function flight(g,list,level,coarse){
   return finish()
 }
 
-export function seatHeads(g,material,courses){
+export function seatHeads(g,material,courses,fascia){
   const dark=material===25||material?.name==='dark'
   if((!dark&&material!==28&&material?.name!=='cedar')||done.has(g))return
   if(!g.boundingBox)g.computeBoundingBox()
@@ -248,11 +299,13 @@ export function seatHeads(g,material,courses){
   const coarse=dark?g.index.count<600:g.index.count<3*24*beds[level].length
   const list=planes(level,courses,coarse)
   const id=level*2+Number(coarse)
-  const patch=dark?(rails[id]??=rail(list)):flight(g,list,level,coarse)
+  const patch=dark?(rails[id]??=rail(list,level,courses,coarse)):flight(g,list,level,coarse)
   if(dark)g.setIndex([])
-  replaceStock(g,patch)
+  if(fascia)replaceStock(g,patch,fascia)
+  else replaceStock(g,patch)
   // The source rail originally had no station tags. It has no
   // surviving vertices, so the whole tag buffer can be shared.
   if(dark)g.setAttribute('eavePart',patch.attributes.eavePart)
   done.add(g)
+  return true
 }

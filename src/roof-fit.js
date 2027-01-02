@@ -1,3 +1,4 @@
+import {porchSocket,socketFoot} from './porch-sockets.js'
 import {lengths} from './eave-grid.js'
 import {fitCoping} from './porch-coping.js'
 import {eaves} from './roof-tiles.js'
@@ -62,12 +63,13 @@ function closeEnds(p,count,r){
 // The backing and sleeve share the same rear ring but not its index or
 // winding. Recover the centre from opposite extents, excluding the sleeve's
 // duplicated seam and forward rim. Leave the following drip strips alone.
-function fitRings(p,count,r,sleeve){
+function fitRings(p,count,r,sleeve,normal){
   const tail=sleeve?28:8
   const coarse=p.count===count*(sleeve?18:8)+(count+1)*tail
   const stride=sleeve?(coarse?18:34):(coarse?8:16)
   const apron=sleeve&&!coarse?54:tail
   if(p.count!==count*stride+(count+1)*apron)return false
+  const socket=porchSocket(p,count,count*stride)
   for(let i=0;i<count*stride;i+=stride){
     const rear=p.getZ(i)+.028
     let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
@@ -79,6 +81,10 @@ function fitRings(p,count,r,sleeve){
     }
     const cx=(x0+x1)*.5,cy=(y0+y1)*.5
     for(let j=i;j<i+stride;j++){
+      if(socket&&p.getY(j)<=cy+.0001){
+        socketFoot(p,sleeve?normal:null,j,cx,cy,rear+.029,r)
+        continue
+      }
       if(p.getZ(j)>rear)continue
       const x=p.getX(j)-cx,y=p.getY(j)-cy
       const scale=r/Math.sqrt(x*x+y*y)
@@ -107,7 +113,7 @@ export function fitRoof(g,m){
   const r=radius[level]
   if(end||sleeve||back){
     // The fascia and the separate hip terminals reuse these materials.
-    if(!lengths[level].some(n=>end?closeEnds(p,n,r):fitRings(p,n,r,sleeve)))return
+    if(!lengths[level].some(n=>end?closeEnds(p,n,r):fitRings(p,n,r,sleeve,g.attributes.normal)))return
     if(g.boundingBox)g.computeBoundingBox()
     if(g.boundingSphere)g.computeBoundingSphere()
     return

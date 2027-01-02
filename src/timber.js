@@ -453,18 +453,15 @@ const eaveCuts=`
   // Preserve the pith of each short cut separately.
   float run=stain(.96*place+.21*vLocalPoint.y);
   wear=.90*wear+.67*run;
-  if(fascia){
+  if(fascia&&vLocalPoint.y>=11.){
     float contact=dripContact(vLocalPoint,vTowerPoint.xz,.0245);
     float face=smoothstep(.64,.94,tipNormal.z);
     float rub=stain(vec2(vLocalPoint.x*9.,vLocalPoint.y*84.)+place);
     vec3 wood=diffuseColor.rgb;
     float faded=smoothstep(.12,.61,wear+.68*rub);
     wood=mix(wood,vec3(.17,.115,.084),faded*.35);
-    // The low fascia above the porch has a thin, discontinuous wash.
-    // A dark recess runs above the pale flying rafter cuts.
-    if(vLocalPoint.y<11.)wood*=mix(vec3(.54,.60,.71),vec3(.82,.84,.88),faded);
     diffuseColor.rgb=mix(diffuseColor.rgb,wood*(.72+.25*wear+.23*rub-.37*contact),face);
-  }else if(abs(tipNormal.x)<.38245){
+  }else if(!fascia&&abs(tipNormal.x)<.38245){
     // The sloped round ends have a downward component, the square
     // cuts are vertical. Exclude the hip beam at sin(pi/8).
     float lower=step(.10,-tipNormal.y);
@@ -539,7 +536,7 @@ export function timberFinish(m){
       `)
       shader.fragmentShader=cut+shader.fragmentShader
       shader.uniforms.fascia={value:m.name==='eave_red37'}
-      shader.fragmentShader='uniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
+      shader.fragmentShader='#define PORCH_CUT\nuniform bool fascia;\n'+dripShadow+shader.fragmentShader.replace('#include <map_fragment>',eaveCuts)
     }else if(turned){
       shader.uniforms.bracketWood={value:bracket}
       shader.vertexShader='uniform bool bracketWood;\n'+shader.vertexShader
@@ -616,6 +613,12 @@ export function timberFinish(m){
             float f=dot(sun.xz,outFace);
             float direct=smoothstep(.18,1.67,directionalLights[0].color.g);
             lightGain=mix(lightGain,mix(.008,1.11,smoothstep(-.72,-.06,f))*(1.-.18*smoothstep(.58,.85,f)),direct);
+            // A sunlit slope below the upper eaves acts as a broad
+            // reflector. Its fill suppresses the narrow seam shadows.
+            // With light along the wall the grazing rim remains visible.
+            // Fade out this directional correction under a cloudy sky.
+            float highReturn=direct*smoothstep(29.,47.,p.y);
+            lightGain*=1.+highReturn*(.31-.75*smoothstep(.04,.58,f));
             #endif
             weight=min(1.,weight*lightGain);
             jointShade=mix(1.,max(.041,shade*1.31),weight);
@@ -630,8 +633,19 @@ export function timberFinish(m){
         // Express the solar direction in the local axes of each of
         // the eight rotated instances. The sky itself is shared.
         vec2 sunLocal=vec2(0.);
+        #if defined(PORCH_CUT) || defined(EAVE_STOCK)
+          bool atPorch=vLocalPoint.y>8.92&&vLocalPoint.y<10.31&&vLocalPoint.z>16.24;
+        #else
+          const bool atPorch=false;
+        #endif
+        #ifdef EAVE_STOCK
+          // The nonzero bay id belongs to the infill above the rail.
+          bool betweenHeads=crossRail&&vEavePart.y>.03&&vLocalPoint.y>=11.;
+        #else
+          const bool betweenHeads=false;
+        #endif
         #if NUM_DIR_LIGHTS>0
-        if((vLocalPoint.y>29.1&&vLocalPoint.y<41.55)||
+        if(atPorch||betweenHeads||(vLocalPoint.y>29.1&&vLocalPoint.y<41.55)||
            (vLocalPoint.y>22.18&&vLocalPoint.y<23.14)){
           vec3 dir=inverseTransformDirection(directionalLights[0].direction,viewMatrix);
           vec2 rotated=vTowerPoint.xz/max(.01,dot(vLocalPoint.xz,vLocalPoint.xz));
@@ -675,6 +689,34 @@ export function timberFinish(m){
         vec3 tint=clamp((zenith-court)/max(vec3(.07),court),vec3(-.54),vec3(.74));
         bounced*=vec3(1.)+(1.09+.133*upperSky)*upperSky*tint;
         #endif
+        if(atPorch){
+          // Court bounce reaches the exposed end of each flying rafter.
+          // The board screens the rail, the shaft and the lower cut to
+          // different degrees. These are light terms, not paint colours.
+          float courtyard=smoothstep(-.71,.185,sunLocal.y);
+          float forecourt=smoothstep(.16,.94,sunLocal.y);
+          float porch=mix(.188,1.,courtyard);
+          float fasciaReturn=.607*(.45+.55*courtyard)*mix(1.,.69,forecourt);
+          float contact=smoothstep(16.67,17.20,vLocalPoint.z);
+          float canopy=1.;
+          #ifdef EAVE_STOCK
+          if(crossRail)canopy=porch*(1.+.143*forecourt);
+          else if(eavePieces.y>.5&&vEavePart.z>.5){
+            float face=smoothstep(.36,.92,vTimberNormal.z);
+            canopy=mix(porch,fasciaReturn,face);
+          }else if(eavePieces.x>.5)canopy=.16+.84*porch;
+          else if(eavePieces.y>.5&&vEavePart.x>0.)canopy=.24+.86*porch;
+          #elif defined(PORCH_CUT)
+          if(fascia)canopy=fasciaReturn;
+          else if(abs(tipNormal.x)<.38245){
+            float lower=step(.10,-tipNormal.y);
+            float wing=smoothstep(2.3,3.92,abs(vLocalPoint.x))*(1.-courtyard);
+            float tip=mix(.26,.637,courtyard)+1.09*forecourt+.59*wing;
+            canopy=mix(tip,1.56*porch*mix(1.,.56,forecourt),lower);
+          }
+          #endif
+          bounced*=mix(1.,canopy,contact);
+        }
         #ifdef EAVE_STOCK
         if(crossRail){
           float hood=.38268343*vLocalPoint.z-.92387953*abs(vLocalPoint.x);
@@ -687,7 +729,11 @@ export function timberFinish(m){
           float fromSlope=mix(3.19,4.82,rootFace);
           float lip=mix(1.21,fromSlope,side*(.21+.79*span));
           float returned=max(1.,lip*(1.-.23*smoothstep(.96,1.83,openSky)));
-          bounced*=returned;
+          // The upright tooth sees a narrower patch of the slope
+          // between two flying rafters. A sunlit roof in front of that
+          // aperture can still return light. Leave the sill exposed.
+          if(betweenHeads)returned*=.28+.64*smoothstep(-.40,.70,sunLocal.y);
+          bounced*=vLocalPoint.y<11.?mix(1.,returned,.44):returned;
         }
         #endif
         ${turned?timberLighting:lighting}

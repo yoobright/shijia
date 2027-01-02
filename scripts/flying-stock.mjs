@@ -11,6 +11,7 @@ import {headFrames} from '../src/flying-seats.js'
 const roots=[128,166,245,350,471,594]
 const rows=new Map(doc.meshes.flatMap(m=>m.primitives).map(f=>[f.extras.sid,f]))
 const stock=process.argv.includes('--stock')
+const lining=process.argv.includes('--lining')
 // Check the final surface, including the triangles cut across the
 // oblique crease. Other cedar stock shares this buffer in the overview.
 function checkFrames(g,sid){
@@ -42,7 +43,11 @@ function installed(sid,high){
   fitStreamPart(out,g,sid)
   if(roots.some(r=>sid===r+1||sid===r+2))checkFrames(out,sid)
   const p=out.attributes.position,verts=[]
-  for(const i of out.index.array)verts.push(p.getX(i),p.getY(i),p.getZ(i))
+  const mark=out.attributes.eavePart
+  for(const i of out.index.array){
+    verts.push(p.getX(i),p.getY(i),p.getZ(i))
+    if(lining)verts.push(mark&&mark.getZ(i)<.5?Math.round(mark.getY(i)*255):0)
+  }
   return verts
 }
 function setup(level){
@@ -53,6 +58,12 @@ function setup(level){
   })
 }
 const data=roots.map((id,i)=>{
+  if(lining){
+    // In the first storey the short lining and the backing of the
+    // porch share one primitive. The deck itself still has its own id.
+    const deck=i===1?165:id-3
+    return [true,false].map(high=>[id+1,id+2,deck].map(s=>installed(s,high)))
+  }
   const shafts=id+(i===0?5:i===1?3:4)
   const result=[true,false].map(high=>{
     const row=[installed(shafts,high)]

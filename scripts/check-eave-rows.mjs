@@ -247,7 +247,9 @@ export function checkEaveRows(doc,attribute,name,drips){
         assert.equal(centres.get(x).n,sides)
       }
       const apron=mesh.primitives.find(p=>doc.materials[p.material].name==='cap2_ceramic42'&&(!far||p.extras.chunk===face.extras.chunk))
-      const impressions=checkDrips(apron,attribute,xs.length,far)
+      const side=bearings[Math.round(Math.atan2(rotations[1],rotations[3])*8/Math.PI)]
+      const socket=!level&&['E','SE','NE'].includes(side)
+      const impressions=checkDrips(apron,attribute,xs.length,far,socket)
       // At full detail the valley lip has 48 triangles, each rim has 32.
       // The two end valleys meet the separate (shared) corner pieces.
       if(!far){

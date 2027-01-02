@@ -65,17 +65,25 @@ const samples=Array.from({length:8},()=>Object.fromEntries(names.map(s=>[s,frame
 for(const {detailed} of samples)for(const p of detailed)p.spread=36
 const submission={revision:'a',reviewer:'独立复核',scope:'测试件',overview:'整塔',
   orbit:'八角',stream:'放大缩回',light:'换光',holdout:'留出面',counterexample:'反证',
-  blockers:[],verdict:'同意阶段提交'}
+  blockers:[],plates:'同版叠合图',scorecard:'本轮',
+  overall:{revision:'a',name:'本轮',scores:review.scores,deductions:[],audit:{impressions,parts}},
+  verdict:'同意阶段提交'}
 const run=(rows,changes={})=>checkSubmission({revision:'a',samples:rows},{...submission,...changes},'a')
 assert.equal(run(samples).panels,48)
 assert.throws(()=>run(samples.slice(1)),/八角/)
 assert.throws(()=>run(samples,{revision:'b'}),/当前候选/)
 assert.throws(()=>run(samples,{counterexample:''}),/独立复核/)
 assert.throws(()=>run(samples,{blockers:['异色']}),/阻断/)
+assert.throws(()=>run(samples,{plates:''}),/独立复核/)
+assert.throws(()=>run(samples,{overall:null}),/整塔评审/)
+assert.throws(()=>run(samples,{scorecard:'上轮'}),/最新一轮/)
+assert.throws(()=>run(samples,{overall:{...submission.overall,revision:'b'}}),/整塔评分不属于/)
+assert.throws(()=>run(samples,{overall:{...submission.overall,
+  deductions:[fault('异色','3',true)]}}),/否决/)
 assert.throws(()=>run(samples,{verdict:'待评'}),/放行/)
 const whole={verdict:'整塔达标'}
 assert.throws(()=>run(samples,whole),/整塔评审/)
-const overall={scores:rubric,deductions:[],audit:{impressions,parts}}
+const overall={revision:'a',name:'本轮',scores:rubric,deductions:[],audit:{impressions,parts}}
 assert.equal(run(samples,{...whole,overall}).panels,48)
 assert.throws(()=>run(samples,{...whole,overall:{...overall,scores:review.scores}}),/整塔评审/)
 assert.throws(()=>run(samples,{...whole,overall:{...overall,

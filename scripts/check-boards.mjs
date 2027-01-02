@@ -1,6 +1,82 @@
 import assert from 'node:assert/strict'
-import {BufferAttribute,BufferGeometry,Vector3} from 'three'
-import {fitBoardStock,fitEaveBoards} from '../src/eave-boards.js'
+import {BufferAttribute,BufferGeometry,Matrix4,Vector3} from 'three'
+import {dripSeat,fitEaveBoards,innerFascia} from '../src/eave-boards.js'
+import {fitBoardStock} from './board-stock.mjs'
+
+import {packReturnFaces,hasReturnFaces} from '../src/return-seats.js'
+import {horizontal,sortHorizontals} from '../src/horizontal.js'
+
+// Check the *installed* cross-sections as well as the untrimmed stock.
+// Weld by position only. Cuts, folds and end grain split the vertex buffer.
+function installed(g,mat,heights,rows,name){
+  const {position:p,eavePart:m,normal:n,tangent:t,uv,color}=g.attributes
+  const ids=g.index.array,cut=packReturnFaces(g)
+  assert(hasReturnFaces(g)&&cut>0&&cut<ids.length&&cut%3===0)
+  const upper=mat===37,level=heights.findIndex(e=>Math.abs(e-p.getY(ids[cut]))<1)
+  const row=rows[level],label=name+' fascia '+mat+'/'+level
+  const points=new Map(),arcs=new Set(),seam=new Set(),top=new Set()
+  const a=new Vector3(),b=new Vector3(),c=new Vector3()
+  function vertex(i){
+    const key=[p.getX(i),p.getY(i),p.getZ(i)].join()
+    if(!points.has(key))points.set(key,points.size)
+    if(n.getZ(i)>.65&&m.getY(i)===0){
+      row.front.add([mat,key,m.getX(i),uv.getX(i),uv.getY(i),color.getX(i)].join())
+      if(m.getX(i)===1){
+        top.add(key)
+        if(upper&&!level){
+          const [y,z]=dripSeat(p.getX(i))
+          assert(Math.hypot(y-p.getY(i),z-p.getZ(i))<.000003,label+' drip off bearing')
+        }
+      }
+    }
+    return key
+  }
+  for(let i=0;i<ids.length;i+=3){
+    const u=ids[i],v=ids[i+1],w=ids[i+2]
+    if(m.getZ(u)!==1){assert(i<cut);continue}
+    const keys=[u,v,w].map(vertex)
+    a.fromBufferAttribute(p,u)
+    b.fromBufferAttribute(p,v).sub(a)
+    c.fromBufferAttribute(p,w).sub(a)
+    b.cross(c).normalize()
+    for(const j of [u,v,w]){
+      assert.equal(m.getZ(j),1)
+      a.fromBufferAttribute(n,j)
+      c.fromBufferAttribute(t,j)
+      assert(Math.abs(a.length()-1)<.0001&&Math.abs(c.length()-1)<.0001)
+      assert(Math.abs(c.dot(a))<.0001&&b.dot(a)>.9,label+' inverted face or tangent')
+    }
+    const det=(uv.getX(u)-uv.getX(w))*(uv.getY(v)-uv.getY(w))-
+      (uv.getX(v)-uv.getX(w))*(uv.getY(u)-uv.getY(w))
+    assert(det< -1e-11,label+' folded chart')
+    for(let j=0;j<3;j++){
+      const arc=65536*points.get(keys[j])+points.get(keys[(j+1)%3])
+      assert(!arcs.has(arc),label+' duplicate edge')
+      arcs.add(arc)
+    }
+    if(i>=cut){
+      assert(upper?b.y<0:b.y>0,label+' reversed seat')
+      seam.add(keys.sort().join('/'))
+    }
+  }
+  assert.equal(top.size,level===5?25:27,label+' missing front')
+  assert.equal(seam.size,level===5?48:52,label+' contact count')
+  for(const edge of arcs)assert(arcs.has(65536*(edge%65536)+Math.floor(edge/65536)),label+' open edge')
+  if(!upper)for(const q of innerFascia(level,g.userData.sid!=null))
+    assert(points.has(q.map(Math.fround).join()),label+' lining off rail')
+  assert(!row.seats.has(mat),label+' duplicate')
+  row.seats.set(mat,seam)
+  // Sorting must never move the hidden contact into the colour pass.
+  const hidden=ids.slice(cut)
+  sortHorizontals(g,true)
+  assert.deepEqual(ids.subarray(cut),hidden)
+  const view={mesh:{geometry:g},instances:[{transform:new Matrix4()}],level:{position:{y:0}}}
+  horizontal(view)
+  for(const whole of [true,false,true]){
+    view.band(whole)
+    assert.deepEqual(g.drawRange,{start:0,count:whole?cut:Infinity})
+  }
+}
 
 // Check the source-order fit first. The root cut below changes the index order.
 // A simplified edge must not leave a gap, rotate the long grain or move
@@ -9,7 +85,7 @@ export function checkBoards(doc,attribute,name,joints){
   let returns=0,cutRows=0
   const roundStock=new Map()
   const heights=[9.035,13.824,22.570,31.321,39.603,47.205]
-  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map(),stations:new Map(),returns:new Map()}))
+  const rows=heights.map(()=>({upper:new Map(),lower:new Map(),bed:new Map(),cuts:new Set(),sides:new Set(),edges:new Map(),round:new Map(),stations:new Map(),returns:new Map(),seats:new Map(),front:new Set()}))
   const ratioAt=(x,z)=>1000*x/z/Math.tan(Math.PI/8)
   const stationAt=(x,z)=>Math.round(ratioAt(x,z))
   // The unbroken closure at the tile bed gives the original radius.
@@ -25,7 +101,7 @@ export function checkBoards(doc,attribute,name,joints){
   for(const mesh of doc.meshes)for(const part of mesh.primitives){
     const mat=part.extras?.mat??part.material
     if(![26,28,37,38].includes(mat))continue
-    const {POSITION,NORMAL,TANGENT,TEXCOORD_0}=part.attributes
+    const {POSITION,NORMAL,TANGENT,TEXCOORD_0,COLOR_0}=part.attributes
     const points=attribute(POSITION)
     const g=new BufferGeometry()
     g.setAttribute('position',new BufferAttribute(points.slice(),3))
@@ -34,6 +110,9 @@ export function checkBoards(doc,attribute,name,joints){
     g.setAttribute('tangent',new BufferAttribute(attribute(TANGENT).slice(),4,!!doc.accessors[TANGENT].normalized))
     g.setIndex(new BufferAttribute(attribute(part.indices),1))
     g.userData=part.extras||{}
+    const shared=mat===28||mat===37
+    if(shared)g.setAttribute('color',new BufferAttribute(attribute(COLOR_0).slice(),4,true))
+    const fresh=shared?g.clone():null
     fitBoardStock(g,mat)
     // The stream and direct paths identify the same material differently.
     const copy=g.attributes.position.array.slice()
@@ -144,23 +223,31 @@ export function checkBoards(doc,attribute,name,joints){
     }
     // Now fit the actual installed flights. Compare the entire rim to
     // the raw fit, including bevel identity, and repeat by material name.
-    if(mat===28&&mark){
+    if(shared&&mark){
+      const fascia=g.index.array.some(i=>mark.getZ(i)===1)
       function rims(){
         const {position:xyz,eavePart:tag}=g.attributes
-        const borders=new Set()
+        const borders=new Set(),fixed=[]
         for(const j of g.index.array){
-          if(tag.getX(j)<.95||tag.getZ(j)!==0)continue
+          if(tag.getZ(j)!==0)continue
+          if(tag.getY(j)<.5)fixed.push(xyz.getX(j),xyz.getY(j),xyz.getZ(j))
+          if(tag.getX(j)<.95)continue
           borders.add([xyz.getX(j),xyz.getY(j),xyz.getZ(j),tag.getX(j),tag.getY(j)].join())
         }
-        return borders
+        return {borders,fixed}
       }
       const rough=rims()
       const before=g.index
       fitEaveBoards(g,mat)
       if(before!==g.index){
-        assert(rough.size>0)
+        assert(rough.borders.size>0||fascia,name+' replaced unrelated wood')
         assert.deepEqual(rims(),rough,name+' altered a cut on the eave line')
-        cutRows++
+        if(rough.borders.size)cutRows++
+        fitEaveBoards(fresh,doc.materials[mat])
+        assert.deepEqual(g.index.array,fresh.index.array)
+        for(const [key,attr] of Object.entries(g.attributes))
+          assert.deepEqual(attr.array,fresh.attributes[key].array,name+' inconsistent material path '+key)
+        if(fascia)installed(g,mat,heights,rows,name)
       }
       const fitted=g.index,coords=g.attributes.position
       fitEaveBoards(g,doc.materials[mat])
@@ -182,6 +269,9 @@ export function checkBoards(doc,attribute,name,joints){
   }
   for(const [level,{upper,lower,cuts,sides,edges,round,stations}] of rows.entries()){
     const count=counts[level],wing=wings[level]
+    const {seats,front}=rows[level]
+    assert.equal(seats.size,2,name+' missing fascia on '+level)
+    assert.deepEqual(seats.get(28),seats.get(37),name+' non-coincident hidden contacts '+level)
     assert.equal(cuts.size,4*count,name+' coincident tips')
     assert.equal(stations.size,count,name+' repeated flying-rafter identity')
     for(let k=0;k<count;k++){
@@ -198,11 +288,12 @@ export function checkBoards(doc,attribute,name,joints){
       const rim=new Set([...round.values()].map(({point})=>point.toArray().join()))
       const prior=joints.get(level)
       if(prior){
+        assert.deepEqual(prior.front,front,name+' front changed across detail swap '+level)
         let missing=0
         for(const xyz of prior.cuts)if(!sides.has(xyz))missing++
         assert.equal(missing,0,'open square tips after detail swap on eave '+level)
         for(const xyz of prior.rim)assert(rim.has(xyz),'open round tips on eave '+level)
-      }else joints.set(level,{cuts,rim})
+      }else joints.set(level,{cuts,rim,front})
     }
     assert.equal(edges.size,2*count)
     assert.equal(round.size,12*count)
@@ -256,5 +347,5 @@ export function checkBoards(doc,attribute,name,joints){
     }
   }
   assert(returns>0)
-  console.log(name,'verified six edge profiles and 259 paired rafter cuts, aligned returns',returns)
+  console.log(name,'verified six edge profiles, 12 closed boards, 308 paired contacts and 259 paired rafter cuts, aligned returns',returns)
 }

@@ -29,7 +29,11 @@ function checkPorch(p,front,side){
 // sleeve has different winding and a repeated seam, so compare point sets.
 function checkEnds(doc,attribute,detail){
   const totals=rows.diameterMm.map(()=>[0,0,0])
-  const closures=new Map()
+  const closures=new Map(),sockets=[]
+  // Three measured runs have bedding behind the lower semicircle.
+  // At 22.5° increments check half-width, drop and advance from the
+  // raw back plane in mm. The exposed front rim remains fixed.
+  const foot=[[90,0,10],[92,53,28],[99,101,34],[68,98,24],[0,87,22]]
   for(const mesh of doc.meshes){
     const back=new Set(),sleeve=new Set()
     for(const part of mesh.primitives){
@@ -52,12 +56,22 @@ function checkEnds(doc,attribute,detail){
       totals[level][kind]+=n
       if(mat===35)closures.set(mesh,p)
       const ring=mat===41?back:sleeve
+      const socket=mat!==35&&!level&&(n===50||n===46||n===51&&Math.abs(raw[3*stride*n]+7.16156)<.0001)
+      if(socket&&mat===41)sockets.push(n)
       assert(lengths[level].includes(n),'Unexpected end plate count L'+level+' m'+mat+': '+n)
       assert.equal(p.count,stride*n+tail*(n+1))
       assert.deepEqual(p.array.subarray(3*stride*n),raw.subarray(3*stride*n),'Moved drip seat')
       for(let i=0;i<stride*n;i+=stride){
         const k=i+stride/2
         const cx=(raw[3*i]+raw[3*k])/2,cy=(raw[3*i+1]+raw[3*k+1])/2
+        // Packed octagons round the two diagonals independently.
+        // Use the unmodified backing extents as the seat datum.
+        const centre=d=>{
+          const axis=[]
+          for(let j=i;j<i+stride;j++)if(raw[3*j+2]<raw[3*i+2]+.03)axis.push(raw[3*j+d])
+          return .5*(Math.min(...axis)+Math.max(...axis))
+        }
+        const a=socket?centre(0):cx,b=socket?centre(1):cy
         for(let j=i;j<i+stride;j++){
           const x=p.getX(j),y=p.getY(j),z=p.getZ(j)
           if(mat===35){
@@ -71,19 +85,30 @@ function checkEnds(doc,attribute,detail){
             assert(Math.abs(Math.abs(x-cx)-r)<.00002,'Closure width')
             continue
           }
-          assert.equal(z,raw[3*j+2])
-          if(mat===42&&z>raw[3*i+2]+.03){
+          // Identify the lip on the raw ring. A flared rear point
+          // can itself move 34 mm forward, beyond the old midpoint.
+          if(mat===42&&raw[3*j+2]>raw[3*i+2]+.03){
             assert.equal(x,raw[3*j])
             assert.equal(y,raw[3*j+1])
-          }else{
-            if(mat===41)assert(Math.abs(Math.hypot(x-cx,y-cy)-r)<.00003,'Backing radius')
-            ring.add([x,y,z].join())
+            assert.equal(z,raw[3*j+2])
+            continue
           }
+          if(socket&&raw[3*j+1]<=b+.00001){
+            const dx=raw[3*j]-a,dy=b-raw[3*j+1]
+            const [w,h,d]=foot[Math.round(Math.atan2(dy,Math.abs(dx))*8/Math.PI)]
+            assert(Math.hypot(x-a-Math.sign(dx)*w/1000,y-b+h/1000,z-raw[3*j+2]-d/1000)<.000003,
+              'Porch socket section')
+          }else{
+            assert.equal(z,raw[3*j+2])
+            if(mat===41)assert(Math.abs(Math.hypot(x-cx,y-cy)-r)<.00003,'Backing radius')
+          }
+          ring.add([x,y,z].join())
         }
       }
     }
     assert.deepEqual(sleeve,back,'Sleeve detached from backing')
   }
+  assert.deepEqual(sockets.sort(),[46,50,51])
   for(const [caps,backs,sleeves] of totals)assert(caps>0&&caps===backs&&caps===sleeves)
   return closures
 }
