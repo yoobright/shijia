@@ -24,6 +24,7 @@ from eave_stock import (
 
 from roof_rings import house_hip
 import sill_frame
+import rear_arm_seats
 
 M = mf.Manifold
 pitch = 22.5
@@ -2817,6 +2818,7 @@ def templates(l, hi, lo):
         sill_frame.offset(j, hi, lo)
     if l <= 2:
         short_posts(j)
+    rear_arm_seats.fit(j, section)
     lookup = map_pieces(j, k)
     floor = {}
     for name, (s, ax, slope) in j.out.items():

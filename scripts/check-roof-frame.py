@@ -270,7 +270,25 @@ def validate(d):
             assert abs(v[1, 0] - v[0, 0] - target) < 0.04
     for i in range(8):
         k = str(i)
-        check("583:404." + k, "rear" + k, 161900)
+        # Moving either of the post arms from the GLB into the fitted
+        # stock changes triangle offsets. Identify the seven seats by
+        # position, not the old ordinal of the centre linggong.
+        support = []
+        for name in incoming["rear" + k]:
+            if name.startswith("583:"):
+                lo, hi = bounds(rot(t[name], -i * np.pi / 4))
+                support.append(((lo[0] + hi[0]) / 2, name))
+        expected = [-3362, -2520, -1160, 0, 1160, 2520, 3362]
+        assert len(support) == len(expected), (k, support)
+        for x, (centre, name) in zip(expected, sorted(support)):
+            assert abs(centre - x) < .04, (name, x, centre)
+            check(name, "rear" + k, 161900 if x == 0 else 46200)
+        # At a corner, each mitred end rests on its own half of the qi.
+        for sign in (-1, 0, 1):
+            qi = f"qi.{i}.{sign}"
+            seats = [a for (u, v), a in pairs.items() if u == qi and v.startswith("583:")]
+            assert len(seats) == (1 if sign else 2), (qi, seats)
+            assert min(seats) >= (25400 if sign else 13750), (qi, seats)
         check("ridge" + k, "button", 2640)
         for j in (k, str((i - 1) % 8)):
             check("lowOct" + j, "dwarf" + k, 7300)

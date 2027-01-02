@@ -781,6 +781,47 @@ def verify_rafters(level, solids, p, detail):
           "least sampled section", min(sections), "end supports", ends)
 
 
+def rear_bearings(level, p, hi, seat):
+    # A valid centre contact cannot stand in for an unsupported arm end.
+    # Test opposite faces and a common vertical patch through the three
+    # levels. On the fifth floor the upper blocks are further apart;
+    # the intervening long arm, not a vertical shim, spans the offset.
+    def check_path(names, limits, overlap):
+        shared = None
+        for a, b, minimum in zip(names, names[1:], limits):
+            seat(a, b, minimum)
+            covered = []
+            bed(p[a][0], p[b][0], covered)
+            patch = unary_union(covered)
+            shared = patch if shared is None else shared.intersection(patch)
+        assert shared.area >= overlap, (names, shared.area, overlap)
+
+    if level == 1:
+        for i, foot in enumerate((96, 96, 600, 600, 600, 360, 360)):
+            rail = 31009 if i == 0 else 31008 if i == 6 else 31007
+            check_path([f"157:{foot}*", f"157:{31000+i}", f"157:{rail}", "210:304"],
+                       [31550, 51500, 263000], 24000)
+    elif level == 2:
+        for side, foot in enumerate((1144, 976) if hi else (1032, 864)):
+            for i in (0, 1):
+                n = 31000 + 10 * side + i
+                check_path([f"234:{foot}*", f"234:{n}", f"234:{n+2}", "315:304"],
+                           [32400, 48600, 160000], 24000)
+    elif level == 5:
+        for side, foot in enumerate(("583:660", "583:428")):
+            # The arm ends, unlike the breast beam slot, move out.
+            t = rot(p[foot][0], -np.pi / 8)
+            assert abs(np.ptp(t[:, :, 0]) - 1039.8) < .03
+            seat(foot, ("589:156*", "589:60*")[side], 32500)
+            n = 31000 + 10 * side
+            for i in range(3):
+                lower = foot if i < 2 else ("585:0*P" if side else "585:0*")
+                check_path([lower, f"583:{n+i}", f"583:{n+3}"], [32800, 46200], 22000)
+                seat(f"583:{n+3}", f"583:{n+4+i}", 32000)
+            # The axial frame and its half laps are installed separately,
+            # then tested on all eight faces in check-roof-frame.py.
+
+
 def validate(level, solids, hi, upper):
     # Areas are projected onto a horizontal plane, in square millimetres.
     # Check the actual transformed floats, not just nominal station data.
@@ -914,6 +955,7 @@ def validate(level, solids, hi, upper):
         outer_bays(level, p, seat)
         if "--graph" in sys.argv:
             support_graph(level, solids, upper)
+    rear_bearings(level, p, hi, seat)
     verify_rafters(level, solids, p, hi)
     print("Verified interfaces", level, "near" if hi else "overview", count, flush=True)
 

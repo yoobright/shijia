@@ -13169,5 +13169,360 @@
         }
       ]
     }
+  },
+  {
+    "name": "复查副阶栱眼壁与一、二、五明里跳（f4bfe9b）",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.0,
+      "A3": 7.0,
+      "S1": 7.5,
+      "S2": 9.0,
+      "S3": 8.0,
+      "S4": 6.5,
+      "P1": 8.0,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.0,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2.5
+    },
+    "range": [
+      81.5,
+      92
+    ],
+    "deductions": [
+      {
+        "cause": "L1-central-rail",
+        "view": "一明外槽里跳，南面当心至两侧",
+        "evidence": "两档八面内向令栱顶至二暗横材间空 302.36 毫米，近、远档皆无承斗和连续枋。",
+        "impact": "全层内转的上承路径缺失",
+        "amount": "5",
+        "veto": true
+      },
+      {
+        "cause": "L2-end-seats",
+        "view": "二明外槽平柱向内的单栱两端",
+        "evidence": "中口实接。8 面 32 处栱端下托到上方横材仍空 274 毫米。",
+        "impact": "漏建端斗和单栱上的侧枋",
+        "amount": "3",
+        "veto": true
+      },
+      {
+        "cause": "L5-upper-arm",
+        "view": "五明外槽平柱至转角交接",
+        "evidence": "两档 32 个平柱栱端均见 426.2 毫米净空，梁文第五层甲记慢栱承罗汉枋。",
+        "impact": "上层横栱与两级承斗缺失",
+        "amount": "4",
+        "veto": true
+      }
+    ],
+    "pending": [],
+    "expected": [
+      88,
+      "12",
+      "76",
+      [
+        "69.5",
+        "80"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "air、compare 与 north 同一手机宽度",
+          "finding": "塔刹和六檐收分可信，air 西南副阶近檐的黑白条和蓝匾最吸睛。",
+          "counterexample": "实拍同位置也有受雨带，背光侧不宜直接以绝对明度比本色。"
+        },
+        "oblique": {
+          "view": "side、up、nw 和 north",
+          "finding": "北侧栏板和檐下横木合成近似的棕色，前后分界不足。",
+          "counterexample": "同一物件可因日向和成片白平衡改变，需以邻面和两次拍摄做控制。"
+        },
+        "zoom": {
+          "view": "north 与 air 逐级裁放，再用副阶加载、缩回记录复核",
+          "finding": "一明与副阶瓦垄强弱跳一级，北门内未见通白，近档东壁增纹。",
+          "counterexample": "雨痕和真实檐影都存在，裁放不能确认连续加载首帧。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "台基压阶、柱础、南北门后有遮挡",
+          "observed": "north、side 的柱脚和门内层次在，北门框内不透天空。",
+          "view": "north、air、side",
+          "independent": "南门加载重放和北向回放未见穿天。该版完整剖切切换过程待核。",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "转角有角梁、两排方圆椽，下方灰壁退入",
+          "observed": "方圆两列实见，东向方椽间一律深黑，实物局部见木面较高。东北普通盘按两角外计46。",
+          "view": "porch、ea0、ne0、no0、e0",
+          "independent": "实拍 #13、#14、#22、f414。飞椽根受光不等于独立漏木。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "floor1",
+          "expected": "外跳与内转均应见令栱顶承斗、通枋的路径",
+          "observed": "外侧柱头、补间、转角仍可辨，内侧令栱顶无承斗，未向通枋接续。",
+          "view": "南向剖面 z10.6875 m、se1、we1",
+          "independent": "两档各56个点，八扇。中跨空302.36 mm，旁端空274 mm。",
+          "state": "漏建",
+          "bearing": true,
+          "cause": "L1-central-rail"
+        },
+        {
+          "zone": "floor2",
+          "expected": "柱头里转单栱承斗及侧枋，外角到檐椽",
+          "observed": "外角和补间可见，中口接实，平柱里侧两肩无承斗。",
+          "view": "ea2、e2、b2、corner，南扇 z10.162 m",
+          "independent": "两档各32点，八扇相对上材净空约274 mm。",
+          "state": "漏建",
+          "bearing": true,
+          "cause": "L2-end-seats"
+        },
+        {
+          "zone": "floor3",
+          "expected": "平柱和补间、转角层序，斜昂向上托檐",
+          "observed": "角朵前后轮廓在，匾后和上挑杆部分被挡，内向端斗有口面。",
+          "view": "e3、c3、b3、ne3",
+          "independent": "层内端斗独立贴面验证，#82与正向。未追完所有尾段。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "柱、补间、角朵与斗耳在，匾托和檐铎相接",
+          "observed": "左右卷头转身可读，暗臂与竖头对比过齐。",
+          "view": "wing4、wing4s、e4、b4、c4",
+          "independent": "wing4f/b局部，同层已核端斗有接触。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "平柱两肩承斗、慢栱及其上托，向外到最上一檐",
+          "observed": "外檐柱头、补间、角部在，内侧瓜子栱中口接乳栿，两端至罗汉枋缺层。",
+          "view": "wing5、no5、e5 和南扇 z8.9657 m",
+          "independent": "两档各32处，两肩426.20 mm。补间直接接枋是另一待核问题。",
+          "state": "漏建",
+          "bearing": true,
+          "cause": "L5-upper-arm"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "斜斗至承枋、楼板、地袱、望柱、栏板、寻杖接续",
+          "observed": "外露接续可读。斜斗上接面形心接近落脚边线。",
+          "view": "ea1、se1、no1",
+          "independent": "既有16斗切面，实贴足底，不能凭形心认定失承。",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "地袱回头与下托分层，望柱与栏板连接",
+          "observed": "回头轮廓在。北面向外上道板下半应呈灰白，模型暗褐。",
+          "view": "no2、ne2、we2、se2",
+          "independent": "北侧正斜两照复核，转角内木暗面仍受遮蔽。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "从散斗、承枋至地袱上栏，转角两侧相接",
+          "observed": "栏端在，北向灰白带不清，背后暗口较平。",
+          "view": "no3、ne3、we3、ea3",
+          "independent": "side、#15、#22同向磨耗处。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "下部叠枋和主梁搭口保留两肩，地袱至寻杖在",
+          "observed": "上缘连续，可见栏端。主梁开口细部推定。",
+          "view": "no4、se4、ea4、we4",
+          "independent": "既有双梁174刀连通，四端均有实贴。",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐的翼角、脊端、挂铎和风叶须按层位核",
+          "observed": "方向与悬挂大体可读，未逐角核实每个现状残件。",
+          "view": "e0、e1、b2、e3、crest4、e5",
+          "independent": "既有94铎和91叶穿套有证，未重新验证各档逐帧摆幅。",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "八道长链、轮、覆面与球腹贴身折返线",
+          "observed": "有长链和轮筋，球腹折返与下垂弯线未表现。",
+          "view": "ironwork、roofseat、air",
+          "independent": "#91 与 #105 的横偏超过所有八道长链，扣点和功能待核。",
+          "state": "漏建",
+          "bearing": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "恢复一、二、五明外槽里跳的承斗和横向接续",
+    "scores": {
+      "A1": 9.5,
+      "A2": 10.0,
+      "A3": 7.0,
+      "S1": 7.5,
+      "S2": 9.0,
+      "S3": 9.5,
+      "S4": 6.5,
+      "P1": 8.0,
+      "P2": 5.5,
+      "P3": 5.5,
+      "P4": 3.0,
+      "M1": 3.5,
+      "M2": 2.5,
+      "M3": 2.5
+    },
+    "range": [
+      83.0,
+      93.0
+    ],
+    "deductions": [],
+    "pending": [
+      "五明当心补间在通枋下的三斗形制，二平斜斗偏心与五平主梁隐口。",
+      "刹腹贴身回折线与背扣、檐铎固定端与摆动。",
+      "副阶东侧方飞椽之间的木面、北三四平宽板退灰和上檐受光。",
+      "未重录同版整塔跨档、双向捏放、门洞与剖面切换首帧，整塔不能报通过。"
+    ],
+    "expected": [
+      89.5,
+      "0",
+      "89.5",
+      [
+        "83",
+        "93"
+      ]
+    ],
+    "audit": {
+      "impressions": {
+        "mobile": {
+          "view": "M256 整塔首看，现阶段独立复核新增与变化部位。air、compare 与 north 同一手机宽度",
+          "finding": "塔刹和六檐收分可信，air 西南副阶近檐的黑白条和蓝匾最吸睛。",
+          "counterexample": "实拍同位置也有受雨带，背光侧不宜直接以绝对明度比本色。"
+        },
+        "oblique": {
+          "view": "M256 整塔首看，现阶段独立复核新增与变化部位。side、up、nw 和 north",
+          "finding": "北侧栏板和檐下横木合成近似的棕色，前后分界不足。",
+          "counterexample": "同一物件可因日向和成片白平衡改变，需以邻面和两次拍摄做控制。"
+        },
+        "zoom": {
+          "view": "M256 整塔首看，现阶段独立复核新增与变化部位。north 与 air 逐级裁放，再用副阶加载、缩回记录复核",
+          "finding": "一明与副阶瓦垄强弱跳一级，北门内未见通白，近档东壁增纹。 M261 八角与等待、缩回样图未见六眼骤白。",
+          "counterexample": "雨痕和真实檐影都存在，裁放不能确认连续加载首帧。"
+        }
+      },
+      "parts": [
+        {
+          "zone": "base",
+          "expected": "台基压阶、柱础、南北门后有遮挡",
+          "observed": "north、side 的柱脚和门内层次在，北门框内不透天空。",
+          "view": "north、air、side",
+          "independent": "M261 a0 与 a4 门内抽查矩形的 alpha 全255，外底透明。无本阶段连续剖面切换实录。",
+          "state": "实见"
+        },
+        {
+          "zone": "porch",
+          "expected": "转角有角梁、两排方圆椽，下方灰壁退入",
+          "observed": "方圆两列实见，东向方椽间一律深黑，实物局部见木面较高。东北普通盘按两角外计46。",
+          "view": "porch、ea0、ne0、no0、e0",
+          "independent": "实拍 #13、#14、#22、f414。飞椽根受光不等于独立漏木。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "floor1",
+          "expected": "外跳与内转均应见令栱顶承斗、通枋的路径",
+          "observed": "内向当心的令栱上出现三斗和横枋，两旁见端斗接向横料，实装剖面闭合。",
+          "view": "l1east、l1reast 内廊正、斜两站和基线 M256",
+          "independent": "两档八面各56处。每处9×7偏心网格见相向面，横枋跨段另循两面复核。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor2",
+          "expected": "柱头里转单栱承斗及侧枋，外角到檐椽",
+          "observed": "平柱两侧端斗和侧枋均已托住。端枋与中间短枋存在高低及前后退台。",
+          "view": "l2east、l2reast 两站与 M256 同位",
+          "independent": "两档八面每档32处，南扇 x=1039 的两面公共投影高约100.46、深约121 mm。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor3",
+          "expected": "平柱和补间、转角层序，斜昂向上托檐",
+          "observed": "角朵前后轮廓在，匾后和上挑杆部分被挡，内向端斗有口面。",
+          "view": "e3、c3、b3、ne3",
+          "independent": "层内端斗独立贴面验证，#82与正向。未追完所有尾段。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor4",
+          "expected": "柱、补间、角朵与斗耳在，匾托和檐铎相接",
+          "observed": "左右卷头转身可读，暗臂与竖头对比过齐。",
+          "view": "wing4、wing4s、e4、b4、c4",
+          "independent": "wing4f/b局部，同层已核端斗有接触。",
+          "state": "实见"
+        },
+        {
+          "zone": "floor5",
+          "expected": "平柱两肩承斗、慢栱及其上托，向外到最上一檐",
+          "observed": "平柱两侧和角端多一层上托，能沿下斗、慢栱、上斗接到枋。补间原有直接贴枋，形式未核。",
+          "view": "l5east、l5least、l5reast 内廊与 M256 同位",
+          "independent": "两档八面每档96处，上下斗错开须查横向连续。用慢栱两处跨段复核，既有栔口记录支持几何连接。",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery2",
+          "expected": "斜斗至承枋、楼板、地袱、望柱、栏板、寻杖接续",
+          "observed": "外露接续可读。斜斗上接面形心接近落脚边线。",
+          "view": "ea1、se1、no1",
+          "independent": "既有16斗切面，实贴足底，不能凭形心认定失承。",
+          "state": "实见"
+        },
+        {
+          "zone": "gallery3",
+          "expected": "地袱回头与下托分层，望柱与栏板连接",
+          "observed": "回头轮廓在。北面向外上道板下半应呈灰白，模型暗褐。",
+          "view": "no2、ne2、we2、se2",
+          "independent": "北侧正斜两照复核，转角内木暗面仍受遮蔽。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "gallery4",
+          "expected": "从散斗、承枋至地袱上栏，转角两侧相接",
+          "observed": "栏端在，北向灰白带不清，背后暗口较平。",
+          "view": "no3、ne3、we3、ea3",
+          "independent": "side、#15、#22同向磨耗处。",
+          "state": "实物差异"
+        },
+        {
+          "zone": "gallery5",
+          "expected": "下部叠枋和主梁搭口保留两肩，地袱至寻杖在",
+          "observed": "上缘连续，可见栏端。主梁开口细部推定。",
+          "view": "no4、se4、ea4、we4",
+          "independent": "既有双梁174刀连通，四端均有实贴。",
+          "state": "实见"
+        },
+        {
+          "zone": "eaves",
+          "expected": "六檐的翼角、脊端、挂铎和风叶须按层位核",
+          "observed": "方向与悬挂大体可读，未逐角核实每个现状残件。",
+          "view": "e0、e1、b2、e3、crest4、e5",
+          "independent": "既有94铎和91叶穿套有证，未重新验证各档逐帧摆幅。",
+          "state": "实见"
+        },
+        {
+          "zone": "spire",
+          "expected": "八道长链、轮、覆面与球腹贴身折返线",
+          "observed": "有长链和轮筋，球腹折返与下垂弯线未表现。",
+          "view": "ironwork、roofseat、air",
+          "independent": "沿用 M256 原片与实装。#91、#105 回折线无法由八条外链解释，尚无证据定为承力挂接漏建。",
+          "state": "实物差异"
+        }
+      ]
+    }
   }
 ]

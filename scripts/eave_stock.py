@@ -33,10 +33,14 @@ def data(high=True, after=False):
 
 
 def mesh(p):
-    return np.asarray(p["pts"])[np.array(p["ix"]).reshape(-1, 3)]
+    return np.asarray(p["pts"])[np.asarray(p["ix"], dtype=np.intp).reshape(-1, 3)]
 
 
 def comps(tri, eps=0.0001):
+    # Some entire source rows (217 and 566) are retired when assembling
+    # the gallery. Their vertex buffers survive with an empty index.
+    if not len(tri):
+        return
     _, node = np.unique(np.rint(tri.reshape(-1, 3) / eps), axis=0, return_inverse=True)
     vv = node.reshape(-1, 3)
     i, j = vv.ravel(), np.roll(vv, 1, axis=1).ravel()

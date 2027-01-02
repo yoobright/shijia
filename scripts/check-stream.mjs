@@ -437,7 +437,10 @@ console.log('Verified directional mural streaming, late statue, cutaway and indo
 
 // With two mobile bitmap slots, two more downloads have to wait. Abandon
 // this flight before upload and return to it: keep all four compressed maps.
-{
+// The scheduler yields after 2 ms. Simulate the cost of initTexture
+// explicitly so a preempted Node process cannot turn a cheap map into
+// a slow one, and check the budget boundary as well as the fast path.
+for(const [cost,batches] of [[.25,[2,2]],[2,[1,1,1,1]]]){
   const group=new Group(),level=new Group(),textures={}
   group.add(level)
   group.userData.stream={chunks:{},textures,murals:{}}
@@ -449,26 +452,36 @@ console.log('Verified directional mural streaming, late statue, cutaway and indo
     textures[name]={map:name}
     level.add(new InstancedMesh(geometry,new MeshStandardMaterial({map:new Texture()}),1))
   }
-  const original=globalThis.createImageBitmap,flush=gl.flush
-  let fences=0
-  gl.flush=()=>fences++
-  globalThis.createImageBitmap=async blob=>({width:256,height:256,url:await blob.text()})
-  const flow=createStream(group,renderer,null,()=>{})
+  const original=globalThis.createImageBitmap,clock=globalThis.performance
   const start=requests.length,prior=uploads.length
-  flow.preload(camera(0),cut)
-  await wait(10)
-  assert.equal(flow.update(camera(0),far),'overview')
-  assert.equal(uploads.length,prior)
-  assert.deepEqual(requests.slice(start),names)
-  assert.equal(flow.update(camera(0),cut),'refining')
-  await until(()=>uploads.length===prior+names.length)
-  assert.equal(flow.update(camera(0),cut),'full')
-  assert.deepEqual(requests.slice(start),names)
-  assert.deepEqual(uploads.slice(prior),names)
-  assert.equal(fences,2)
-  globalThis.createImageBitmap=original
-  gl.flush=flush
-  console.log('Verified interrupted prefetch, compressed waiting maps and batched small uploads')
+  let now=clock.now(),sent=0
+  const actual=[]
+  const context={...gl,flush(){actual.push(sent);sent=0}}
+  const device={...renderer,getContext:()=>context,initTexture(t){
+    renderer.initTexture(t)
+    sent++
+    now+=cost
+  }}
+  try{
+    globalThis.performance={now:()=>now}
+    globalThis.createImageBitmap=async blob=>({width:256,height:256,url:await blob.text()})
+    const flow=createStream(group,device,null,()=>{})
+    flow.preload(camera(0),cut)
+    await wait(10)
+    assert.equal(flow.update(camera(0),far),'overview')
+    assert.equal(uploads.length,prior)
+    assert.deepEqual(requests.slice(start),names)
+    assert.equal(flow.update(camera(0),cut),'refining')
+    await until(()=>uploads.length===prior+names.length)
+    assert.equal(flow.update(camera(0),cut),'full')
+    assert.deepEqual(requests.slice(start),names)
+    assert.deepEqual(uploads.slice(prior),names)
+    assert.deepEqual(actual,batches)
+  }finally{
+    globalThis.performance=clock
+    globalThis.createImageBitmap=original
+  }
+  console.log('Verified interrupted prefetch, compressed waiting maps and uploads per fence',actual)
 }
 
 // A stalled normal map used to delay every other visible improvement

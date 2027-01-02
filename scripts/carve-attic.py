@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import json, sys, runpy
 from eave_stock import data, ROOT, mm, pieces, T, C, np, mf
 from roof_rings import rim
+from rear_arm_seats import FIFTH_LINE, FIFTH_DEPTH, FIFTH_LAP
 
 stock = runpy.run_path(ROOT / "scripts/carve-eaves.py")
 M = mf.Manifold
@@ -133,7 +134,7 @@ def base(p):
             p.add("fourth" + str(i), rz(sh, 2 * i), 2 * i + 3)
         # Along the wall, the linggong of the second rear jump carries a
         # continuous beam at the full width of the top face. A level bed.
-        luohan = rz(side_box(8959.4, 155.4, 1872.50, 2064), 2 * i)
+        luohan = rz(side_box(FIFTH_LINE, FIFTH_DEPTH, 1872.50, 2064), 2 * i)
         p.add("rear" + str(i), luohan, 2 * i)
 
 
@@ -143,6 +144,7 @@ def eaves(p):
     # long primary beams. The r1 lining closes just behind their toes.
     F = 1770.0
     G = BT
+    notches = ring(FIFTH_LINE, FIFTH_DEPTH + .02, FIFTH_LAP - 46000, F + 1)
     H = 2359
     for i in range(8):
         for j in (-1, 1, 0):
@@ -176,7 +178,12 @@ def eaves(p):
                 p.ps[k] = Item(flat(cap), p.ps[k].axis, True)
             add("grass", band)
             # Qi over the existing breast beam, under each over-beam.
-            add("qi", stock(6380, 9450, 1692.3 if j else 1686, F, 164))
+            # Leave the lower half continuous. At the corner both adjacent
+            # arms meet over this same qi, each on its own side of the mitre.
+            qi = stock(6380, 9450, 1692.3 if j else 1686, F, 164) - notches[i]
+            if not j:
+                qi -= notches[i - 1]
+            add("qi", qi)
             if j:
                 add("joint", stock(5810, 5972, 1705.7, F))
             # The long plate over the beam continues inwards on the central
