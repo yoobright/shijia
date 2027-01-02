@@ -1,4 +1,5 @@
 import {ShaderChunk} from 'three'
+import {porchUV} from './porch-laps.js'
 import {coverRise,porchSpread} from './roof-fit.js'
 import {recordedHeads} from './cover-heads.js'
 import {mineralField,hipFoot,lapUV,panCollar,collarNormal} from './roof-patina.js'
@@ -169,8 +170,7 @@ function tiles(m,roll){
       }
       if(tileCover && level==0){
         // Arc length from the terminal, shared with the collar mesh.
-        vFiredBay.w=panBed.y;
-        vMapUv.y=panBed.x/7.;
+        ${porchUV}
       }
       #ifdef USE_NORMALMAP
         vNormalMapUv=vMapUv;

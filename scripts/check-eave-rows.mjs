@@ -30,6 +30,43 @@ function checkInference(){
   }
 }
 
+// The first and last discs belong to the hips in both photographs.
+// Do not count the foreshortened first disc of the adjoining north run.
+// Cross-check the shipped camera ticks against the actual disk centres.
+function checkNortheast(xs,centres){
+  const {ne0:crop}=JSON.parse(readFileSync(new URL('../src/tile-marks.json',import.meta.url)))
+  const {ne0:camera}=JSON.parse(readFileSync(new URL('./survey-cameras.json',import.meta.url)))
+  // Horizontal picks on the second, oblique view (Flickr 54197257569).
+  // The frame has a different magnification and a different perspective.
+  const second=[
+    103,111.25,117.75,125.5,133.25,140.88,149.25,157.38,166,174.25,183,191,
+    199.75,208.88,216.88,225.62,234.75,243.38,251.6,260.62,269.38,277.6,287.25,296,
+    304.9,313.75,322.5,332.4,341.5,350.62,359.75,368.88,376.88,387,396.5,405.62,
+    414.5,424.25,433.25,442.62,452,461.12,470.5,480,489.4,498.75,507.62,517
+  ]
+  const first=[crop.ends[0][0],...crop.marks.filter((_,i)=>!(i%2)),crop.ends[1][0]]
+  assert.deepEqual(crop.ends,[[218,505],[2436,558]])
+  assert.equal(first.length,second.length)
+  assert.equal(xs.length,first.length-2)
+  assert.equal(crop.estimated?.length??0,0)
+  // A lost or duplicated station produces a double or halved step.
+  for(const [row,min,max] of [[first,39,56],[second,5,14]]){
+    for(let i=1;i<row.length;i++)assert(row[i]-row[i-1]>=min&&row[i]-row[i-1]<=max)
+  }
+  const {location,basis,principal,focal}=camera
+  let dx=0,dy=0
+  for(const [i,x] of xs.entries()){
+    const {y,z}=centres.get(x)
+    const q=[(z-x)*Math.SQRT1_2,(z+x)*Math.SQRT1_2,y]
+    const view=j=>q.reduce((v,t,k)=>v+(t-location[k])*basis[k][j],0)
+    const u=principal[0]-focal*view(0)/view(2),v=principal[1]+focal*view(1)/view(2)
+    assert(Math.abs(crop.model[2*i]-u)<.51&&Math.abs(crop.model[2*i+1]-v)<.51)
+    dx+=Math.abs(crop.marks[2*i]-u)
+    dy+=Math.abs(crop.marks[2*i+1]-v)
+  }
+  assert(dx/xs.length<6&&dy/xs.length<5)
+}
+
 function checkPhotos(){
   checkInference()
   const plates=JSON.parse(readFileSync(new URL('../src/tile-marks.json',import.meta.url)))
@@ -249,6 +286,7 @@ export function checkEaveRows(doc,attribute,name,drips){
         assert.equal(xs.length,runCount(key,level),key+' eave '+level)
         stamps(key,level)
         checkSeams(level,key,xs)
+        if(key==='NE'&&level===0)checkNortheast(xs,centres)
         const size=diameterMm[level]
         const fit=shoulders[key]?.[level]
         const pitch=2*Math.tan(Math.PI/8)*eaveRadiusMm[level]/(xs.length+1)

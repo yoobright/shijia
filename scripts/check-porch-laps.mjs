@@ -49,15 +49,16 @@ function runs(g){
   return groups.sort((a,b)=>p.getX(a[3])-p.getX(b[3]))
 }
 function fitted(g){
-  const {position:p,panBed:bed}=g.attributes
+  const {position:p,uv}=g.attributes
+  assert(!g.hasAttribute('panBed'),'Roll allocated a second UV buffer')
+  assert(uv.array instanceof Float32Array)
   return runs(g).map(ids=>Array.from({length:ids.length/7},(_,i)=>{
     const id=ids.slice(i*7,i*7+7)
     const xyz=id.map(j=>new Vector3().fromBufferAttribute(p,j))
-    const row=bed.getX(id[0]),pitch=bed.getY(id[0])
-    for(const j of id){
-      assert.equal(bed.getX(j),row)
-      assert.equal(bed.getY(j),pitch)
-    }
+    const y=uv.getY(id[0]),step=Math.abs(y),compact=step<40
+    const row=compact?2*step:step,pitch=Math.sign(y)*1.52/(7*(compact?.608:.470))
+    assert(row>40&&row<64)
+    for(const j of id)assert.equal(uv.getY(j),y)
     return {xyz,row,pitch}
   }))
 }
@@ -68,6 +69,7 @@ function checkCaps(buffers,key,side){
   for(const f of buffers){
     const g=overview(f).clone(),h=detail(f)
     const ic=g.index.count,dc=h.index.count
+    const before=g.attributes.uv.array.slice()
     const mesh={geometry:g},mat=f.material
     assert.equal(g.userData.mat,mat)
     fitRoof(g,mat)
@@ -86,7 +88,9 @@ function checkCaps(buffers,key,side){
       assert(span.lengthSq()>1e-10,'collapsed face')
       assert(span.y>0,'overturned face')
     }
-    load+=g.attributes.panBed.array.byteLength
+    assert.equal(g.attributes.uv.array.byteLength,before.byteLength)
+    for(let i=0;i<before.length;i+=2)assert.equal(g.attributes.uv.array[i],before[i])
+    load+=g.attributes.uv.array.byteLength-before.byteLength
     coarse.push(...fitted(g));stream.push(...fitted(h))
   }
   const cmp=(a,b)=>a[0].xyz[3].x-b[0].xyz[3].x
@@ -138,7 +142,8 @@ for(const [side,key] of sectors.entries()){
   assert.equal(list.length,2)
   checkCaps(list,key,side)
 }
-assert.equal(count,395)
+assert.equal(count,392)
+assert.equal(load,0)
 assert.equal(short,13)
 assert(added<38000)
 console.log({count,joints,short,min,max,measure,added,load})

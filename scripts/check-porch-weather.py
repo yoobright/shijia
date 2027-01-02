@@ -57,12 +57,12 @@ def lightness(image, x, y, w, h):
 def samples(root, source):
     # Two heights in shade. Stay clear of the column capital and its shadow line.
     out = {}
-    # The survey camera uses a single registration per facade. The right
-    # NE shaft projects 44 px from its photographic centre. Sampling the
-    # photo at the model pixel (or vice versa) would measure wall pigment.
+    # Reproject each shaft independently of the marks on the eaves.
+    # The revised northeast station puts the right shaft at 1630–1632
+    # across these heights. The former sample at 1667 is now on plaster.
     for key, photo, render in [
         ("se0", (1043, 1694), (1049, 1709)),
-        ("ne0", (995, 1623), (1012, 1667)),
+        ("ne0", (995, 1623), (998, 1631)),
     ]:
         centres = photo if source == "real" else render
         img = plate(root, key, source)
